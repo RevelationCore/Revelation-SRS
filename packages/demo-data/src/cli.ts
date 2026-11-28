@@ -1,8 +1,9 @@
 import { parseArgs } from 'node:util';
 
-import { eq, and } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { createDb, tenants, demoStatus } from '@revelation-srs/db';
 
+import { DemoTenantError, resolveDemoTenant } from './demo-tenant.js';
 import { listManifests, SCENARIO_REGISTRY } from './manifest.js';
 import { provisionPersonas } from './generators/keycloak.js';
 import { resetScenario } from './reset.js';
@@ -21,22 +22,11 @@ function requireDatabaseUrl(): string {
   return url;
 }
 
-const DEFAULT_DEMO_TENANT_CODE = 'DEMO';
 /**
- * The id a new demo tenant is created with. The development realm's users
- * (infra/compose/keycloak/srs-realm.json) and setup-keycloak's default carry
- * this tenant_id, so a demo tenant with any other id leaves every persona
- * signed in to a tenant that does not exist (BL-375).
- */
-const DEFAULT_DEMO_TENANT_ID = '00000000-0000-0000-0000-000000000001';
-const DEFAULT_DEMO_TENANT_NAME = 'Demo Institution';
-
-/**
- * Resolves the demo tenant to operate on. When `allowCreate` is set (the
- * `reset` command only — a fresh clone has no tenant at all yet) and no
- * explicit --tenant-code was given, a default demo tenant is created rather
- * than failing, so `pnpm demo:reset <slug>` is a genuine one-command
- * bootstrap on an empty database.
+ * Resolves the demo tenant to operate on (see resolveDemoTenant). When
+ * `allowCreate` is set (the `reset` command only: a fresh clone has no tenant
+ * yet) the default demo tenant is created, so `pnpm demo:reset <slug>` is a
+ * one-command bootstrap on an empty database.
  */
 async function resolveTenantId(
   databaseUrl: string,
@@ -44,39 +34,13 @@ async function resolveTenantId(
   tenantCode: string | undefined,
   allowCreate = false,
 ): Promise<string> {
-  if (tenantId) return tenantId;
-
-  const db = createDb(databaseUrl);
-  const rows = await db
-    .select({ id: tenants.id, code: tenants.code })
-    .from(tenants)
-    .where(
-      tenantCode
-        ? and(eq(tenants.code, tenantCode), eq(tenants.demoMode, true))
-        : eq(tenants.demoMode, true),
-    )
-    .limit(1);
-
-  const row = rows[0];
-  if (row) return row.id;
-
-  if (allowCreate && !tenantCode) {
-    const [created] = await db.insert(tenants).values({
-      id:       DEFAULT_DEMO_TENANT_ID,
-      code:     DEFAULT_DEMO_TENANT_CODE,
-      name:     DEFAULT_DEMO_TENANT_NAME,
-      active:   true,
-      demoMode: true,
-    }).returning({ id: tenants.id });
-    console.log(`No demo tenant found — created "${DEFAULT_DEMO_TENANT_CODE}" (${created!.id}).`);
-    return created!.id;
+  try {
+    return await resolveDemoTenant(createDb(databaseUrl), { tenantId, tenantCode, allowCreate });
+  } catch (err) {
+    if (!(err instanceof DemoTenantError)) throw err;
+    console.error(`Error: ${err.message}`);
+    process.exit(1);
   }
-
-  const msg = tenantCode
-    ? `No demo tenant found with code "${tenantCode}". Ensure the tenant exists and has demo_mode = true.`
-    : 'No demo tenant found. Ensure a tenant exists with demo_mode = true, or supply --tenant-code.';
-  console.error(`Error: ${msg}`);
-  process.exit(1);
 }
 
 function formatDuration(ms: number): string {
@@ -208,12 +172,15 @@ async function cmdSetupKeycloak(): Promise<void> {
   process.env['KEYCLOAK_REALM']          ??= 'srs';
   process.env['KEYCLOAK_ADMIN_USERNAME'] ??= 'admin';
   process.env['KEYCLOAK_ADMIN_PASSWORD'] ??= 'admin';
-  // The personas belong to the demo tenant that is actually loaded, which may
-  // predate DEFAULT_DEMO_TENANT_ID on an existing database.
+  // The personas belong to the demo tenant that is loaded: the default one
+  // (DEFAULT_DEMO_TENANT_ID) when it exists, which is the one their
+  // srs_person_id values are derived from (BL-516).
   if (!process.env['KEYCLOAK_TENANT_ID'] && process.env['DATABASE_URL']) {
-    const [demo] = await createDb(process.env['DATABASE_URL'])
-      .select({ id: tenants.id }).from(tenants).where(eq(tenants.demoMode, true)).orderBy(tenants.code).limit(1);
-    if (demo) process.env['KEYCLOAK_TENANT_ID'] = demo.id;
+    try {
+      process.env['KEYCLOAK_TENANT_ID'] = await resolveDemoTenant(createDb(process.env['DATABASE_URL']), {}, (msg) => { console.warn(msg); });
+    } catch (err) {
+      if (!(err instanceof DemoTenantError)) throw err;
+    }
   }
 
   console.log('Provisioning Keycloak demo personas...');
