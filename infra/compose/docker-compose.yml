@@ -144,6 +144,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # The same rules Kubernetes deploys (ADR-035).
+      - ../k8s/base/observability/rules/prometheus:/etc/prometheus/rules:ro
       - prometheus_data:/prometheus
     ports:
       - "9090:9090"
@@ -151,6 +153,22 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --web.enable-lifecycle
+
+  # ── Alertmanager (ADR-035) ────────────────────────────────────────────────────
+  # The base routing, with receivers that have no integrations: alerts are
+  # visible at http://localhost:9093 only.
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    container_name: srs-alertmanager
+    restart: unless-stopped
+    volumes:
+      - ../k8s/base/observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
 
   # ── Grafana ───────────────────────────────────────────────────────────────────
   grafana:

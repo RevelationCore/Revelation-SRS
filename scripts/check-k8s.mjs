@@ -15,11 +15,17 @@
 //   for scraping, a container port named metrics (9464; the worker also
 //   sdk-metrics on 9465), traces sent to srs-tempo, and every scraped port
 //   and observability flow admitted by the network policies;
+// - alerts can fire and be routed (ADR-035 items 6 to 8): Alertmanager is
+//   deployed (pinned, hardened, persistent) and Prometheus and the Loki ruler
+//   send to it; the rules come from observability/rules/ with a known
+//   severity and a runbook that exists; every build routes as base does; in
+//   staging and production every receiver has an integration; Grafana
+//   evaluates no alerts;
 // - every OpenBao secret a pod injects is readable under its role's policy,
 //   and every secret file a start command reads is injected (BL-184): a
 //   missing grant leaves the pod waiting on its init container.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import YAML from 'yaml';
@@ -71,6 +77,9 @@ const SCRAPERS = [
   { label: 'srs-prometheus', namespace: NAMESPACE, labels: app('srs-prometheus') },
   { label: 'the monitoring namespace', namespace: 'monitoring', labels: app('prometheus') },
 ];
+
+// The routing tree every build must use: base's (ADR-035 item 6).
+const BASE_ROUTE = YAML.parse(readFileSync(join(root, 'infra/k8s/base/observability/alertmanager/alertmanager.yml'), 'utf8')).route;
 
 const targets = ['base', ...readdirSync(join(root, 'infra/k8s/overlays')).map((o) => `overlays/${o}`)];
 const errors = [];
@@ -236,6 +245,56 @@ for (const target of targets) {
     if ((services?.relabel_configs ?? []).some((r) => (r.source_labels ?? []).some((l) => /annotation_prometheus_io_(port|path)/.test(l)))) errors.push(`${target}: job srs-services still reads the port or path annotation`);
     for (const job of ['temporal-server', 'prometheus']) if (!jobs.some((j) => j.job_name === job)) errors.push(`${target}: Prometheus has no ${job} job`);
     if (jobs.some((j) => j.job_name === 'nats-monitoring')) errors.push(`${target}: job nats-monitoring is replaced by the exporter sidecar under srs-services`);
+  }
+  // ADR-035 items 6 to 8: rules that load, an Alertmanager that receives them, and receivers that reach someone.
+  {
+    const named = (kind, name) => docs.find((x) => x.kind === kind && x.metadata.name.endsWith(name));
+    const generated = (prefix) => docs.find((x) => x.kind === 'ConfigMap' && new RegExp(`(^|-)${prefix}(-[a-z0-9]{10})?$`).test(x.metadata.name));
+    const am = named('Deployment', 'srs-alertmanager');
+    if (!am) errors.push(`${target}: Deployment srs-alertmanager is missing`);
+    else {
+      const c = am.spec.template.spec.containers[0];
+      if (!/@sha256:[0-9a-f]{64}$/.test(c.image)) errors.push(`${target}: srs-alertmanager image must be pinned by digest`);
+      if (!c.securityContext?.readOnlyRootFilesystem || c.securityContext?.allowPrivilegeEscalation !== false || !am.spec.template.spec.securityContext?.runAsNonRoot) errors.push(`${target}: srs-alertmanager must run hardened (non-root, read-only root, no privilege escalation)`);
+      const data = am.spec.template.spec.volumes.find((v) => v.name === 'data')?.persistentVolumeClaim?.claimName;
+      if (!data || !docs.some((x) => x.kind === 'PersistentVolumeClaim' && x.metadata.name === data)) errors.push(`${target}: srs-alertmanager must keep silences on a PersistentVolumeClaim`);
+    }
+    if (!named('Service', 'srs-alertmanager')) errors.push(`${target}: Service srs-alertmanager is missing`);
+    if (docs.some((x) => x.kind === 'ConfigMap' && x.metadata.name === 'prometheus-rules')) errors.push(`${target}: the inline prometheus-rules ConfigMap is retired; rules live in observability/rules/`);
+    const prom = YAML.parse(named('ConfigMap', 'prometheus-config')?.data?.['prometheus.yml'] ?? '{}') ?? {};
+    const amTargets = (prom.alerting?.alertmanagers ?? []).flatMap((a) => (a.static_configs ?? []).flatMap((sc) => sc.targets ?? []));
+    if (!amTargets.includes('srs-alertmanager:9093')) errors.push(`${target}: Prometheus does not send alerts to srs-alertmanager:9093`);
+    const loki = YAML.parse(named('ConfigMap', 'srs-loki-config')?.data?.['config.yaml'] ?? '{}') ?? {};
+    if (loki.ruler?.alertmanager_url !== 'http://srs-alertmanager:9093') errors.push(`${target}: the Loki ruler does not send alerts to srs-alertmanager`);
+    const promRules = generated('srs-prometheus-rules');
+    const lokiRules = generated('srs-loki-rules');
+    const mounts = (deploy, cm) => !!cm && (named('Deployment', deploy)?.spec.template.spec.volumes ?? []).some((v) => v.configMap?.name === cm.metadata.name);
+    if (!mounts('srs-prometheus', promRules)) errors.push(`${target}: srs-prometheus does not mount the generated srs-prometheus-rules`);
+    if (!mounts('srs-loki', lokiRules)) errors.push(`${target}: srs-loki does not mount the generated srs-loki-rules`);
+    const SEVERITIES = new Set(['warning', 'critical', 'security', 'none']);
+    for (const cm of [promRules, lokiRules].filter(Boolean)) {
+      for (const [file, text] of Object.entries(cm.data ?? {})) {
+        for (const g of YAML.parse(text)?.groups ?? []) for (const r of g.rules ?? []) {
+          if (!r.alert) continue;
+          if (!SEVERITIES.has(r.labels?.severity)) errors.push(`${target}: ${file} ${r.alert} has severity ${r.labels?.severity ?? '(none)'}, not one of ${[...SEVERITIES].join(', ')}`);
+          const runbook = r.annotations?.runbook;
+          if (!runbook || !existsSync(join(root, runbook))) errors.push(`${target}: ${file} ${r.alert} names runbook ${runbook ?? '(none)'}, which does not exist`);
+        }
+      }
+    }
+    const amConfig = (cm) => YAML.parse(Object.values(cm?.data ?? {})[0] ?? '{}') ?? {};
+    const routing = amConfig(generated('srs-alertmanager-config'));
+    if (!routing.route) errors.push(`${target}: the srs-alertmanager-config ConfigMap has no route`);
+    if (JSON.stringify(routing.route) !== JSON.stringify(BASE_ROUTE)) errors.push(`${target}: Alertmanager routes differently from base; change the route in base and every receivers file together`);
+    if (target === 'overlays/production' || target === 'overlays/staging') {
+      for (const r of routing.receivers ?? []) {
+        if (!Object.keys(r).some((k) => k.endsWith('_configs'))) errors.push(`${target}: Alertmanager receiver ${r.name} has no integration, so its alerts reach nobody`);
+      }
+    }
+    const grafana = named('ConfigMap', 'srs-grafana-provisioning')?.data ?? {};
+    if (Object.keys(grafana).some((k) => k.startsWith('alerting/'))) errors.push(`${target}: Grafana must not provision alert rules or contact points (ADR-035)`);
+    const sources = YAML.parse(grafana['datasources/datasources.yaml'] ?? '{}')?.datasources ?? [];
+    if (!sources.some((d) => d.type === 'alertmanager' && d.url === 'http://srs-alertmanager:9093')) errors.push(`${target}: Grafana has no Alertmanager data source`);
   }
   // OpenBao: injected secrets are readable under the pod's role's policy.
   {

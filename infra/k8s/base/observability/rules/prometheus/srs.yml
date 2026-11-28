@@ -1,0 +1,179 @@
+# The SRS alert rules (ADR-035 items 6 and 7), evaluated by Prometheus.
+# Every metric here is in ADR-035's catalogue and emitted by the build; every
+# runbook annotation names a file in docs/runbooks/. Loaded in Kubernetes by
+# the srs-prometheus-rules configMapGenerator, and mounted as-is by compose.
+groups:
+  - name: srs-services
+    rules:
+      - alert: ServiceHighErrorRate
+        expr: |
+          (
+            sum by (service) (rate(http_server_request_duration_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_request_duration_count[5m]))
+          ) > 0.01
+          and sum by (service) (rate(http_server_request_duration_count[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}: more than 1% of requests fail with 5xx"
+          description: "{{ $value | humanizePercentage }} of requests to {{ $labels.service }} are 5xx (threshold 1%, at least 6 requests a minute)."
+          runbook: docs/runbooks/02-incident-triage.md
+
+      - alert: ApiHighLatency
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_bucket{service="srs-api"}[5m]))) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API p95 latency above 500 ms (NFR-PERF-001)"
+          description: "p95 latency is {{ $value | humanizeDuration }}."
+          runbook: docs/runbooks/02-incident-triage.md
+
+      - alert: ServiceDown
+        expr: up{job="srs-services"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} ({{ $labels.pod }}, {{ $labels.port_name }}) is not answering scrapes"
+          description: "Prometheus cannot scrape {{ $labels.service }} on its {{ $labels.port_name }} port."
+          runbook: docs/runbooks/02-incident-triage.md
+
+      - alert: ApiPodsUnavailable
+        expr: (count(up{job="srs-services",service="srs-api",port_name="metrics"} == 1) or vector(0)) < 2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fewer than two API pods are up"
+          description: "{{ $value }} API pods answer scrapes; at least two are needed to survive the loss of one."
+          runbook: docs/runbooks/01-startup-shutdown.md
+
+  - name: srs-dependencies
+    rules:
+      - alert: DatabaseUnreachable
+        expr: min by (service) (srs_dependency_up{dependency="database"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} cannot reach its database"
+          description: "The readiness check's database query has failed for 2 minutes."
+          runbook: docs/runbooks/02-incident-triage.md
+
+      - alert: DependencyUnreachable
+        expr: min by (service, dependency) (srs_dependency_up{dependency!="database"}) == 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} cannot reach {{ $labels.dependency }}"
+          description: "The readiness check for {{ $labels.dependency }} has failed for 3 minutes."
+          runbook: docs/runbooks/03-integration-outage.md
+
+  - name: srs-events
+    rules:
+      - alert: NatsConsumerLag
+        expr: max by (stream_name, consumer_name) (jetstream_consumer_num_pending) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "JetStream consumer {{ $labels.consumer_name }} is more than 1000 messages behind"
+          description: "{{ $value }} messages pending on {{ $labels.stream_name }} for {{ $labels.consumer_name }}."
+          runbook: docs/runbooks/03-integration-outage.md
+
+      - alert: EventsDeadLettered
+        expr: sum by (service, consumer) (increase(srs_events_consumed_total{outcome="dead_letter"}[10m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.consumer }} gave up on an event"
+          description: "{{ $value }} events stopped retrying in the last 10 minutes; the consumer's ledger holds the failure."
+          runbook: docs/runbooks/03-integration-outage.md
+
+      - alert: EventPublishFailing
+        expr: sum by (service) (increase(srs_events_published_total{outcome="error"}[10m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} is failing to publish events"
+          description: "Publishing has failed for 10 minutes; outboxed events wait for the reconcile loop."
+          runbook: docs/runbooks/03-integration-outage.md
+
+  - name: srs-worker
+    rules:
+      - alert: ReconcileStale
+        expr: |
+          time() - max(srs_worker_reconcile_last_success_timestamp_seconds) > 300
+          or absent(srs_worker_reconcile_last_success_timestamp_seconds)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The worker's reconcile loop has not succeeded for over 5 minutes"
+          description: "Saved reviews, decisions, workflow events and adjustment instructions are not being delivered."
+          runbook: docs/runbooks/04-workflow-recovery.md
+
+      - alert: OutboxBacklogOld
+        expr: max by (outbox, tenant_id) (srs_outbox_oldest_pending_age_seconds) > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The {{ $labels.outbox }} outbox has a row waiting over 15 minutes"
+          description: "Oldest unpublished row is {{ $value | humanizeDuration }} old for tenant {{ $labels.tenant_id }}."
+          runbook: docs/runbooks/03-integration-outage.md
+
+      # Counter name from a scrape of the Temporal SDK 1.25 Prometheus exporter
+      # (no _total suffix): temporal_workflow_failed{namespace,task_queue,workflow_type}.
+      - alert: TemporalWorkflowFailures
+        expr: sum by (workflow_type) (increase(temporal_workflow_failed[10m])) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5 {{ $labels.workflow_type }} workflows failed in 10 minutes"
+          description: "{{ $value }} failures."
+          runbook: docs/runbooks/04-workflow-recovery.md
+
+      - alert: TemporalServerDown
+        expr: up{job="temporal-server"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The Temporal server is not answering scrapes"
+          description: "Reviews keep being saved; the reconcile loop starts and delivers them when Temporal is back."
+          runbook: docs/runbooks/04-workflow-recovery.md
+
+  - name: srs-platform
+    rules:
+      # srs_last_backup_timestamp_seconds is supplied by the platform operator
+      # (adoption checklist A-20). This fires until it is, by design.
+      - alert: BackupStale
+        expr: |
+          time() - max(srs_last_backup_timestamp_seconds) > 90000
+          or absent(srs_last_backup_timestamp_seconds)
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: "No successful database backup in 25 hours, or no backup metric at all"
+          description: "Either the last backup is older than 25 hours, or the backup job reports nothing (A-20)."
+          runbook: docs/runbooks/05-backup-restore.md
+
+      # A dead man's switch: always firing. If the watchdog receiver stops
+      # hearing it, the alerting pipeline itself is down.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Alerting pipeline heartbeat"
+          description: "Always firing. Its absence at the watchdog receiver means Prometheus or Alertmanager is down."
+          runbook: docs/runbooks/02-incident-triage.md

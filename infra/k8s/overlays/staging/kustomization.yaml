@@ -120,5 +120,8 @@ patches:
       spec:
         replicas: 1
     target: { kind: StatefulSet, name: srs-nats }
+components:
+  - ../../components/alertmanager-receivers
+
 resources:
   - ../../base

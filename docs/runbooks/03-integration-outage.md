@@ -28,7 +28,7 @@ to NATS will accumulate in the JetStream stream until the consumer catches up.
 
 ## Scenario B — NATS consumer lag accumulating
 
-Check the consumer lag in Grafana (`NatsConsumerLag` alert threshold: 1000 messages).
+Check the consumer lag in Grafana (`jetstream_consumer_num_pending`; the `NatsConsumerLag` alert fires above 1000 messages for 5 minutes). `EventsDeadLettered` fires when a consumer gives up on an event, and `OutboxBacklogOld` when an outbox row has waited over 15 minutes.
 
 ```bash
 # NATS monitoring endpoint
@@ -89,4 +89,4 @@ After restoring adapter connectivity:
 1. Consumer lag returns to 0 within a few minutes.
 2. No new DLQ messages.
 3. Re-run integration validation from the demo validator: `pnpm demo:validate`.
-4. Check Grafana `IntegrationDeadLetterQueueNonEmpty` alert is resolved.
+4. Check that `EventsDeadLettered`, `NatsConsumerLag` and `OutboxBacklogOld` have resolved in Alertmanager (or Grafana's alert view).

@@ -14,6 +14,8 @@ kind: Kustomization
 #   5. ingress-nginx installed
 #   6. Default StorageClass available for PVCs
 #   7. Temporal schema pre-created (or init container handles it on first deploy)
+#   8. srs-alertmanager-receivers Secret created with keys platform-oncall-url, srs-security-url
+#      and watchdog-url (the alert receivers' webhook URLs, ADR-035; adoption checklist A-3, A-18, A-19)
 
 namespace: revelation-srs
 
@@ -141,6 +143,9 @@ patches:
     target: { kind: Job, name: srs-nats-streams }
   # Pod Disruption Budgets are added in production to protect HA
   # (separate PDB manifests below via additional resources)
+
+components:
+  - ../../components/alertmanager-receivers
 
 resources:
   - ../../base

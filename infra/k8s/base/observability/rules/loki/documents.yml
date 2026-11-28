@@ -1,0 +1,28 @@
+# Log-based alerts for the malware check (ADR-030 item 8, as amended by
+# ADR-035), evaluated by the Loki ruler. The event names are those the
+# document store's observer logs (apps/api/src/platform/documents/document-store.ts,
+# modules/wellbeing/src/documents.ts); app is the pod's app.kubernetes.io/name.
+groups:
+  - name: srs-documents
+    rules:
+      - alert: DocumentMalwareDetected
+        expr: |
+          sum(count_over_time({app=~"srs-api|srs-worker|srs-wellbeing"} | json | event=~"documents.upload.rejected|documents.rescan.infected" [10m])) > 0
+        for: 0m
+        labels:
+          severity: security
+        annotations:
+          summary: "An uploaded or stored document was found infected"
+          description: "The document's content was refused or removed; its metadata and signature are kept."
+          runbook: docs/runbooks/10-document-scanning.md
+
+      - alert: DocumentScannerUnavailable
+        expr: |
+          sum(count_over_time({app=~"srs-api|srs-worker|srs-wellbeing"} | json | event="documents.scanner.unavailable" [10m])) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The malware scanner is refusing uploads"
+          description: "More than 5 uploads in 10 minutes were refused because the scanner could not answer (fail closed)."
+          runbook: docs/runbooks/10-document-scanning.md

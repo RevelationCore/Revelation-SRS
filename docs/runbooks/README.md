@@ -25,7 +25,7 @@ and on-call engineers.
 - Architecture overview: `docs/architecture/`
 - Observability stack: Grafana at `https://grafana.example.com`
 - Trace explorer: Grafana Tempo data source
-- Alert manager: Prometheus alert rules at `infra/prometheus/srs-alerts.yml`
+- Alerts: Prometheus rules in `infra/k8s/base/observability/rules/prometheus/`, Loki rules in `infra/k8s/base/observability/rules/loki/`, routed by Alertmanager (`infra/k8s/base/observability/alertmanager/alertmanager.yml`); see ADR-035
 - Backup scripts: `infra/scripts/backup.sh`, `infra/scripts/restore.sh`
 - Deployment: `infra/k8s/overlays/production/`
 

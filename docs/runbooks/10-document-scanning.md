@@ -29,7 +29,7 @@ Documents stored before scanning existed are marked `pending-scan` by the migrat
 
 ## When an alert fires
 
-The two alert rules are not yet in Grafana (backlog BL-344). Until they are, search Loki for the events below.
+Both alerts are Loki ruler rules (`infra/k8s/base/observability/rules/loki/documents.yml`), routed by Alertmanager: `DocumentMalwareDetected` (severity `security`) to the `srs-security` receiver and the on-call, `DocumentScannerUnavailable` to the on-call. To see the events behind an alert, search Loki for the events below.
 
 **`DocumentMalwareDetected`** (log events `documents.upload.rejected` or `documents.rescan.infected`):
 

@@ -18,6 +18,18 @@ resources:
   - clamav.yaml
   - bff.yaml
 
+# Alert rules and routing (ADR-035): one source, also mounted by compose.
+configMapGenerator:
+  - name: srs-prometheus-rules
+    files:
+      - observability/rules/prometheus/srs.yml
+  - name: srs-loki-rules
+    files:
+      - observability/rules/loki/documents.yml
+  - name: srs-alertmanager-config
+    files:
+      - observability/alertmanager/alertmanager.yml
+
 commonLabels:
   app.kubernetes.io/part-of: revelation-srs
   app.kubernetes.io/managed-by: kustomize
