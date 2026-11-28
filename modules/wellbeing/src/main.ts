@@ -3,6 +3,8 @@ import './telemetry.js';
 
 import { assertNatsCredentials } from '@revelation-srs/auth';
 import { assertDocumentScannerConfig, loadDocumentScannerConfig } from '@revelation-srs/documents';
+import { httpProbe, startDependencyProbes } from '@revelation-srs/telemetry/metrics';
+import { sql } from 'drizzle-orm';
 import pino from 'pino';
 
 import { loadConfig } from './config.js';
@@ -20,6 +22,13 @@ assertDocumentScannerConfig('srs-wellbeing', config.nodeEnv, config.documentScan
 const fastify = await buildApp(config);
 const db      = createWellbeingDb(config.databaseUrl, { statementTimeoutMs: 30_000, idleInTransactionTimeoutMs: 60_000 });
 const consumer = new WellbeingEventConsumer(config.natsUrl, db, log);
+
+// srs_dependency_up (ADR-035): the database as /ready checks it, the event consumer's connection, and the SRS API.
+startDependencyProbes({
+  database: async () => { await db.execute(sql`SELECT 1`); return true; },
+  nats: () => Promise.resolve(consumer.isConnected()),
+  srs_api: httpProbe(`${config.srsApiUrl.replace(/\/$/, '')}/health`),
+});
 
 const shutdown = async (signal: string): Promise<void> => {
   fastify.log.info({ signal }, 'Shutting down wellbeing service');

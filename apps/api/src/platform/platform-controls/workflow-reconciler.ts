@@ -61,6 +61,11 @@ export class WorkflowReconciler {
     return result;
   }
 
+  /** The workflow event outbox's backlog for one tenant (ADR-035 srs_outbox_* gauges). */
+  outboxBacklog(tenantId: string): Promise<{ pending: number; oldestAgeSeconds: number }> {
+    return this.outbox.backlog(tenantId);
+  }
+
   async health(tenantId: string): Promise<WorkflowHealthSummary> {
     return withTenantContext(this.db, tenantId, async (tx) => {
       const instanceCounts = await tx.select({

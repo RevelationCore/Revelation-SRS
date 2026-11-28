@@ -25,6 +25,7 @@ import {
   ReplayPolicy,
 } from 'nats';
 import type { Logger } from 'pino';
+import { recordEventConsumed } from '@revelation-srs/telemetry/metrics';
 
 import type { VleDb } from '../db/client.js';
 import type { SrsAcknowledgementClient } from '../srs-client/acknowledgement-client.js';
@@ -117,6 +118,7 @@ export class VleEventConsumer {
         const envelope = this.jc.decode(msg.data);
         await this.dispatch(envelope, BigInt(msg.seq), deliveryCount + 1);
         msg.ack();
+        recordEventConsumed(consumerNameFor(this.tenantId), 'ok');
       } catch (err) {
         if (deliveryCount + 1 >= this.maxAttempts) {
           // Max attempts exceeded — acknowledge and stop retrying.
@@ -126,12 +128,14 @@ export class VleEventConsumer {
             'VLE consumer: max attempts exceeded — moving to dead-letter',
           );
           msg.ack();
+          recordEventConsumed(consumerNameFor(this.tenantId), 'dead_letter');
         } else {
           this.log.warn(
             { err, subject: msg.subject, seq: msg.seq, attempt: deliveryCount + 1 },
             'VLE consumer: error processing event — scheduling retry',
           );
           msg.nak(30_000); // retry after 30 s
+          recordEventConsumed(consumerNameFor(this.tenantId), 'retry');
         }
       }
     }

@@ -16,6 +16,7 @@ import type { ConsumerMessages, JetStreamClient, JetStreamManager, NatsConnectio
 import { AckPolicy, connect, DeliverPolicy, JSONCodec, ReplayPolicy } from 'nats';
 import { natsConnectOptions } from '@revelation-srs/auth';
 import type { Logger } from 'pino';
+import { recordEventConsumed } from '@revelation-srs/telemetry/metrics';
 
 import type { WellbeingDb, WellbeingTx } from '../db/client.js';
 import { withWellbeingTenantContext } from '../db/client.js';
@@ -112,9 +113,11 @@ export class WellbeingEventConsumer {
         const envelope = this.jc.decode(msg.data);
         await this.dispatch(envelope, BigInt(msg.seq));
         msg.ack();
+        recordEventConsumed(CONSUMER_NAME, 'ok');
       } catch (err) {
         this.log.error({ err, subject: msg.subject, seq: msg.seq }, 'Error processing event — nacking');
         msg.nak(30_000); // retry after 30 s
+        recordEventConsumed(CONSUMER_NAME, 'retry');
       }
     }
   }

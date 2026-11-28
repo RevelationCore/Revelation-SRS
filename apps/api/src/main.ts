@@ -3,9 +3,11 @@ import './telemetry.js';
 
 import { assertNatsCredentials } from '@revelation-srs/auth';
 import { assertDocumentScannerConfig, loadDocumentScannerConfig } from '@revelation-srs/documents';
+import { startDependencyProbes } from '@revelation-srs/telemetry/metrics';
 
 import { assertPublicVerifyIpKey, loadConfig } from './config.js';
 import { buildApp } from './app.js';
+import { apiDependencyProbes } from './routes/health.js';
 
 const config = loadConfig();
 assertNatsCredentials('srs-api', config.nodeEnv);
@@ -20,6 +22,8 @@ try {
 } catch (err) {
   app.log.warn({ err }, 'NATS connection failed - event publishing unavailable until resolved');
 }
+
+startDependencyProbes(apiDependencyProbes(app));
 
 const address = await app.listen({ port: config.port, host: '0.0.0.0' });
 app.log.info({ address }, 'SRS API listening');

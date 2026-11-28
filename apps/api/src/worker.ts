@@ -6,7 +6,9 @@ import { hostname } from 'node:os';
 
 import { assertNatsCredentials } from '@revelation-srs/auth';
 import { assertDocumentScannerConfig, loadDocumentScannerConfig } from '@revelation-srs/documents';
-import { connectWorker, createSrsWorker } from '@revelation-srs/workflow';
+import { recordOutboxBacklog, recordReconcileRun, startDependencyProbes } from '@revelation-srs/telemetry/metrics';
+import { connectWorker, createSrsWorker, installWorkerRuntime } from '@revelation-srs/workflow';
+import { sql } from 'drizzle-orm';
 
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -25,6 +27,8 @@ import { clockNow } from './platform/clock.js';
  * Environment: the API's variables, plus
  *   WORKER_HEALTH_PORT        (default 9466)
  *   RECONCILE_INTERVAL_MS     (default 15000; 0 disables the reconciler)
+ *   METRICS_PORT              (default 9464: the SRS metrics, ADR-035)
+ *   SDK_METRICS_PORT          (default 9465: the Temporal SDK's metrics; 0 turns them off)
  */
 
 const config = loadConfig();
@@ -46,6 +50,8 @@ try {
   app.log.warn({ err }, 'NATS connection failed - workflow events stay in the outbox until resolved');
 }
 
+// Before the first connection: the Temporal runtime is a process-wide singleton.
+const sdkMetricsPort = installWorkerRuntime();
 const connection = await connectWorker(config.temporalAddress);
 const worker = await createSrsWorker({
   connection,
@@ -54,7 +60,24 @@ const worker = await createSrsWorker({
   identity,
   activities: app.reviewActivitiesService.activities(),
 });
-app.log.info({ namespace, taskQueue, identity }, 'Temporal worker created');
+app.log.info({ namespace, taskQueue, identity, sdkMetricsPort }, 'Temporal worker created');
+
+
+/** Sets the srs_outbox_* gauges for every tenant. A failure here is logged, not a failed reconcile. */
+const recordOutboxBacklogs = async (): Promise<void> => {
+  try {
+    for (const tenantId of await app.adjustmentDispatcher.tenantIds()) {
+      const workflow = await app.workflowReconciler.outboxBacklog(tenantId);
+      recordOutboxBacklog('workflow', tenantId, workflow.pending, workflow.oldestAgeSeconds);
+      const adjustments = await app.adjustmentDispatcher.backlog(tenantId);
+      recordOutboxBacklog('adjustment_distribution', tenantId, adjustments.pending, adjustments.oldestAgeSeconds);
+      const delivery = await app.deliveryService.backlog(tenantId);
+      recordOutboxBacklog('delivery', tenantId, delivery.pending, delivery.oldestAgeSeconds);
+    }
+  } catch (err) {
+    app.log.warn({ err }, 'Outbox backlog metrics not updated');
+  }
+};
 
 let lastReconcile: { at: string; ok: boolean; result?: unknown; error?: string } | null = null;
 let reconciling = false;
@@ -88,11 +111,16 @@ const reconcile = async (): Promise<void> => {
       rightToStudy = { warned: rightToStudy.warned + r.warned, alerts: rightToStudy.alerts + r.alerts };
     }
     const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, rightToStudy };
-    lastReconcile = { at: clockNow().toISOString(), ok: true, result };
+    const at = clockNow();
+    lastReconcile = { at: at.toISOString(), ok: true, result };
+    recordReconcileRun('ok', at.getTime() / 1000);
   } catch (err) {
-    lastReconcile = { at: clockNow().toISOString(), ok: false, error: err instanceof Error ? err.message : String(err) };
+    const at = clockNow();
+    lastReconcile = { at: at.toISOString(), ok: false, error: err instanceof Error ? err.message : String(err) };
+    recordReconcileRun('error', at.getTime() / 1000);
     app.log.error({ err }, 'Workflow reconciliation failed');
   } finally {
+    await recordOutboxBacklogs();
     reconciling = false;
   }
 };
@@ -120,9 +148,18 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => shutdown(signal));
 }
 
+const running = worker.run();
+// srs_dependency_up for the worker (ADR-035), once it is polling: Temporal is
+// up while the worker runs, as /ready says.
+const probes = startDependencyProbes({
+  database: async () => { await app.db.execute(sql`SELECT 1`); return true; },
+  nats: () => Promise.resolve(app.eventBus.isConnected()),
+  temporal: () => Promise.resolve(worker.getState() === 'RUNNING'),
+});
 try {
-  await worker.run();
+  await running;
 } finally {
+  probes.stop();
   health.close();
   await connection.close();
   await app.close();

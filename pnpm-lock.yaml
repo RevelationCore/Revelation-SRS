@@ -674,6 +674,9 @@ importers:
 
   packages/documents:
     dependencies:
+      '@revelation-srs/telemetry':
+        specifier: workspace:*
+        version: link:../telemetry
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)

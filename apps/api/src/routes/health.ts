@@ -1,6 +1,7 @@
 import net from 'node:net';
 
 import { fetchWithTimeout } from '@revelation-srs/auth';
+import type { DependencyProbe } from '@revelation-srs/telemetry/metrics';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
@@ -42,6 +43,21 @@ async function jwksCheck(jwksUrl: string): Promise<CheckResult> {
   } catch (err) {
     return { status: 'error', error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/**
+ * The same checks as /ready, for srs_dependency_up (ADR-035): database, nats,
+ * temporal and, when configured, keycloak_jwks.
+ */
+export function apiDependencyProbes(fastify: FastifyInstance): Record<string, DependencyProbe> {
+  return {
+    database: async () => { await fastify.db.execute(sql`SELECT 1`); return true; },
+    nats: () => Promise.resolve(fastify.eventBus.isConnected()),
+    temporal: async () => (await tcpCheck(fastify.config.temporalAddress, 7233)).status === 'ok',
+    ...(fastify.config.keycloakJwksUrl
+      ? { keycloak_jwks: async () => (await jwksCheck(fastify.config.keycloakJwksUrl!)).status === 'ok' }
+      : {}),
+  };
 }
 
 /**

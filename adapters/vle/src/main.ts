@@ -3,6 +3,8 @@ import './telemetry.js';
 
 import { pino } from 'pino';
 import { assertNatsCredentials } from '@revelation-srs/service-client';
+import { httpProbe, startDependencyProbes } from '@revelation-srs/telemetry/metrics';
+import { sql } from 'drizzle-orm';
 
 import { buildApp } from './app.js';
 import { assertVleSrsClientConfig, loadConfig } from './config.js';
@@ -41,6 +43,13 @@ async function main(): Promise<void> {
   } else {
     app.log.warn('VLE_CONSUMER_ENABLED=false — not consuming SRS events');
   }
+
+  // srs_dependency_up (ADR-035). With the consumer off, NATS is not a dependency.
+  startDependencyProbes({
+    database: async () => { await app.vleDb.execute(sql`SELECT 1`); return true; },
+    ...(consumer ? { nats: () => Promise.resolve(consumer?.isConnected() ?? false) } : {}),
+    srs_api: httpProbe(`${config.srsApiUrl.replace(/\/$/, '')}/health`),
+  });
 
   // Re-acknowledge applied-but-unacknowledged adjustments, and re-assert
   // students' VLE accommodations so assessments added since are covered.

@@ -173,9 +173,12 @@ describe('Connected and not-used flows', () => {
       bus.connected = false;
       const f = await fixture('LIB202');
       expect(bus.events.some((e) => e.type === 'srs.delivery.requested')).toBe(false);
+      // The reconcile loop reports the backlog (ADR-035 srs_outbox_*).
+      expect((await ctx.app.deliveryService.backlog(ctx.tenantId)).pending).toBeGreaterThanOrEqual(1);
 
       bus.connected = true;
       expect(await ctx.app.deliveryService.drain()).toBeGreaterThanOrEqual(1);
+      expect(await ctx.app.deliveryService.backlog(ctx.tenantId)).toEqual({ pending: 0, oldestAgeSeconds: 0 });
       expect(bus.events.filter((e) => e.payload['subjectId'] === f.enrolmentId && e.payload['flowCode'] === LIB)).toHaveLength(1);
       bus.events.length = 0;
       await ctx.app.deliveryService.drain();

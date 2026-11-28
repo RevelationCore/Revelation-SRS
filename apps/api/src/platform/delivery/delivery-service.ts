@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   deliveryFlowConfigs,
   deliveryItems,
@@ -405,6 +405,22 @@ export class DeliveryService {
       this.onError(err, { tenantId, stage: 'delivery-dispatch' });
       return 0;
     }
+  }
+
+  /** Connected items not yet published, and the age of the oldest in seconds (ADR-035 srs_outbox_* gauges). */
+  async backlog(tenantId: string): Promise<{ pending: number; oldestAgeSeconds: number }> {
+    const [row] = await withTenantContext(this.db, tenantId, (tx) =>
+      tx.select({
+        pending: sql<number>`count(*)::int`,
+        oldestAgeSeconds: sql<number>`coalesce(extract(epoch from now() - min(${deliveryItems.createdAt})), 0)::float8`,
+      }).from(deliveryItems).where(and(
+        eq(deliveryItems.tenantId, tenantId as Uuid),
+        eq(deliveryItems.fulfilmentModeCode, 'connected'),
+        eq(deliveryItems.statusCode, 'pending'),
+        isNull(deliveryItems.requestPublishedAt),
+      )),
+    );
+    return { pending: row?.pending ?? 0, oldestAgeSeconds: row?.oldestAgeSeconds ?? 0 };
   }
 
   async drain(): Promise<number> {

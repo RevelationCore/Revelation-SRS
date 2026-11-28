@@ -413,6 +413,10 @@ describe('recovery', () => {
     await startReview();
     const after = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM workflow_event_outbox WHERE published_at IS NULL`);
     expect(after.n).toBeGreaterThan(before.n);
+    // The reconcile loop reports the same backlog, with its age (ADR-035 srs_outbox_*).
+    const backlog = await ctx.app.workflowReconciler.outboxBacklog(ctx.tenantId);
+    expect(backlog.pending).toBeGreaterThanOrEqual(1);
+    expect(backlog.oldestAgeSeconds).toBeGreaterThanOrEqual(0);
   });
 });
 

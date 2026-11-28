@@ -89,14 +89,14 @@ export default [
   },
   // Connectors stay independently replaceable (ADR-032): the only workspace
   // packages they import at runtime are leaf packages with no workspace
-  // dependencies: the client package, and the telemetry bootstrap every
-  // service runs (ADR-035).
+  // dependencies: the client package, and the telemetry bootstrap and
+  // metrics helpers every service uses (ADR-035).
   {
     files: ['adapters/*/src/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [{
-          regex: '^@revelation-srs/(?!service-client$|telemetry$|domain$)',
+          regex: '^@revelation-srs/(?!service-client$|telemetry(/metrics)?$|domain$)',
           message: 'Connectors import only @revelation-srs/service-client, @revelation-srs/telemetry (and domain types); see ADR-032 and ADR-035.',
         }],
       }],

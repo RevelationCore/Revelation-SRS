@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { recordDocumentScan } from '@revelation-srs/telemetry/metrics';
 
 import {
   DocumentRejectedError,
@@ -70,6 +71,20 @@ export function createDocumentStore<TSchema extends Record<string, unknown>, H e
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const allowed  = options.allowedMimeTypes ?? DEFAULT_ALLOWED_MIME_TYPES;
 
+  // Every scan, upload or rescan, is counted (ADR-035: srs_documents_scan_total and _duration_seconds).
+  const scan: DocumentScanner['scan'] = async (content, signal) => {
+    const started = process.hrtime.bigint();
+    const seconds = () => Number(process.hrtime.bigint() - started) / 1e9;
+    try {
+      const verdict = await scanner.scan(content, signal);
+      recordDocumentScan(verdict.verdict, seconds());
+      return verdict;
+    } catch (err) {
+      recordDocumentScan('error', seconds());
+      throw err;
+    }
+  };
+
   const checked = (input: UploadInput): string => {
     if (input.content.byteLength > maxBytes) throw new DocumentTooLargeError(input.content.byteLength, maxBytes);
     if (!allowed.has(input.mimeType)) throw new DocumentTypeNotAllowedError(input.mimeType);
@@ -82,7 +97,7 @@ export function createDocumentStore<TSchema extends Record<string, unknown>, H e
       const started = Date.now(); // clock:allow — scan duration only
       let verdict;
       try {
-        verdict = await scanner.scan(input.content, AbortSignal.timeout(10 * 60_000));
+        verdict = await scan(input.content, AbortSignal.timeout(10 * 60_000));
       } catch (err) {
         if (err instanceof DocumentScannerUnavailableError) {
           observer.scannerUnavailable({ tenantId: input.tenantId, ownerService: input.ownerService, cause: err.cause });
@@ -140,7 +155,7 @@ export function createDocumentStore<TSchema extends Record<string, unknown>, H e
           if (doc.content === null) { failedIds.add(doc.id); summary.failed++; continue; }
           let verdict;
           try {
-            verdict = await scanner.scan(doc.content, AbortSignal.timeout(10 * 60_000));
+            verdict = await scan(doc.content, AbortSignal.timeout(10 * 60_000));
           } catch {
             failedIds.add(doc.id); summary.failed++; continue;
           }

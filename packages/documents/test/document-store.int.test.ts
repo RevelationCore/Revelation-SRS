@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { startTelemetry, type Telemetry } from '@revelation-srs/telemetry';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -41,14 +42,18 @@ let container: StartedPostgreSqlContainer;
 let client:    ReturnType<typeof postgres>;
 let db:        ReturnType<typeof drizzle<{ documents: typeof documents; documentAccessLog: typeof documentAccessLog }>>;
 let events:    Array<{ kind: string; [k: string]: unknown }>;
+const metricsPort = 22000 + Math.floor(Math.random() * 1000);
+let telemetry: Telemetry;
 
 beforeAll(async () => {
+  // Before the first scan: the metrics helpers bind to the provider global at first use.
+  telemetry = startTelemetry({ serviceName: 'srs-documents-test', metricsPort, otlpEndpoint: '' });
   container = await new PostgreSqlContainer('postgres:16-alpine').withDatabase('documents_test').start();
   client    = postgres(container.getConnectionUri(), { max: 5 });
   db        = drizzle(client, { schema: { documents, documentAccessLog } });
   await client.unsafe(await readFile(join(__dirname, 'fixtures/schema.sql'), 'utf8'));
 }, 120_000);
-afterAll(async () => { await client.end(); await container.stop(); });
+afterAll(async () => { await client.end(); await container.stop(); await telemetry.shutdown(); });
 beforeEach(() => { events = []; });
 
 const observer: DocumentSecurityObserver = {
@@ -207,5 +212,24 @@ describe('rescanning documents stored before scanning (ADR-030 item 11)', () => 
     expect(summary.failed).toBeGreaterThanOrEqual(1);
     const [row] = await db.select().from(documents).where(sql`id = ${doc.documentId}`);
     expect(row!.statusCode).toBe('pending-scan');
+  });
+});
+
+describe('scan metrics (ADR-035)', () => {
+  const scanCount = async (outcome: string): Promise<number> => {
+    const body = await (await fetch(`http://127.0.0.1:${metricsPort}/metrics`)).text();
+    const line = body.split('\n').find((l) => l.startsWith('srs_documents_scan_total{') && l.includes(`outcome="${outcome}"`));
+    return line ? Number(line.split(' ').pop()) : 0;
+  };
+
+  it('counts every scan by outcome, the scanner failing included', async () => {
+    const before = { clean: await scanCount('clean'), infected: await scanCount('infected'), error: await scanCount('error') };
+    const store = storeWith(new FakeScanner());
+    await store.scanUpload(upload('metrics-1', 'fine'));
+    await expect(store.scanUpload(upload('metrics-2', 'EICAR'))).rejects.toBeInstanceOf(DocumentRejectedError);
+    await expect(storeWith(new RejectingScanner()).scanUpload(upload('metrics-3', 'fine'))).rejects.toBeInstanceOf(DocumentScannerUnavailableError);
+    expect(await scanCount('clean')).toBe(before.clean + 1);
+    expect(await scanCount('infected')).toBe(before.infected + 1);
+    expect(await scanCount('error')).toBe(before.error + 1);
   });
 });

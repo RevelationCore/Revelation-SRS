@@ -98,6 +98,28 @@ export class AdjustmentDistributionDispatcher {
     });
   }
 
+  /**
+   * Connected instructions not yet published (requests and withdrawals), and
+   * the age of the oldest in seconds (ADR-035 srs_outbox_* gauges).
+   */
+  async backlog(tenantId: string): Promise<{ pending: number; oldestAgeSeconds: number }> {
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const d = adjustmentDistributions;
+      const [row] = await tx
+        .select({
+          pending: sql<number>`count(*)::int`,
+          oldestAgeSeconds: sql<number>`coalesce(extract(epoch from now() - min(case when ${d.statusCode} = 'pending' then ${d.createdAt} else coalesce(${d.withdrawalRequestedAt}, ${d.updatedAt}) end)), 0)::float8`,
+        })
+        .from(d)
+        .where(and(
+          eq(d.tenantId, tenantId as Uuid),
+          eq(d.fulfilmentModeCode, 'connected'),
+          sql`((${d.statusCode} = 'pending' and ${d.requestPublishedAt} is null) or (${d.statusCode} = 'withdrawal-requested' and ${d.withdrawalPublishedAt} is null))`,
+        ));
+      return { pending: row?.pending ?? 0, oldestAgeSeconds: row?.oldestAgeSeconds ?? 0 };
+    });
+  }
+
   async #publishRequests(tenantId: string): Promise<number> {
     return withTenantContext(this.db, tenantId, async (tx) => {
       const due = await tx

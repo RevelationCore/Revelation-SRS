@@ -5,6 +5,7 @@ import type { DomainEventEnvelope, DataClassification } from '@revelation-srs/do
 import type { JetStreamClient, NatsConnection, MsgHdrs } from 'nats';
 import { connect, JSONCodec, headers as natsHeaders } from 'nats';
 import { natsConnectOptions } from '@revelation-srs/auth';
+import { recordEventPublished } from '@revelation-srs/telemetry/metrics';
 
 import { clockNow } from '../clock.js';
 
@@ -75,9 +76,12 @@ export class IntegrationBusPublisher {
     payload:            TPayload,
     options:            PublishOptions = {},
   ): Promise<void> {
-    if (!this.js) throw new Error('IntegrationBusPublisher is not connected');
     if (options.subjectSuffix !== undefined && !SUBJECT_TOKEN.test(options.subjectSuffix)) {
       throw new Error(`Invalid subject suffix '${options.subjectSuffix}'`);
+    }
+    if (!this.js) {
+      recordEventPublished(type, 'error');
+      throw new Error('IntegrationBusPublisher is not connected');
     }
     const subject = options.subjectSuffix ? `${type}.${options.subjectSuffix}` : type;
 
@@ -105,9 +109,15 @@ export class IntegrationBusPublisher {
     });
 
     // msgID lets JetStream drop duplicates inside its de-duplication window.
-    await this.js.publish(subject, this.jc.encode(envelope), {
-      headers: hdrs,
-      ...(options.eventId ? { msgID: options.eventId } : {}),
-    });
+    try {
+      await this.js.publish(subject, this.jc.encode(envelope), {
+        headers: hdrs,
+        ...(options.eventId ? { msgID: options.eventId } : {}),
+      });
+    } catch (err) {
+      recordEventPublished(subject, 'error');
+      throw err;
+    }
+    recordEventPublished(subject, 'ok');
   }
 }

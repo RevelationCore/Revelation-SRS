@@ -81,6 +81,18 @@ export class WorkflowEventOutbox {
     return rows[0]?.n ?? 0;
   }
 
+  /** Rows not yet published, and the age of the oldest in seconds (ADR-035 srs_outbox_* gauges). */
+  async backlog(tenantId: string): Promise<{ pending: number; oldestAgeSeconds: number }> {
+    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx.select({
+        pending: sql<number>`count(*)::int`,
+        oldestAgeSeconds: sql<number>`coalesce(extract(epoch from now() - min(${workflowEventOutbox.createdAt})), 0)::float8`,
+      }).from(workflowEventOutbox)
+        .where(and(eq(workflowEventOutbox.tenantId, tenantId as Uuid), isNull(workflowEventOutbox.publishedAt))),
+    );
+    return { pending: rows[0]?.pending ?? 0, oldestAgeSeconds: rows[0]?.oldestAgeSeconds ?? 0 };
+  }
+
   async #drainTenant(tenantId: string, limit: number): Promise<number> {
     const due = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.select({ id: workflowEventOutbox.id }).from(workflowEventOutbox)

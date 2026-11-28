@@ -11,6 +11,7 @@ import type {
   StudentStatusChangedV1Payload,
 } from '@revelation-srs/domain';
 import type { Logger } from 'pino';
+import { recordVleInstruction, type VleAction } from '@revelation-srs/telemetry/metrics';
 
 import type { VleTx } from '../db/client.js';
 import type { SrsAcknowledgementClient } from '../srs-client/acknowledgement-client.js';
@@ -29,6 +30,7 @@ import { handleModuleResultRatified } from './f-vle-sis-01/handlers.js';
 import {
   handleDistributionRequested,
   handleDistributionWithdrawalRequested,
+  type InstructionOutcome,
 } from './f-sis-vle-02/handlers.js';
 import { handlePersonMerged, handlePersonUnmerged } from './person-merge.js';
 
@@ -130,17 +132,17 @@ export async function routeToHandler(
       return 'handled';
 
     case 'srs.adjustment.distribution-requested':
-      await handleDistributionRequested(
+      await countInstruction('apply', () => handleDistributionRequested(
         envelope as DomainEventEnvelope<AdjustmentDistributionRequestedV1Payload>,
         ctx,
-      );
+      ));
       return 'handled';
 
     case 'srs.adjustment.distribution-withdrawal-requested':
-      await handleDistributionWithdrawalRequested(
+      await countInstruction('withdraw', () => handleDistributionWithdrawalRequested(
         envelope as DomainEventEnvelope<AdjustmentDistributionWithdrawalRequestedV1Payload>,
         ctx,
-      );
+      ));
       return 'handled';
 
     case 'srs.person.merged':
@@ -155,4 +157,20 @@ export async function routeToHandler(
       log.debug(safeLogContext, 'VLE consumer: unhandled subject — skipping');
       return 'skipped';
   }
+}
+
+/**
+ * Counts an adjustment instruction (srs_vle_instructions_total, ADR-035): the
+ * handler's own outcome ('ok', or 'failed' when it reported a failure to the
+ * SRS), or 'retry' when it threw and the message will be redelivered.
+ */
+async function countInstruction(action: VleAction, handle: () => Promise<InstructionOutcome>): Promise<void> {
+  let outcome: InstructionOutcome;
+  try {
+    outcome = await handle();
+  } catch (err) {
+    recordVleInstruction(action, 'retry');
+    throw err;
+  }
+  if (outcome !== 'skipped') recordVleInstruction(action, outcome);
 }

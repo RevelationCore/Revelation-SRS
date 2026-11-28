@@ -202,6 +202,10 @@ describe('distribution-requested instructions', () => {
     expect(eventsOf(REQUESTED)).toHaveLength(0);
     const [before] = await listDistributions(adjustmentId);
     expect(before!.requestPublishedAt).toBeNull();
+    // The reconcile loop reports the backlog (ADR-035 srs_outbox_*).
+    const due = await ctx.app.adjustmentDispatcher.backlog(ctx.tenantId);
+    expect(due.pending).toBeGreaterThanOrEqual(1);
+    expect(due.oldestAgeSeconds).toBeGreaterThanOrEqual(0);
 
     bus.connected = true;
     const drained = await ctx.app.adjustmentDispatcher.drain();
@@ -211,6 +215,7 @@ describe('distribution-requested instructions', () => {
 
     const [after] = await listDistributions(adjustmentId);
     expect(after!.requestPublishedAt).not.toBeNull();
+    expect((await ctx.app.adjustmentDispatcher.backlog(ctx.tenantId)).pending).toBe(0);
 
     // Nothing is sent twice once stamped.
     bus.events.length = 0;
@@ -367,9 +372,11 @@ describe('Withdrawal on expiry', () => {
     await expire(adjustmentId);
     const [due] = await listDistributions(adjustmentId);
     expect(due).toMatchObject({ statusCode: 'withdrawal-requested', withdrawalPublishedAt: null });
+    expect((await ctx.app.adjustmentDispatcher.backlog(ctx.tenantId)).pending).toBeGreaterThanOrEqual(1);
 
     bus.connected = true;
     await ctx.app.adjustmentDispatcher.drain();
+    expect((await ctx.app.adjustmentDispatcher.backlog(ctx.tenantId)).pending).toBe(0);
     expect(eventsOf(WITHDRAWAL).filter((e) => e.payload['adjustmentId'] === adjustmentId)).toHaveLength(1);
     const [sent] = await listDistributions(adjustmentId);
     expect(sent!.withdrawalPublishedAt).not.toBeNull();
