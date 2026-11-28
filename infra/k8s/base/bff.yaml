@@ -40,6 +40,7 @@ spec:
         app.kubernetes.io/name: srs-admin-bff
         app.kubernetes.io/component: bff
       annotations:
+        prometheus.io/scrape: "true"
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/role: "srs-admin-bff"
         # The BFF's own database role (srs_bff: the bff schema only).
@@ -86,10 +87,15 @@ spec:
           image: ghcr.io/revelation-srs/bff:latest
           imagePullPolicy: IfNotPresent
           ports:
+            - name: metrics
+              containerPort: 9464
             - name: http
               containerPort: 3010
               protocol: TCP
           env:
+            # Traces to Tempo (ADR-035); metrics are scraped from the metrics port.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://srs-tempo:4318
             - name: NODE_ENV
               value: production
             - name: PORT
@@ -194,6 +200,7 @@ spec:
         app.kubernetes.io/name: srs-portal-bff
         app.kubernetes.io/component: bff
       annotations:
+        prometheus.io/scrape: "true"
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/role: "srs-portal-bff"
         # The BFF's own database role (srs_bff: the bff schema only).
@@ -240,10 +247,15 @@ spec:
           image: ghcr.io/revelation-srs/bff:latest
           imagePullPolicy: IfNotPresent
           ports:
+            - name: metrics
+              containerPort: 9464
             - name: http
               containerPort: 3010
               protocol: TCP
           env:
+            # Traces to Tempo (ADR-035); metrics are scraped from the metrics port.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://srs-tempo:4318
             - name: NODE_ENV
               value: production
             - name: PORT

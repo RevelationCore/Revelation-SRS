@@ -40,7 +40,11 @@ data:
             - targets: []   # configure alertmanager endpoint in overlay
 
     scrape_configs:
-      - job_name: srs-api
+      # Every SRS pod annotated prometheus.io/scrape, on each container port
+      # named metrics or sdk-metrics (ADR-035 item 5): one target per port, so
+      # the worker's SRS and Temporal SDK metrics are separate targets, and
+      # the NATS exporter sidecar is scraped as service=srs-nats.
+      - job_name: srs-services
         kubernetes_sd_configs:
           - role: pod
             namespaces:
@@ -49,27 +53,25 @@ data:
           - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
             action: keep
             regex: "true"
-          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
-            action: replace
-            target_label: __metrics_path__
-            regex: (.+)
-          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
-            action: replace
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: metrics|sdk-metrics
           - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
             target_label: service
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
           - source_labels: [__meta_kubernetes_namespace]
             target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            target_label: port_name
 
-      - job_name: nats-monitoring
-        static_configs:
-          - targets: [srs-nats:8222]
-
-      - job_name: temporal-metrics
+      - job_name: temporal-server
         static_configs:
           - targets: [srs-temporal:9090]
+
+      - job_name: prometheus
+        static_configs:
+          - targets: [localhost:9090]
 
 ---
 # ── Prometheus — Alert Rules ──────────────────────────────────────────────────

@@ -11,6 +11,10 @@
 //   the service's source compiles to (src/<name>.ts -> dist/<name>.js);
 // - in production, NATS runs at least 3 nodes and SRS_EVENTS has as many
 //   replicas;
+// - every service is scraped by port name (ADR-035 item 5): pods annotated
+//   for scraping, a container port named metrics (9464; the worker also
+//   sdk-metrics on 9465), traces sent to srs-tempo, and every scraped port
+//   and observability flow admitted by the network policies;
 // - every OpenBao secret a pod injects is readable under its role's policy,
 //   and every secret file a start command reads is injected (BL-184): a
 //   missing grant leaves the pod waiting on its init container.
@@ -26,6 +30,48 @@ const SOURCE = {
   'srs-attendance': 'modules/attendance', 'srs-vle-adapter': 'adapters/vle', 'srs-admin': null, 'srs-portal': null,
   'srs-admin-bff': 'apps/bff', 'srs-portal-bff': 'apps/bff',
 };
+
+// ── NetworkPolicy evaluation (ADR-035 item 5) ───────────────────────────────
+// Enough of the NetworkPolicy semantics for this repository's policies:
+// matchLabels and In expressions, pod and namespace selectors, port numbers.
+const NAMESPACE = 'revelation-srs';
+function selects(selector, labels) {
+  if (!selector) return false;
+  for (const [k, v] of Object.entries(selector.matchLabels ?? {})) if (labels[k] !== v) return false;
+  for (const e of selector.matchExpressions ?? []) {
+    if (e.operator === 'In' && !e.values.includes(labels[e.key])) return false;
+    if (e.operator === 'Exists' && !(e.key in labels)) return false;
+  }
+  return true;
+}
+function peerAdmits(peer, from, policyNamespace) {
+  const nsLabels = { 'kubernetes.io/metadata.name': from.namespace };
+  if (peer.ipBlock) return false;
+  if (peer.namespaceSelector && !selects(peer.namespaceSelector, nsLabels)) return false;
+  if (!peer.namespaceSelector && from.namespace !== policyNamespace) return false;
+  if (peer.podSelector && !selects(peer.podSelector, from.labels)) return false;
+  return true;
+}
+const portMatches = (ports, port) => !ports || ports.some((p) => p.port === port);
+/** Is ingress to pods with `to` labels on `port` admitted from `from`? */
+function ingressAllowed(policies, to, port, from) {
+  return policies.some((p) => (p.spec.policyTypes ?? ['Ingress']).includes('Ingress') && selects(p.spec.podSelector, to)
+    && (p.spec.ingress ?? []).some((r) => portMatches(r.ports, port) && (!r.from || r.from.some((f) => peerAdmits(f, from, p.metadata.namespace)))));
+}
+/** Is egress from pods with `from` labels to `to` on `port` admitted (true when no policy restricts their egress)? */
+function egressAllowed(policies, from, to, port, namespace) {
+  const restricting = policies.filter((p) => (p.spec.policyTypes ?? []).includes('Egress') && selects(p.spec.podSelector, from));
+  if (restricting.length === 0) return true;
+  return restricting.some((p) => (p.spec.egress ?? []).some((r) => portMatches(r.ports, port)
+    && (!r.to || r.to.some((t) => peerAdmits(t, { namespace, labels: to }, p.metadata.namespace)))));
+}
+const app = (name) => ({ 'app.kubernetes.io/name': name });
+const METRICS_SERVICES = ['srs-api', 'srs-worker', 'srs-wellbeing', 'srs-attendance', 'srs-vle-adapter', 'srs-admin-bff', 'srs-portal-bff'];
+const SCRAPERS = [
+  { label: 'srs-prometheus', namespace: NAMESPACE, labels: app('srs-prometheus') },
+  { label: 'the monitoring namespace', namespace: 'monitoring', labels: app('prometheus') },
+];
+
 const targets = ['base', ...readdirSync(join(root, 'infra/k8s/overlays')).map((o) => `overlays/${o}`)];
 const errors = [];
 
@@ -128,6 +174,68 @@ for (const target of targets) {
     for (const app of ['admin', 'portal']) {
       if (!docs.some((x) => x.kind === 'Deployment' && x.metadata.name.endsWith(`srs-${app}-bff`))) errors.push(`${target}: Deployment srs-${app}-bff is missing`);
     }
+  }
+  // ADR-035 item 5: scraping by port name, traces to Tempo, and the policies that let both through.
+  {
+    const policies = docs.filter((x) => x.kind === 'NetworkPolicy');
+    const named = (kind, name) => docs.find((x) => x.kind === kind && x.metadata.name.endsWith(name));
+    const namespace = docs.find((x) => x.kind === 'Deployment')?.metadata.namespace ?? NAMESPACE;
+    // A pod's labels as built (overlays add common labels to pods and selectors alike).
+    const workloads = docs.filter((x) => ['Deployment', 'StatefulSet', 'DaemonSet'].includes(x.kind));
+    const common = Object.fromEntries(Object.entries(workloads[0]?.spec.template.metadata.labels ?? {}).filter(([k]) => k !== 'app.kubernetes.io/name' && k !== 'app.kubernetes.io/component'));
+    const labelsOf = (name) => workloads.find((w) => w.spec.template.metadata.labels?.['app.kubernetes.io/name'] === name)?.spec.template.metadata.labels ?? { ...common, ...app(name) };
+    const inNs = (name) => ({ namespace, labels: labelsOf(name) });
+    const scrapers = [{ ...SCRAPERS[0], namespace, labels: labelsOf('srs-prometheus') }, SCRAPERS[1]];
+    const scraped = [];
+    for (const name of METRICS_SERVICES) {
+      const d = named('Deployment', name);
+      if (!d) continue;
+      const pod = d.spec.template;
+      const ann = pod.metadata?.annotations ?? {};
+      if (ann['prometheus.io/scrape'] !== 'true') errors.push(`${target}: ${name} is not annotated prometheus.io/scrape: "true"`);
+      for (const k of ['prometheus.io/port', 'prometheus.io/path']) if (k in ann) errors.push(`${target}: ${name} sets ${k}; Prometheus discovers the port by name`);
+      const ports = pod.spec.containers.flatMap((c) => c.ports ?? []);
+      const want = name === 'srs-worker' ? [['metrics', 9464], ['sdk-metrics', 9465]] : [['metrics', 9464]];
+      for (const [portName, port] of want) {
+        if (!ports.some((p) => p.name === portName && p.containerPort === port)) errors.push(`${target}: ${name} has no container port ${portName} on ${port}`);
+        scraped.push([name, pod.metadata.labels, port]);
+      }
+      const env = pod.spec.containers.flatMap((c) => c.env ?? []);
+      if (!env.some((e) => e.name === 'OTEL_EXPORTER_OTLP_ENDPOINT' && e.value === 'http://srs-tempo:4318')) errors.push(`${target}: ${name} must set OTEL_EXPORTER_OTLP_ENDPOINT=http://srs-tempo:4318`);
+      if (env.some((e) => e.name === 'OTEL_SERVICE_NAME')) errors.push(`${target}: ${name} sets OTEL_SERVICE_NAME, which no service reads (the name is fixed in code)`);
+      if (!egressAllowed(policies, pod.metadata.labels, labelsOf('srs-tempo'), 4318, namespace)) errors.push(`${target}: ${name} may not send traces to srs-tempo:4318`);
+      if (!ingressAllowed(policies, labelsOf('srs-tempo'), 4318, inNs(name))) errors.push(`${target}: srs-tempo does not admit traces from ${name}`);
+    }
+    const nats = named('StatefulSet', 'srs-nats');
+    const exporter = nats?.spec.template.spec.containers.find((c) => (c.ports ?? []).some((p) => p.name === 'metrics' && p.containerPort === 7777));
+    if (!exporter) errors.push(`${target}: srs-nats has no exporter sidecar with port metrics on 7777`);
+    else {
+      if (!/@sha256:[0-9a-f]{64}$/.test(exporter.image)) errors.push(`${target}: the NATS exporter image must be pinned by digest, not ${exporter.image}`);
+      if (nats.spec.template.metadata?.annotations?.['prometheus.io/scrape'] !== 'true') errors.push(`${target}: srs-nats is not annotated prometheus.io/scrape: "true"`);
+      scraped.push(['srs-nats', nats.spec.template.metadata.labels, 7777]);
+    }
+    scraped.push(['srs-temporal', labelsOf('srs-temporal'), 9090]);
+    for (const [name, labels, port] of scraped) {
+      for (const s of scrapers) if (!ingressAllowed(policies, labels, port, s)) errors.push(`${target}: ${name} does not admit ${s.label} on ${port}`);
+    }
+    const flows = [
+      ['srs-grafana', 'srs-prometheus', 9090], ['srs-grafana', 'srs-loki', 3100], ['srs-grafana', 'srs-tempo', 3200], ['srs-grafana', 'srs-alertmanager', 9093],
+      ['srs-promtail', 'srs-loki', 3100], ['srs-prometheus', 'srs-alertmanager', 9093], ['srs-loki', 'srs-alertmanager', 9093],
+    ];
+    for (const [from, to, port] of flows) {
+      if (!ingressAllowed(policies, labelsOf(to), port, inNs(from))) errors.push(`${target}: ${to} does not admit ${from} on ${port}`);
+    }
+    const prom = named('ConfigMap', 'prometheus-config')?.data?.['prometheus.yml'];
+    const jobs = prom ? YAML.parse(prom).scrape_configs ?? [] : [];
+    const services = jobs.find((j) => j.job_name === 'srs-services');
+    const keepsPorts = (services?.relabel_configs ?? []).some((r) => r.action === 'keep' && (r.source_labels ?? []).includes('__meta_kubernetes_pod_container_port_name') && /metrics\|sdk-metrics|sdk-metrics\|metrics/.test(r.regex ?? ''));
+    if (!services || !keepsPorts) errors.push(`${target}: Prometheus needs job srs-services keeping container ports named metrics or sdk-metrics`);
+    for (const label of ['service', 'pod', 'namespace', 'port_name']) {
+      if (!(services?.relabel_configs ?? []).some((r) => r.target_label === label)) errors.push(`${target}: job srs-services does not set the ${label} label`);
+    }
+    if ((services?.relabel_configs ?? []).some((r) => (r.source_labels ?? []).some((l) => /annotation_prometheus_io_(port|path)/.test(l)))) errors.push(`${target}: job srs-services still reads the port or path annotation`);
+    for (const job of ['temporal-server', 'prometheus']) if (!jobs.some((j) => j.job_name === job)) errors.push(`${target}: Prometheus has no ${job} job`);
+    if (jobs.some((j) => j.job_name === 'nats-monitoring')) errors.push(`${target}: job nats-monitoring is replaced by the exporter sidecar under srs-services`);
   }
   // OpenBao: injected secrets are readable under the pod's role's policy.
   {

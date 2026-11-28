@@ -105,6 +105,8 @@ spec:
       labels:
         app.kubernetes.io/name: srs-nats
         app.kubernetes.io/component: messaging
+      annotations:
+        prometheus.io/scrape: "true"
     spec:
       securityContext:
         runAsNonRoot: true
@@ -163,6 +165,34 @@ spec:
               port: monitor
             initialDelaySeconds: 5
             periodSeconds: 10
+        # Turns the monitoring endpoint into Prometheus metrics (ADR-035 item 5),
+        # including jetstream_consumer_num_pending for the consumer-lag alert.
+        # Prometheus scrapes this port by its name; 8222 stays in the pod.
+        - name: metrics-exporter
+          image: natsio/prometheus-nats-exporter:0.17.3@sha256:26c826662ac8424597cc9bdf89ea5b606eb66e3c11db9b1215c27d2076bbb01b
+          imagePullPolicy: IfNotPresent
+          args: [-varz, -jsz=all, -port, "7777", http://localhost:8222]
+          ports:
+            - name: metrics
+              containerPort: 7777
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 30
       volumes:
         - name: config
           configMap:

@@ -44,6 +44,17 @@ services:
       timeout:  5s
       retries:  10
 
+  # The same exporter the Kubernetes NATS pods run as a sidecar (ADR-035), so
+  # the JetStream consumer-lag metric exists locally too.
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:0.17.3@sha256:26c826662ac8424597cc9bdf89ea5b606eb66e3c11db9b1215c27d2076bbb01b
+    container_name: srs-nats-exporter
+    restart: unless-stopped
+    command: ["-varz", "-jsz=all", "-port", "7777", "http://nats:8222"]
+    depends_on:
+      nats:
+        condition: service_healthy
+
   # ── ClamAV (optional, profile `scanner`; ADR-030) ─────────────────────────────
   # For the live scanning test and for trying real scanning locally:
   #   docker compose -f infra/compose/docker-compose.yml --profile scanner up -d clamav
@@ -84,6 +95,7 @@ services:
       - --db-filename=/home/temporal/temporal.db
       - --namespace=srs-local
       - --ui-port=8233
+      - --metrics-port=9090   # scraped as temporal-server (ADR-035); applies when the container is recreated
     ports:
       - "7233:7233"   # gRPC frontend
       - "8233:8233"   # Web UI

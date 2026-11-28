@@ -44,14 +44,14 @@ spec:
                 values: [srs-wellbeing, srs-attendance, srs-vle-adapter, srs-admin-bff, srs-portal-bff]
       ports:
         - port: 3000
-    # From Prometheus scraping
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-      ports:
-        - port: 9464
   egress:
+    # Traces to Tempo (ADR-035)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 4318
     # To the malware scanner (ADR-030)
     - to:
         - podSelector:
@@ -172,15 +172,16 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/name: srs-worker
+  # Ingress: only the scrape ports, in allow-scrape-srs-services.
   policyTypes: [Ingress, Egress]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-      ports:
-        - port: 9465
   egress:
+    # Traces to Tempo (ADR-035)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 4318
     # To the malware scanner (ADR-030)
     - to:
         - podSelector:
@@ -253,13 +254,16 @@ spec:
               app.kubernetes.io/name: srs-nats
       ports:
         - port: 6222
-    # Prometheus monitoring
+    # Prometheus: the exporter sidecar (ADR-035). 8222 stays inside the pod.
     - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-prometheus
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
       ports:
-        - port: 8222
+        - port: 7777
 
 ---
 # ── Attendance module: accept ingress from API only ───────────────────────────
@@ -337,7 +341,11 @@ spec:
               app.kubernetes.io/name: srs-temporal-ui
       ports:
         - port: 7233
+    # Prometheus (ADR-035)
     - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-prometheus
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
@@ -488,3 +496,124 @@ spec:
       ports:
         - port: 3010
 
+---
+# ── Metrics: every SRS service's metrics ports (ADR-035 item 5) ───────────────
+# The in-namespace Prometheus, and an external one in the monitoring
+# namespace, scrape 9464 (metrics) on each service and 9465 (sdk-metrics) on
+# the worker. Neither port is a Service port, so no Ingress can route to them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-scrape-srs-services
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [srs-api, srs-worker, srs-wellbeing, srs-attendance, srs-vle-adapter, srs-admin-bff, srs-portal-bff]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-prometheus
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 9464
+        - port: 9465
+
+---
+# ── Observability stack: its own traffic (ADR-035 item 5) ─────────────────────
+# default-deny-ingress covers these pods too; without these, Grafana has no
+# data sources, logs and traces are dropped, and no alert reaches Alertmanager.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-prometheus
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-prometheus
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-grafana
+      ports:
+        - port: 9090
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-loki
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-loki
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [srs-grafana, srs-promtail]
+      ports:
+        - port: 3100
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-tempo
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-tempo
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-grafana
+      ports:
+        - port: 3200
+    # Traces over OTLP/HTTP from the seven Node services.
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [srs-api, srs-worker, srs-wellbeing, srs-attendance, srs-vle-adapter, srs-admin-bff, srs-portal-bff]
+      ports:
+        - port: 4318
+
+---
+# Alertmanager arrives with BL-423; its policy is here so the stack's flows are in one place.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-alertmanager
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-alertmanager
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [srs-grafana, srs-prometheus, srs-loki]
+      ports:
+        - port: 9093
