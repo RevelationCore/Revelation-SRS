@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm';
 
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { verifyAuditChains } from './platform/audit/chain-verifier.js';
 import { clockNow } from './platform/clock.js';
 
 /**
@@ -27,6 +28,8 @@ import { clockNow } from './platform/clock.js';
  * Environment: the API's variables, plus
  *   WORKER_HEALTH_PORT        (default 9466)
  *   RECONCILE_INTERVAL_MS     (default 15000; 0 disables the reconciler)
+ *   AUDIT_VERIFY_INTERVAL_MS  (default 86400000, daily; 0 disables audit chain
+ *                              verification, BL-286. The first run is a minute after start)
  *   METRICS_PORT              (default 9464: the SRS metrics, ADR-035)
  *   SDK_METRICS_PORT          (default 9465: the Temporal SDK's metrics; 0 turns them off)
  */
@@ -38,6 +41,7 @@ assertDocumentScannerConfig('srs-worker', config.nodeEnv, config.documentScanner
 const namespace = config.temporalNamespace ?? 'srs-local';
 const taskQueue = config.temporalTaskQueue ?? 'srs-workflows';
 const reconcileIntervalMs = Number(process.env['RECONCILE_INTERVAL_MS'] ?? 15_000);
+const auditVerifyIntervalMs = Number(process.env['AUDIT_VERIFY_INTERVAL_MS'] ?? 86_400_000);
 const healthPort = Number(process.env['WORKER_HEALTH_PORT'] ?? 9466);
 const identity = `srs-worker@${hostname()}:${config.releaseVersion}`;
 
@@ -127,6 +131,24 @@ const reconcile = async (): Promise<void> => {
 };
 const reconcileTimer = reconcileIntervalMs > 0 ? setInterval(() => void reconcile(), reconcileIntervalMs) : null;
 
+// Audit chain verification (BL-286): a failure to run is logged; a run that
+// stops altogether alerts through AuditChainVerificationStale.
+let verifyingAudit = false;
+const verifyAudit = async (): Promise<void> => {
+  if (verifyingAudit) return;
+  verifyingAudit = true;
+  try {
+    await verifyAuditChains(app.audit, await app.adjustmentDispatcher.tenantIds(), app.log);
+  } catch (err) {
+    app.log.error({ err }, 'Audit chain verification failed');
+  } finally {
+    verifyingAudit = false;
+  }
+};
+const auditVerifyTimers = auditVerifyIntervalMs > 0
+  ? [setTimeout(() => void verifyAudit(), 60_000), setInterval(() => void verifyAudit(), auditVerifyIntervalMs)]
+  : [];
+
 // Readiness means the worker is polling its queue, not just that a port is open.
 const health: Server = createServer((req, res) => {
   const state = worker.getState();
@@ -142,6 +164,7 @@ function shutdown(signal: NodeJS.Signals): void {
   shuttingDown = true;
   app.log.info({ signal }, 'Draining Temporal worker');
   if (reconcileTimer) clearInterval(reconcileTimer);
+  for (const t of auditVerifyTimers) clearTimeout(t);
   // Stops polling and waits for in-flight activities, up to the SDK's grace time.
   worker.shutdown();
 }

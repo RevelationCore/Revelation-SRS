@@ -9,8 +9,9 @@
  * no-ops.
  *
  * Label values are closed sets or bounded identifiers. No helper takes a
- * person identifier, a raw path or free text; only the outbox gauges carry
- * tenant_id, which is bounded by the number of tenants.
+ * person identifier, a raw path or free text; only the outbox gauges
+ * (tenant_id) and the audit-chain gauge (chain) carry a tenant, which is
+ * bounded by the number of tenants.
  */
 import { metrics, type Attributes, type Counter, type Gauge, type Histogram, type ObservableGauge } from '@opentelemetry/api';
 
@@ -36,6 +37,8 @@ interface Instruments {
   outboxPending: Gauge;
   outboxOldestAge: Gauge;
   vleInstructions: Counter;
+  auditChainProblems: Gauge;
+  auditChainLastVerified: Gauge;
   dependencyUp: ObservableGauge;
 }
 
@@ -63,6 +66,8 @@ function get(): Instruments {
     outboxPending: meter.createGauge('srs_outbox_pending', { description: 'Rows waiting to be published, set by the reconcile loop' }),
     outboxOldestAge: meter.createGauge('srs_outbox_oldest_pending_age_seconds', { unit: 's', description: 'Age of the oldest row waiting to be published, set by the reconcile loop' }),
     vleInstructions: meter.createCounter('srs_vle_instructions_total', { description: 'Adjustment instructions handled by the VLE connector, by action and outcome' }),
+    auditChainProblems: meter.createGauge('srs_audit_chain_problems', { description: 'Problems the last verification found in an audit chain and its seals (BL-286); any is a security incident' }),
+    auditChainLastVerified: meter.createGauge('srs_audit_chain_last_verified_timestamp_seconds', { unit: 's', description: 'When the audit chains were last verified in full, as a Unix time' }),
     dependencyUp,
   };
   return instruments;
@@ -99,6 +104,19 @@ export function recordOutboxBacklog(outbox: OutboxName, tenantId: string, pendin
   const attributes: Attributes = { outbox, tenant_id: tenantId };
   i.outboxPending.record(pending, attributes);
   i.outboxOldestAge.record(oldestPendingAgeSeconds, attributes);
+}
+
+/**
+ * One chain's verification result (BL-286). `chain` is the tenant UUID, or
+ * 'platform' for the NULL-tenant chain: bounded by the number of tenants.
+ */
+export function recordAuditChainVerification(chain: string, problems: number): void {
+  get().auditChainProblems.record(problems, { chain });
+}
+
+/** Every chain has been verified; the time is seconds since the epoch. */
+export function recordAuditChainsVerified(atSeconds: number): void {
+  get().auditChainLastVerified.record(atSeconds);
 }
 
 export function recordVleInstruction(action: VleAction, outcome: VleOutcome): void {

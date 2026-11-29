@@ -260,7 +260,7 @@ In practice, special category fields are also **column-level filtered** at the r
 
 ## Audit of Security Events
 
-Audit rows are immutable, so they never hold free text a person typed: an audit row carries a reason code and, where the reason lives elsewhere, a reference to that row (BL-489; see the `audit_record` notes in [data-model.md](data-model.md)).
+Audit rows are tamper-evident: the database chains each tenant's rows (a gap-free sequence, the previous row's hash and a hash of the full row) under a lock, the worker verifies every chain and seal daily and alerts the security team on any problem, and each chain head is anchored in the log stack, outside the database (BL-286). Audit rows are immutable, so they never hold free text a person typed: an audit row carries a reason code and, where the reason lives elsewhere, a reference to that row (BL-489; see the `audit_record` notes in [data-model.md](data-model.md)).
 
 The following security events are written to the audit trail in addition to data-change audit records:
 

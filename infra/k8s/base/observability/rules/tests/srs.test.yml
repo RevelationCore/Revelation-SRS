@@ -188,6 +188,44 @@ tests:
               description: "Saved reviews, decisions, workflow events and adjustment instructions are not being delivered."
               runbook: docs/runbooks/04-workflow-recovery.md
 
+  # AuditChainBroken: any problem in a chain alerts at once; an intact chain does not.
+  - interval: 1m
+    input_series:
+      - series: 'srs_audit_chain_problems{chain="t1"}'
+        values: '0 0 2 2'
+      - series: 'srs_audit_chain_problems{chain="platform"}'
+        values: '0 0 0 0'
+      - series: 'srs_audit_chain_last_verified_timestamp_seconds'
+        values: '0x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AuditChainBroken
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: AuditChainBroken
+        exp_alerts:
+          - exp_labels: { severity: security, chain: t1 }
+            exp_annotations:
+              summary: "The audit chain t1 failed verification"
+              description: "2 problem(s): a missing, altered or re-linked audit row, or a seal that no longer matches. The worker's log line audit.chain-verified lists them."
+              runbook: docs/runbooks/08-security-incident.md
+      - eval_time: 3m
+        alertname: AuditChainVerificationStale
+        exp_alerts: []
+
+  # AuditChainVerificationStale: no verification at all for an hour.
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: AuditChainVerificationStale
+        exp_alerts:
+          - exp_labels: { severity: security }
+            exp_annotations:
+              summary: "The audit chains have not been verified for over two days"
+              description: "Tampering with the audit trail would go unnoticed until verification runs again."
+              runbook: docs/runbooks/08-security-incident.md
+
   # OutboxBacklogOld, TemporalWorkflowFailures, TemporalServerDown.
   - interval: 1m
     input_series:

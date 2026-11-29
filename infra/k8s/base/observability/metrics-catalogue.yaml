@@ -114,6 +114,20 @@ metrics:
       outcome: [ok, failed, retry]
     emittedBy: [srs-vle-adapter]
 
+  - name: srs_audit_chain_problems
+    type: gauge
+    source: srs
+    labels:
+      chain: open                  # a tenant UUID, or 'platform'; bounded by the number of tenants
+    emittedBy: [srs-worker]
+
+  - name: srs_audit_chain_last_verified_timestamp_seconds
+    type: gauge
+    unit: s
+    source: srs
+    labels: {}
+    emittedBy: [srs-worker]
+
   - name: up
     type: gauge
     source: prometheus

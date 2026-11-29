@@ -594,6 +594,12 @@ For non-bitemporal tables, `id UUID PK` means the physical primary key. For bite
 | `reason_text` | `TEXT` | A summary the system writes from codes and identifiers; never text a person typed (BL-489) |
 | `source_entity_type` | `TEXT` | The row holding the reason, when it is not the audited entity (BL-489); set with `source_entity_id` or not at all |
 | `source_entity_id` | `UUID` | |
+| `chain_seq` | `BIGINT NOT NULL` | Gap-free position in the row's chain: one chain per tenant, and the platform chain for NULL-tenant rows (BL-286) |
+| `hash_version` | `SMALLINT` | 2: `record_hash` is SHA-256 of `audit_record_canonical` (every column but `record_hash`); 1 or NULL: a row from before migration 0023, checked for gaps only |
+| `previous_record_hash` | `TEXT` | The previous row's `record_hash` in the same chain |
+| `record_hash` | `TEXT` | |
+
+The four chain columns are set by the `audit_record_chain` trigger under a per-chain advisory lock, so concurrent writers cannot fork a chain and no caller can supply them. `audit_verify_chain(tenant)` lists gaps, broken links and altered rows; `audit_verify_seals(tenant)` lists seals (`audit_partition_seal`, which records the chain head at its range end) that no longer match. The worker runs both daily and anchors each chain head in the log stack ([runbook 08](../runbooks/08-security-incident.md#audit-chain-failures)).
 
 Audit rows cannot be updated or deleted, so they outlive the source record's retention and every disposal. Free text a person typed (a reason, note or description) therefore stays on its source row, where retention and disposal reach it, and the audit row carries a code and, where needed, the source reference. `apps/api/test/architecture/audit-free-text.test.ts` type-checks every `audit.record` call and fails one that copies a free-text field, a value holding one, or open-ended input into `reason_text`, `before_value` or `after_value`. Platform and tenant configuration (feature flags, workflow definitions, tenant settings) is exempt by name, since it holds no one's personal data.
 

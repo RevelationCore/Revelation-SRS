@@ -119,6 +119,29 @@ groups:
           description: "Saved reviews, decisions, workflow events and adjustment instructions are not being delivered."
           runbook: docs/runbooks/04-workflow-recovery.md
 
+      # BL-286: the worker verifies every audit chain and seal (daily by
+      # default). Any problem is a possible tampering with the audit trail.
+      - alert: AuditChainBroken
+        expr: max by (chain) (srs_audit_chain_problems) > 0
+        labels:
+          severity: security
+        annotations:
+          summary: "The audit chain {{ $labels.chain }} failed verification"
+          description: "{{ $value }} problem(s): a missing, altered or re-linked audit row, or a seal that no longer matches. The worker's log line audit.chain-verified lists them."
+          runbook: docs/runbooks/08-security-incident.md
+
+      - alert: AuditChainVerificationStale
+        expr: |
+          time() - max(srs_audit_chain_last_verified_timestamp_seconds) > 172800
+          or absent(srs_audit_chain_last_verified_timestamp_seconds)
+        for: 1h
+        labels:
+          severity: security
+        annotations:
+          summary: "The audit chains have not been verified for over two days"
+          description: "Tampering with the audit trail would go unnoticed until verification runs again."
+          runbook: docs/runbooks/08-security-incident.md
+
       - alert: OutboxBacklogOld
         expr: max by (outbox, tenant_id) (srs_outbox_oldest_pending_age_seconds) > 900
         for: 5m

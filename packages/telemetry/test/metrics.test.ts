@@ -7,7 +7,7 @@ import YAML from 'yaml';
 import { httpServerMetrics, startTelemetry, type Telemetry } from '../src/index.js';
 import {
   recordDocumentScan, recordEventConsumed, recordEventPublished, recordOutboxBacklog, recordReconcileRun,
-  recordVleInstruction, startDependencyProbes, subjectFamily,
+  recordAuditChainsVerified, recordAuditChainVerification, recordVleInstruction, startDependencyProbes, subjectFamily,
 } from '../src/metrics.js';
 
 /** ADR-035 item 4 (BL-421): the SRS metrics, under the catalogue's Prometheus names and labels. */
@@ -66,6 +66,16 @@ describe('SRS metrics', () => {
   it('counts VLE instructions by action and outcome', async () => {
     recordVleInstruction('apply', 'failed');
     expect(line(await scrape(), 'srs_vle_instructions_total', 'action="apply"', 'outcome="failed"')).toMatch(/ 1$/);
+  });
+
+  it('reports audit-chain problems per chain and when the chains were last verified (BL-286)', async () => {
+    recordAuditChainVerification('platform', 0);
+    recordAuditChainVerification('00000000-0000-0000-0000-000000000001', 2);
+    recordAuditChainsVerified(1_700_000_100);
+    const lines = await scrape();
+    expect(line(lines, 'srs_audit_chain_problems', 'chain="platform"')).toMatch(/ 0$/);
+    expect(line(lines, 'srs_audit_chain_problems', 'chain="00000000-0000-0000-0000-000000000001"')).toMatch(/ 2$/);
+    expect(line(lines, 'srs_audit_chain_last_verified_timestamp_seconds')).toMatch(/ 1700000100$/);
   });
 
   it('reports each dependency from its last probe; a throw counts as down', async () => {

@@ -85,13 +85,22 @@ export function auditReviewRoutes(fastify: FastifyInstance): void {
   fastify.post(
     '/audit-review/seal',
     {
-      schema: { body: SealPartitionBody, response: { 201: Type.Object({ sealId: Type.String() }) } },
+      schema: {
+        body: SealPartitionBody,
+        response: {
+          201: Type.Object({ sealId: Type.String(), sealHash: Type.String(), lastChainSeq: Type.Number(), lastRecordHash: Type.Union([Type.String(), Type.Null()]) }),
+          403: ErrorSchema, 422: ErrorSchema,
+        },
+      },
       preHandler: [requirePermission('audit:seal')],
     },
     async (request, reply) => {
       const { rangeStart, rangeEnd } = request.body as { rangeStart: string; rangeEnd: string };
-      const sealId = await fastify.audit.sealPartition(request.tenantId, new Date(rangeStart), new Date(rangeEnd), request.user.sub);
-      await reply.code(201).send({ sealId });
+      const seal = await fastify.audit.sealPartition(request.tenantId, new Date(rangeStart), new Date(rangeEnd), request.user.sub);
+      // The anchor outside the database (BL-286): the log stack keeps the seal
+      // hash, so a later rewrite of the chain and its seals in the database shows.
+      request.log.info({ event: 'audit.seal', tenantId: request.tenantId, rangeStart, rangeEnd, ...seal }, 'Audit range sealed');
+      await reply.code(201).send(seal);
     },
   );
 }

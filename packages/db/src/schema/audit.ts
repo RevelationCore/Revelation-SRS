@@ -1,4 +1,4 @@
-import { jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { tenants } from './tenant.js';
 
@@ -36,12 +36,17 @@ export const auditRecords = pgTable('audit_record', {
    */
   sourceEntityType:   text('source_entity_type'),
   sourceEntityId:     uuid('source_entity_id'),
-  // BPR-D19 (Stage 9, migration 0000_baseline (section 0004_business_process_foundations)): hash chain proving no row was
-  // inserted, altered or deleted out of sequence since the previous write
-  // in the same chain (scoped by tenant_id; NULL-tenant system rows chain
-  // separately). Pre-migration rows have previous_record_hash/record_hash
-  // = NULL and are treated as a sealed legacy range — no retroactive
-  // tamper evidence is claimed for them.
+  // The hash chain (BL-286, migration 0023): one chain per tenant, and the
+  // platform chain for NULL-tenant rows. The database sets these four in a
+  // BEFORE INSERT trigger under a per-chain lock; whatever a caller supplies
+  // is overwritten. record_hash is SHA-256 of the canonical full row
+  // (audit_record_canonical, hash_version 2), linked to the previous row's
+  // hash; audit_verify_chain reports gaps, broken links and altered rows.
+  // Rows from before migration 0023 keep hash_version 1 (or no hash) and are
+  // checked for gaps only.
+  /** Gap-free position in the chain. NOT NULL in the database; the 0 here is a placeholder the trigger replaces. */
+  chainSeq:           bigint('chain_seq', { mode: 'number' }).notNull().$default(() => 0),
+  hashVersion:        smallint('hash_version'),
   previousRecordHash: text('previous_record_hash'),
   recordHash:         text('record_hash'),
 });
@@ -62,9 +67,13 @@ export const auditPartitionSeals = pgTable('audit_partition_seal', {
   tenantId:     uuid('tenant_id').notNull().references(() => tenants.id),
   rangeStart:   timestamp('range_start', { withTimezone: true }).notNull(),
   rangeEnd:     timestamp('range_end', { withTimezone: true }).notNull(),
-  sealHash:     text('seal_hash').notNull(), // hash of the last record_hash in the sealed range
+  /** audit_seal_hash over the range and the chain head at range_end (BL-286). */
+  sealHash:     text('seal_hash').notNull(),
   sealedAt:     timestamp('sealed_at', { withTimezone: true }).notNull().defaultNow(),
   sealedBy:     text('sealed_by').notNull(),
+  /** The chain head the seal attests: the last row, by chain_seq, before range_end (0 when there is none). Null on seals made before migration 0023. */
+  lastChainSeq:   bigint('last_chain_seq', { mode: 'number' }),
+  lastRecordHash: text('last_record_hash'),
 });
 
 export type AuditPartitionSeal    = typeof auditPartitionSeals.$inferSelect;

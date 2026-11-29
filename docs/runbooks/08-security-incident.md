@@ -9,6 +9,7 @@ Use this runbook for:
 - Unusual access patterns detected (e.g., SAST/DAST findings in production)
 - A HIGH or CRITICAL CVE discovered in a deployed container image
 - A credential leak (database password, API key, JWT secret)
+- An audit chain that fails verification (alerts `AuditChainBroken`, `AuditChainVerificationStale`; see [Audit chain failures](#audit-chain-failures))
 
 ---
 
@@ -104,3 +105,31 @@ Contact: DPO at `dpo@example.com`
 3. Record the finding in the institution's current security assurance register if it
    affects NFR attestations.
 4. File accepted-exception record if applicable.
+
+---
+
+## Audit chain failures
+
+The worker verifies every audit chain (one per tenant, and the platform chain) and every seal, daily by default (`AUDIT_VERIFY_INTERVAL_MS`; the Information Security Lead sets the cadence, adoption checklist L-6). The database builds the chain: each `audit_record` row has a gap-free `chain_seq`, the previous row's hash, and a SHA-256 hash of the full row (BL-286).
+
+**`AuditChainBroken`** means the last run found a problem. The worker's log line `audit.chain-verified` for the chain lists each one:
+
+| Problem | Meaning |
+|---|---|
+| `gap` | A row is missing: something deleted it |
+| `link` | A row's previous hash is not the row before's hash: rows were inserted, reordered or re-linked |
+| `altered` | A row's content no longer matches its hash: it was edited |
+| `legacy-after-chain` | A row without a version-2 hash follows chained rows: it was written around the trigger |
+| `seal-altered`, `row-missing`, `row-altered` | A seal, or the row it attests, was changed or removed |
+
+The application role cannot update or delete audit rows, so any of these means someone with database-owner or superuser access changed the trail. Treat it as unauthorised access (Step 1): preserve the database (snapshot it before anything else), do not "repair" the chain, and compare it with the anchors outside the database. The worker logs each chain head (`audit.chain-head`) on every run, and the API logs every seal (`audit.seal`). The log stack keeps both, so the last anchored head before the problem shows how far the trail can still be trusted. To re-run a check by hand, as the database owner:
+
+```sql
+SELECT * FROM audit_verify_chain('<tenant uuid>');   -- NULL for the platform chain
+SELECT * FROM audit_verify_seals('<tenant uuid>');
+```
+
+**`AuditChainVerificationStale`** means no run has completed for two days: check the worker is running and its logs for `Audit chain verification failed`.
+
+Deleting the newest rows of a chain leaves no gap; only the anchored heads show it. That is why the anchors must stay in the log stack for at least as long as the audit trail.
+
