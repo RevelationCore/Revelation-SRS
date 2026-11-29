@@ -25,6 +25,16 @@
 //   egress policy, DNS goes only to kube-dns, each flow in ADR-036's matrix is
 //   admitted at both ends, and no workload but the egress proxy can open a
 //   connection to an internet address;
+// - the egress proxy is the only way out (ADR-036 Guard 1): no other wide rule
+//   on 443 or all ports, wide rules only on 5432 and 8080 (until BL-433);
+//   each SRS_EGRESS_PROXY_URL names its client's listener, which that pod
+//   alone may reach; allow-lists hold exact host names; the proxy spreads
+//   and has a production PDB; freshclam and every webhook receiver use it;
+// - with --deployment <overlay>, the facts an institution supplies (A-21,
+//   A-22) are set for that overlay: the proxy's except ranges and the
+//   cluster ranges are not the base placeholders, the VLE host is on the
+//   vle-adapter list, and in production no wide rule remains on 5432 or
+//   8080. Without the flag these are reported, not failed;
 // - every OpenBao secret a pod injects is readable under its role's policy,
 //   and every secret file a start command reads is injected (BL-184): a
 //   missing grant leaves the pod waiting on its init container.
@@ -76,6 +86,11 @@ function egressAllowed(policies, from, to, port, namespace) {
     && (!r.to || r.to.some((t) => peerAdmits(t, { namespace, labels: to }, p.metadata.namespace)))));
 }
 const app = (name) => ({ 'app.kubernetes.io/name': name });
+/** A workload's pod labels as built, or the bare app label when it is not in the build. */
+function labelsOfBuilt(docs, name) {
+  const w = docs.find((x) => ['Deployment', 'StatefulSet', 'DaemonSet', 'Job'].includes(x.kind) && x.spec.template.metadata.labels?.['app.kubernetes.io/name'] === name);
+  return w?.spec.template.metadata.labels ?? app(name);
+}
 /** Does an IPv4 address fall in a CIDR? */
 function inCidr(ip, cidr) {
   const [net, bits] = cidr.split('/');
@@ -118,6 +133,15 @@ const SCRAPERS = [
 
 // The routing tree every build must use: base's (ADR-035 item 6).
 const BASE_ROUTE = YAML.parse(readFileSync(join(root, 'infra/k8s/base/observability/alertmanager/alertmanager.yml'), 'utf8')).route;
+
+// --deployment <overlay>: check the institution-supplied facts for that overlay too.
+const deploymentArg = process.argv.indexOf('--deployment');
+const deploymentTarget = deploymentArg > 0 ? process.argv[deploymentArg + 1] : null;
+const warnings = [];
+const EGRESS_CLIENT_PORTS = { 'srs-api': 3128, 'srs-worker': 3129, 'srs-vle-adapter': 3130, 'srs-clamav': 3131, 'srs-alertmanager': 3132 };
+const BASE_PROXY_EXCEPT = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '100.64.0.0/10'];
+const BASE_CLUSTER_CIDRS = ['10.244.0.0/16', '10.96.0.0/12'];
+const HOSTNAME = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
 
 const targets = ['base', ...readdirSync(join(root, 'infra/k8s/overlays')).map((o) => `overlays/${o}`)];
 const errors = [];
@@ -370,6 +394,71 @@ for (const target of targets) {
       if (f && t && egressAllowed(policies, f, t, port, namespace) && ingressAllowed(policies, t, port, { namespace, labels: f })) errors.push(`${target}: ${from} can reach ${to}:${port}, which ADR-036 does not allow`);
     }
   }
+  // ADR-036 Guard 1: the egress proxy is the only way out, and its clients are wired to it.
+  {
+    const policies = docs.filter((x) => x.kind === 'NetworkPolicy');
+    const namespace = docs.find((x) => x.kind === 'Deployment')?.metadata.namespace ?? NAMESPACE;
+    const named = (kind, name) => docs.find((x) => x.kind === kind && x.metadata.name.endsWith(name));
+    const fact = (msg) => { if (target === deploymentTarget) errors.push(`${target}: ${msg}`); else if (/staging|production/.test(target)) warnings.push(`${target}: ${msg}`); };
+    const isWide = (c) => c === '0.0.0.0/0' || c === '::/0';
+    for (const p of policies) for (const r of p.spec.egress ?? []) {
+      for (const t of r.to ?? []) {
+        if (!t.ipBlock || !isWide(t.ipBlock.cidr)) continue;
+        const ports = (r.ports ?? []).map((pt) => pt.port);
+        if (p.metadata.name.endsWith('allow-srs-egress-proxy-egress')) {
+          if (!(t.ipBlock.except ?? []).length) errors.push(`${target}: ${p.metadata.name} must except the private and cluster ranges`);
+          else if (JSON.stringify([...t.ipBlock.except].sort()) === JSON.stringify([...BASE_PROXY_EXCEPT].sort())) fact(`${p.metadata.name} still excepts the base placeholder ranges; set the ranges the institution does not route to and the cluster's pod and service ranges (A-22)`);
+          continue;
+        }
+        if (ports.length === 0 || ports.some((pt) => pt !== 5432 && pt !== 8080)) errors.push(`${target}: ${p.metadata.name} allows ${t.ipBlock.cidr} on ${ports.length ? ports.join(', ') : 'every port'}; only the egress proxy may (ADR-036)`);
+        else if (target.includes('production')) fact(`${p.metadata.name} still allows ${t.ipBlock.cidr} on ${ports.join(', ')}; narrow it to the declared PostgreSQL and Keycloak addresses (BL-433, A-22)`);
+      }
+    }
+    const proxyIngress = policies.filter((p) => selects(p.spec.podSelector, labelsOfBuilt(docs, 'srs-egress-proxy')));
+    for (const d of docs.filter((x) => ['Deployment', 'StatefulSet'].includes(x.kind))) {
+      const pod = d.spec.template;
+      const name = pod.metadata.labels?.['app.kubernetes.io/name'];
+      const urls = pod.spec.containers.flatMap((c) => c.env ?? []).filter((e) => e.name === 'SRS_EGRESS_PROXY_URL').map((e) => e.value);
+      const port = EGRESS_CLIENT_PORTS[name];
+      for (const u of urls) if (u !== `http://srs-egress-proxy:${port}`) errors.push(`${target}: ${name} sets SRS_EGRESS_PROXY_URL=${u}, not its own listener http://srs-egress-proxy:${port}`);
+      if (['srs-api', 'srs-worker', 'srs-vle-adapter'].includes(name) && urls.length === 0) errors.push(`${target}: ${name} makes external calls but sets no SRS_EGRESS_PROXY_URL`);
+      if (!port) continue;
+      for (const other of Object.values(EGRESS_CLIENT_PORTS)) {
+        const reach = egressAllowed(policies, pod.metadata.labels, labelsOfBuilt(docs, 'srs-egress-proxy'), other, namespace)
+          && ingressAllowed(proxyIngress, labelsOfBuilt(docs, 'srs-egress-proxy'), other, { namespace, labels: pod.metadata.labels });
+        if (other === port && !reach) errors.push(`${target}: ${name} cannot reach its egress-proxy listener on ${port}`);
+        if (other !== port && reach) errors.push(`${target}: ${name} can reach another client's egress-proxy listener on ${other}`);
+        if (other !== port && ingressAllowed(proxyIngress, labelsOfBuilt(docs, 'srs-egress-proxy'), other, { namespace, labels: pod.metadata.labels })) errors.push(`${target}: the egress proxy admits ${name} on another client's listener ${other}`);
+      }
+    }
+    const allow = named('ConfigMap', 'srs-egress-allowlist') ?? docs.find((x) => x.kind === 'ConfigMap' && /srs-egress-allowlist/.test(x.metadata.name));
+    if (!allow) errors.push(`${target}: ConfigMap srs-egress-allowlist is missing`);
+    for (const [file, text] of Object.entries(allow?.data ?? {})) {
+      for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+        if (!HOSTNAME.test(line) || /^[0-9.]+$/.test(line)) errors.push(`${target}: ${file} lists "${line}", which is not an exact host name (no IP, leading dot or wildcard)`);
+      }
+    }
+    const vleHosts = new Set((allow?.data?.['vle-adapter.txt'] ?? '').split('\n').map((l) => l.trim()).filter(Boolean));
+    const vleConfig = docs.find((x) => x.kind === 'ConfigMap' && x.metadata.name.endsWith('srs-vle-adapter-config'))?.data ?? {};
+    const vleUrl = vleConfig['VLE_ENDPOINT_URL'];
+    if (vleUrl) {
+      let host = null; try { host = new URL(vleUrl).hostname; } catch { /* reported below */ }
+      if (!host || host.endsWith('.invalid')) fact(`VLE_ENDPOINT_URL is the placeholder ${vleUrl}; set the institution's VLE (A-21)`);
+      else if (!vleHosts.has(host)) fact(`the VLE host ${host} is not in the egress proxy's vle-adapter.txt (A-21)`);
+    }
+    const cidrs = Object.values(docs.find((x) => x.kind === 'ConfigMap' && /srs-egress-cluster-cidrs/.test(x.metadata.name))?.data ?? {})[0] ?? '';
+    if (JSON.stringify(cidrs.split('\n').map((l) => l.trim()).filter(Boolean).sort()) === JSON.stringify([...BASE_CLUSTER_CIDRS].sort())) fact('the egress proxy\'s cluster ranges are the base placeholders; set the cluster\'s pod and service CIDRs (A-22)');
+    const proxy = named('Deployment', 'srs-egress-proxy');
+    const keys = (proxy?.spec.template.spec.topologySpreadConstraints ?? []).map((c) => c.topologyKey);
+    if (!proxy || !keys.includes('kubernetes.io/hostname') || !keys.includes('topology.kubernetes.io/zone')) errors.push(`${target}: srs-egress-proxy does not spread across nodes and zones`);
+    if (target === 'overlays/production' && !docs.some((x) => x.kind === 'PodDisruptionBudget' && x.metadata.name.endsWith('srs-egress-proxy-pdb'))) errors.push('production: PodDisruptionBudget srs-egress-proxy-pdb is missing');
+    const freshclam = named('ConfigMap', 'srs-clamav-config')?.data?.['freshclam.conf'] ?? '';
+    if (!/^HTTPProxyServer srs-egress-proxy$/m.test(freshclam) || !/^HTTPProxyPort 3131$/m.test(freshclam)) errors.push(`${target}: freshclam must fetch signatures through srs-egress-proxy:3131`);
+    const am = YAML.parse(Object.values(docs.find((x) => x.kind === 'ConfigMap' && /srs-alertmanager-config/.test(x.metadata.name))?.data ?? {})[0] ?? '{}') ?? {};
+    for (const r of am.receivers ?? []) for (const w of r.webhook_configs ?? []) {
+      if (w.http_config?.proxy_url !== 'http://srs-egress-proxy:3132') errors.push(`${target}: Alertmanager receiver ${r.name} posts without the egress proxy (http_config.proxy_url http://srs-egress-proxy:3132)`);
+    }
+  }
   // OpenBao: injected secrets are readable under the pod's role's policy.
   {
     const policies = docs.find((x) => x.kind === 'ConfigMap' && x.metadata.name.endsWith('srs-openbao-policies'))?.data ?? {};
@@ -409,6 +498,8 @@ for (const target of targets) {
   }
 }
 
+if (deploymentTarget && !targets.includes(deploymentTarget)) errors.push(`--deployment ${deploymentTarget} is not a build (${targets.join(', ')})`);
+for (const w of warnings) console.warn(`check:k8s: not yet deployable (institution facts): ${w}`);
 if (errors.length) {
   console.error(`check:k8s found ${errors.length} problem(s):`);
   for (const e of errors) console.error(`  - ${e}`);

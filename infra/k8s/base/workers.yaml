@@ -175,6 +175,9 @@ metadata:
 data:
   TENANT_ID: "set-per-deployment"
   INTEGRATION_REGISTRATION_ID: "set-per-deployment"
+  # The institution's VLE (A-21). Its host must also be in the egress proxy's
+  # vle-adapter.txt; check:k8s --deployment refuses a build where it is not.
+  VLE_ENDPOINT_URL: "https://vle.set-per-deployment.invalid"
 ---
 # ── VLE Adapter — Deployment ──────────────────────────────────────────────────
 apiVersion: apps/v1
@@ -265,6 +268,11 @@ spec:
                 configMapKeyRef:
                   name: srs-vle-adapter-config
                   key: INTEGRATION_REGISTRATION_ID
+            - name: VLE_ENDPOINT_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: srs-vle-adapter-config
+                  key: VLE_ENDPOINT_URL
             # ADR-032: calls to core as srs-vle-svc-<tenant>, private_key_jwt.
             - name: SRS_API_URL
               value: http://srs-api:3000

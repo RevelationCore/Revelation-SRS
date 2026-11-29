@@ -16,6 +16,9 @@ kind: Kustomization
 #   7. Temporal schema pre-created (or init container handles it on first deploy)
 #   8. srs-alertmanager-receivers Secret created with keys platform-oncall-url, srs-security-url
 #      and watchdog-url (the alert receivers' webhook URLs, ADR-035; adoption checklist A-3, A-18, A-19)
+#   9. The institution's network facts set in this overlay (egress allow-lists, cluster ranges, the
+#      VLE host, PostgreSQL and Keycloak addresses; A-21, A-22), checked with
+#      pnpm check:k8s --deployment overlays/production
 
 namespace: revelation-srs
 
