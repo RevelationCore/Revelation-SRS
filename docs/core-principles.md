@@ -69,6 +69,8 @@ Each workflow instance records its current state, history of transitions, actor 
 - Handles step failure with retry and compensating transaction support.
 - Writes all state transitions to the audit trail (§5).
 
+A governed case (`business_case` and its decisions) is the process engine for case-shaped processes; Temporal executes review tasks started through the workflow bridge, and a case that needs a review starts one rather than becoming a workflow. Every stored deadline is registered and swept, so something acts when it passes (ADR-039).
+
 Examples of workflow-managed processes include:
 
 - Student admissions (enquiry → application → offer → acceptance → enrolment)

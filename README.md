@@ -311,6 +311,7 @@ Full developer setup guide, including troubleshooting and monorepo commands: [do
 | [ADR-036](docs/decisions/ADR-036-default-deny-egress-and-a-named-host-egress-proxy.md) | Default-deny egress; external hosts only through a named-host egress proxy, per calling service |
 | [ADR-037](docs/decisions/ADR-037-effective-dated-changes-as-valid-time-split-versions.md) | Future-dated and retrospective changes stored as valid-time-split versions, read as at a valid time; effects applied on the effective day |
 | [ADR-038](docs/decisions/ADR-038-one-transactional-outbox-for-domain-events.md) | One transactional outbox for domain events, relayed by the worker with per-partition order; per-target ledgers keep their own |
+| [ADR-039](docs/decisions/ADR-039-governed-cases-stay-off-temporal-and-every-deadline-is-swept.md) | Governed cases and wellbeing state machines stay off Temporal (Stage 6b closed); every stored deadline is registered and swept by the worker |
 
 ---
 

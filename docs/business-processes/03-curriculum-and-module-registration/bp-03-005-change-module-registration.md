@@ -185,7 +185,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Add reason/authority/request date to module-registration history? | Data architect | Open |
+| OQ-1 | Add reason/authority/request date to module-registration history? | Data architect | **Resolved** (2026-11-29, AI delegate architecture decision; ratifiable by the data architect) — yes, build (BL-260): every `module_registration` version records a reason code, an authority code, a decision reference, when it was requested and who recorded it, and the effective date is the version's valid-from date, not a separate column; see [ADR-037](../../decisions/ADR-037-effective-dated-changes-as-valid-time-split-versions.md) |
 | OQ-2 | Implement atomic substitution and assessment-impact guard? | Product owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — yes, build (BL-261): a withdrawal with marks, submissions or entries is refused (409) and routed to a case a second person decides, marks are never deleted, and whether they count is the institution's rule (SME-17, A-28); see [delegate review of BP-03](../delegate-reviews/review-bp-03-001-007.md) and [SME delegate decisions, 2026-11-28](../../decisions/sme-delegate-decisions-2026-11-28.md) (SME-17) |
 
 ## Sources
