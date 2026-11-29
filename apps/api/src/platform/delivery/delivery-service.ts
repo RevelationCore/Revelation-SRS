@@ -15,6 +15,7 @@ import type { DeliveryRequestedV1Payload } from '@revelation-srs/domain';
 
 import type { FulfilmentMode } from '../adjustments/target-config.js';
 import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { RestrictionGuard } from '../privacy/restriction-guard.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
 
@@ -92,6 +93,8 @@ export class DeliveryService {
     private readonly eventBus: IntegrationBusPublisher,
     private readonly valueSets: ValueSetService,
     private readonly onError: (err: unknown, context: Record<string, unknown>) => void = () => undefined,
+    /** Holds items about a person whose processing is paused (BL-285). */
+    private readonly restrictions?: RestrictionGuard,
   ) {}
 
   /**
@@ -126,6 +129,11 @@ export class DeliveryService {
       if (mode === 'not-used') return null;
 
       const now = clockNow();
+      // Recorded either way (storage is allowed); held while the person's
+      // processing is paused and this flow is not released (BL-285).
+      const heldBy = input.personId && this.restrictions
+        ? await this.restrictions.blockingIn(tx, tenantId, input.personId, flow.flowCode)
+        : null;
       const inserted = await tx.insert(deliveryItems).values({
         tenantId: tenantId as Uuid,
         flowCode: flow.flowCode,
@@ -137,7 +145,8 @@ export class DeliveryService {
         payload: input.payload,
         summary: input.summary,
         fulfilmentModeCode: mode,
-        statusCode: 'pending',
+        statusCode: heldBy ? 'held' : 'pending',
+        heldByRestrictionId: (heldBy ?? null) as Uuid | null,
         requestPublishedAt: mode === 'connected' ? null : now,
         createdAt: now,
         updatedAt: now,
@@ -161,11 +170,43 @@ export class DeliveryService {
             eq(deliveryItems.flowCode, flow.flowCode),
             eq(deliveryItems.subjectId, input.subjectId as Uuid),
             ne(deliveryItems.id, row.id),
-            inArray(deliveryItems.statusCode, ['pending', 'failed']),
+            inArray(deliveryItems.statusCode, ['pending', 'held', 'failed']),
           ));
       }
       return row;
     }
+  }
+
+  /**
+   * A restriction on the person changed (BL-285): hold their waiting items
+   * that a processing-paused restriction now blocks, and send on those no
+   * longer blocked (lifted, or the flow released). A connected item already
+   * published, or delivered, is not recalled; the recipients are told
+   * separately (Art. 19). Call dispatchTenant after the commit.
+   */
+  async applyRestrictions(tx: TenantScopedDb, tenantId: string, personId: string): Promise<{ held: number; released: number }> {
+    if (!this.restrictions) return { held: 0, released: 0 };
+    const items = await tx.select().from(deliveryItems).where(and(
+      eq(deliveryItems.tenantId, tenantId as Uuid),
+      eq(deliveryItems.personId, personId as Uuid),
+      inArray(deliveryItems.statusCode, ['pending', 'held']),
+    ));
+    let held = 0;
+    let released = 0;
+    const now = clockNow();
+    for (const item of items) {
+      // A connected item already published has gone: only the not-yet-sent can be held.
+      if (item.statusCode === 'pending' && item.fulfilmentModeCode === 'connected' && item.requestPublishedAt) continue;
+      const blocker = await this.restrictions.blockingIn(tx, tenantId, personId, item.flowCode);
+      if (blocker && (item.statusCode !== 'held' || item.heldByRestrictionId !== blocker)) {
+        await tx.update(deliveryItems).set({ statusCode: 'held', heldByRestrictionId: blocker, updatedAt: now }).where(eq(deliveryItems.id, item.id));
+        if (item.statusCode !== 'held') held += 1;
+      } else if (!blocker && item.statusCode === 'held') {
+        await tx.update(deliveryItems).set({ statusCode: 'pending', heldByRestrictionId: null, updatedAt: now }).where(eq(deliveryItems.id, item.id));
+        released += 1;
+      }
+    }
+    return { held, released };
   }
 
   /** A person's entitlements (D-19): the latest item of each flow about them, with what was asked and whether it was done. */
@@ -239,6 +280,9 @@ export class DeliveryService {
     const item = await this.#get(tenantId, itemId);
     assertActor(item, actor);
     if (item.statusCode === 'delivered') return { statusCode: 'delivered' };
+    if (item.statusCode === 'held') {
+      throw new ConflictError("This item is held: the person's processing is restricted (Art. 18), so it must not be applied yet");
+    }
     if (item.statusCode === 'superseded') {
       throw new ConflictError('A later change for this record replaced this item; apply that one instead');
     }

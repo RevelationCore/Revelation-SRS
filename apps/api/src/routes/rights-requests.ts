@@ -3,6 +3,8 @@ import { requirePermission } from '@revelation-srs/auth';
 import { ValidationError } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
+import { outboundFlowCodes } from '../platform/privacy/restriction-guard.js';
+
 const ErrorSchema = Type.Object({
   type:   Type.String(),
   title:  Type.String(),
@@ -39,6 +41,15 @@ const ApplyRestrictionBody = Type.Object({
   personId:             Type.String(),
   restrictionTypeCode:  Type.String(),
   rightsDecisionId:     Type.Optional(Type.String()),
+});
+
+const ActiveRestrictionSchema = Type.Object({
+  restrictionId:       Type.String(),
+  restrictionTypeCode: Type.String(),
+  appliedAt:           Type.String(),
+  releases: Type.Array(Type.Object({
+    releaseId: Type.String(), flowCode: Type.String(), groundCode: Type.String(), releasedBy: Type.String(), releasedAt: Type.String(),
+  })),
 });
 
 const LiftRestrictionBody = Type.Object({
@@ -279,6 +290,82 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         reasonCode: body.liftReasonCode,
         beforeValue: { liftedAt: null },
         afterValue: { personId: lifted.personId, restrictionTypeCode: lifted.restrictionTypeCode, liftReasonCode: body.liftReasonCode, subjectInformedAt: body.subjectInformedAt },
+      });
+      await reply.code(204).send();
+    },
+  );
+
+  // ── Releases (BL-285, SME-33): the DPO lets one flow through a
+  //    processing-paused restriction on an Art. 18(2) ground. ───────────────
+
+  fastify.get(
+    '/rights-restrictions',
+    {
+      schema: {
+        querystring: Type.Object({ personId: Type.String({ minLength: 1 }) }),
+        response: { 200: Type.Object({ restrictions: Type.Array(ActiveRestrictionSchema), outboundFlows: Type.Array(Type.String()) }) },
+      },
+      preHandler: [requirePermission('rights-restriction:manage')],
+    },
+    async (request, reply) => {
+      const { personId } = request.query as { personId: string };
+      const restrictions = await fastify.restrictionGuard.active(request.tenantId, personId);
+      await reply.send({
+        restrictions: restrictions.map((r) => ({
+          ...r, appliedAt: r.appliedAt.toISOString(),
+          releases: r.releases.map((x) => ({ ...x, releasedAt: x.releasedAt.toISOString() })),
+        })),
+        outboundFlows: outboundFlowCodes(),
+      });
+    },
+  );
+
+  fastify.post(
+    '/rights-restrictions/:restrictionId/releases',
+    {
+      schema: {
+        params: Type.Object({ restrictionId: Type.String() }),
+        body: Type.Object({
+          flowCode:   Type.String({ minLength: 1, description: 'An outbound flow code (GET /rights-restrictions lists them)' }),
+          groundCode: Type.String({ minLength: 1, description: 'A restriction-release-ground code: the Art. 18(2) ground' }),
+        }, { additionalProperties: false }),
+        response: { 201: Type.Object({ releaseId: Type.String() }), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      },
+      preHandler: [requirePermission('rights-restriction:manage')],
+    },
+    async (request, reply) => {
+      const { restrictionId } = request.params as { restrictionId: string };
+      const body = request.body as { flowCode: string; groundCode: string };
+      if (await fastify.valueSetService.validateFieldValue('processing_restriction_release', 'ground_code', body.groundCode, request.tenantId) !== true) {
+        throw new ValidationError(`groundCode '${body.groundCode}' is not a restriction-release-ground`);
+      }
+      const releaseId = await fastify.rightsRequestService.releaseFlow(request.tenantId, restrictionId, body, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'processing_restriction', entityId: restrictionId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        fieldName: 'release', reasonCode: body.groundCode,
+        source: { entityType: 'processing_restriction_release', entityId: releaseId },
+        afterValue: { flowCode: body.flowCode, groundCode: body.groundCode },
+      });
+      await reply.code(201).send({ releaseId });
+    },
+  );
+
+  fastify.post(
+    '/rights-restriction-releases/:releaseId/withdraw',
+    {
+      schema: { params: Type.Object({ releaseId: Type.String() }), response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema } },
+      preHandler: [requirePermission('rights-restriction:manage')],
+    },
+    async (request, reply) => {
+      const { releaseId } = request.params as { releaseId: string };
+      const withdrawn = await fastify.rightsRequestService.withdrawRelease(request.tenantId, releaseId, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'processing_restriction', entityId: withdrawn.restrictionId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        fieldName: 'release', reasonCode: 'release-withdrawn',
+        source: { entityType: 'processing_restriction_release', entityId: releaseId },
+        afterValue: { flowCode: withdrawn.flowCode, withdrawn: true },
       });
       await reply.code(204).send();
     },

@@ -84,6 +84,7 @@ import { WorkflowInstanceService, WorkflowTaskService } from './platform/platfor
 import { DemoService } from './platform/demo/service.js';
 import { RetentionEnforcementService } from './platform/privacy/retention-service.js';
 import { RightsRequestService } from './platform/privacy/rights-request-service.js';
+import { RestrictionGuard } from './platform/privacy/restriction-guard.js';
 import { NotificationService } from './platform/notifications/notification-service.js';
 import { FoiService } from './platform/regulatory/foi-service.js';
 import { HesaService } from './platform/regulatory/hesa-service.js';
@@ -274,6 +275,7 @@ function classifyOperation(method: string, url: string): string {
   if ((m === 'POST' || m === 'PUT') && (path.includes('/identity-merges') || path.includes('/identity-unmerge-cases'))) return 'workflow';
   if ((m === 'POST' || m === 'PATCH') && path.includes('/rights-requests')) return 'workflow';
   if ((m === 'POST' || m === 'PATCH') && path.includes('/rights-restrictions')) return 'workflow';
+  if (m === 'POST' && path.includes('/rights-restriction-releases')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-schedules')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-assignments')) return 'workflow';
   if (m === 'POST' && path.includes('/audit-review')) return 'workflow';
@@ -409,9 +411,11 @@ export async function buildApp(
     graceSeconds: config.temporalReconcileGraceSeconds ?? 15,
     batchSize: 50,
   });
+  // Art. 18 restrictions stop outbound flows about the person (BL-285).
+  const restrictionGuard = new RestrictionGuard(db);
   const deliveries = new DeliveryService(db, eventBus, valueSets, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Delivery item not yet published; it stays due for the reconcile loop');
-  });
+  }, restrictionGuard);
   const students   = new StudentService(db, valueSets, workflowBridge, deliveries, reviewExecution);
   students.registerWorkflowEffects(reviewActivities);
   const enrolments = new EnrolmentService(db, eventBus, valueSets, triggerRules, deliveries);
@@ -688,9 +692,10 @@ export async function buildApp(
   fastify.decorate('demoService', demo);
 
   const retentionService = new RetentionEnforcementService(db, audit);
-  const rightsRequestService = new RightsRequestService(db, businessCases);
+  const rightsRequestService = new RightsRequestService(db, businessCases, deliveries);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);
+  fastify.decorate('restrictionGuard', restrictionGuard);
 
   const nonRegistration = new NonRegistrationService(db, valueSets, businessCases, statusCases, notificationService);
   registrationPeriods.onLapse(nonRegistration);
@@ -883,6 +888,7 @@ export async function buildApp(
       ['/identity-resolution',       'governance'],
       ['/rights-requests',           'governance'],
       ['/rights-restrictions',       'governance'],
+      ['/rights-restriction-releases', 'governance'],
       ['/retention-schedules',       'governance'],
       ['/retention-assignments',     'governance'],
       ['/audit-review',              'governance'],
@@ -1148,6 +1154,7 @@ declare module 'fastify' {
     demoService:          DemoService;
     retentionService:     RetentionEnforcementService;
     rightsRequestService: RightsRequestService;
+    restrictionGuard:     RestrictionGuard;
     notificationService:  NotificationService;
   }
   interface FastifyContextConfig {

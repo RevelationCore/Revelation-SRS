@@ -7,17 +7,31 @@ import {
   rightsSearchManifests,
   rightsDecisions,
   processingRestrictions,
+  processingRestrictionReleases,
   retentionSchedules,
   retentionAssignments,
   recordHolds,
   recordDispositions,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
 import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
+
+import { outboundFlowCodes } from './restriction-guard.js';
+
+/**
+ * What a change to a person's restrictions must re-check (BL-285): the
+ * delivery ledger holds or sends on their waiting items, in the same
+ * transaction; publish runs after the commit.
+ */
+export interface RestrictionEnforcement {
+  applyRestrictions(tx: TenantScopedDb, tenantId: string, personId: string): Promise<{ held: number; released: number }>;
+  dispatchTenant(tenantId: string): Promise<number>;
+}
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -77,7 +91,16 @@ export class RightsRequestService {
   constructor(
     private readonly db: Db,
     private readonly businessCases: BusinessCaseService,
+    private readonly enforcement?: RestrictionEnforcement,
   ) {}
+
+  async #enforce(tx: TenantScopedDb, tenantId: string, personId: string): Promise<void> {
+    await this.enforcement?.applyRestrictions(tx, tenantId, personId);
+  }
+
+  async #dispatch(tenantId: string): Promise<void> {
+    await this.enforcement?.dispatchTenant(tenantId);
+  }
 
   async openRequest(tenantId: string, input: OpenRightsRequestInput, actorId: string): Promise<string> {
     const businessCaseId = await this.businessCases.openCase(tenantId, {
@@ -161,8 +184,52 @@ export class RightsRequestService {
         appliedAt:           clockNow(),
         liftedAt:            null,
       });
+      await this.#enforce(tx, tenantId, personId);
     });
     return id;
+  }
+
+  /**
+   * Releases one outbound flow from a processing-paused restriction on an
+   * Art. 18(2) ground (SME-33): the DPO's judgement, recorded. Items held for
+   * that flow go out. The ground is a restriction-release-ground code,
+   * validated by the caller against the value set.
+   */
+  async releaseFlow(tenantId: string, restrictionId: string, input: { flowCode: string; groundCode: string }, releasedBy: string): Promise<string> {
+    if (!outboundFlowCodes().includes(input.flowCode)) throw new ValidationError(`'${input.flowCode}' is not an outbound flow a restriction stops`);
+    const id = randomUUID();
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      const [restriction] = await tx.select().from(processingRestrictions).where(and(
+        eq(processingRestrictions.id, restrictionId as Uuid), eq(processingRestrictions.tenantId, tenantId as Uuid),
+      )).limit(1).for('update');
+      if (!restriction) throw new NotFoundError('ProcessingRestriction', restrictionId);
+      if (restriction.liftedAt) throw new ConflictError('This restriction has been lifted');
+      if (restriction.restrictionTypeCode !== 'processing-paused') throw new ConflictError('Only a processing-paused restriction stops outbound flows');
+      const inserted = await tx.insert(processingRestrictionReleases).values({
+        id, tenantId: tenantId as Uuid, restrictionId: restrictionId as Uuid, flowCode: input.flowCode, groundCode: input.groundCode,
+        releasedBy, releasedAt: clockNow(),
+      }).onConflictDoNothing().returning({ id: processingRestrictionReleases.id });
+      if (inserted.length === 0) throw new ConflictError(`'${input.flowCode}' is already released for this restriction`);
+      await this.#enforce(tx, tenantId, restriction.personId);
+    });
+    await this.#dispatch(tenantId);
+    return id;
+  }
+
+  /** Withdraws a release: the flow is stopped again, and its waiting items are held. */
+  async withdrawRelease(tenantId: string, releaseId: string, withdrawnBy: string): Promise<{ restrictionId: string; flowCode: string }> {
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const [release] = await tx.select().from(processingRestrictionReleases).where(and(
+        eq(processingRestrictionReleases.id, releaseId as Uuid), eq(processingRestrictionReleases.tenantId, tenantId as Uuid),
+      )).limit(1).for('update');
+      if (!release) throw new NotFoundError('ProcessingRestrictionRelease', releaseId);
+      if (release.withdrawnAt) throw new ConflictError('This release has already been withdrawn');
+      await tx.update(processingRestrictionReleases).set({ withdrawnAt: clockNow(), withdrawnBy }).where(eq(processingRestrictionReleases.id, release.id));
+      const [restriction] = await tx.select({ personId: processingRestrictions.personId }).from(processingRestrictions)
+        .where(eq(processingRestrictions.id, release.restrictionId));
+      await this.#enforce(tx, tenantId, restriction!.personId);
+      return { restrictionId: release.restrictionId, flowCode: release.flowCode };
+    });
   }
 
   /**
@@ -176,7 +243,7 @@ export class RightsRequestService {
     restrictionId: string,
     lift: { liftedBy: string; liftReasonCode: string; subjectInformedAt: Date },
   ): Promise<{ personId: string; restrictionTypeCode: string }> {
-    return withTenantContext(this.db, tenantId, async (tx) => {
+    const result = await withTenantContext(this.db, tenantId, async (tx) => {
       const [existing] = await tx.select({
         personId: processingRestrictions.personId, restrictionTypeCode: processingRestrictions.restrictionTypeCode,
         appliedAt: processingRestrictions.appliedAt, liftedAt: processingRestrictions.liftedAt,
@@ -196,8 +263,12 @@ export class RightsRequestService {
           eq(processingRestrictions.id,       restrictionId as Uuid),
           eq(processingRestrictions.tenantId, tenantId       as Uuid),
         ));
+      // Items it held go out, unless another restriction still holds them.
+      await this.#enforce(tx, tenantId, existing.personId);
       return { personId: existing.personId, restrictionTypeCode: existing.restrictionTypeCode };
     });
+    await this.#dispatch(tenantId);
+    return result;
   }
 
   // ── Retention/disposal (new, prospective; the existing anonymisation

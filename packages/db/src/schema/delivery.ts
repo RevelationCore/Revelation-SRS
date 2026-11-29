@@ -33,7 +33,9 @@ export const deliveryItems = pgTable('delivery_item', {
   payload:            jsonb('payload').notNull().$type<Record<string, unknown>>().default({}),
   summary:            text('summary').notNull(),
   fulfilmentModeCode: text('fulfilment_mode_code').notNull(),
-  statusCode:         text('status_code').notNull().default('pending'), // pending | delivered | failed | superseded
+  statusCode:         text('status_code').notNull().default('pending'), // pending | held | delivered | failed | superseded
+  /** Set while status is 'held': the processing-paused restriction keeping it back (BL-285). */
+  heldByRestrictionId: uuid('held_by_restriction_id'),
   failureReason:      text('failure_reason'),
   requestEventId:     uuid('request_event_id').notNull().defaultRandom(),
   requestPublishedAt: timestamp('request_published_at', { withTimezone: true }),

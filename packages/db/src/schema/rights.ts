@@ -81,6 +81,24 @@ export const processingRestrictions = pgTable('processing_restriction', {
 export type ProcessingRestriction    = typeof processingRestrictions.$inferSelect;
 export type NewProcessingRestriction = typeof processingRestrictions.$inferInsert;
 
+/**
+ * A DPO's release of one outbound flow from a processing-paused restriction,
+ * on an Art. 18(2) ground (BL-285, SME-33). Withdrawn, never deleted.
+ */
+export const processingRestrictionReleases = pgTable('processing_restriction_release', {
+  id:            uuid('id').primaryKey().defaultRandom(),
+  tenantId:      uuid('tenant_id').notNull().references(() => tenants.id),
+  restrictionId: uuid('restriction_id').notNull().references(() => processingRestrictions.id),
+  flowCode:      text('flow_code').notNull(),
+  groundCode:    text('ground_code').notNull(), // restriction-release-ground
+  releasedBy:    text('released_by').notNull(),
+  releasedAt:    timestamp('released_at', { withTimezone: true }).notNull().defaultNow(),
+  withdrawnBy:   text('withdrawn_by'),
+  withdrawnAt:   timestamp('withdrawn_at', { withTimezone: true }),
+});
+
+export type ProcessingRestrictionRelease = typeof processingRestrictionReleases.$inferSelect;
+
 export const retentionSchedules = pgTable('retention_schedule', {
   id:                    uuid('id').primaryKey().defaultRandom(),
   tenantId:              uuid('tenant_id').notNull().references(() => tenants.id),

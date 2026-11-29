@@ -3842,6 +3842,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "held",
+    "displayLabel": "Held: the person's processing is restricted",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -10754,6 +10763,50 @@
     "displayLabel": "Processing paused",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "processing_restriction_release/ground_code": {
+  "setCode": "restriction-release-ground",
+  "displayName": "Restriction Release Ground",
+  "entityName": "processing_restriction_release",
+  "fieldName": "ground_code",
+  "members": [
+   {
+    "code": "consent",
+    "displayLabel": "The person consents (Art. 18(2))",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-claims",
+    "displayLabel": "Establishing, exercising or defending legal claims (Art. 18(2))",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "protect-another-person",
+    "displayLabel": "Protecting the rights of another natural or legal person (Art. 18(2))",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "important-public-interest",
+    "displayLabel": "Important public interest, for example a statutory duty (Art. 18(2))",
+    "description": null,
+    "sortOrder": 40,
     "active": true,
     "hidden": false,
     "selectable": true
