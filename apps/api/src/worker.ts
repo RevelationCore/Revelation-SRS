@@ -4,7 +4,7 @@ import './telemetry-worker.js';
 import { createServer, type Server } from 'node:http';
 import { hostname } from 'node:os';
 
-import { assertNatsCredentials } from '@revelation-srs/auth';
+import { assertEgressProxyConfig, assertNatsCredentials } from '@revelation-srs/auth';
 import { assertDocumentScannerConfig, loadDocumentScannerConfig } from '@revelation-srs/documents';
 import { recordOutboxBacklog, recordReconcileRun, startDependencyProbes } from '@revelation-srs/telemetry/metrics';
 import { connectWorker, createSrsWorker, installWorkerRuntime } from '@revelation-srs/workflow';
@@ -33,6 +33,7 @@ import { clockNow } from './platform/clock.js';
 
 const config = loadConfig();
 assertNatsCredentials('srs-worker', config.nodeEnv);
+assertEgressProxyConfig('srs-worker', config.nodeEnv, config.egressProxyUrl);
 assertDocumentScannerConfig('srs-worker', config.nodeEnv, config.documentScanner ?? loadDocumentScannerConfig());
 const namespace = config.temporalNamespace ?? 'srs-local';
 const taskQueue = config.temporalTaskQueue ?? 'srs-workflows';

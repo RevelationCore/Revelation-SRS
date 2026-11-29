@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from '@revelation-srs/service-client';
+import { externalFetch } from '@revelation-srs/service-client';
 
 import { extraMinutesFor } from './time-accommodation.js';
 import {
@@ -48,7 +48,8 @@ export class CanvasDriver implements VlePlatformDriver {
   constructor(
     private readonly baseUrl: string,
     private readonly token: string,
-    private readonly fetchImpl: FetchLike = fetchWithTimeout,
+    // The VLE is outside the cluster: through the egress proxy (ADR-036).
+    private readonly fetchImpl: FetchLike = externalFetch,
   ) {}
 
   async setTimeAccommodation(target: PersonInCourse, extraTimePercent: number): Promise<AccommodationResult> {

@@ -1,7 +1,7 @@
 // OTel must be bootstrapped before any other import so instrumentation patches load first.
 import './telemetry.js';
 
-import { assertNatsCredentials } from '@revelation-srs/auth';
+import { assertEgressProxyConfig, assertNatsCredentials } from '@revelation-srs/auth';
 import { assertDocumentScannerConfig, loadDocumentScannerConfig } from '@revelation-srs/documents';
 import { startDependencyProbes } from '@revelation-srs/telemetry/metrics';
 
@@ -13,6 +13,7 @@ const config = loadConfig();
 assertNatsCredentials('srs-api', config.nodeEnv);
 assertDocumentScannerConfig('srs-api', config.nodeEnv, config.documentScanner ?? loadDocumentScannerConfig());
 assertPublicVerifyIpKey('srs-api', config.nodeEnv, config.publicVerifyIpKey);
+assertEgressProxyConfig('srs-api', config.nodeEnv, config.egressProxyUrl);
 const app    = await buildApp(config);
 
 // Connect event bus (non-blocking on startup failure in dev to allow health check to pass)

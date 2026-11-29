@@ -1,3 +1,6 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { addWorkingDaysFor } from '../src/platform/calendar/working-days.js';
@@ -56,4 +59,25 @@ describe('Working days (D-42)', () => {
     expect((await call('POST', '/calendar/non-working-days/import', { events: [] })).statusCode).toBe(422);
     expect((await call('POST', '/calendar/non-working-days/import', {})).statusCode).toBe(422);
   });
+
+  it('reports a host the egress proxy refuses as egress-denied, not a timeout (ADR-036)', async () => {
+    // An egress proxy whose API list does not include www.gov.uk.
+    const proxy: Server = createServer((_q, r) => { r.writeHead(403).end(); });
+    const tunnels: string[] = [];
+    proxy.on('connect', (req, socket) => { tunnels.push(req.url ?? ''); socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); });
+    await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r));
+    process.env['SRS_EGRESS_PROXY_URL'] = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+    try {
+      expect((await call('PATCH', '/tenant/configuration', { calendar: { bankHolidays: { source: 'gov-uk' } } })).statusCode).toBe(200);
+      const res = await call('POST', '/calendar/non-working-days/import', {});
+      expect(res.statusCode, res.body).toBe(502);
+      expect(res.json()).toMatchObject({ type: 'https://srs.example.com/errors/egress-denied', status: 502 });
+      expect(res.json<{ detail: string }>().detail).toContain('www.gov.uk');
+      expect(tunnels).toEqual(['www.gov.uk:443']);
+    } finally {
+      delete process.env['SRS_EGRESS_PROXY_URL'];
+      proxy.close();
+    }
+  });
 });
+

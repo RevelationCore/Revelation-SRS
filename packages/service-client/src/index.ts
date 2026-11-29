@@ -1,4 +1,11 @@
 export { DEFAULT_OUTBOUND_TIMEOUT_MS, fetchWithTimeout } from './http.js';
+export {
+  assertEgressProxyConfig,
+  EGRESS_DENIED_PROBLEM_TYPE,
+  EgressConfigError,
+  EgressDeniedError,
+  externalFetch,
+} from './external-fetch.js';
 export { assertNatsCredentials, natsConnectOptions } from './nats.js';
 export { createClientAssertion, keycloakKeyId, type ClientAssertionInput } from './client-assertion.js';
 export {

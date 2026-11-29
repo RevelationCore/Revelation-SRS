@@ -2,7 +2,7 @@
 import './telemetry.js';
 
 import { pino } from 'pino';
-import { assertNatsCredentials } from '@revelation-srs/service-client';
+import { assertEgressProxyConfig, assertNatsCredentials } from '@revelation-srs/service-client';
 import { httpProbe, startDependencyProbes } from '@revelation-srs/telemetry/metrics';
 import { sql } from 'drizzle-orm';
 
@@ -16,6 +16,7 @@ import { createSrsTokenSource } from './srs-client/service-tokens.js';
 async function main(): Promise<void> {
   const config = loadConfig();
   assertNatsCredentials('srs-vle-adapter', config.nodeEnv);
+  assertEgressProxyConfig('srs-vle-adapter', config.nodeEnv, config.egressProxyUrl);
   assertVleSrsClientConfig(config.nodeEnv, config.srsClient);
   const srsTokens = createSrsTokenSource(config.srsClient);
   const app    = await buildApp(config, { srsTokens });

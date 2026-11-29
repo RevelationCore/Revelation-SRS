@@ -26,6 +26,8 @@ export interface Config {
   nodeEnv:                   string;
   databaseUrl:               string;
   srsApiUrl:                 string;
+  /** The egress proxy listener for calls to the VLE (ADR-036): http://srs-egress-proxy:3130. Required in production. */
+  egressProxyUrl:            string | undefined;
   natsUrl:                   string;
   tenantId:                  string;
   integrationRegistrationId: string;
@@ -132,6 +134,7 @@ export function loadConfig(): Config {
     nodeEnv:                 process.env['NODE_ENV'] ?? 'development',
     databaseUrl:             required('DATABASE_URL'),
     srsApiUrl:               process.env['SRS_API_URL'] ?? 'http://localhost:3000',
+    egressProxyUrl:          process.env['SRS_EGRESS_PROXY_URL'] || undefined,
     natsUrl:                 process.env['NATS_URL'] ?? 'nats://localhost:4222',
     tenantId:                  requiredUuid('TENANT_ID'),
     integrationRegistrationId: requiredUuid('INTEGRATION_REGISTRATION_ID'),

@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from '@revelation-srs/service-client';
+import { externalFetch } from '@revelation-srs/service-client';
 
 import { extraMinutesFor, formatPercent } from './time-accommodation.js';
 import {
@@ -63,7 +63,8 @@ export class MoodleDriver implements VlePlatformDriver {
   constructor(
     private readonly baseUrl: string,
     private readonly token: string,
-    private readonly fetchImpl: FetchLike = fetchWithTimeout,
+    // The VLE is outside the cluster: through the egress proxy (ADR-036).
+    private readonly fetchImpl: FetchLike = externalFetch,
     readonly strategy: MoodleStrategy = 'groups',
   ) {}
 

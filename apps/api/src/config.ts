@@ -15,6 +15,12 @@ export interface Config {
    * key can be reversed by hashing every IPv4 address.
    */
   publicVerifyIpKey?: string | undefined;
+  /**
+   * The egress proxy listener for this service's external calls (ADR-036):
+   * http://srs-egress-proxy:3128 for the API, :3129 for the worker. Required
+   * in production (assertEgressProxyConfig); direct in development and test.
+   */
+  egressProxyUrl?: string | undefined;
   databaseUrl:  string;
   natsUrl:      string;
   attendanceApiUrl: string;
@@ -136,6 +142,7 @@ export function loadConfig(): Config {
     documentScanner: loadDocumentScannerConfig(),
     // PUBLIC_VERIFY_IP_SALT is the old name, still read.
     publicVerifyIpKey: optional('PUBLIC_VERIFY_IP_KEY') ?? optional('PUBLIC_VERIFY_IP_SALT'),
+    egressProxyUrl:  optional('SRS_EGRESS_PROXY_URL'),
     databaseUrl:     required('DATABASE_URL'),
     natsUrl:         process.env['NATS_URL'] ?? 'nats://localhost:4222',
     attendanceApiUrl: process.env['ATTENDANCE_API_URL'] ?? 'http://localhost:3004',
