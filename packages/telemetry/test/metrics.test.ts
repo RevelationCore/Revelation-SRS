@@ -1,6 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 
-import { startTelemetry, type Telemetry } from '../src/index.js';
+import Fastify from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import YAML from 'yaml';
+
+import { httpServerMetrics, startTelemetry, type Telemetry } from '../src/index.js';
 import {
   recordDocumentScan, recordEventConsumed, recordEventPublished, recordOutboxBacklog, recordReconcileRun,
   recordVleInstruction, startDependencyProbes, subjectFamily,
@@ -79,5 +83,45 @@ describe('SRS metrics', () => {
     lines = await scrape();
     expect(line(lines, 'srs_dependency_up', 'dependency="database"')).toMatch(/ 0$/);
     probes.stop();
+  });
+});
+
+/**
+ * ADR-035 Guard 2: what this package emits matches the metrics catalogue that
+ * check:alerts holds the alert rules to. Runs last, after the tests above have
+ * recorded every helper once.
+ */
+describe('the metrics catalogue', () => {
+  const catalogue = YAML.parse(readFileSync(new URL('../../../infra/k8s/base/observability/metrics-catalogue.yaml', import.meta.url), 'utf8')) as {
+    targetLabels: string[];
+    metrics: Array<{ name: string; type: string; source: string; labels?: Record<string, string | string[]> }>;
+  };
+  const srs = catalogue.metrics.filter((m) => m.source === 'srs');
+
+  it('lists every SRS metric emitted, with no label it does not list, and nothing it lists is missing', async () => {
+    const app = Fastify();
+    httpServerMetrics(app);
+    app.get('/students/:personId', () => ({ ok: true }));
+    await app.ready();
+    await app.inject({ method: 'GET', url: '/students/x' });
+    await app.close();
+
+    const series = (await scrape()).filter((l) => /^(srs_|http_server_request_duration)/.test(l));
+    const emitted = new Map<string, Set<string>>();
+    for (const l of series) {
+      const m = /^([a-z_]+?)(_bucket|_count|_sum)?(?:\{([^}]*)\})?\s/.exec(l);
+      if (!m) continue;
+      const name = catalogue.metrics.some((c) => c.name === m[1] + (m[2] ?? '')) ? m[1] + (m[2] ?? '') : m[1];
+      const labels = emitted.get(name) ?? new Set<string>();
+      for (const k of (m[3] ?? '').matchAll(/([a-z_]+)="/g)) labels.add(k[1]);
+      emitted.set(name, labels);
+    }
+    for (const [name, labels] of emitted) {
+      const entry = srs.find((c) => c.name === name);
+      expect(entry, `${name} is emitted but not in the catalogue`).toBeDefined();
+      const allowed = new Set([...Object.keys(entry?.labels ?? {}), ...catalogue.targetLabels]);
+      for (const l of labels) expect(allowed.has(l), `${name} carries label ${l}, which the catalogue does not list`).toBe(true);
+    }
+    for (const c of srs) expect(emitted.has(c.name), `${c.name} is catalogued but no helper emitted it`).toBe(true);
   });
 });

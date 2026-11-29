@@ -24,6 +24,13 @@ const NATS_CONNECT = {
   selector: 'CallExpression[callee.name="connect"] > ObjectExpression:first-child:has(Property[key.name="servers"])',
   message: 'Use connect(natsConnectOptions(url)) so the connection carries the NATS credentials.',
 };
+// ADR-035: only packages/telemetry sets up the OpenTelemetry SDK and its
+// exporters, so every service exports the same way, on its own port, with the
+// catalogue's names. Services record through @revelation-srs/telemetry/metrics.
+const OTEL_SDK = {
+  selector: 'ImportDeclaration[source.value=/^@opentelemetry\\/(sdk-node|sdk-metrics|exporter-prometheus)$/], NewExpression[callee.name=/^(NodeSDK|MeterProvider|PrometheusExporter)$/]',
+  message: 'Only packages/telemetry sets up the OpenTelemetry SDK and exporters (ADR-035); record metrics with @revelation-srs/telemetry/metrics.',
+};
 // ADR-030: system content is stored unscanned, so only the award renderer may make it.
 const SYSTEM_CONTENT = {
   selector: 'CallExpression[callee.property.name="systemContent"]',
@@ -108,14 +115,14 @@ export default [
     files: ['apps/api/src/**/*.ts', 'apps/bff/src/**/*.ts', 'modules/*/src/**/*.ts', 'adapters/*/src/**/*.ts', 'packages/auth/src/**/*.ts', 'packages/db/src/**/*.ts', 'packages/documents/src/**/*.ts', 'packages/workflow/src/**/*.ts'],
     rules: {
       'no-restricted-globals': ['error', { name: 'fetch', message: 'Use fetchWithTimeout (@revelation-srs/auth) so the call has a timeout.' }],
-      // NATS credentials (BL-337) and scanning (ADR-030).
-      'no-restricted-syntax': ['error', NATS_CONNECT, SYSTEM_CONTENT],
+      // NATS credentials (BL-337), scanning (ADR-030) and the telemetry SDK (ADR-035).
+      'no-restricted-syntax': ['error', NATS_CONNECT, SYSTEM_CONTENT, OTEL_SDK],
     },
   },
   // ADR-030: only the award-document renderer stores unscanned (system) content.
   {
     files: ['apps/api/src/platform/progression/award-document-service.ts'],
-    rules: { 'no-restricted-syntax': ['error', NATS_CONNECT] },
+    rules: { 'no-restricted-syntax': ['error', NATS_CONNECT, OTEL_SDK] },
   },
   // ADR-030: services never build a no-op scanner themselves; configuration
   // (createDocumentScanner) chooses it, and refuses it outside development and test.

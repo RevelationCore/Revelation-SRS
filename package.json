@@ -44,6 +44,7 @@
     "check:backlog": "node scripts/check-backlog.mjs",
     "check:deployment-env": "node scripts/check-deployment-env.mjs",
     "check:k8s": "node scripts/check-k8s.mjs",
+    "check:alerts": "node scripts/check-alert-rules.mjs",
     "check:realm": "node scripts/check-realm.mjs",
     "check:capability-baseline": "node scripts/check-capability-baseline.mjs",
     "check:journey-metadata": "node scripts/select-journeys.mjs validate",
@@ -84,7 +85,10 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^9.39.5",
+    "@lezer/highlight": "^1.2.1",
+    "@lezer/lr": "^1.4.2",
     "@playwright/test": "^1.65.1",
+    "@prometheus-io/lezer-promql": "0.316.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.10",

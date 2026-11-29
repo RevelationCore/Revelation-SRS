@@ -215,6 +215,13 @@ for (const target of targets) {
       if (!egressAllowed(policies, pod.metadata.labels, labelsOf('srs-tempo'), 4318, namespace)) errors.push(`${target}: ${name} may not send traces to srs-tempo:4318`);
       if (!ingressAllowed(policies, labelsOf('srs-tempo'), 4318, inNs(name))) errors.push(`${target}: srs-tempo does not admit traces from ${name}`);
     }
+    // No metrics port is reachable through an Ingress (ADR-035 item 1).
+    const routed = new Set(docs.filter((x) => x.kind === 'Ingress').flatMap((i) => (i.spec.rules ?? []).flatMap((r) => (r.http?.paths ?? []).map((pa) => pa.backend?.service?.name))));
+    for (const svc of docs.filter((x) => x.kind === 'Service' && routed.has(x.metadata.name))) {
+      for (const port of svc.spec.ports ?? []) {
+        if (['metrics', 'sdk-metrics', 9464, 9465].includes(port.targetPort ?? port.port)) errors.push(`${target}: Service ${svc.metadata.name} is routed by an Ingress and exposes metrics port ${port.targetPort ?? port.port}`);
+      }
+    }
     const nats = named('StatefulSet', 'srs-nats');
     const exporter = nats?.spec.template.spec.containers.find((c) => (c.ports ?? []).some((p) => p.name === 'metrics' && p.containerPort === 7777));
     if (!exporter) errors.push(`${target}: srs-nats has no exporter sidecar with port metrics on 7777`);
@@ -271,7 +278,7 @@ for (const target of targets) {
     const mounts = (deploy, cm) => !!cm && (named('Deployment', deploy)?.spec.template.spec.volumes ?? []).some((v) => v.configMap?.name === cm.metadata.name);
     if (!mounts('srs-prometheus', promRules)) errors.push(`${target}: srs-prometheus does not mount the generated srs-prometheus-rules`);
     if (!mounts('srs-loki', lokiRules)) errors.push(`${target}: srs-loki does not mount the generated srs-loki-rules`);
-    const SEVERITIES = new Set(['warning', 'critical', 'security', 'none']);
+    const SEVERITIES = new Set(['critical', 'warning', 'security', 'info', 'none']);
     for (const cm of [promRules, lokiRules].filter(Boolean)) {
       for (const [file, text] of Object.entries(cm.data ?? {})) {
         for (const g of YAML.parse(text)?.groups ?? []) for (const r of g.rules ?? []) {
