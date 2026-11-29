@@ -252,6 +252,9 @@ export const PERMISSION_ROLES = {
   'engagement-outcome:read:own':        ['student'] as Role[],
   'engagement-outcome:read:all':        ['personal-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'identity:manage':                    ['dpo', 'registry-administrator'] as Role[],
+  // Applying and lifting a processing restriction (Art. 18) is the data-protection
+  // team's: a lift re-enables disposal, merges and outbound flows (BL-480).
+  'rights-restriction:manage':          ['dpo'] as Role[],
   // ADR-031: identity resolution cases. Deciding a merge is the officer's alone, and never the preparer's.
   'identity-resolution:read':           ['identity-resolution-officer', 'registry-administrator', 'dpo'] as Role[],
   'identity-resolution:prepare':        ['identity-resolution-officer', 'registry-administrator'] as Role[],

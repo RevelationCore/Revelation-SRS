@@ -14,7 +14,7 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
@@ -165,20 +165,38 @@ export class RightsRequestService {
     return id;
   }
 
-  async liftRestriction(tenantId: string, restrictionId: string): Promise<void> {
-    await withTenantContext(this.db, tenantId, async (tx) => {
-      const existing = await tx.select({ id: processingRestrictions.id }).from(processingRestrictions).where(and(
+  /**
+   * Lifts a restriction (BL-480). The person must have been told first (Art.
+   * 18(3)): subjectInformedAt is when, and must fall between the restriction
+   * being applied and now. The reason is a restriction-lift-reason-code,
+   * validated by the caller against the value set.
+   */
+  async liftRestriction(
+    tenantId: string,
+    restrictionId: string,
+    lift: { liftedBy: string; liftReasonCode: string; subjectInformedAt: Date },
+  ): Promise<{ personId: string; restrictionTypeCode: string }> {
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const [existing] = await tx.select({
+        personId: processingRestrictions.personId, restrictionTypeCode: processingRestrictions.restrictionTypeCode,
+        appliedAt: processingRestrictions.appliedAt, liftedAt: processingRestrictions.liftedAt,
+      }).from(processingRestrictions).where(and(
         eq(processingRestrictions.id,       restrictionId as Uuid),
         eq(processingRestrictions.tenantId, tenantId       as Uuid),
-      )).limit(1);
-      if (!existing[0]) throw new NotFoundError('ProcessingRestriction', restrictionId);
+      )).limit(1).for('update');
+      if (!existing) throw new NotFoundError('ProcessingRestriction', restrictionId);
+      if (existing.liftedAt) throw new ConflictError('This restriction has already been lifted');
+      const now = clockNow();
+      if (lift.subjectInformedAt > now) throw new ValidationError('The person must be told before the restriction is lifted (Art. 18(3)); subjectInformedAt is in the future');
+      if (lift.subjectInformedAt < existing.appliedAt) throw new ValidationError('subjectInformedAt is before the restriction was applied; record when the person was told it would be lifted');
 
       await tx.update(processingRestrictions)
-        .set({ liftedAt: clockNow() })
+        .set({ liftedAt: now, liftedBy: lift.liftedBy, liftReasonCode: lift.liftReasonCode, subjectInformedAt: lift.subjectInformedAt })
         .where(and(
           eq(processingRestrictions.id,       restrictionId as Uuid),
           eq(processingRestrictions.tenantId, tenantId       as Uuid),
         ));
+      return { personId: existing.personId, restrictionTypeCode: existing.restrictionTypeCode };
     });
   }
 

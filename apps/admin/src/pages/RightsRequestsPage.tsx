@@ -252,6 +252,8 @@ function RestrictionsPanel() {
   const [restrictionId, setRestrictionId]         = useState<string | null>(null);
   const [lifting, setLifting]                     = useState(false);
   const [lifted, setLifted]                       = useState(false);
+  const [liftReasonCode, setLiftReasonCode]       = useState('');
+  const [informedOn, setInformedOn]               = useState('');
   const [error, setError]                         = useState('');
 
   async function handleApply(e: FormEvent) {
@@ -269,11 +271,16 @@ function RestrictionsPanel() {
     } finally { setSubmitting(false); }
   }
 
-  async function handleLift() {
+  async function handleLift(e: FormEvent) {
+    e.preventDefault();
     if (!restrictionId) return;
+    if (!liftReasonCode || !informedOn) { setError('Choose why the restriction is being lifted, and record when the person was told.'); return; }
     setLifting(true); setError('');
     try {
-      await liftRestriction(restrictionId);
+      // The form takes a date: send the end of that day, but never later than now (the server refuses a future time).
+      const endOfDay = new Date(`${informedOn}T23:59:59`);
+      const subjectInformedAt = new Date(Math.min(endOfDay.getTime(), Date.now())).toISOString();
+      await liftRestriction(restrictionId, { liftReasonCode, subjectInformedAt });
       setLifted(true);
     } catch (err) {
       setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to lift restriction');
@@ -303,14 +310,25 @@ function RestrictionsPanel() {
         ) : lifted ? (
           <p className="text-sm text-success-700">Restriction lifted.</p>
         ) : (
-          <div className="flex items-center gap-3">
+          <form onSubmit={(e) => void handleLift(e)} className="space-y-3">
             <p className="text-sm text-neutral-700">
               Restriction applied: <span className="font-mono text-xs">{restrictionId}</span>
             </p>
-            <Button variant="secondary" size="sm" onClick={() => void handleLift()} disabled={lifting}>
-              {lifting ? 'Lifting…' : 'Lift restriction'}
-            </Button>
-          </div>
+            <p className="text-sm text-neutral-600">
+              Tell the person before you lift a restriction (UK GDPR Art. 18(3)). Lifting is recorded in the audit log with your name and the reason.
+            </p>
+            <div className="grid grid-cols-3 gap-3 items-end">
+              <LabelledField label="Reason for lifting" htmlFor="rst-lift-reason" required>
+                <CodeSelect entity="processing_restriction" field="lift_reason_code" id="rst-lift-reason" value={liftReasonCode} emptyLabel="Choose a reason" onChange={setLiftReasonCode} />
+              </LabelledField>
+              <LabelledField label="Person told on" htmlFor="rst-informed" required>
+                <Input id="rst-informed" type="date" value={informedOn} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setInformedOn(e.target.value)} />
+              </LabelledField>
+              <div>
+                <Button type="submit" variant="secondary" disabled={lifting}>{lifting ? 'Lifting…' : 'Lift restriction'}</Button>
+              </div>
+            </div>
+          </form>
         )}
       </CardBody>
     </Card>

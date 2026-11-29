@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -81,8 +82,49 @@ describe('Individual rights, retention & disposal (BPR-D18)', () => {
       method: 'PATCH',
       url: `/api/v1/rights-restrictions/${restrictionId}/lift`,
       headers: { authorization: `Bearer ${dpoJwt}` },
+      payload: { liftReasonCode: 'person-withdrew', subjectInformedAt: new Date().toISOString() },
     });
-    expect(lift.statusCode).toBe(204);
+    expect(lift.statusCode, lift.body).toBe(204);
+  });
+
+  // BL-480 (BP-08 delegate review N-2): applying and lifting are audited, limited
+  // to the data-protection team, and a lift records who, why, and when the
+  // person was told, which must come first (Art. 18(3)).
+  it('audits a restriction, keeps it to the data-protection team, and lifts it only with a reason after telling the person', async () => {
+    const personId = await createPerson('Restricted', 'Subject');
+    const registryJwt = await ctx.makeJwt({ roles: ['registry-administrator'] });
+    const apply = (token: string) => ctx.app.inject({
+      method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${token}` },
+      payload: { personId, restrictionTypeCode: 'processing-paused' },
+    });
+    expect((await apply(registryJwt)).statusCode).toBe(403);
+    const applied = await apply(dpoJwt);
+    expect(applied.statusCode).toBe(201);
+    const { restrictionId } = applied.json<{ restrictionId: string }>();
+    const lift = (token: string, payload?: Record<string, unknown>) => ctx.app.inject({
+      method: 'PATCH', url: `/api/v1/rights-restrictions/${restrictionId}/lift`, headers: { authorization: `Bearer ${token}` },
+      ...(payload ? { payload } : {}),
+    });
+    const told = new Date().toISOString();
+
+    expect((await lift(registryJwt, { liftReasonCode: 'person-withdrew', subjectInformedAt: told })).statusCode).toBe(403);
+    expect((await lift(dpoJwt)).statusCode).toBe(400);
+    expect((await lift(dpoJwt, { liftReasonCode: 'because', subjectInformedAt: told })).statusCode).toBe(422);
+    expect((await lift(dpoJwt, { liftReasonCode: 'accuracy-verified', subjectInformedAt: new Date(Date.now() + 86_400_000).toISOString() })).statusCode).toBe(422);
+    expect((await lift(dpoJwt, { liftReasonCode: 'accuracy-verified', subjectInformedAt: '2020-01-01T00:00:00Z' })).statusCode).toBe(422);
+
+    const ok = await lift(dpoJwt, { liftReasonCode: 'accuracy-verified', subjectInformedAt: told });
+    expect(ok.statusCode, ok.body).toBe(204);
+    expect((await lift(dpoJwt, { liftReasonCode: 'accuracy-verified', subjectInformedAt: told })).statusCode).toBe(409);
+
+    const [row] = await ctx.db.execute(sql`SELECT lifted_at, lifted_by, lift_reason_code, subject_informed_at FROM processing_restriction WHERE id = ${restrictionId}`) as unknown as Array<Record<string, unknown>>;
+    expect(row).toMatchObject({ lift_reason_code: 'accuracy-verified' });
+    expect(row?.['lifted_by']).toBeTruthy();
+    expect(row?.['subject_informed_at']).toBeTruthy();
+
+    const audit = await ctx.db.execute(sql`SELECT action_type, reason_code, reason_text FROM audit_record WHERE entity_type = 'processing_restriction' AND entity_id = ${restrictionId} ORDER BY occurred_at`) as unknown as Array<{ action_type: string; reason_code: string; reason_text: string | null }>;
+    expect(audit.map((a) => [a.action_type, a.reason_code])).toEqual([['create', 'processing-paused'], ['update', 'accuracy-verified']]);
+    expect(audit.every((a) => a.reason_text === null)).toBe(true);
   });
 
   it('blocks disposition while a hold is active, and allows it once lifted is recorded on a fresh assignment', async () => {

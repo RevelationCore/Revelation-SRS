@@ -86,8 +86,9 @@ export function applyRestriction(body: {
   return api.post('/api/v1/rights-restrictions', body);
 }
 
-export function liftRestriction(restrictionId: string): Promise<void> {
-  return api.patch(`/api/v1/rights-restrictions/${restrictionId}/lift`, {});
+/** Lifts a restriction: why (restriction-lift-reason-code), and when the person was told, which must be first (Art. 18(3)). */
+export function liftRestriction(restrictionId: string, body: { liftReasonCode: string; subjectInformedAt: string }): Promise<void> {
+  return api.patch(`/api/v1/rights-restrictions/${restrictionId}/lift`, body);
 }
 
 export function createSchedule(body: {

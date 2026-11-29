@@ -1,5 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requirePermission } from '@revelation-srs/auth';
+import { ValidationError } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 const ErrorSchema = Type.Object({
@@ -38,6 +39,13 @@ const ApplyRestrictionBody = Type.Object({
   personId:             Type.String(),
   restrictionTypeCode:  Type.String(),
   rightsDecisionId:     Type.Optional(Type.String()),
+});
+
+const LiftRestrictionBody = Type.Object({
+  /** restriction-lift-reason-code (the Art. 18(1) ground that has ended, or why it was never needed). */
+  liftReasonCode:    Type.String({ minLength: 1 }),
+  /** When the person was told the restriction would be lifted: before the lift (Art. 18(3)). */
+  subjectInformedAt: Type.String({ format: 'date-time' }),
 });
 
 const CreateScheduleBody = Type.Object({
@@ -234,11 +242,18 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
     '/rights-restrictions',
     {
       schema: { body: ApplyRestrictionBody, response: { 201: Type.Object({ restrictionId: Type.String() }) } },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-restriction:manage')],
     },
     async (request, reply) => {
       const body = request.body as { personId: string; restrictionTypeCode: string; rightsDecisionId?: string };
       const restrictionId = await fastify.rightsRequestService.applyRestriction(request.tenantId, body.personId, body.restrictionTypeCode, request.user.sub, body.rightsDecisionId);
+      // Codes and ids only: no free text in the audit record (BL-489).
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'processing_restriction', entityId: restrictionId, actionType: 'create', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        reasonCode: body.restrictionTypeCode,
+        afterValue: { personId: body.personId, restrictionTypeCode: body.restrictionTypeCode, rightsDecisionId: body.rightsDecisionId ?? null },
+      });
       await reply.code(201).send({ restrictionId });
     },
   );
@@ -246,12 +261,25 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
   fastify.patch(
     '/rights-restrictions/:restrictionId/lift',
     {
-      schema: { params: Type.Object({ restrictionId: Type.String() }), response: { 204: Type.Null(), 404: ErrorSchema } },
-      preHandler: [requirePermission('identity:manage')],
+      schema: { params: Type.Object({ restrictionId: Type.String() }), body: LiftRestrictionBody, response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema } },
+      preHandler: [requirePermission('rights-restriction:manage')],
     },
     async (request, reply) => {
       const { restrictionId } = request.params as { restrictionId: string };
-      await fastify.rightsRequestService.liftRestriction(request.tenantId, restrictionId);
+      const body = request.body as { liftReasonCode: string; subjectInformedAt: string };
+      if (await fastify.valueSetService.validateFieldValue('processing_restriction', 'lift_reason_code', body.liftReasonCode, request.tenantId) !== true) {
+        throw new ValidationError(`liftReasonCode '${body.liftReasonCode}' is not a restriction-lift-reason-code`);
+      }
+      const lifted = await fastify.rightsRequestService.liftRestriction(request.tenantId, restrictionId, {
+        liftedBy: request.user.sub, liftReasonCode: body.liftReasonCode, subjectInformedAt: new Date(body.subjectInformedAt),
+      });
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'processing_restriction', entityId: restrictionId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        reasonCode: body.liftReasonCode,
+        beforeValue: { liftedAt: null },
+        afterValue: { personId: lifted.personId, restrictionTypeCode: lifted.restrictionTypeCode, liftReasonCode: body.liftReasonCode, subjectInformedAt: body.subjectInformedAt },
+      });
       await reply.code(204).send();
     },
   );

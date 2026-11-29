@@ -71,6 +71,11 @@ export const processingRestrictions = pgTable('processing_restriction', {
   appliedBy:         text('applied_by').notNull(),
   appliedAt:         timestamp('applied_at', { withTimezone: true }).notNull().defaultNow(),
   liftedAt:          timestamp('lifted_at', { withTimezone: true }),
+  // A lift records who, why (restriction-lift-reason-code) and when the person
+  // was told, which must be before the lift (Art. 18(3); BL-480).
+  liftedBy:          text('lifted_by'),
+  liftReasonCode:    text('lift_reason_code'),
+  subjectInformedAt: timestamp('subject_informed_at', { withTimezone: true }),
 });
 
 export type ProcessingRestriction    = typeof processingRestrictions.$inferSelect;
