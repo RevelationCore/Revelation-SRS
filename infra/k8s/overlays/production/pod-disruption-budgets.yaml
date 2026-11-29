@@ -92,3 +92,15 @@ spec:
     matchLabels:
       app.kubernetes.io/name: srs-portal-bff
 
+---
+# One egress proxy stays up through a node drain (ADR-036).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: srs-egress-proxy-pdb
+  namespace: revelation-srs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: srs-egress-proxy

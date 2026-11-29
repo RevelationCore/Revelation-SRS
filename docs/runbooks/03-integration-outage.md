@@ -83,6 +83,15 @@ curl -X POST -H "Authorization: Bearer <token>" \
 
 ---
 
+## Egress denied
+
+`EgressDenied` fires when the egress proxy refuses a connection (ADR-036). The alert names the client (`api`, `worker`, `vle-adapter`, `clamav` or `alertmanager`) and the host.
+
+1. Check the host against [the egress register](../integrations/egress-register.md).
+2. **A host the deployment does use** (for example, a new VLE host after `VLE_ENDPOINT_URL` changed): add it to that client's allow-list in the overlay (`srs-egress-allowlist`, `<client>.txt`, one exact name per line) and roll out. Never add it to another client's list.
+3. **A host the deployment does not use:** treat it as a possible compromise or a misconfigured tenant endpoint. Follow [08 — Security Incident](08-security-incident.md); the proxy refused the connection, so nothing left the cluster.
+4. In Loki: `{app="srs-egress-proxy"} | json | event="egress.request" | status=~"TCP_DENIED.*"`.
+
 ## Post-recovery verification
 
 After restoring adapter connectivity:

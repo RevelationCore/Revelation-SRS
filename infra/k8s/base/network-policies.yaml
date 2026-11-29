@@ -52,6 +52,13 @@ spec:
               app.kubernetes.io/name: srs-tempo
       ports:
         - port: 4318
+    # External calls, through this service's egress-proxy listener (ADR-036)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-egress-proxy
+      ports:
+        - port: 3128
     # To the malware scanner (ADR-030)
     - to:
         - podSelector:
@@ -182,6 +189,13 @@ spec:
               app.kubernetes.io/name: srs-tempo
       ports:
         - port: 4318
+    # External calls, through this service's egress-proxy listener (ADR-036)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-egress-proxy
+      ports:
+        - port: 3129
     # To the malware scanner (ADR-030)
     - to:
         - podSelector:
@@ -424,8 +438,8 @@ spec:
       ports:
         - port: 3310
   egress:
-    # DNS, and freshclam to the signature mirror (NetworkPolicy cannot select
-    # by DNS name; an overlay can point PrivateMirror at an internal mirror).
+    # DNS, and freshclam to the signature mirror through the egress proxy's
+    # clamav listener (ADR-036): the proxy holds it to database.clamav.net.
     - to:
         - namespaceSelector: {}
       ports:
@@ -434,10 +448,11 @@ spec:
         - port: 53
           protocol: TCP
     - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-egress-proxy
       ports:
-        - port: 443
+        - port: 3131
 ---
 # ── Admin BFF: accept its SPA's nginx, and Keycloak's back-channel logout (ADR-026) ──
 apiVersion: networking.k8s.io/v1
@@ -617,3 +632,80 @@ spec:
                 values: [srs-grafana, srs-prometheus, srs-loki]
       ports:
         - port: 9093
+
+---
+# ── Egress proxy: each client on its own listener only (ADR-036 item 2) ───────
+# A pod reaching another client's port would borrow that client's allow-list.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-egress-proxy
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-egress-proxy
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: srs-api } }
+      ports:
+        - port: 3128
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: srs-worker } }
+      ports:
+        - port: 3129
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: srs-vle-adapter } }
+      ports:
+        - port: 3130
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: srs-clamav } }
+      ports:
+        - port: 3131
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: srs-alertmanager } }
+      ports:
+        - port: 3132
+
+---
+# ── Egress proxy: the one broad egress rule (ADR-036 item 3) ──────────────────
+# The proxy holds no data and no credentials and enforces host names, so it
+# may reach the internet on 443 and 587. The except entries keep it out of
+# private ranges; each overlay replaces them with the ranges the institution
+# does not route to and the cluster's pod and service ranges (A-22).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-srs-egress-proxy-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-egress-proxy
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - port: 443
+        - port: 587
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP

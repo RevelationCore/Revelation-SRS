@@ -45,6 +45,10 @@ jobs:
           - service: bff
             context: .
             dockerfile: infra/docker/bff/Dockerfile
+          # The egress proxy (ADR-036): Debian's Squid, no code of ours.
+          - service: egress-proxy
+            context: infra/docker/egress-proxy
+            dockerfile: infra/docker/egress-proxy/Dockerfile
 
     steps:
       - name: Checkout

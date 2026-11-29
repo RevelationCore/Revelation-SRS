@@ -50,6 +50,9 @@ data:
     DatabaseDirectory /var/lib/clamav
     DatabaseOwner clamav
     DatabaseMirror database.clamav.net
+    # Through the egress proxy's clamav listener; database.clamav.net is on its list (ADR-036).
+    HTTPProxyServer srs-egress-proxy
+    HTTPProxyPort 3131
     Checks 12
 ---
 apiVersion: apps/v1

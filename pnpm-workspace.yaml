@@ -3,3 +3,5 @@ packages:
   - 'modules/*'
   - 'adapters/*'
   - 'packages/*'
+  # The egress proxy's configuration test (ADR-036); no runtime code.
+  - 'infra/docker/egress-proxy'

@@ -15,7 +15,8 @@
 //   deployed in the build; an external metric's rule has an absent() branch;
 // - vector() appears only in Watchdog and as an `or vector(0)` fallback;
 // - LogQL selects only apps that are Deployments in the build, and filters on
-//   event values that the source of one of those apps logs;
+//   event values that the source of one of those apps logs (for the egress
+//   proxy, its log format);
 // - with Docker (always in CI): promtool check rules and promtool test rules.
 //
 // Severity, runbook, routing, receivers and the absence of Grafana-managed
@@ -70,6 +71,8 @@ const APP_SOURCE = {
   'srs-api': ['apps/api/src', 'packages/documents/src'], 'srs-worker': ['apps/api/src', 'packages/documents/src'],
   'srs-wellbeing': ['modules/wellbeing/src', 'packages/documents/src'], 'srs-attendance': ['modules/attendance/src'],
   'srs-vle-adapter': ['adapters/vle/src'], 'srs-admin-bff': ['apps/bff/src'], 'srs-portal-bff': ['apps/bff/src'],
+  // The proxy has no code of ours; its events are its log format.
+  'srs-egress-proxy': ['infra/k8s/base/egress-proxy'],
 };
 const sourceCache = new Map();
 function sourceText(dir) {
@@ -79,7 +82,7 @@ function sourceText(dir) {
     for (const f of readdirSync(d)) {
       const p = join(d, f);
       if (statSync(p).isDirectory()) walk(p);
-      else if (/\.(ts|js|mjs)$/.test(f)) parts.push(readFileSync(p, 'utf8'));
+      else if (/\.(ts|js|mjs|conf)$/.test(f)) parts.push(readFileSync(p, 'utf8'));
     }
   };
   if (existsSync(join(root, dir))) walk(join(root, dir));
@@ -169,7 +172,7 @@ function checkLogql(where, rule, ctx) {
     const values = alternatives(op, value);
     if (!values) { errors.push(`${where}: event must be a list of names, not the pattern "${value}"`); continue; }
     for (const v of values) {
-      const logged = apps.some((a) => (APP_SOURCE[a] ?? []).some((dir) => sourceText(dir).includes(`event: '${v}'`)));
+      const logged = apps.some((a) => (APP_SOURCE[a] ?? []).some((dir) => sourceText(dir).includes(`event: '${v}'`) || sourceText(dir).includes(`"event":"${v}"`)));
       if (!logged) errors.push(`${where}: no source of ${apps.join(', ')} logs event '${v}'`);
     }
   }

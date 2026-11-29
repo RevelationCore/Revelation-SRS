@@ -1,0 +1,16 @@
+# A refused outbound connection (ADR-036 item 7): either an allow-list entry is
+# missing, or something tried to reach a host the deployment does not use.
+# The event and fields are the egress proxy's log format (egress-proxy/squid.conf).
+groups:
+  - name: srs-egress
+    rules:
+      - alert: EgressDenied
+        expr: |
+          sum by (client, host) (count_over_time({app="srs-egress-proxy"} | json | event="egress.request" | status=~"TCP_DENIED.*" [10m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The egress proxy refused {{ $labels.client }} a connection to {{ $labels.host }}"
+          description: "Either the host is missing from the {{ $labels.client }} allow-list, or {{ $labels.client }} tried to reach a host this deployment does not use. Check both."
+          runbook: docs/runbooks/03-integration-outage.md
