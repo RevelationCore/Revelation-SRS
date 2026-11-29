@@ -1,3 +1,4 @@
+export * from './audience.js';
 export * from './student/created.v1.js';
 export * from './student/identity-updated.v1.js';
 export * from './student/enrolled.v1.js';
