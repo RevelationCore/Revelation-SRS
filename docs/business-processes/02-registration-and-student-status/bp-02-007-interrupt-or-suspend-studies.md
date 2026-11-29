@@ -189,7 +189,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Split interruption and institution-required suspension status/reason taxonomies? | Registry/data owner | Open |
+| OQ-1 | Split interruption and institution-required suspension status/reason taxonomies? | Registry/data owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — built as separate case types and statuses (`interruption` to `intermitting`, `suspension` to `suspended`); one reason value set is kept, with each code marked student-selectable or institution-only (BL-460), and the institution supplies the labels; the HESA reason crosswalk is BL-580; see [delegate review of BP-02-006 to 009](../delegate-reviews/review-bp-02-006-009.md) (Q2) |
 
 ## Sources
 

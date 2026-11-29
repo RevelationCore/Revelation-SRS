@@ -190,7 +190,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Separate voluntary/institutional withdrawal workflows and reason visibility? | Registry/product/DPO | Open |
+| OQ-1 | Separate voluntary/institutional withdrawal workflows and reason visibility? | Registry/product/DPO | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the DPO) — one `withdrawal` case type with `initiated_by_code`; the reason category is visible to registry, the decider and the assessors on the case, notes to registry, the decider and the academic assessor, finance sees status, dates and last attendance, personal tutors only their own tutees' status and dates, and reads are audited (SME-31, BL-221); see [delegate review of BP-02-006 to 009](../delegate-reviews/review-bp-02-006-009.md) (Q4) and [SME delegate decisions, 2026-11-28](../../decisions/sme-delegate-decisions-2026-11-28.md) (SME-31) |
 
 ## Sources
 

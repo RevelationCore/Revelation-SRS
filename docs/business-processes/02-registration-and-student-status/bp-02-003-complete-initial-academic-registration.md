@@ -180,7 +180,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Add declaration/terms version and channel to enrolment/registration entity? | Data/DPO owner | Open |
+| OQ-1 | Add declaration/terms version and channel to enrolment/registration entity? | Data/DPO owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar, with the DPO) — built: `reenrolment_confirmation` stores `terms_version`, `channel_code`, `assisted_reason_code`, `confirmed_by` and `confirmed_at` (`packages/db/src/schema/enrolment.ts`); declarations per programme group and language are BL-210; see [delegate review of BP-02-001 to 005](../delegate-reviews/review-bp-02-001-005.md) (Q4) |
 
 ## Sources
 
