@@ -91,6 +91,36 @@ export function liftRestriction(restrictionId: string, body: { liftReasonCode: s
   return api.patch(`/api/v1/rights-restrictions/${restrictionId}/lift`, body);
 }
 
+export interface RestrictionRelease {
+  releaseId:  string;
+  flowCode:   string;
+  /** restriction-release-ground: the Art. 18(2) ground. */
+  groundCode: string;
+  releasedBy: string;
+  releasedAt: string;
+}
+
+export interface ActiveRestriction {
+  restrictionId:       string;
+  restrictionTypeCode: string;
+  appliedAt:           string;
+  releases:            RestrictionRelease[];
+}
+
+/** A person's restrictions in force, with the flows the DPO has released, and every flow a restriction stops (BL-285). */
+export function listRestrictions(personId: string): Promise<{ restrictions: ActiveRestriction[]; outboundFlows: string[] }> {
+  return api.get(`/api/v1/rights-restrictions?personId=${encodeURIComponent(personId)}`);
+}
+
+/** Lets one flow through a processing-paused restriction on an Art. 18(2) ground. */
+export function releaseFlow(restrictionId: string, body: { flowCode: string; groundCode: string }): Promise<{ releaseId: string }> {
+  return api.post(`/api/v1/rights-restrictions/${restrictionId}/releases`, body);
+}
+
+export function withdrawRelease(releaseId: string): Promise<void> {
+  return api.post(`/api/v1/rights-restriction-releases/${releaseId}/withdraw`, {});
+}
+
 export function createSchedule(body: {
   entityType:            string;
   retentionPeriodMonths: string;

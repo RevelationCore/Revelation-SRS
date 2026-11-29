@@ -27,6 +27,8 @@ import { useAuth } from '../auth/AuthContext.js';
 import { ApiError } from '../api/client.js';
 import { Spinner } from '../components/Spinner.js';
 
+import { RestrictionsInForceCard } from './RestrictionsInForceCard.js';
+
 // The write-only flows below (request lifecycle, restriction apply/lift,
 // retention schedule → assignment → hold → disposition) each carry an ID
 // forward within a session; the Browse tab gives a read-side view onto the
@@ -47,7 +49,7 @@ export function RightsRequestsPage() {
         </TabsList>
         <TabsContent value="browse"><BrowsePanel /></TabsContent>
         <TabsContent value="requests"><RequestFlow /></TabsContent>
-        <TabsContent value="restrictions"><RestrictionsPanel /></TabsContent>
+        <TabsContent value="restrictions"><RestrictionsPanel /><RestrictionsInForceCard /></TabsContent>
         <TabsContent value="retention"><RetentionFlow /></TabsContent>
       </Tabs>
     </div>
@@ -298,7 +300,7 @@ function RestrictionsPanel() {
               <Input id="rst-person" value={personId} onChange={(e) => setPersonId(e.target.value)} />
             </LabelledField>
             <LabelledField label="Restriction type" htmlFor="rst-type" required>
-              <Input id="rst-type" value={restrictionTypeCode} onChange={(e) => setRestrictionTypeCode(e.target.value)} placeholder="dispute-pending" />
+              <CodeSelect entity="processing_restriction" field="restriction_type_code" id="rst-type" value={restrictionTypeCode} emptyLabel="Choose a type" onChange={setRestrictionTypeCode} />
             </LabelledField>
             <LabelledField label="Rights decision ID" htmlFor="rst-decision" hint="Optional">
               <Input id="rst-decision" value={rightsDecisionId} onChange={(e) => setRightsDecisionId(e.target.value)} />
