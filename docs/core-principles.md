@@ -1,7 +1,7 @@
 # Revelation SRS — Core Principles
 
 > Status: Draft for review
-> Last updated: 2026-11-23
+> Last updated: 2026-11-29
 
 This document defines the foundational principles that govern the design, development, and operation of Revelation SRS. These principles apply across all modules, integrations, and deployment contexts and must be respected by any party contributing to or extending the system.
 
@@ -53,7 +53,7 @@ Bitemporal recording applies to (but is not limited to):
 - Institutional rules, assessment regulations, and classification algorithms
 - Address and contact data
 
-There is no destructive update of temporal records. Prior states are always recoverable. An identity merge follows the same rule: it is a governed decision that moves current ownership to the surviving person as new versions, leaves the record of what happened in place, redirects the old identifier, and can be reversed by a governed unmerge (ADR-031). This principle is distinct from, but complementary to, the audit trail (§5): bitemporal data records *what was true and when*; the audit trail records *who changed it and why*.
+There is no destructive update of temporal records. Prior states are always recoverable. A change with a future or past effective date is recorded as new versions split at that date, the superseded version is closed only in transaction time, and current state is read as at a valid time, never as "the latest row" (ADR-037). An identity merge follows the same rule: it is a governed decision that moves current ownership to the surviving person as new versions, leaves the record of what happened in place, redirects the old identifier, and can be reversed by a governed unmerge (ADR-031). This principle is distinct from, but complementary to, the audit trail (§5): bitemporal data records *what was true and when*; the audit trail records *who changed it and why*.
 
 ---
 
@@ -201,7 +201,7 @@ System capabilities are exposed through a defined, documented integration layer 
 
 **REST APIs** — synchronous request/response integrations. All endpoints are described by versioned OpenAPI specifications. Versioning uses URL path prefixes (`/v1/`, `/v2/`). Error responses follow RFC 7807 (Problem Details). Pagination, filtering, and sorting follow consistent conventions across all collection endpoints.
 
-**Event-driven interfaces** — the SIS emits domain events for all significant state changes (enrolment confirmed, result ratified, adjustment approved, workflow state changed, etc.). External systems and SRS modules subscribe to these events rather than polling the SIS. Events are durable, ordered within a partition, and carried via a message broker. This is the primary integration mechanism for asynchronous and high-volume flows.
+**Event-driven interfaces** — the SIS emits domain events for all significant state changes (enrolment confirmed, result ratified, adjustment approved, workflow state changed, etc.). External systems and SRS modules subscribe to these events rather than polling the SIS. Events are durable, ordered within a partition, and carried via a message broker. This is the primary integration mechanism for asynchronous and high-volume flows. Every domain event is written to the event outbox in the same transaction as the change it describes and published by a relay; no service publishes to the broker directly (ADR-038).
 
 **File-based integration** — a legitimate and supported pattern for bulk data exchange with external systems, particularly statutory bodies. Supported formats and exchange protocols (e.g. SFTP, secure file drop) are defined per integration. File-based integrations are treated as first-class citizens of the integration layer and subject to the same versioning and audit requirements as API and event integrations.
 

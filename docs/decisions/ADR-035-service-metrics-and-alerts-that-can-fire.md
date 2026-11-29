@@ -2,6 +2,7 @@
 
 **Status**: Accepted. The engineering decision is final. The alert receivers are the institution's or platform operator's to supply (adoption checklist A-3, A-18, A-19, A-20). Until they are supplied, alerts are evaluated and shown in Alertmanager and Grafana, and a production build is refused (see Guard).
 **Date**: 2026-11-23
+**Amended by**: [ADR-038](ADR-038-one-transactional-outbox-for-domain-events.md): the `outbox` label values become `event`, `adjustment_distribution`, `delivery` and `scheduled_effect`; `workflow` is retired
 **Amends**: [ADR-030](ADR-030-malware-scanning-of-uploaded-documents.md) item 8. The two document alerts are evaluated by the Loki ruler and routed by Alertmanager, not by Grafana-managed rules. The SME-2 "contact point" `srs-security` becomes an Alertmanager receiver of the same name. The metric names become `srs_documents_scan_total` and `srs_documents_scan_duration_seconds`.
 **Follows**: [ADR-008](ADR-008-observability.md) (OpenTelemetry, Prometheus and Alertmanager, Grafana, Loki); [ADR-024](ADR-024-live-temporal-execution.md) (workflow backlog signals); [ADR-027](ADR-027-shared-runtime-state-in-postgresql.md) (`/ready` gates on the database only); [ADR-036](ADR-036-default-deny-egress-and-a-named-host-egress-proxy.md) (the egress side of the observability pods)
 **Backlog**: BL-370; related BL-087 (workflow backlog alert thresholds), BL-344 (document alerts), BL-009 (event outbox)
