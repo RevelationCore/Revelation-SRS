@@ -1,0 +1,104 @@
+import { DELIVERY_FLOWS } from '../delivery/flows.js';
+
+/**
+ * Every way personal data about a person leaves the SRS (ADR-040 Guard 2,
+ * BL-604), with whether a processing-paused restriction stops it yet. Its
+ * codes are the flows the data protection officer may release on an
+ * Art. 18(2) ground (RELEASABLE_FLOWS).
+ *
+ *   guarded          the mechanism holds a restricted person's data;
+ *                    `test` names the integration test that shows it
+ *   not-yet-guarded  it does not yet; `backlog` names the row that adds it
+ *
+ * apps/api/test/architecture/restriction-register.test.ts fails when a file
+ * in apps/api/src/platform sends data out (an outbound regulator or partner
+ * exchange, an adjustment instruction, email or a template communication)
+ * without being listed here, and when the not-yet-guarded list grows.
+ * `files` are relative to apps/api/src/platform.
+ */
+export type OutboundMechanism = {
+  flowCode: string;
+  name:     string;
+  files:    string[];
+} & ({ status: 'guarded'; test: string } | { status: 'not-yet-guarded'; backlog: string });
+
+/** Email and template communications about a person (EmailService, CommunicationService). */
+export const COMMUNICATIONS_FLOW = 'communications';
+
+/**
+ * Adjustment targets that are external systems, by their reference-model
+ * flow. The exams target is the SRS itself and attendance is an SRS module,
+ * so applying the person's adjustments there is the institution's own
+ * processing and is not held.
+ */
+export const ADJUSTMENT_TARGET_FLOWS: Readonly<Record<string, string>> = { vle: 'F-SIS-VLE-02' };
+
+const DELIVERY = 'delivery/delivery-service.ts';
+const HELD = 'restriction-enforcement.int.test.ts';
+
+/** Delivery flows whose items are not about one person, so the per-person hold does not reach them. */
+const DELIVERY_NOT_YET: Readonly<Record<string, string>> = {
+  'F-SIS-SETS-01': 'BL-601', // survey rosters list student numbers in one per-offering item
+  'F-SIS-EST-01':  'BL-601', // occupancy aggregates, not yet small-cell suppressed
+  'F-SIS-CM-01':   'BL-601', // curriculum counts, not yet small-cell suppressed
+};
+
+const RULE_FAMILIES = ['selection', 'assessment', 'progression', 'award', 'adjustments', 'engagement', 'regulatory'] as const;
+
+export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
+  ...DELIVERY_FLOWS.map((f): OutboundMechanism => {
+    const backlog = DELIVERY_NOT_YET[f.flowCode];
+    if (backlog) return { flowCode: f.flowCode, name: f.name, files: [DELIVERY], status: 'not-yet-guarded', backlog };
+    return {
+      flowCode: f.flowCode, name: f.name, files: [DELIVERY], status: 'guarded',
+      test: f.flowCode === 'F-SIS-VLE-01' ? 'restriction-connectors.int.test.ts' : HELD,
+    };
+  }),
+  {
+    flowCode: COMMUNICATIONS_FLOW, name: 'Email and template communications about the person, other than about their rights request',
+    files: ['email/email-service.ts', 'communications/communication-service.ts', 'adjustments/task-notices.ts'], status: 'guarded', test: HELD,
+  },
+  {
+    flowCode: 'F-SIS-VLE-02', name: 'Reasonable adjustment instructions to the VLE',
+    files: ['adjustments/adjustment-service.ts'], status: 'guarded', test: HELD,
+  },
+  {
+    flowCode: 'F-SIS-UKVI-01', name: 'UKVI: CAS export to the Sponsor Management System, sponsor reports and attendance submissions',
+    files: ['regulatory/ukvi-service.ts', 'regulatory/cas-case-service.ts'], status: 'not-yet-guarded', backlog: 'BL-599',
+  },
+  {
+    flowCode: 'F-SIS-SLC-01', name: 'SLC attendance confirmations and change-of-circumstance notifications',
+    files: ['regulatory/slc-service.ts'], status: 'not-yet-guarded', backlog: 'BL-599',
+  },
+  {
+    flowCode: 'F-SIS-UCAS-01', name: 'UCAS confirmations and decisions',
+    files: ['regulatory/ucas-service.ts', 'regulatory/ucas-decision-outbox.ts'], status: 'not-yet-guarded', backlog: 'BL-599',
+  },
+  {
+    flowCode: 'F-SIS-HESA-01', name: 'HESA returns',
+    files: ['regulatory/hesa-service.ts'], status: 'not-yet-guarded', backlog: 'BL-600',
+  },
+  {
+    flowCode: 'F-SIS-REGCOL-01', name: 'Other regulatory collections',
+    files: ['regulatory/regulatory-collection-service.ts'], status: 'not-yet-guarded', backlog: 'BL-600',
+  },
+  {
+    flowCode: 'F-SIS-OFS-01', name: 'OfS regulatory extracts (aggregates)',
+    files: ['regulatory/ofs-service.ts'], status: 'not-yet-guarded', backlog: 'BL-601',
+  },
+  {
+    flowCode: 'F-SIS-CRIS-01', name: 'PGR profile and milestones to the research information system',
+    files: ['pgr/supervision-service.ts', 'pgr/progress-review-service.ts', 'pgr/completion-service.ts'], status: 'not-yet-guarded', backlog: 'BL-607',
+  },
+  {
+    flowCode: 'F-SIS-EXAMS-01', name: 'Exam entries to the exam scheduling system',
+    files: ['assessment/exam-entry-service.ts'], status: 'not-yet-guarded', backlog: 'BL-607',
+  },
+  // A "rule run" (SME-33): automated outcomes and calculations, by family (ADR-040 item 4).
+  ...RULE_FAMILIES.map((family): OutboundMechanism => ({
+    flowCode: `rules:${family}`, name: `Automated ${family} outcomes and calculations`, files: [], status: 'not-yet-guarded', backlog: 'BL-603',
+  })),
+];
+
+/** Every flow code the DPO may release from a processing-paused restriction (ADR-040). */
+export const RELEASABLE_FLOWS: readonly string[] = OUTBOUND_REGISTER.map((m) => m.flowCode);

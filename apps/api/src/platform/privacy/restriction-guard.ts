@@ -1,32 +1,14 @@
 import { sql } from 'drizzle-orm';
 import { withTenantContext, type Db, type TenantScopedDb } from '@revelation-srs/db';
 
-import { DELIVERY_FLOWS } from '../delivery/flows.js';
+import { RELEASABLE_FLOWS } from './outbound-register.js';
 
-/** Email and template communications about a person (EmailService, CommunicationService). */
-export const COMMUNICATIONS_FLOW = 'communications';
-
-/**
- * Outbound flows a processing-paused restriction stops (BL-285, SME-33),
- * beyond the delivery-ledger flows: each is a code the DPO can release on an
- * Art. 18(2) ground. A mechanism is listed here once it consults the guard.
- */
-/**
- * Adjustment targets that are external systems, by their reference-model
- * flow. The exams target is the SRS itself and attendance is an SRS module,
- * so applying the person's adjustments there is the institution's own
- * processing and is not held.
- */
-export const ADJUSTMENT_TARGET_FLOWS: Readonly<Record<string, string>> = { vle: 'F-SIS-VLE-02' };
-
-export const OTHER_OUTBOUND_FLOWS: ReadonlyArray<{ flowCode: string; name: string }> = [
-  { flowCode: COMMUNICATIONS_FLOW, name: 'Email and template communications about the person, other than about their rights request' },
-  { flowCode: 'F-SIS-VLE-02', name: 'Reasonable adjustment instructions to the VLE' },
-];
+// The register of outbound mechanisms is the list of releasable flows (ADR-040 Guard 2).
+export { ADJUSTMENT_TARGET_FLOWS, COMMUNICATIONS_FLOW, RELEASABLE_FLOWS } from './outbound-register.js';
 
 /** Every flow code a release may name. */
 export function outboundFlowCodes(): string[] {
-  return [...DELIVERY_FLOWS.map((f) => f.flowCode), ...OTHER_OUTBOUND_FLOWS.map((f) => f.flowCode)];
+  return [...RELEASABLE_FLOWS];
 }
 
 export interface ActiveRestriction {

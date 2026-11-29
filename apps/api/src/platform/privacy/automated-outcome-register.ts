@@ -1,0 +1,85 @@
+/**
+ * Every place an outcome about a person is set without a person deciding it
+ * (ADR-040 decision 4 and Guard 3, BL-604), so a no-automated-decision or
+ * processing-paused restriction can stop it at one known point.
+ *
+ *   gated           the site calls AutomatedOutcomeGate.decide before the
+ *                   outcome takes effect
+ *   not-yet-gated   it does not yet; `backlog` names the row that adds it
+ *   not-a-decision  it is not an outcome that takes effect without a person
+ *                   (ADR-040 4.2); `reason` says why
+ *
+ * apps/api/test/architecture/restriction-register.test.ts fails when a file
+ * in apps/api/src/platform or modules/<name>/src writes an automatic decision
+ * or acts as a system actor without being listed here, when a gated site's
+ * file does not call gate.decide, and when the not-yet-gated list grows.
+ * `file` is relative to the repository root.
+ */
+export type OutcomeFamily = 'selection' | 'assessment' | 'progression' | 'award' | 'adjustments' | 'engagement' | 'regulatory';
+
+export type AutomatedOutcomeSite = { file: string; site: string } & (
+  | { status: 'gated'; siteCode: string; family: OutcomeFamily; kind: 'outcome' | 'calculation'; decisionRoleCode: string }
+  | { status: 'not-yet-gated'; family: OutcomeFamily; kind: 'outcome' | 'calculation'; decisionRoleCode: string; backlog: string }
+  | { status: 'not-a-decision'; reason: string }
+);
+
+const API = 'apps/api/src/platform';
+
+export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
+  {
+    file: `${API}/module-selection/service.ts`, site: 'auto-confirmation of a valid module selection proposal',
+    status: 'not-yet-gated', family: 'selection', kind: 'outcome', decisionRoleCode: 'registry-administrator', backlog: 'BL-603',
+  },
+  {
+    file: `${API}/module-selection/service.ts`, site: 'binding the programme default rule set',
+    status: 'not-a-decision', reason: 'applies the programme default rule set to all students; nothing about one person is decided',
+  },
+  {
+    file: `${API}/assessment/mark-service.ts`, site: 'late penalty applied to a mark',
+    status: 'not-yet-gated', family: 'assessment', kind: 'outcome', decisionRoleCode: 'module-tutor', backlog: 'BL-603',
+  },
+  {
+    file: `${API}/adjustments/adjustment-withdrawal-service.ts`, site: 'adjustments ended when the enrolment ends',
+    status: 'not-a-decision', reason: 'the consequence of an enrolment end a person decided, by a status case or conferral (ADR-034)',
+  },
+  {
+    file: `${API}/adjustments/task-notices.ts`, site: 'overdue digests for manual task queues',
+    status: 'not-a-decision', reason: 'tells a staff team that tasks wait; asks a person to act',
+  },
+  {
+    file: `${API}/platform-controls/review-activities.ts`, site: 'review task escalation on a timer',
+    status: 'not-a-decision', reason: 'escalates a review to another person; the decision stays with a person',
+  },
+  {
+    file: `${API}/platform-controls/workflow-bridge-service.ts`, site: 'workflow events recorded by the system',
+    status: 'not-a-decision', reason: 'records what a workflow did; sets no outcome',
+  },
+  {
+    file: `${API}/regulatory/exchange-service.ts`, site: 'exchanges recorded by the system',
+    status: 'not-a-decision', reason: 'records an exchange; what is sent is in the outbound register',
+  },
+  {
+    file: `${API}/admissions/application-service.ts`, site: 'finding the UCAS registration for an application',
+    status: 'not-a-decision', reason: 'looks up configuration; sets no outcome',
+  },
+  {
+    file: `${API}/globalisation/currency-service.ts`, site: 'platform currency defaults',
+    status: 'not-a-decision', reason: 'configuration; about no person',
+  },
+  {
+    file: `${API}/globalisation/locale-service.ts`, site: 'platform locale defaults',
+    status: 'not-a-decision', reason: 'configuration; about no person',
+  },
+  {
+    file: 'modules/wellbeing/src/projections/person-merge.ts', site: 'applying an identity merge to wellbeing records',
+    status: 'not-a-decision', reason: 'the consequence of a merge a person decided (ADR-031)',
+  },
+  {
+    file: 'modules/attendance/src/db/schema/expected-event.ts', site: 'expected engagement events created by the system',
+    status: 'not-a-decision', reason: 'records what is expected; sets no outcome',
+  },
+  {
+    file: 'modules/attendance/src/db/schema/alert.ts', site: 'engagement alerts raised by the system',
+    status: 'not-a-decision', reason: 'an alert asks a person to act (ADR-040 4.2)',
+  },
+];
