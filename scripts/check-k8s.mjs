@@ -21,6 +21,10 @@
 //   severity and a runbook that exists; every build routes as base does; in
 //   staging and production every receiver has an integration; Grafana
 //   evaluates no alerts;
+// - egress is denied by default (ADR-036 item 1): every workload has its own
+//   egress policy, DNS goes only to kube-dns, each flow in ADR-036's matrix is
+//   admitted at both ends, and no workload but the egress proxy can open a
+//   connection to an internet address;
 // - every OpenBao secret a pod injects is readable under its role's policy,
 //   and every secret file a start command reads is injected (BL-184): a
 //   missing grant leaves the pod waiting on its init container.
@@ -72,6 +76,40 @@ function egressAllowed(policies, from, to, port, namespace) {
     && (!r.to || r.to.some((t) => peerAdmits(t, { namespace, labels: to }, p.metadata.namespace)))));
 }
 const app = (name) => ({ 'app.kubernetes.io/name': name });
+/** Does an IPv4 address fall in a CIDR? */
+function inCidr(ip, cidr) {
+  const [net, bits] = cidr.split('/');
+  if (net.includes(':') || ip.includes(':')) return false;
+  const n = (a) => a.split('.').reduce((acc, o) => (acc << 8) + Number(o), 0) >>> 0;
+  const mask = Number(bits) === 0 ? 0 : (~0 << (32 - Number(bits))) >>> 0;
+  return (n(ip) & mask) === (n(net) & mask);
+}
+/** Is egress from pods with `from` labels to an address outside the cluster admitted? */
+function egressToAddress(policies, from, ip, port) {
+  const restricting = policies.filter((p) => (p.spec.policyTypes ?? []).includes('Egress') && selects(p.spec.podSelector, from));
+  if (restricting.length === 0) return true;
+  return restricting.some((p) => (p.spec.egress ?? []).some((r) => portMatches(r.ports, port)
+    && (!r.to || r.to.some((t) => t.ipBlock && inCidr(ip, t.ipBlock.cidr) && !(t.ipBlock.except ?? []).some((e) => inCidr(ip, e))))));
+}
+// ADR-036's matrix, the in-cluster flows: [from, to, port].
+const EGRESS_MATRIX = [
+  ...['srs-api', 'srs-worker', 'srs-wellbeing', 'srs-attendance', 'srs-vle-adapter'].map((f) => [f, 'srs-nats', 4222]),
+  ['srs-api', 'srs-temporal', 7233], ['srs-worker', 'srs-temporal', 7233],
+  ['srs-api', 'srs-wellbeing', 3002], ['srs-api', 'srs-attendance', 3004],
+  ['srs-api', 'srs-clamav', 3310], ['srs-worker', 'srs-clamav', 3310], ['srs-wellbeing', 'srs-clamav', 3310],
+  ...['srs-wellbeing', 'srs-attendance', 'srs-vle-adapter', 'srs-admin-bff', 'srs-portal-bff'].map((f) => [f, 'srs-api', 3000]),
+  ['srs-admin-bff', 'srs-wellbeing', 3002], ['srs-portal-bff', 'srs-wellbeing', 3002],
+  ['srs-admin', 'srs-admin-bff', 3010], ['srs-portal', 'srs-portal-bff', 3010],
+  ['srs-nats', 'srs-nats', 6222], ['srs-nats-streams', 'srs-nats', 4222],
+  ['srs-api', 'srs-egress-proxy', 3128], ['srs-worker', 'srs-egress-proxy', 3129], ['srs-vle-adapter', 'srs-egress-proxy', 3130],
+  ['srs-clamav', 'srs-egress-proxy', 3131], ['srs-alertmanager', 'srs-egress-proxy', 3132],
+  ['srs-prometheus', 'srs-api', 9464], ['srs-prometheus', 'srs-worker', 9465], ['srs-prometheus', 'srs-nats', 7777], ['srs-prometheus', 'srs-temporal', 9090],
+  ['srs-prometheus', 'srs-alertmanager', 9093], ['srs-loki', 'srs-alertmanager', 9093], ['srs-grafana', 'srs-alertmanager', 9093],
+  ['srs-grafana', 'srs-prometheus', 9090], ['srs-grafana', 'srs-loki', 3100], ['srs-grafana', 'srs-tempo', 3200], ['srs-promtail', 'srs-loki', 3100],
+];
+// Ports on another client's listener that must stay closed.
+const NOT_IN_MATRIX = [['srs-api', 'srs-egress-proxy', 3129], ['srs-wellbeing', 'srs-egress-proxy', 3128], ['srs-wellbeing', 'srs-egress-proxy', 3130], ['srs-admin', 'srs-api', 3000]];
+
 const METRICS_SERVICES = ['srs-api', 'srs-worker', 'srs-wellbeing', 'srs-attendance', 'srs-vle-adapter', 'srs-admin-bff', 'srs-portal-bff'];
 const SCRAPERS = [
   { label: 'srs-prometheus', namespace: NAMESPACE, labels: app('srs-prometheus') },
@@ -302,6 +340,35 @@ for (const target of targets) {
     if (Object.keys(grafana).some((k) => k.startsWith('alerting/'))) errors.push(`${target}: Grafana must not provision alert rules or contact points (ADR-035)`);
     const sources = YAML.parse(grafana['datasources/datasources.yaml'] ?? '{}')?.datasources ?? [];
     if (!sources.some((d) => d.type === 'alertmanager' && d.url === 'http://srs-alertmanager:9093')) errors.push(`${target}: Grafana has no Alertmanager data source`);
+  }
+  // ADR-036 item 1: egress denied by default, one policy per workload, the matrix.
+  {
+    const policies = docs.filter((x) => x.kind === 'NetworkPolicy');
+    const namespace = docs.find((x) => x.kind === 'Deployment')?.metadata.namespace ?? NAMESPACE;
+    const deny = policies.find((x) => x.metadata.name.endsWith('default-deny-egress'));
+    if (!deny || Object.keys(deny.spec.podSelector ?? {}).length !== 0 || JSON.stringify(deny.spec.policyTypes) !== '["Egress"]' || deny.spec.egress?.length) errors.push(`${target}: default-deny-egress (podSelector {}, policyTypes [Egress], no rules) is missing`);
+    const workloads = docs.filter((x) => ['Deployment', 'StatefulSet', 'DaemonSet', 'Job'].includes(x.kind));
+    const labelsOf = (name) => workloads.find((w) => w.spec.template.metadata.labels?.['app.kubernetes.io/name'] === name)?.spec.template.metadata.labels;
+    for (const w of workloads) {
+      const labels = w.spec.template.metadata.labels ?? {};
+      const own = policies.filter((p) => p !== deny && (p.spec.policyTypes ?? []).includes('Egress') && Object.keys(p.spec.podSelector ?? {}).length && selects(p.spec.podSelector, labels));
+      if (own.length === 0) errors.push(`${target}: ${w.kind} ${w.metadata.name} has no egress policy of its own`);
+      const name = labels['app.kubernetes.io/name'];
+      if (name !== 'srs-egress-proxy' && egressToAddress(policies, labels, '203.0.113.10', 443)) errors.push(`${target}: ${w.metadata.name} can open a connection to an internet address on 443; only srs-egress-proxy may (ADR-036)`);
+    }
+    for (const p of policies) for (const r of p.spec.egress ?? []) {
+      if ((r.ports ?? []).some((pt) => pt.port === 53) && (r.to ?? []).some((t) => !(t.namespaceSelector?.matchLabels?.['kubernetes.io/metadata.name'] === 'kube-system' && t.podSelector?.matchLabels?.['k8s-app'] === 'kube-dns'))) errors.push(`${target}: ${p.metadata.name} allows DNS to more than kube-system kube-dns`);
+    }
+    for (const [from, to, port] of EGRESS_MATRIX) {
+      const f = labelsOf(from); const t = labelsOf(to);
+      if (!f || !t) { errors.push(`${target}: matrix flow ${from} -> ${to}:${port} names a workload not in this build`); continue; }
+      if (!egressAllowed(policies, f, t, port, namespace)) errors.push(`${target}: ${from} may not connect to ${to}:${port} (egress)`);
+      if (!ingressAllowed(policies, t, port, { namespace, labels: f })) errors.push(`${target}: ${to} does not admit ${from} on ${port} (ingress)`);
+    }
+    for (const [from, to, port] of NOT_IN_MATRIX) {
+      const f = labelsOf(from); const t = labelsOf(to);
+      if (f && t && egressAllowed(policies, f, t, port, namespace) && ingressAllowed(policies, t, port, { namespace, labels: f })) errors.push(`${target}: ${from} can reach ${to}:${port}, which ADR-036 does not allow`);
+    }
   }
   // OpenBao: injected secrets are readable under the pod's role's policy.
   {

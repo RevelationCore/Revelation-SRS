@@ -113,9 +113,14 @@ spec:
               kubernetes.io/metadata.name: openbao
       ports:
         - port: 8200
-    # DNS
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
     - to:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - port: 53
           protocol: UDP
@@ -220,14 +225,26 @@ spec:
               app.kubernetes.io/name: srs-temporal
       ports:
         - port: 7233
+    # To Keycloak (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 8080
     - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: openbao
       ports:
         - port: 8200
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
     - to:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - port: 53
           protocol: UDP
@@ -377,8 +394,14 @@ spec:
               kubernetes.io/metadata.name: openbao
       ports:
         - port: 8200
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
     - to:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - port: 53
           protocol: UDP
@@ -411,11 +434,19 @@ spec:
               app.kubernetes.io/name: srs-temporal
       ports:
         - port: 7233
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
     - to:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - port: 53
           protocol: UDP
+        - port: 53
+          protocol: TCP
 ---
 # ── ClamAV: accept scans from the uploading services only (ADR-030) ─────────────
 apiVersion: networking.k8s.io/v1
@@ -440,8 +471,14 @@ spec:
   egress:
     # DNS, and freshclam to the signature mirror through the egress proxy's
     # clamav listener (ADR-036): the proxy holds it to database.clamav.net.
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
     - to:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - port: 53
           protocol: UDP
@@ -697,6 +734,772 @@ spec:
       ports:
         - port: 443
         - port: 587
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
+---
+# ── Default deny egress (ADR-036 item 1) ──────────────────────────────────────
+# Every pod may connect only where an egress policy says. Each workload has
+# its own, listing exactly the destinations in ADR-036's matrix.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: revelation-srs
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+
+---
+# Wellbeing (special-category data, BL-350): its database, NATS, the realm, OpenBao, core hand-offs and the scanner only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-wellbeing-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-wellbeing
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # PostgreSQL (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 5432
+    # NATS
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-nats
+      ports:
+        - port: 4222
+    # Keycloak (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 8080
+    # OpenBao, for the agent sidecar
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openbao
+      ports:
+        - port: 8200
+    # The SRS API
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-api
+      ports:
+        - port: 3000
+    # The malware scanner (ADR-030)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-clamav
+      ports:
+        - port: 3310
+    # Traces to Tempo (ADR-035)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 4318
+
+---
+# Attendance: its database, NATS, the realm, OpenBao and core.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-attendance-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-attendance
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # PostgreSQL (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 5432
+    # NATS
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-nats
+      ports:
+        - port: 4222
+    # Keycloak (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 8080
+    # OpenBao, for the agent sidecar
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openbao
+      ports:
+        - port: 8200
+    # The SRS API
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-api
+      ports:
+        - port: 3000
+    # Traces to Tempo (ADR-035)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 4318
+
+---
+# VLE connector: its database, NATS, the realm, OpenBao, core, and the VLE through the proxy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-vle-adapter-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-vle-adapter
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # PostgreSQL (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 5432
+    # NATS
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-nats
+      ports:
+        - port: 4222
+    # Keycloak (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 8080
+    # OpenBao, for the agent sidecar
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openbao
+      ports:
+        - port: 8200
+    # The SRS API
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-api
+      ports:
+        - port: 3000
+    # Traces to Tempo (ADR-035)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 4318
+    # The VLE, through the egress proxy's vle-adapter listener (ADR-036)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-egress-proxy
+      ports:
+        - port: 3130
+
+---
+# srs-admin-bff: its session database, the realm, OpenBao, and the two APIs it proxies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-admin-bff-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-admin-bff
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # PostgreSQL (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 5432
+    # Keycloak (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 8080
+    # OpenBao, for the agent sidecar
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openbao
+      ports:
+        - port: 8200
+    # The SRS API
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-api
+      ports:
+        - port: 3000
+    # The wellbeing module (ADR-026)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-wellbeing
+      ports:
+        - port: 3002
+    # Traces to Tempo (ADR-035)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 4318
+
+---
+# srs-portal-bff: its session database, the realm, OpenBao, and the two APIs it proxies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-portal-bff-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-portal-bff
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # PostgreSQL (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 5432
+    # Keycloak (operator-managed; narrowed per overlay, BL-433)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 8080
+    # OpenBao, for the agent sidecar
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openbao
+      ports:
+        - port: 8200
+    # The SRS API
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-api
+      ports:
+        - port: 3000
+    # The wellbeing module (ADR-026)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-wellbeing
+      ports:
+        - port: 3002
+    # Traces to Tempo (ADR-035)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 4318
+
+---
+# srs-admin (nginx): its BFF only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-admin-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-admin
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Its BFF, which nginx proxies /bff to
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-admin-bff
+      ports:
+        - port: 3010
+
+---
+# srs-portal (nginx): its BFF only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-portal-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-portal
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Its BFF, which nginx proxies /bff to
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-portal-bff
+      ports:
+        - port: 3010
+
+---
+# NATS: its cluster peers only; the exporter sidecar reads localhost.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-nats-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-nats
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Cluster peers
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-nats
+      ports:
+        - port: 6222
+
+---
+# The srs-nats-streams Job: NATS only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-nats-streams-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-nats-streams
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # NATS
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-nats
+      ports:
+        - port: 4222
+
+---
+# Prometheus: its scrape targets, Alertmanager and the Kubernetes API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-prometheus
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Scrape the services (ADR-035)
+    - to:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [srs-api, srs-worker, srs-wellbeing, srs-attendance, srs-vle-adapter, srs-admin-bff, srs-portal-bff]
+      ports:
+        - port: 9464
+        - port: 9465
+    # Scrape the NATS exporter
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-nats
+      ports:
+        - port: 7777
+    # Scrape Temporal
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-temporal
+      ports:
+        - port: 9090
+    # Send alerts
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-alertmanager
+      ports:
+        - port: 9093
+    # The Kubernetes API, for service discovery. Placeholders: the default
+    # kubernetes Service address, and the control plane on 6443 within the
+    # private range; each overlay sets the cluster's addresses (A-22).
+    - to:
+        - ipBlock:
+            cidr: 10.96.0.1/32
+      ports:
+        - port: 443
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+      ports:
+        - port: 6443
+
+---
+# Alertmanager: its receivers, through the proxy. An overlay using an SMTP relay adds the relay at its declared address.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-alertmanager-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-alertmanager
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Receivers, through the egress proxy's alertmanager listener (ADR-036)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-egress-proxy
+      ports:
+        - port: 3132
+
+---
+# Grafana: its data sources only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-grafana-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-grafana
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Prometheus
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-prometheus
+      ports:
+        - port: 9090
+    # Loki
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-loki
+      ports:
+        - port: 3100
+    # Tempo
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-tempo
+      ports:
+        - port: 3200
+    # Alertmanager
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-alertmanager
+      ports:
+        - port: 9093
+
+---
+# Loki: Alertmanager only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-loki-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-loki
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # The ruler sends alerts
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-alertmanager
+      ports:
+        - port: 9093
+
+---
+# The log collector: Loki and the Kubernetes API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-promtail-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-promtail
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Push logs
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-loki
+      ports:
+        - port: 3100
+    # The Kubernetes API, for service discovery. Placeholders: the default
+    # kubernetes Service address, and the control plane on 6443 within the
+    # private range; each overlay sets the cluster's addresses (A-22).
+    - to:
+        - ipBlock:
+            cidr: 10.96.0.1/32
+      ports:
+        - port: 443
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+      ports:
+        - port: 6443
+
+---
+# Tempo: DNS only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-tempo-egress
+  namespace: revelation-srs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: srs-tempo
+  policyTypes: [Egress]
+  egress:
+    # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)
     - to:
         - namespaceSelector:
             matchLabels:
