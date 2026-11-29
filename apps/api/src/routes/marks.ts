@@ -1,6 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
-import { hasPermission } from '@revelation-srs/domain';
+import { hasPermission, ValidationError } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import type {
@@ -33,6 +33,8 @@ const MarkSchema = Type.Object({
   validTo: Type.Union([Type.String(), Type.Null()]),
   recordedAt: Type.String(),
   recordedUntil: Type.Union([Type.String(), Type.Null()]),
+  changeReasonCode: Type.Union([Type.String(), Type.Null()]),
+  changeNote: Type.Union([Type.String(), Type.Null()]),
 });
 
 const IngestMarkBody = Type.Object({
@@ -46,12 +48,16 @@ const IngestMarkBody = Type.Object({
   rawPayload: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
 });
 
+// A correction carries a coded reason; any note stays on the mark version,
+// never in the audit trail or on the event (BL-489). Unknown fields, such as
+// the free-text 'reason' this used to take, are refused rather than dropped.
 const UpdateMarkBody = Type.Object({
   rawMark: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
-  reason: Type.Optional(Type.String()),
+  reasonCode: Type.String({ minLength: 1, description: 'A mark-change-reason code' }),
+  note: Type.Optional(Type.String({ maxLength: 500, description: "Required when reasonCode is 'other'. No diagnosis, allegation or third-party detail." })),
   submittedAt: Type.Optional(Type.String({ format: 'date-time' })),
   dueAt: Type.Optional(Type.String({ format: 'date-time' })),
-});
+}, { additionalProperties: false });
 
 export function markRoutes(fastify: FastifyInstance): void {
   fastify.get(
@@ -156,19 +162,31 @@ export function markRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const { markId } = request.params as { markId: string };
       const body = request.body as UpdateMarkInput;
+      if (await fastify.valueSetService.validateFieldValue('mark', 'change_reason_code', body.reasonCode, request.tenantId) !== true) {
+        throw new ValidationError(`reasonCode '${body.reasonCode}' is not a mark-change-reason`);
+      }
+      if (body.reasonCode === 'other' && !body.note?.trim()) {
+        throw new ValidationError("A correction for reason 'other' needs a note");
+      }
       await fastify.markService.updateMark(markId, request.tenantId, body, request.user.sub);
 
+      // The coded change only; the note stays on the mark version (BL-489).
       await fastify.audit.record({
         tenantId: request.tenantId,
         entityType: 'mark',
         entityId: markId,
-        afterValue: body,
+        afterValue: {
+          ...(body.rawMark !== undefined ? { rawMark: body.rawMark } : {}),
+          ...(body.submittedAt ? { submittedAt: body.submittedAt } : {}),
+          ...(body.dueAt ? { dueAt: body.dueAt } : {}),
+          reasonCode: body.reasonCode,
+        },
         actionType: 'update',
         actorType: 'user',
         actorId: request.user.sub,
         actorDisplayName: request.user.displayName,
         correlationId: request.id,
-        ...(body.reason ? { reasonText: body.reason } : {}),
+        reasonCode: body.reasonCode,
       });
 
       await reply.code(204).send();

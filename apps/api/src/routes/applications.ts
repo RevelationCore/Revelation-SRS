@@ -66,8 +66,8 @@ export function applicationRoutes(fastify: FastifyInstance): void {
     }, async (request, reply) => {
       const { id } = request.params as { id: string };
       const result = await run(request, id);
-      const [entityType, reason] = describe(id);
-      await audit(fastify, request, entityType, id, 'update', reason);
+      const [entityType, summary] = describe(id);
+      await audit(fastify, request, entityType, id, 'update', summary);
       await reply.send(wire(result));
     });
   };

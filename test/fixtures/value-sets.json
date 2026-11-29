@@ -7938,6 +7938,86 @@
    }
   ]
  },
+ "mark/change_reason_code": {
+  "setCode": "mark-change-reason",
+  "displayName": "Mark Change Reason",
+  "entityName": "mark",
+  "fieldName": "change_reason_code",
+  "members": [
+   {
+    "code": "entry-error",
+    "displayLabel": "The mark was entered or transcribed wrongly",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "marking-error",
+    "displayLabel": "A marking or totalling error was found",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "moderation",
+    "displayLabel": "Changed after internal moderation or second marking",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "external-examiner",
+    "displayLabel": "Changed on the external examiner's recommendation",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "penalty-review",
+    "displayLabel": "A late or other penalty was reviewed",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "appeal-outcome",
+    "displayLabel": "Changed as the outcome of an academic appeal",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "board-decision",
+    "displayLabel": "Changed by decision of the examination board",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "other",
+    "displayLabel": "Another reason (state it in the note)",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "misconduct_case_reference/case_status_code": {
   "setCode": "misconduct-case-status-code",
   "displayName": "Misconduct Case Status",
@@ -10584,6 +10664,59 @@
    {
     "code": "withdrawn",
     "displayLabel": "Withdrawn",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "processing_restriction/lift_reason_code": {
+  "setCode": "restriction-lift-reason-code",
+  "displayName": "Restriction Lift Reason",
+  "entityName": "processing_restriction",
+  "fieldName": "lift_reason_code",
+  "members": [
+   {
+    "code": "accuracy-verified",
+    "displayLabel": "The contested accuracy has been verified (Art. 18(1)(a))",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "objection-decided",
+    "displayLabel": "The objection is decided: the institution's grounds override (Art. 18(1)(d))",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-claims-concluded",
+    "displayLabel": "The person no longer needs the data kept for legal claims (Art. 18(1)(c))",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "person-withdrew",
+    "displayLabel": "The person withdrew the request for restriction",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "applied-in-error",
+    "displayLabel": "The restriction was applied in error",
     "description": null,
     "sortOrder": 50,
     "active": true,

@@ -30976,6 +30976,8 @@ export interface operations {
                         validTo: string | null;
                         recordedAt: string;
                         recordedUntil: string | null;
+                        changeReasonCode: string | null;
+                        changeNote: string | null;
                     }[];
                 };
             };
@@ -31109,6 +31111,8 @@ export interface operations {
                         validTo: string | null;
                         recordedAt: string;
                         recordedUntil: string | null;
+                        changeReasonCode: string | null;
+                        changeNote: string | null;
                     }[];
                 };
             };
@@ -31127,7 +31131,10 @@ export interface operations {
             content: {
                 "application/json": {
                     rawMark?: number;
-                    reason?: string;
+                    /** @description A mark-change-reason code */
+                    reasonCode: string;
+                    /** @description Required when reasonCode is 'other'. No diagnosis, allegation or third-party detail. */
+                    note?: string;
                     /** Format: date-time */
                     submittedAt?: string;
                     /** Format: date-time */
@@ -38337,6 +38344,8 @@ export interface operations {
                         workflowInstanceId: string | null;
                         reasonCode: string | null;
                         reasonText: string | null;
+                        sourceEntityType: string | null;
+                        sourceEntityId: string | null;
                     }[];
                 };
             };

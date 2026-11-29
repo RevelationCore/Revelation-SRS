@@ -119,7 +119,7 @@ describe('mark passback', () => {
     expect(repeat.statusCode, repeat.body).toBe(200);
     expect(repeat.json<{ markId: string }>().markId).toBe(first.json<{ markId: string }>().markId);
 
-    expect((await call(connector, 'PATCH', `/marks/${first.json<{ markId: string }>().markId}`, { rawMark: 99, reason: 'no' })).statusCode).toBe(403);
+    expect((await call(connector, 'PATCH', `/marks/${first.json<{ markId: string }>().markId}`, { rawMark: 99, reasonCode: 'entry-error' })).statusCode).toBe(403);
   });
 
   it('leaves staff mark entry as it was', async () => {

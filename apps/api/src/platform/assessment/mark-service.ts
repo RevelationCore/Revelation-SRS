@@ -45,7 +45,10 @@ export interface IngestMarkInput {
 
 export interface UpdateMarkInput {
   rawMark?: number;
-  reason?: string;
+  /** Why the mark is corrected (value set mark-change-reason, BL-489). */
+  reasonCode: string;
+  /** An optional note, kept on the new mark version; never audited or published (BL-489). */
+  note?: string;
   submittedAt?: string;
   dueAt?: string;
 }
@@ -67,6 +70,8 @@ export interface MarkDto {
   validTo: Date | null;
   recordedAt: Date;
   recordedUntil: Date | null;
+  changeReasonCode: string | null;
+  changeNote: string | null;
 }
 
 interface RegistrationContext {
@@ -294,6 +299,8 @@ export class MarkService {
         sourceSystem: current.sourceSystem,
         actorId,
         ruleVersions: penalty.trace.entries,
+        changeReasonCode: input.reasonCode,
+        changeNote: input.note?.trim() || null,
         validFrom: now,
         validTo: null,
         recordedAt: now,
@@ -309,7 +316,7 @@ export class MarkService {
         moduleRegistrationId: current.moduleRegistrationId,
         previousMark: current.rawMark,
         newMark: rawMark,
-        ...(input.reason ? { reason: input.reason } : {}),
+        reasonCode: input.reasonCode,
         actorId,
       };
       await this.eventBus.publish(
@@ -740,6 +747,8 @@ function markToDto(row: typeof marks.$inferSelect): MarkDto {
     validTo: row.validTo,
     recordedAt: row.recordedAt,
     recordedUntil: row.recordedUntil,
+    changeReasonCode: row.changeReasonCode,
+    changeNote: row.changeNote,
   };
 }
 

@@ -154,7 +154,8 @@ export class RetentionEnforcementService {
       .where(and(eq(retentionDisposalPlans.id, planId as Uuid), eq(retentionDisposalPlans.statusCode, 'prepared')))
       .returning({ id: retentionDisposalPlans.id }));
     if (updated.length === 0) throw new ConflictError(`Only a prepared plan can be rejected; this one is ${plan.statusCode}`);
-    await this.#auditPlan(tenantId, planId, actorId, 'retention-plan-rejected', reason);
+    // The rejection reason stays on the plan (rejection_reason), never in the audit trail (BL-489).
+    await this.#auditPlan(tenantId, planId, actorId, 'retention-plan-rejected', 'Disposal plan rejected');
     return this.getPlan(tenantId, planId);
   }
 

@@ -123,7 +123,7 @@ describe('Assessment events', () => {
       method: 'PATCH',
       url:    `/api/v1/marks/${markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 68, reason: 'Marking error corrected' },
+      payload: { rawMark: 68, reasonCode: 'marking-error' },
     });
     expect(res.statusCode).toBe(204);
 
@@ -134,6 +134,8 @@ describe('Assessment events', () => {
     expect(isUuid(up['markId'])).toBe(true);
     expect(typeof up['previousMark']).toBe('number');
     expect(typeof up['newMark']).toBe('number');
+    expect(up['reasonCode']).toBe('marking-error');
+    expect(up).not.toHaveProperty('reason');
     expect(up['actorId']).toBeTruthy();
 
     const calc = findEvent('srs.assessment.module-result-calculated');

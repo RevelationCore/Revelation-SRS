@@ -144,7 +144,7 @@ describe('Marks', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 62, reason: 'moderation correction' },
+      payload: { rawMark: 62, reasonCode: 'moderation', note: 'Second marker agreed 62' },
     });
     expect(patch.statusCode).toBe(204);
 
@@ -154,21 +154,41 @@ describe('Marks', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(history.statusCode).toBe(200);
+    // The reason is a code, and the note is kept on the version the correction made (BL-489).
     expect(history.json<Array<{ rawMark: number; recordedUntil: string | null }>>())
       .toMatchObject([
-        { rawMark: 52 },
-        { rawMark: 62, recordedUntil: null },
+        { rawMark: 52, changeReasonCode: null, changeNote: null },
+        { rawMark: 62, recordedUntil: null, changeReasonCode: 'moderation', changeNote: 'Second marker agreed 62' },
       ]);
 
     const evt = capturedEvents.find((event) => event.type === 'srs.assessment.mark-updated');
     expect(evt).toBeDefined();
     expect(evt?.classification).toBe('personal');
-    expect(evt?.payload).toMatchObject({
-      markId,
-      previousMark: 52,
-      newMark: 62,
-      reason: 'moderation correction',
+    expect(evt?.payload).toMatchObject({ markId, previousMark: 52, newMark: 62, reasonCode: 'moderation' });
+    expect(JSON.stringify(evt?.payload)).not.toContain('Second marker');
+
+    // The audit row carries the code, never the note.
+    const audit = await ctx.db.execute(sql`
+      SELECT reason_code, reason_text, after_value FROM audit_record
+      WHERE entity_type = 'mark' AND entity_id = ${markId}::uuid AND action_type = 'update'
+    `) as unknown as Array<{ reason_code: string | null; reason_text: string | null; after_value: unknown }>;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ reason_code: 'moderation', after_value: { rawMark: 62, reasonCode: 'moderation' } });
+    expect(JSON.stringify(audit[0])).not.toContain('Second marker');
+  });
+
+  it('refuses a correction without a known reason code, or the old free-text reason (BL-489)', async () => {
+    const fixture = await createAssessmentFixture('MRK107');
+    const markId = await ingestMark(fixture, 52);
+    const patch = (payload: Record<string, unknown>) => ctx.app.inject({
+      method: 'PATCH', url: `/api/v1/marks/${markId}`, headers: { authorization: `Bearer ${jwt}` }, payload,
     });
+
+    expect((await patch({ rawMark: 60 })).statusCode).toBe(400);
+    expect((await patch({ rawMark: 60, reason: 'typed reason' })).statusCode).toBe(400);
+    expect((await patch({ rawMark: 60, reasonCode: 'not-a-reason' })).statusCode).toBe(422);
+    expect((await patch({ rawMark: 60, reasonCode: 'other' })).statusCode).toBe(422);
+    expect((await patch({ rawMark: 60, reasonCode: 'other', note: 'Recount at the student\'s request' })).statusCode).toBe(204);
   });
 
   it('preserves an existing late penalty when correcting only the raw mark', async () => {
@@ -193,7 +213,7 @@ describe('Marks', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 80, reason: 'entered mark correction' },
+      payload: { rawMark: 80, reasonCode: 'entry-error' },
     });
     expect(patch.statusCode).toBe(204);
 
@@ -226,7 +246,7 @@ describe('Marks', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 55 },
+      payload: { rawMark: 55, reasonCode: 'entry-error' },
     });
     expect(patch.statusCode).toBe(403);
   });

@@ -382,7 +382,8 @@ export function moduleSelectionProposalsRoutes(fastify: FastifyInstance): void {
         entityType: 'module_selection_proposal',
         entityId: proposalId,
         fieldName: 'status_code',
-        afterValue: { statusCode: proposal.statusCode, decisionCode: body.decisionCode, reason: body.reason },
+        // The decision reason stays on the proposal's decision (BL-489).
+        afterValue: { statusCode: proposal.statusCode, decisionCode: body.decisionCode },
         actionType: 'update',
         actorType: 'user',
         actorId: request.user.sub,

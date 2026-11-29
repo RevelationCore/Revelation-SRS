@@ -591,7 +591,11 @@ For non-bitemporal tables, `id UUID PK` means the physical primary key. For bite
 | `correlation_id` | `UUID` | Request correlation ID |
 | `workflow_instance_id` | `TEXT` | Temporal workflow ID if applicable |
 | `reason_code` | `TEXT` | |
-| `reason_text` | `TEXT` | |
+| `reason_text` | `TEXT` | A summary the system writes from codes and identifiers; never text a person typed (BL-489) |
+| `source_entity_type` | `TEXT` | The row holding the reason, when it is not the audited entity (BL-489); set with `source_entity_id` or not at all |
+| `source_entity_id` | `UUID` | |
+
+Audit rows cannot be updated or deleted, so they outlive the source record's retention and every disposal. Free text a person typed (a reason, note or description) therefore stays on its source row, where retention and disposal reach it, and the audit row carries a code and, where needed, the source reference. `apps/api/test/architecture/audit-free-text.test.ts` type-checks every `audit.record` call and fails one that copies a free-text field, a value holding one, or open-ended input into `reason_text`, `before_value` or `after_value`. Platform and tenant configuration (feature flags, workflow definitions, tenant settings) is exempt by name, since it holds no one's personal data.
 
 ---
 

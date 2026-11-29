@@ -61395,7 +61395,9 @@
                       "validFrom",
                       "validTo",
                       "recordedAt",
-                      "recordedUntil"
+                      "recordedUntil",
+                      "changeReasonCode",
+                      "changeNote"
                     ],
                     "properties": {
                       "markId": {
@@ -61472,6 +61474,26 @@
                         "type": "string"
                       },
                       "recordedUntil": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "changeReasonCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "changeNote": {
                         "anyOf": [
                           {
                             "type": "string"
@@ -61720,7 +61742,9 @@
                       "validFrom",
                       "validTo",
                       "recordedAt",
-                      "recordedUntil"
+                      "recordedUntil",
+                      "changeReasonCode",
+                      "changeNote"
                     ],
                     "properties": {
                       "markId": {
@@ -61805,6 +61829,26 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "changeReasonCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "changeNote": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     }
                   }
@@ -61826,14 +61870,25 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
+                "required": [
+                  "reasonCode"
+                ],
                 "properties": {
                   "rawMark": {
                     "minimum": 0,
                     "maximum": 100,
                     "type": "number"
                   },
-                  "reason": {
+                  "reasonCode": {
+                    "minLength": 1,
+                    "description": "A mark-change-reason code",
+                    "type": "string"
+                  },
+                  "note": {
+                    "maxLength": 500,
+                    "description": "Required when reasonCode is 'other'. No diagnosis, allegation or third-party detail.",
                     "type": "string"
                   },
                   "submittedAt": {
@@ -81857,7 +81912,9 @@
                       "correlationId",
                       "workflowInstanceId",
                       "reasonCode",
-                      "reasonText"
+                      "reasonText",
+                      "sourceEntityType",
+                      "sourceEntityId"
                     ],
                     "properties": {
                       "id": {
@@ -81944,6 +82001,26 @@
                         ]
                       },
                       "reasonText": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sourceEntityType": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sourceEntityId": {
                         "anyOf": [
                           {
                             "type": "string"

@@ -257,6 +257,13 @@ describe('unmerge (ADR-031 item 10, BL-359)', () => {
     const [event] = await rows<{ payload: { reallocatedToRestored: Record<string, string[]>; restoredPersonId: string } }>(sql`SELECT payload FROM workflow_event_outbox WHERE event_type = 'srs.person.unmerged' AND correlation_id = ${caseId}`);
     expect(event!.payload).toMatchObject({ restoredPersonId: merged, reallocatedToRestored: { enrolment: [laterEnrolment] } });
     expect((await rows<{ u: Date | null }>(sql`SELECT unmerged_at AS u FROM identity_merge WHERE id = ${mergeId}::uuid`))[0]!.u).not.toBeNull();
+    // The decision reason stays on the case; the audit row points to it (BL-489).
+    const audit = await rows<{ reason_code: string; reason_text: string; source_entity_type: string; source_entity_id: string }>(sql`
+      SELECT reason_code, reason_text, source_entity_type, source_entity_id::text FROM audit_record
+      WHERE entity_type = 'identity-merge' AND entity_id = ${mergeId}::uuid AND field_name = 'unmerged_at'`);
+    expect(audit).toEqual([expect.objectContaining({ reason_code: 'unmerge-decided', source_entity_type: 'identity_unmerge_case', source_entity_id: caseId })]);
+    expect(audit[0]!.reason_text).not.toContain('Two different people');
+    expect((await rows<{ r: string }>(sql`SELECT decision_reason AS r FROM identity_unmerge_case WHERE id = ${caseId}::uuid`))[0]!.r).toBe('Two different people');
 
     // A second unmerge is refused; the two people can be merged again.
     expect((await call(officerC, 'POST', `/identity-merges/${mergeId}/unmerge-cases`)).statusCode).toBe(409);

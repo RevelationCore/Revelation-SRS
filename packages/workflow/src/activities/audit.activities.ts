@@ -1,3 +1,15 @@
+/**
+ * What a workflow event's audit row may carry beside its event code:
+ * identifiers and codes only, never free text (BL-489).
+ */
+export interface WorkflowEventMetadata {
+  workflowTaskId?: string;
+  stepKey?:        string;
+  gatewayKey?:     string;
+  reasonCode?:     string;
+  decisionCode?:   string;
+}
+
 export interface RecordWorkflowEventInput {
   tenantId?: string;
   workflowInstanceId: string;
@@ -5,7 +17,7 @@ export interface RecordWorkflowEventInput {
   event: string;
   actorId?: string;
   occurredAt: string;
-  metadata?: Record<string, unknown>;
+  metadata?: WorkflowEventMetadata;
 }
 
 export interface WorkflowAuditWriter {

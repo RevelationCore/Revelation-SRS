@@ -75,6 +75,11 @@ describe('two-person retention disposal (BL-327)', () => {
     const { planId } = await prepare();
     expect((await post(`/api/v1/admin/retention/plans/${planId}/execute`, preparer)).statusCode).toBe(409);
     expect((await post(`/api/v1/admin/retention/plans/${planId}/reject`, approver, { reason: 'not this month' })).statusCode).toBe(200);
+    // The typed reason stays on the plan, not in the audit trail (BL-489).
+    const rejected = await ctx.db.execute(sql`SELECT reason_text FROM audit_record WHERE entity_type = 'retention_disposal_plan' AND entity_id = ${planId}::uuid AND reason_code = 'retention-plan-rejected'`) as unknown as Array<{ reason_text: string }>;
+    expect(rejected).toEqual([{ reason_text: 'Disposal plan rejected' }]);
+    const [plan] = await ctx.db.execute(sql`SELECT rejection_reason FROM retention_disposal_plan WHERE id = ${planId}::uuid`) as unknown as Array<{ rejection_reason: string }>;
+    expect(plan!.rejection_reason).toBe('not this month');
     expect((await post(`/api/v1/admin/retention/plans/${planId}/execute`, preparer)).statusCode).toBe(409);
     expect(await firstName(personId)).toBe('Unapproved');
   });

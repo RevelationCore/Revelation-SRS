@@ -27,7 +27,15 @@ export const auditRecords = pgTable('audit_record', {
   correlationId:      uuid('correlation_id'),
   workflowInstanceId: text('workflow_instance_id'),
   reasonCode:         text('reason_code'),
+  /** A system-written summary; never text a person typed (BL-489). */
   reasonText:         text('reason_text'),
+  /**
+   * The row that holds the reason, when it is not the audited entity itself
+   * (for example the unmerge case behind a merge's reversal). Typed reasons
+   * stay there, where retention and disposal reach them (BL-489).
+   */
+  sourceEntityType:   text('source_entity_type'),
+  sourceEntityId:     uuid('source_entity_id'),
   // BPR-D19 (Stage 9, migration 0000_baseline (section 0004_business_process_foundations)): hash chain proving no row was
   // inserted, altered or deleted out of sequence since the previous write
   // in the same chain (scoped by tenant_id; NULL-tenant system rows chain

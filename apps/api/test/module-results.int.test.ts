@@ -77,7 +77,7 @@ describe('Module results', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${courseworkMarkId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 35, reason: 'moderation correction' },
+      payload: { rawMark: 35, reasonCode: 'moderation' },
     });
     expect(patch.statusCode).toBe(204);
 

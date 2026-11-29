@@ -231,7 +231,7 @@ describe('Exam boards and data packs', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${coveredMarkId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 72 },
+      payload: { rawMark: 72, reasonCode: 'board-decision' },
     });
     expect(lockedPatch.statusCode).toBe(403);
 
@@ -239,7 +239,7 @@ describe('Exam boards and data packs', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${outsideMarkId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 66 },
+      payload: { rawMark: 66, reasonCode: 'board-decision' },
     });
     expect(outsidePatch.statusCode).toBe(204);
 

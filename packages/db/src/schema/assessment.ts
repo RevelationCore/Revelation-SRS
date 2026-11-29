@@ -98,6 +98,10 @@ export const marks = pgTable('mark', {
   actorId:               text('actor_id').notNull(),
   /** The rules this mark's penalty and cap used (Phase 5 D-35). */
   ruleVersions:          jsonb('rule_versions').notNull().default([]).$type<RuleVersionRecord[]>(),
+  /** Why this version corrected the mark (value set mark-change-reason); null on a first mark (BL-489). */
+  changeReasonCode:      text('change_reason_code'),
+  /** An optional note on the correction, at most 500 characters; kept here, never in the audit trail (BL-489). */
+  changeNote:            text('change_note'),
 });
 
 export type Mark    = typeof marks.$inferSelect;

@@ -25,6 +25,8 @@ export interface AuditLogEntryDto {
   workflowInstanceId: string | null;
   reasonCode:         string | null;
   reasonText:         string | null;
+  sourceEntityType:   string | null;
+  sourceEntityId:     string | null;
 }
 
 export interface AuditEntry {
@@ -41,7 +43,14 @@ export interface AuditEntry {
   correlationId?:      string;
   workflowInstanceId?: string;
   reasonCode?:         string;
+  /**
+   * A summary the system writes from codes and identifiers. Never text a
+   * person typed: that stays on the source row (BL-489; guarded by
+   * apps/api/test/architecture/audit-free-text.test.ts).
+   */
   reasonText?:         string;
+  /** The row holding the reason, when it is not the audited entity (BL-489). */
+  source?:             { entityType: string; entityId: string };
 }
 
 /**
@@ -96,6 +105,8 @@ export class AuditService {
       workflowInstanceId: r.workflowInstanceId,
       reasonCode:         r.reasonCode,
       reasonText:         r.reasonText,
+      sourceEntityType:   r.sourceEntityType,
+      sourceEntityId:     r.sourceEntityId,
     }));
   }
 
@@ -148,6 +159,8 @@ export class AuditService {
         workflowInstanceId: entry.workflowInstanceId ?? null,
         reasonCode:         entry.reasonCode ?? null,
         reasonText:         entry.reasonText ?? null,
+        sourceEntityType:   entry.source?.entityType ?? null,
+        sourceEntityId:     (entry.source?.entityId ?? null) as Uuid | null,
         previousRecordHash,
         recordHash,
       });

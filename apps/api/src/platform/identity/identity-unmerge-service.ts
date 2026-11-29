@@ -175,7 +175,9 @@ export class IdentityUnmergeService {
       await this.audit?.record({
         tenantId, entityType: 'identity-merge', entityId: merge.id, actionType: 'update', actorType: 'user', actorId: actor.sub,
         fieldName: 'unmerged_at', afterValue: now.toISOString(),
-        reasonText: `Unmerged ${merge.mergedPersonId} from ${merge.survivorPersonId} (case ${kase.id}): ${input.reason.trim()}`,
+        // The decision reason stays on the unmerge case (BL-489).
+        reasonCode: 'unmerge-decided', source: { entityType: 'identity_unmerge_case', entityId: kase.id },
+        reasonText: `Unmerged ${merge.mergedPersonId} from ${merge.survivorPersonId} (case ${kase.id})`,
       }, tx);
     });
 
