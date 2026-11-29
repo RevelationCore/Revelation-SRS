@@ -37,6 +37,7 @@ import { clockNow } from '../clock.js';
 import type { SelectionWindowService } from '../module-selection/window-service.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
 import { requestTimetableDemand } from '../delivery/producers/timetable-demand.js';
+import { requestVleRegistration } from '../delivery/producers/vle-flows.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -158,6 +159,12 @@ export class ModuleRegistrationService {
         await requestTimetableDemand(this.delivery, this.db, tenantId, id);
       } catch {
         // The ledger's reconcile and the roster snapshot recover it.
+      }
+      try {
+        // The VLE's membership, from the ledger, not the domain event (ADR-040, BL-595).
+        await requestVleRegistration(this.delivery, this.db, tenantId, id);
+      } catch {
+        // The connector's roster reconciliation recovers it.
       }
     }
   }

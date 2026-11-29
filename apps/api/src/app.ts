@@ -84,6 +84,7 @@ import { WorkflowInstanceService, WorkflowTaskService } from './platform/platfor
 import { DemoService } from './platform/demo/service.js';
 import { RetentionEnforcementService } from './platform/privacy/retention-service.js';
 import { RightsRequestService } from './platform/privacy/rights-request-service.js';
+import { requestVleRegistration } from './platform/delivery/producers/vle-flows.js';
 import { RestrictionGuard } from './platform/privacy/restriction-guard.js';
 import { NotificationService } from './platform/notifications/notification-service.js';
 import { FoiService } from './platform/regulatory/foi-service.js';
@@ -478,6 +479,10 @@ export async function buildApp(
   const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, signerFromEnv(), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
   const graduation = new GraduationService(db);
   const boards = new BoardService(db, eventBus, valueSets, awards, featureFlags, rules);
+  // The VLE learns of ratified results from its own ledger flow (ADR-040, BL-595).
+  boards.useRatificationHook(async (tenantId, ids) => {
+    for (const id of ids) await requestVleRegistration(deliveries, db, tenantId, id);
+  });
   const boardAuthority = new BoardAuthorityService(db);
   const hear        = new HearService(db);
   const corrections = new CorrectionService(db, eventBus, marks, moduleResults, progression, valueSets, businessCases);

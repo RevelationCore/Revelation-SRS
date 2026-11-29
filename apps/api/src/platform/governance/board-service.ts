@@ -166,6 +166,13 @@ export class BoardService {
     private readonly rules?:         RulesEngine,
   ) {}
 
+  #onRatified?: (tenantId: string, moduleRegistrationIds: string[]) => Promise<void>;
+
+  /** Called after results are ratified, with their registrations: the VLE's result snapshot (ADR-040, BL-595). Never fails a ratification. */
+  useRatificationHook(hook: (tenantId: string, moduleRegistrationIds: string[]) => Promise<void>): void {
+    this.#onRatified = hook;
+  }
+
   async createExamBoard(tenantId: string, input: CreateExamBoardInput, actorId: string): Promise<string> {
     await this.#validateBoardType(tenantId, input.boardTypeCode);
     if (input.academicPeriodId) {
@@ -591,6 +598,14 @@ export class BoardService {
         });
       }
     });
+
+    if (this.#onRatified) {
+      try {
+        await this.#onRatified(tenantId, moduleRegistrationIds);
+      } catch {
+        // Ratification has happened; the VLE's roster reconciliation recovers a missed snapshot.
+      }
+    }
 
     if (!this.eventBus.isConnected()) return;
 

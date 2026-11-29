@@ -158,6 +158,8 @@ export const PERMISSION_ROLES = {
   'integration-registration:use:vle': ['vle-connector-service'] as Role[],
   'mark:record-from-vle':             ['vle-connector-service'] as Role[],
   'adjustment-distribution:reply:vle': ['vle-connector-service'] as Role[],
+  // ADR-040 (BL-595): the VLE connector replies to its own delivery-ledger items (F-SIS-VLE-01) only.
+  'delivery:reply:vle':                ['vle-connector-service'] as Role[],
   'audit:read':                ['dpo', 'system-administrator', 'wellbeing-auditor'] as Role[],
   'tenant:manage':             ['system-administrator'] as Role[],
   'rule:read':                          ['registry-administrator', 'tenant-administrator'] as Role[],

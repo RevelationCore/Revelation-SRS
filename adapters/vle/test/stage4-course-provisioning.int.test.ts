@@ -3,14 +3,11 @@
  *
  * Verifies:
  * - toVleAccessState: SRS status codes → VLE access states.
- * - handleStudentEnrolled: seeds the student-enrolment map.
  * - handleModuleUpdated: upserts a VLE course and records the course map.
- * - handleModuleRegistered: creates a VLE enrolment when personId and course are known.
- * - handleModuleRegistered: graceful no-op when personId is missing.
- * - handleModuleRegistered: graceful no-op when course mapping is missing.
- * - handleStudentStatusChanged: updates all VLE enrolments for an enrolment.
- * - handleModuleRegistrationWithdrawn: withdraws a VLE enrolment.
- * - handleModuleRegistrationCompleted: completes a VLE enrolment.
+ * - F-SIS-VLE-01 registration snapshots from the SRS delivery ledger (ADR-040,
+ *   BL-595): create, repeat, missing course (reported), no VLE client, access
+ *   following the enrolment status, withdrawal and completion, ratified
+ *   results, and items for other flows; each applied item is acknowledged.
  * - VleEventConsumer.dispatch() end-to-end for the full F-SIS-VLE-01 provisioning sequence.
  * - canWrite=false (no vleClient) does not prevent local DB state from being recorded.
  *
@@ -34,6 +31,7 @@ import { courseMap } from '../src/db/schema/course-map.js';
 import { enrolmentMap } from '../src/db/schema/enrolment-map.js';
 import { eventLedger } from '../src/db/schema/event-ledger.js';
 import { studentEnrolmentMap } from '../src/db/schema/student-enrolment-map.js';
+import type { SrsAcknowledgementClient } from '../src/srs-client/acknowledgement-client.js';
 import { HttpVleClient } from '../src/vle-client/client.js';
 
 import { startTestApp, type TestVleApp } from './helpers/test-app.js';
@@ -109,57 +107,13 @@ describe('Stage 4 — toVleAccessState', () => {
     expect(toVleAccessState('completed')).toBe('completed');
   });
 
+  it('1.7 maps the SRS enrolment status codes (BL-595)', () => {
+    expect(['enrolled', 'pre-registration', 'intermitting', 'suspended', 'withdrawn', 'graduated'].map(toVleAccessState))
+      .toEqual(['active', 'suspended', 'suspended', 'suspended', 'withdrawn', 'completed']);
+  });
+
   it('1.6 unknown status defaults to suspended (safe deny)', () => {
     expect(toVleAccessState('deferred')).toBe('suspended');
-  });
-});
-
-// ── Suite 2: student.enrolled — seed enrolment map ───────────────────────────
-
-describe('Stage 4 — handleStudentEnrolled', () => {
-  let ctx: TestVleApp;
-
-  beforeAll(async () => {
-    ctx = await startTestApp();
-  }, 120_000);
-
-  afterAll(() => ctx.teardown());
-  beforeEach(() => clearTables(ctx));
-
-  it('2.1 seeds the student-enrolment map on dispatch', async () => {
-    const consumer   = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const personId   = randomUUID();
-    const enrolmentId = randomUUID();
-
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', { personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time' }));
-
-    const found = await getPersonIdForEnrolment(ctx.db, TENANT, enrolmentId);
-    expect(found).toBe(personId);
-  });
-
-  it('2.2 idempotent — duplicate enrolled event does not throw', async () => {
-    const consumer   = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const personId   = randomUUID();
-    const enrolmentId = randomUUID();
-    const envelope   = makeEnvelope('srs.student.enrolled', { personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time' });
-
-    await consumer.dispatch(envelope);
-    // Same event ID — second dispatch is idempotency-skipped
-    await consumer.dispatch(envelope);
-
-    const found = await getPersonIdForEnrolment(ctx.db, TENANT, enrolmentId);
-    expect(found).toBe(personId);
-  });
-
-  it('2.3 event is recorded as processed in the ledger', async () => {
-    const consumer = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const personId  = randomUUID();
-    const envelope  = makeEnvelope('srs.student.enrolled', { personId, enrolmentId: randomUUID(), academicYear: '2025/26', modeOfStudy: 'full-time' });
-
-    await consumer.dispatch(envelope);
-
-    const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.eventId, envelope.id));
-    expect(rows[0]?.statusCode).toBe('processed');
   });
 });
 
@@ -224,9 +178,52 @@ describe('Stage 4 — handleModuleUpdated', () => {
   });
 });
 
-// ── Suite 4: enrolment.module-registered ─────────────────────────────────────
+// ── Suite 4: F-SIS-VLE-01 registration snapshots (ADR-040, BL-595) ─────────
 
-describe('Stage 4 — handleModuleRegistered', () => {
+interface Snap {
+  kind: 'registration'; moduleRegistrationId: string; moduleId: string; moduleOfferingId: string; enrolmentId: string; personId: string;
+  registrationStatusCode: string; enrolmentStatusCode: string; result: { aggregateMark: number; resultCode: string; ratifiedAt: string } | null;
+}
+
+function snap(over: Partial<Snap> = {}): Snap {
+  return {
+    kind: 'registration', moduleRegistrationId: randomUUID(), moduleId: randomUUID(), moduleOfferingId: randomUUID(),
+    enrolmentId: randomUUID(), personId: randomUUID(), registrationStatusCode: 'registered', enrolmentStatusCode: 'enrolled', result: null,
+    ...over,
+  };
+}
+
+/** A delivery-ledger item for this connector, as the SRS publishes it on srs.delivery.requested.f-sis-vle-01. */
+function item(payload: Record<string, unknown>, over: { flowCode?: string; deliveryItemId?: string } = {}) {
+  return makeEnvelope('srs.delivery.requested', {
+    deliveryItemId: over.deliveryItemId ?? randomUUID(), flowCode: over.flowCode ?? 'F-SIS-VLE-01', targetSystem: 'vle',
+    subjectType: 'module_registration', subjectId: (payload['moduleRegistrationId'] ?? randomUUID()) as string,
+    personId: (payload['personId'] ?? '') as string, payload, requestedAt: new Date().toISOString(),
+  });
+}
+
+/** Records the connector's replies to the SRS. */
+function recordingAcks() {
+  const replies: Array<{ itemId: string; outcome: 'applied' | 'failed'; reason?: string }> = [];
+  const client: SrsAcknowledgementClient = {
+    acknowledgeDistribution: () => Promise.resolve(),
+    reportFailure: () => Promise.resolve(),
+    acknowledgeWithdrawal: () => Promise.resolve(),
+    acknowledgeDelivery: (itemId) => { replies.push({ itemId, outcome: 'applied' }); return Promise.resolve(); },
+    reportDeliveryFailure: (itemId, reason) => { replies.push({ itemId, outcome: 'failed', reason }); return Promise.resolve(); },
+  };
+  return { client, replies };
+}
+
+function consumerWith(ctx: TestVleApp, vleUrl: string | undefined, acks: SrsAcknowledgementClient): VleEventConsumer {
+  return new VleEventConsumer('nats://localhost:4222', ctx.db, ctx.tenantId, log, { ...(vleUrl ? { vleClient: new HttpVleClient(vleUrl) } : {}), srsAckClient: acks });
+}
+
+async function seedCourse(consumer: VleEventConsumer, moduleId: string, code = 'X100'): Promise<void> {
+  await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', { moduleId, code, title: 'Test Module', creditValue: 10, effectiveDate: '2025-09-01' }));
+}
+
+describe('Stage 4 — F-SIS-VLE-01 registration snapshots from the delivery ledger', () => {
   let ctx: TestVleApp;
 
   beforeAll(async () => {
@@ -236,264 +233,106 @@ describe('Stage 4 — handleModuleRegistered', () => {
   afterAll(() => ctx.teardown());
   beforeEach(() => clearTables(ctx));
 
-  async function seedCourseAndPerson(consumer: VleEventConsumer, overrides?: { moduleId?: string; personId?: string; enrolmentId?: string }) {
-    const moduleId    = overrides?.moduleId    ?? randomUUID();
-    const personId    = overrides?.personId    ?? randomUUID();
-    const enrolmentId = overrides?.enrolmentId ?? randomUUID();
+  it('4.1 a new registration creates the VLE enrolment, maps the person, and acknowledges the item', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const s = snap();
+    await seedCourse(consumer, s.moduleId);
+    const env = item(s as unknown as Record<string, unknown>);
+    await consumer.dispatch(env);
 
-    await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', {
-      moduleId, code: 'X100', title: 'Test Module', creditValue: 10, effectiveDate: '2025-09-01',
-    }));
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', {
-      personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time',
-    }));
-
-    return { moduleId, personId, enrolmentId };
-  }
-
-  it('4.1 creates VLE enrolment and records enrolment map when course and person are known', async () => {
-    const consumer               = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const moduleRegistrationId   = randomUUID();
-    const { moduleId, personId, enrolmentId } = await seedCourseAndPerson(consumer);
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), moduleId, academicPeriodId: randomUUID(), registrationDate: '2025-09-15',
-    }));
-
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
-    expect(mapping).not.toBeNull();
-    expect(mapping?.personId).toBe(personId);
-    expect(mapping?.statusCode).toBe('active');
+    const mapping = await getEnrolmentMapping(ctx.db, TENANT, s.moduleRegistrationId);
+    expect(mapping).toMatchObject({ personId: s.personId, statusCode: 'active' });
     expect(mapping?.vleEnrolmentId).toMatch(/vle-enr-/);
-
-    const stubEnrolment = ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId);
-    expect(stubEnrolment?.personId).toBe(personId);
-    expect(stubEnrolment?.statusCode).toBe('active');
+    expect(ctx.stubVle.stubStore.enrolments.get(s.moduleRegistrationId)).toMatchObject({ personId: s.personId, statusCode: 'active' });
+    expect(await getPersonIdForEnrolment(ctx.db, TENANT, s.enrolmentId)).toBe(s.personId);
+    expect(acks.replies).toEqual([{ itemId: env.payload.deliveryItemId, outcome: 'applied' }]);
+    const [ledger] = await ctx.db.select().from(eventLedger).where(eq(eventLedger.eventId, env.id));
+    expect(ledger?.statusCode).toBe('processed');
   });
 
-  it('4.2 no-op when personId is not in the student-enrolment map', async () => {
-    const consumer             = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const moduleId             = randomUUID();
-    const moduleRegistrationId = randomUUID();
-    const enrolmentId          = randomUUID(); // never seeded via student.enrolled
-
-    // Only seed the course, not the person
-    await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', {
-      moduleId, code: 'X200', title: 'Orphan Module', creditValue: 5, effectiveDate: '2025-09-01',
-    }));
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), moduleId, academicPeriodId: randomUUID(), registrationDate: '2025-09-15',
-    }));
-
-    // Event processed (not failed), but no enrolment map row written
-    const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.subject, 'srs.enrolment.module-registered'));
-    expect(rows[0]?.statusCode).toBe('processed');
-
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
-    expect(mapping).toBeNull();
+  it('4.2 a repeated item is a no-op; a later snapshot of the same state changes nothing', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const s = snap();
+    await seedCourse(consumer, s.moduleId);
+    const env = item(s as unknown as Record<string, unknown>);
+    await consumer.dispatch(env);
+    await consumer.dispatch(env);
+    await consumer.dispatch(item(s as unknown as Record<string, unknown>));
+    expect(ctx.stubVle.stubStore.enrolments.size).toBe(1);
+    expect(acks.replies.map((r) => r.outcome)).toEqual(['applied', 'applied']);
   });
 
-  it('4.3 no-op when course mapping is missing', async () => {
-    const consumer             = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const moduleRegistrationId = randomUUID();
-    const personId             = randomUUID();
-    const enrolmentId          = randomUUID();
-    const moduleId             = randomUUID(); // no course seeded
-
-    // Seed the person
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', {
-      personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time',
-    }));
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), moduleId, academicPeriodId: randomUUID(), registrationDate: '2025-09-15',
-    }));
-
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
-    expect(mapping).toBeNull();
+  it('4.3 with no VLE course for the module yet, nothing is mapped and the item is reported as not applied', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const s = snap();
+    await consumer.dispatch(item(s as unknown as Record<string, unknown>));
+    expect(await getEnrolmentMapping(ctx.db, TENANT, s.moduleRegistrationId)).toBeNull();
+    expect(acks.replies).toEqual([expect.objectContaining({ outcome: 'failed', reason: expect.stringMatching(/no course/) as unknown as string })]);
   });
 
-  it('4.4 without vleClient — records local enrolment map when personId and course known', async () => {
-    const consumerWithVle    = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const consumerWithoutVle = makeConsumer(ctx); // no VLE writes
-
-    const moduleRegistrationId = randomUUID();
-    const { moduleId, enrolmentId } = await seedCourseAndPerson(consumerWithVle);
-
-    await consumerWithoutVle.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), moduleId, academicPeriodId: randomUUID(), registrationDate: '2025-09-15',
-    }));
-
-    // Local DB row should exist (null vleEnrolmentId since no VLE call)
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
+  it('4.4 without a VLE client, the local map is recorded and nothing is written to the VLE', async () => {
+    const acks = recordingAcks();
+    const s = snap();
+    await seedCourse(consumerWith(ctx, ctx.stubVleBaseUrl, acks.client), s.moduleId);
+    await consumerWith(ctx, undefined, acks.client).dispatch(item(s as unknown as Record<string, unknown>));
+    const mapping = await getEnrolmentMapping(ctx.db, TENANT, s.moduleRegistrationId);
     expect(mapping).not.toBeNull();
     expect(mapping?.vleEnrolmentId).toBeNull();
-
-    // But stub VLE should have no enrolment
-    const stubEnrolment = ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId);
-    expect(stubEnrolment).toBeUndefined();
-  });
-});
-
-// ── Suite 5: student.status-changed ──────────────────────────────────────────
-
-describe('Stage 4 — handleStudentStatusChanged', () => {
-  let ctx: TestVleApp;
-
-  beforeAll(async () => {
-    ctx = await startTestApp();
-  }, 120_000);
-
-  afterAll(() => ctx.teardown());
-  beforeEach(() => clearTables(ctx));
-
-  async function provisionEnrolment(consumer: VleEventConsumer): Promise<{
-    moduleId: string;
-    moduleRegistrationId: string;
-    enrolmentId: string;
-    personId: string;
-  }> {
-    const moduleId             = randomUUID();
-    const personId             = randomUUID();
-    const enrolmentId          = randomUUID();
-    const moduleRegistrationId = randomUUID();
-
-    await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', {
-      moduleId, code: 'Z100', title: 'Status Test Module', creditValue: 10, effectiveDate: '2025-09-01',
-    }));
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', {
-      personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time',
-    }));
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), moduleId, academicPeriodId: randomUUID(), registrationDate: '2025-09-15',
-    }));
-
-    return { moduleId, moduleRegistrationId, enrolmentId, personId };
-  }
-
-  it('5.1 updates VLE enrolment status to suspended on status-changed', async () => {
-    const consumer = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const { enrolmentId, personId, moduleRegistrationId } = await provisionEnrolment(consumer);
-
-    await consumer.dispatch(makeEnvelope('srs.student.status-changed', {
-      personId, enrolmentId, previousStatus: 'active', newStatus: 'suspended', effectiveDate: '2025-11-01',
-    }));
-
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
-    expect(mapping?.statusCode).toBe('suspended');
-
-    const stubEnrolment = ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId);
-    expect(stubEnrolment?.statusCode).toBe('suspended');
+    expect(ctx.stubVle.stubStore.enrolments.get(s.moduleRegistrationId)).toBeUndefined();
   });
 
-  it('5.2 maps interrupted → suspended in the VLE', async () => {
-    const consumer = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const { enrolmentId, personId, moduleRegistrationId } = await provisionEnrolment(consumer);
-
-    await consumer.dispatch(makeEnvelope('srs.student.status-changed', {
-      personId, enrolmentId, previousStatus: 'active', newStatus: 'interrupted', effectiveDate: '2025-11-01',
-    }));
-
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
-    expect(mapping?.statusCode).toBe('suspended');
+  it('4.5 access follows the enrolment status: intermitting suspends, enrolled restores', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const s = snap();
+    await seedCourse(consumer, s.moduleId);
+    await consumer.dispatch(item(s as unknown as Record<string, unknown>));
+    await consumer.dispatch(item({ ...s, enrolmentStatusCode: 'intermitting' }));
+    expect(ctx.stubVle.stubStore.enrolments.get(s.moduleRegistrationId)?.statusCode).toBe('suspended');
+    expect((await getEnrolmentMapping(ctx.db, TENANT, s.moduleRegistrationId))?.statusCode).toBe('suspended');
+    await consumer.dispatch(item({ ...s, enrolmentStatusCode: 'enrolled' }));
+    expect(ctx.stubVle.stubStore.enrolments.get(s.moduleRegistrationId)?.statusCode).toBe('active');
   });
 
-  it('5.3 no-op when no enrolment registrations exist for the enrolment', async () => {
-    const consumer    = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const personId    = randomUUID();
-    const enrolmentId = randomUUID();
-
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', { personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time' }));
-    await consumer.dispatch(makeEnvelope('srs.student.status-changed', {
-      personId, enrolmentId, previousStatus: 'active', newStatus: 'withdrawn', effectiveDate: '2025-11-01',
-    }));
-
-    // Should be recorded as processed, not failed
-    const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.subject, 'srs.student.status-changed'));
-    expect(rows[0]?.statusCode).toBe('processed');
-  });
-});
-
-// ── Suite 6: module-registration-withdrawn / completed ───────────────────────
-
-describe('Stage 4 — handleModuleRegistrationWithdrawn and Completed', () => {
-  let ctx: TestVleApp;
-
-  beforeAll(async () => {
-    ctx = await startTestApp();
-  }, 120_000);
-
-  afterAll(() => ctx.teardown());
-  beforeEach(() => clearTables(ctx));
-
-  async function provisionEnrolment(consumer: VleEventConsumer): Promise<{
-    moduleId: string; moduleRegistrationId: string; enrolmentId: string; personId: string;
-  }> {
-    const moduleId             = randomUUID();
-    const personId             = randomUUID();
-    const enrolmentId          = randomUUID();
-    const moduleRegistrationId = randomUUID();
-
-    await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', { moduleId, code: 'W100', title: 'Withdraw Test', creditValue: 10, effectiveDate: '2025-09-01' }));
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', { personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time' }));
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', { enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), moduleId, academicPeriodId: randomUUID(), registrationDate: '2025-09-15' }));
-
-    return { moduleId, moduleRegistrationId, enrolmentId, personId };
-  }
-
-  it('6.1 withdrawal sets enrolment status to withdrawn in DB and VLE', async () => {
-    const consumer = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const { moduleRegistrationId, enrolmentId } = await provisionEnrolment(consumer);
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registration-withdrawn', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), withdrawnAt: '2025-10-01',
-    }));
-
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
-    expect(mapping?.statusCode).toBe('withdrawn');
-
-    const stubEnrolment = ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId);
-    expect(stubEnrolment?.statusCode).toBe('withdrawn');
+  it('4.6 a withdrawn or completed registration is withdrawn or completed in the VLE; unknown ones are a no-op', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const a = snap();
+    const b = snap({ moduleId: a.moduleId, enrolmentId: a.enrolmentId, personId: a.personId });
+    await seedCourse(consumer, a.moduleId);
+    await consumer.dispatch(item(a as unknown as Record<string, unknown>));
+    await consumer.dispatch(item(b as unknown as Record<string, unknown>));
+    await consumer.dispatch(item({ ...a, registrationStatusCode: 'withdrawn' }));
+    await consumer.dispatch(item({ ...b, registrationStatusCode: 'completed' }));
+    expect(ctx.stubVle.stubStore.enrolments.get(a.moduleRegistrationId)?.statusCode).toBe('withdrawn');
+    expect(ctx.stubVle.stubStore.enrolments.get(b.moduleRegistrationId)?.statusCode).toBe('completed');
+    const never = snap({ registrationStatusCode: 'withdrawn' });
+    await consumer.dispatch(item(never as unknown as Record<string, unknown>));
+    expect(await getEnrolmentMapping(ctx.db, TENANT, never.moduleRegistrationId)).toBeNull();
+    expect(acks.replies.every((r) => r.outcome === 'applied')).toBe(true);
   });
 
-  it('6.2 completion sets enrolment status to completed in DB and VLE', async () => {
-    const consumer = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const { moduleRegistrationId, enrolmentId } = await provisionEnrolment(consumer);
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registration-completed', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), completedAt: '2025-05-30',
-    }));
-
-    const mapping = await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId);
-    expect(mapping?.statusCode).toBe('completed');
-
-    const stubEnrolment = ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId);
-    expect(stubEnrolment?.statusCode).toBe('completed');
+  it('4.7 a ratified result in the snapshot is shown in the VLE', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const s = snap();
+    await seedCourse(consumer, s.moduleId);
+    await consumer.dispatch(item(s as unknown as Record<string, unknown>));
+    await consumer.dispatch(item({ ...s, result: { aggregateMark: 64, resultCode: 'pass', ratifiedAt: '2026-06-30T10:00:00.000Z' } }));
+    expect(ctx.stubVle.stubStore.results.get(s.moduleRegistrationId)).toMatchObject({ aggregateMark: 64, resultCode: 'pass' });
   });
 
-  it('6.3 withdrawal is a no-op when no enrolment map row exists', async () => {
-    const consumer             = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const moduleRegistrationId = randomUUID();
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registration-withdrawn', {
-      enrolmentId: randomUUID(), moduleRegistrationId, moduleOfferingId: randomUUID(), withdrawnAt: '2025-10-01',
-    }));
-
-    const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.subject, 'srs.enrolment.module-registration-withdrawn'));
-    expect(rows[0]?.statusCode).toBe('processed');
-  });
-
-  it('6.4 completion is a no-op when no enrolment map row exists', async () => {
-    const consumer             = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const moduleRegistrationId = randomUUID();
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registration-completed', {
-      enrolmentId: randomUUID(), moduleRegistrationId, moduleOfferingId: randomUUID(), completedAt: '2025-05-30',
-    }));
-
-    const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.subject, 'srs.enrolment.module-registration-completed'));
-    expect(rows[0]?.statusCode).toBe('processed');
+  it('4.8 an item for another flow is skipped and not replied to', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const env = item(snap() as unknown as Record<string, unknown>, { flowCode: 'F-SIS-LIB-01' });
+    await consumer.dispatch(env);
+    const [ledger] = await ctx.db.select().from(eventLedger).where(eq(eventLedger.eventId, env.id));
+    expect(ledger?.statusCode).toBe('skipped');
+    expect(acks.replies).toEqual([]);
   });
 });
 
@@ -509,51 +348,22 @@ describe('Stage 4 — full F-SIS-VLE-01 provisioning sequence', () => {
   afterAll(() => ctx.teardown());
   beforeEach(() => clearTables(ctx));
 
-  it('7.1 full lifecycle: enrol → register → status change → withdraw', async () => {
-    const consumer             = makeConsumer(ctx, ctx.stubVleBaseUrl);
-    const moduleId             = randomUUID();
-    const personId             = randomUUID();
-    const enrolmentId          = randomUUID();
-    const moduleRegistrationId = randomUUID();
-
-    // 1. Module appears in catalogue
-    await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', {
-      moduleId, code: 'FULL101', title: 'Full Lifecycle Test', creditValue: 20, effectiveDate: '2025-09-01',
-    }));
-
-    // 2. Student enrols
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', {
-      personId, enrolmentId, academicYear: '2025/26', modeOfStudy: 'full-time',
-    }));
-
-    // 3. Module registration
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), moduleId,
-      academicPeriodId: randomUUID(), registrationDate: '2025-09-15',
-    }));
-
-    // Assert: VLE has course and enrolment, local maps populated
-    expect(ctx.stubVle.stubStore.courses.get(moduleId)?.code).toBe('FULL101');
-    expect(ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId)?.statusCode).toBe('active');
-    expect(await getCourseMapping(ctx.db, TENANT, moduleId)).not.toBeNull();
-    expect((await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId))?.statusCode).toBe('active');
-
-    // 4. Student status changes to suspended
-    await consumer.dispatch(makeEnvelope('srs.student.status-changed', {
-      personId, enrolmentId, previousStatus: 'active', newStatus: 'suspended', effectiveDate: '2025-11-01',
-    }));
-    expect(ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId)?.statusCode).toBe('suspended');
-
-    // 5. Student withdraws from the module
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registration-withdrawn', {
-      enrolmentId, moduleRegistrationId, moduleOfferingId: randomUUID(), withdrawnAt: '2025-11-15',
-    }));
-    expect(ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId)?.statusCode).toBe('withdrawn');
-    expect((await getEnrolmentMapping(ctx.db, TENANT, moduleRegistrationId))?.statusCode).toBe('withdrawn');
-
-    // All events should be processed
+  it('7.1 full lifecycle: course → registration → suspension → withdrawal, all from ledger items', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const s = snap();
+    await seedCourse(consumer, s.moduleId, 'FULL101');
+    await consumer.dispatch(item(s as unknown as Record<string, unknown>));
+    expect(ctx.stubVle.stubStore.courses.get(s.moduleId)?.code).toBe('FULL101');
+    expect(ctx.stubVle.stubStore.enrolments.get(s.moduleRegistrationId)?.statusCode).toBe('active');
+    await consumer.dispatch(item({ ...s, enrolmentStatusCode: 'suspended' }));
+    expect(ctx.stubVle.stubStore.enrolments.get(s.moduleRegistrationId)?.statusCode).toBe('suspended');
+    await consumer.dispatch(item({ ...s, enrolmentStatusCode: 'suspended', registrationStatusCode: 'withdrawn' }));
+    expect(ctx.stubVle.stubStore.enrolments.get(s.moduleRegistrationId)?.statusCode).toBe('withdrawn');
+    expect((await getEnrolmentMapping(ctx.db, TENANT, s.moduleRegistrationId))?.statusCode).toBe('withdrawn');
     const ledger = await ctx.db.select().from(eventLedger).where(eq(eventLedger.tenantId, TENANT));
-    expect(ledger.every(r => r.statusCode === 'processed')).toBe(true);
+    expect(ledger.every((r) => r.statusCode === 'processed')).toBe(true);
+    expect(acks.replies).toHaveLength(3);
   });
 
   it('7.2 events for a different tenant are silently dropped', async () => {

@@ -265,6 +265,10 @@ describe('Exam boards and data packs', () => {
       moduleRegistrationId: covered.moduleRegistrationId,
       aggregateMark: 71,
     });
+
+    // The VLE learns of the result from its own ledger flow, not the event (ADR-040, BL-595).
+    const vle = await ctx.app.deliveryService.listItems(ctx.tenantId, { flowCode: 'F-SIS-VLE-01', subjectId: covered.moduleRegistrationId });
+    expect(vle.at(-1)?.payload).toMatchObject({ kind: 'registration', moduleRegistrationId: covered.moduleRegistrationId, result: { aggregateMark: 71 } });
   });
 
   it('rejects duplicate ratification with 422', async () => {

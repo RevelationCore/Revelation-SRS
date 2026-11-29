@@ -25,11 +25,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import type { DomainEventEnvelope } from '@revelation-srs/domain';
 import type {
   AdjustmentDistributionRequestedV1Payload,
-  AssessmentModuleResultRatifiedV1Payload,
   CatalogueModuleUpdatedV1Payload,
-  EnrolmentModuleRegisteredV1Payload,
-  EnrolmentModuleRegistrationWithdrawnV1Payload,
-  StudentEnrolledV1Payload,
 } from '@revelation-srs/domain';
 
 import { VleEventConsumer }     from '../src/consumers/vle-event-consumer.js';
@@ -49,6 +45,7 @@ import { MarkSubmissionService }        from '../src/services/mark-submission-se
 import { HttpVleClient }               from '../src/vle-client/client.js';
 import { StubVleDriver }               from '../src/vle-platforms/stub-driver.js';
 
+import { registrationSnapshot, vleDeliveryItem } from './helpers/vle-delivery-items.js';
 import { startTestApp, type TestVleApp, staticTokens } from './helpers/test-app.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -104,13 +101,7 @@ async function provisionStudentInCourse(
   await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', {
     moduleId, code, title: `${code} module`, creditValue: 20, effectiveDate: '2026-09-01',
   } satisfies CatalogueModuleUpdatedV1Payload));
-  await consumer.dispatch(makeEnvelope('srs.student.enrolled', {
-    personId, enrolmentId, academicYear: '2026/27', modeOfStudy: 'full-time',
-  } satisfies StudentEnrolledV1Payload));
-  await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-    enrolmentId, moduleRegistrationId: crypto.randomUUID(), moduleId,
-    moduleOfferingId: crypto.randomUUID(), academicPeriodId: crypto.randomUUID(), registrationDate: '2026-09-20',
-  } satisfies EnrolmentModuleRegisteredV1Payload));
+  await consumer.dispatch(vleDeliveryItem(TENANT, registrationSnapshot({ personId, enrolmentId, moduleId })));
   const [row] = await ctx.db.select({ vleCourseId: courseMap.vleCourseId }).from(courseMap)
     .where(and(eq(courseMap.tenantId, TENANT), eq(courseMap.moduleId, moduleId)));
   return { personId, enrolmentId, moduleId, vleCourseId: row!.vleCourseId };
@@ -184,20 +175,14 @@ const STAGE_0_SUBJECTS = [
   'srs.catalogue.programme-updated',
   'srs.catalogue.module-updated',
   'srs.catalogue.learning-outcome-updated',
-  'srs.student.enrolled',
-  'srs.student.status-changed',
-  'srs.enrolment.module-registered',
-  'srs.enrolment.module-registration-withdrawn',
-  'srs.enrolment.module-registration-completed',
-  'srs.assessment.module-result-ratified',
   // Replaced srs.adjustment.distributed (AJ-21 finding 1): that event is a
   // confirmation published after a target acknowledges, so waiting for it
   // meant nothing was ever applied.
   'srs.adjustment.distribution-requested.vle',
   'srs.adjustment.distribution-withdrawal-requested.vle',
-  // ADR-031 items 7 and 10 (BL-358, BL-359): re-key mappings on merge and unmerge.
-  'srs.person.merged',
-  'srs.person.unmerged',
+  // ADR-040 (BL-595): memberships, results and merge notices come only as
+  // this connector's own delivery-ledger items.
+  'srs.delivery.requested.f-sis-vle-01',
 ] as const;
 
 describe('Stage 8 — event contract compliance (static)', () => {
@@ -206,6 +191,14 @@ describe('Stage 8 — event contract compliance (static)', () => {
       expect(VLE_SUBSCRIBED_SUBJECTS).toContain(subject);
     }
     expect(VLE_SUBSCRIBED_SUBJECTS).toHaveLength(STAGE_0_SUBJECTS.length);
+  });
+
+  it('2.3 no general domain event about a person is subscribed to (ADR-040)', () => {
+    for (const subject of ['srs.student.enrolled', 'srs.student.status-changed', 'srs.enrolment.module-registered',
+      'srs.enrolment.module-registration-withdrawn', 'srs.enrolment.module-registration-completed',
+      'srs.assessment.module-result-ratified', 'srs.person.merged', 'srs.person.unmerged']) {
+      expect(VLE_SUBSCRIBED_SUBJECTS).not.toContain(subject);
+    }
   });
 
   it('2.2 srs.adjustment.approved and .distributed are NOT in VLE_SUBSCRIBED_SUBJECTS', () => {
@@ -269,7 +262,7 @@ describe('Stage 8 — golden-path scenarios', () => {
   afterAll(() => ctx.teardown());
   beforeEach(() => clearAllTables(ctx));
 
-  it('3.1 F-SIS-VLE-01: module-updated + student-enrolled + module-registered provisions VLE course and enrolment', async () => {
+  it('3.1 F-SIS-VLE-01: module-updated + a registration snapshot provisions VLE course and enrolment, and is acknowledged', async () => {
     const consumer = makeFullConsumer(ctx);
 
     const moduleId             = crypto.randomUUID();
@@ -282,18 +275,9 @@ describe('Stage 8 — golden-path scenarios', () => {
     };
     await consumer.dispatch(makeEnvelope('srs.catalogue.module-updated', modulePayload));
 
-    const enrolledPayload: StudentEnrolledV1Payload = {
-      personId, enrolmentId, academicYear: '2026/27', modeOfStudy: 'full-time',
-    };
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', enrolledPayload));
-
-    const registeredPayload: EnrolmentModuleRegisteredV1Payload = {
-      enrolmentId, moduleRegistrationId,
-      moduleOfferingId: crypto.randomUUID(),
-      moduleId, academicPeriodId: crypto.randomUUID(),
-      registrationDate: '2026-09-15',
-    };
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', registeredPayload));
+    const registration = vleDeliveryItem(TENANT, registrationSnapshot({ personId, enrolmentId, moduleId, moduleRegistrationId }));
+    await consumer.dispatch(registration);
+    expect(ctx.stubSrsAck.getDeliveryReplies()).toEqual([{ deliveryItemId: registration.payload.deliveryItemId, outcome: 'applied' }]);
 
     // VLE has the course
     expect(ctx.stubVle.stubStore.courses.has(moduleId)).toBe(true);
@@ -309,7 +293,7 @@ describe('Stage 8 — golden-path scenarios', () => {
       .from(eventLedger)
       .where(eq(eventLedger.tenantId, TENANT));
     expect(rows.every(r => r.statusCode === 'processed')).toBe(true);
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(2);
   });
 
   it('3.2 F-SIS-VLE-02: distribution-requested → VLE accommodation set → SRS acknowledged', async () => {
@@ -373,13 +357,10 @@ describe('Stage 8 — golden-path scenarios', () => {
 
     // Inbound: module-result-ratified updates VLE display state
     const consumer = makeFullConsumer(ctx);
-    const ratifiedPayload: AssessmentModuleResultRatifiedV1Payload = {
-      moduleResultId:       crypto.randomUUID(),
-      moduleRegistrationId, aggregateMark: 72, resultCode: 'PASS',
-      examBoardId:          crypto.randomUUID(),
-      ratifiedAt:           new Date().toISOString(),
-    };
-    await consumer.dispatch(makeEnvelope('srs.assessment.module-result-ratified', ratifiedPayload));
+    await consumer.dispatch(vleDeliveryItem(TENANT, registrationSnapshot({
+      moduleRegistrationId, registrationStatusCode: 'completed',
+      result: { aggregateMark: 72, resultCode: 'PASS', ratifiedAt: new Date().toISOString() },
+    })));
 
     const result = ctx.stubVle.stubStore.results.get(moduleRegistrationId);
     expect(result?.aggregateMark).toBe(72);
@@ -402,16 +383,8 @@ describe('Stage 8 — golden-path scenarios', () => {
       moduleId, code: 'LAW301', title: 'Contract Law', creditValue: 15, effectiveDate: '2026-09-01',
     } satisfies CatalogueModuleUpdatedV1Payload));
 
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', {
-      personId, enrolmentId, academicYear: '2026/27', modeOfStudy: 'part-time',
-    } satisfies StudentEnrolledV1Payload));
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleId,
-      moduleOfferingId:  crypto.randomUUID(),
-      academicPeriodId:  crypto.randomUUID(),
-      registrationDate:  '2026-09-20',
-    } satisfies EnrolmentModuleRegisteredV1Payload));
+    const snapshot = registrationSnapshot({ personId, enrolmentId, moduleId, moduleRegistrationId });
+    await consumer.dispatch(vleDeliveryItem(TENANT, snapshot));
 
     expect(ctx.stubVle.stubStore.courses.has(moduleId)).toBe(true);
     expect(ctx.stubVle.stubStore.enrolments.has(moduleRegistrationId)).toBe(true);
@@ -444,12 +417,7 @@ describe('Stage 8 — golden-path scenarios', () => {
     expect(markId).toBeTruthy();
 
     // F-VLE-SIS-01 inbound — ratified result
-    await consumer.dispatch(makeEnvelope('srs.assessment.module-result-ratified', {
-      moduleResultId:       crypto.randomUUID(),
-      moduleRegistrationId, aggregateMark: 68, resultCode: 'PASS',
-      examBoardId:          crypto.randomUUID(),
-      ratifiedAt:           new Date().toISOString(),
-    } satisfies AssessmentModuleResultRatifiedV1Payload));
+    await consumer.dispatch(vleDeliveryItem(TENANT, { ...snapshot, result: { aggregateMark: 68, resultCode: 'PASS', ratifiedAt: new Date().toISOString() } }));
 
     const result = ctx.stubVle.stubStore.results.get(moduleRegistrationId);
     expect(result?.aggregateMark).toBe(68);
@@ -461,11 +429,11 @@ describe('Stage 8 — golden-path scenarios', () => {
       .from(eventLedger)
       .where(eq(eventLedger.tenantId, TENANT));
     expect(ledgerRows.every(r => r.statusCode === 'processed')).toBe(true);
-    // 5 events: module-updated, student-enrolled, module-registered, distribution-requested, ratified
-    expect(ledgerRows).toHaveLength(5);
+    // 4 events: module-updated, the registration snapshot, distribution-requested, the snapshot with the result
+    expect(ledgerRows).toHaveLength(4);
   });
 
-  it('3.5 module-registration-withdrawn sets enrolment status to withdrawn in VLE', async () => {
+  it('3.5 a withdrawn registration snapshot sets enrolment status to withdrawn in VLE', async () => {
     const consumer = makeFullConsumer(ctx);
 
     const personId             = crypto.randomUUID();
@@ -477,25 +445,12 @@ describe('Stage 8 — golden-path scenarios', () => {
       moduleId, code: 'ENG101', title: 'Engineering Maths', creditValue: 20, effectiveDate: '2026-09-01',
     } satisfies CatalogueModuleUpdatedV1Payload));
 
-    await consumer.dispatch(makeEnvelope('srs.student.enrolled', {
-      personId, enrolmentId, academicYear: '2026/27', modeOfStudy: 'full-time',
-    } satisfies StudentEnrolledV1Payload));
-
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleId,
-      moduleOfferingId:  crypto.randomUUID(),
-      academicPeriodId:  crypto.randomUUID(),
-      registrationDate:  '2026-09-01',
-    } satisfies EnrolmentModuleRegisteredV1Payload));
+    const snapshot = registrationSnapshot({ personId, enrolmentId, moduleId, moduleRegistrationId });
+    await consumer.dispatch(vleDeliveryItem(TENANT, snapshot));
 
     expect(ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId)?.statusCode).toBe('active');
 
-    const withdrawnPayload: EnrolmentModuleRegistrationWithdrawnV1Payload = {
-      enrolmentId, moduleRegistrationId,
-      moduleOfferingId: crypto.randomUUID(),
-      withdrawnAt:      new Date().toISOString(),
-    };
-    await consumer.dispatch(makeEnvelope('srs.enrolment.module-registration-withdrawn', withdrawnPayload));
+    await consumer.dispatch(vleDeliveryItem(TENANT, { ...snapshot, registrationStatusCode: 'withdrawn' }));
 
     expect(ctx.stubVle.stubStore.enrolments.get(moduleRegistrationId)?.statusCode).toBe('withdrawn');
   });
@@ -665,19 +620,9 @@ describe('Stage 8 — resilience and recovery', () => {
       moduleId, code: 'PHY101', title: 'Physics', creditValue: 20, effectiveDate: '2026-09-01',
     } satisfies CatalogueModuleUpdatedV1Payload));
 
-    // Step 1b: student-enrolled (works without VLE)
-    await noVleConsumer.dispatch(makeEnvelope('srs.student.enrolled', {
-      personId, enrolmentId, academicYear: '2026/27', modeOfStudy: 'full-time',
-    } satisfies StudentEnrolledV1Payload));
-
-    // Step 1c: module-registered WITHOUT vleClient → enrolment_map row with null vleEnrolmentId
-    // (VLE was down by the time this event arrived)
-    await noVleConsumer.dispatch(makeEnvelope('srs.enrolment.module-registered', {
-      enrolmentId, moduleRegistrationId, moduleId,
-      moduleOfferingId:  crypto.randomUUID(),
-      academicPeriodId:  crypto.randomUUID(),
-      registrationDate:  '2026-09-01',
-    } satisfies EnrolmentModuleRegisteredV1Payload));
+    // Step 1b: the registration snapshot WITHOUT vleClient → enrolment_map row with null vleEnrolmentId
+    // (VLE was down by the time this item arrived)
+    await noVleConsumer.dispatch(vleDeliveryItem(TENANT, registrationSnapshot({ personId, enrolmentId, moduleId, moduleRegistrationId })));
 
     // enrolment_map exists but vleEnrolmentId is null
     const mapBefore = await ctx.db

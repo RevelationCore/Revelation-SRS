@@ -44,9 +44,9 @@ function makeEnvelope(
 ): DomainEventEnvelope<unknown> {
   return {
     id:                 randomUUID(),
-    type:               'srs.student.enrolled',
+    type:               'srs.catalogue.programme-updated',
     version:            '1.0.0',
-    schemaRef:          'https://srs.example.com/schemas/events/srs/student/enrolled/1.0.0.json',
+    schemaRef:          'https://srs.example.com/schemas/events/srs/catalogue/programme-updated/1.0.0.json',
     tenantId:           '00000000-0000-0000-0000-000000000001',
     occurredAt:         new Date().toISOString(),
     publishedAt:        new Date().toISOString(),
@@ -55,7 +55,7 @@ function makeEnvelope(
     causationId:        randomUUID(),
     source:             'srs-core',
     dataClassification: 'personal',
-    payload:            { personId: randomUUID(), enrolmentId: randomUUID() },
+    payload:            { programmeId: randomUUID() },
     ...overrides,
   };
 }
@@ -86,7 +86,7 @@ describe('Stage 3 — Event ledger repository', () => {
     await writeLedger(ctx.db, {
       tenantId:   TENANT,
       eventId,
-      subject:    'srs.student.enrolled',
+      subject:    'srs.catalogue.module-updated',
       statusCode: 'processed',
     });
     expect(await isAlreadyProcessed(ctx.db, TENANT, eventId)).toBe(true);
@@ -97,7 +97,7 @@ describe('Stage 3 — Event ledger repository', () => {
     await writeLedger(ctx.db, {
       tenantId:    TENANT,
       eventId,
-      subject:     'srs.student.enrolled',
+      subject:     'srs.catalogue.module-updated',
       statusCode:  'failed',
       errorDetail: 'transient error',
     });
@@ -109,7 +109,7 @@ describe('Stage 3 — Event ledger repository', () => {
     await writeLedger(ctx.db, {
       tenantId:   TENANT,
       eventId,
-      subject:    'srs.student.enrolled',
+      subject:    'srs.catalogue.module-updated',
       statusCode: 'processed',
       payload:    { some: 'data' },
     });
@@ -126,7 +126,7 @@ describe('Stage 3 — Event ledger repository', () => {
     await writeLedger(ctx.db, {
       tenantId:   TENANT,
       eventId,
-      subject:    'srs.student.enrolled',
+      subject:    'srs.catalogue.module-updated',
       statusCode: 'processed',
       streamSeq:  BigInt(42),
     });
@@ -140,16 +140,16 @@ describe('Stage 3 — Event ledger repository', () => {
   });
 
   it('1.7 getLastStreamSeq returns the highest processed streamSeq', async () => {
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.student.enrolled', statusCode: 'processed', streamSeq: BigInt(10) });
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.student.enrolled', statusCode: 'processed', streamSeq: BigInt(25) });
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.student.enrolled', statusCode: 'processed', streamSeq: BigInt(18) });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(10) });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(25) });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(18) });
     const result = await getLastStreamSeq(ctx.db, TENANT);
     expect(result).toBe(BigInt(25));
   });
 
   it('1.8 getLastStreamSeq ignores failed rows', async () => {
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.student.enrolled', statusCode: 'processed', streamSeq: BigInt(5) });
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.student.enrolled', statusCode: 'failed',    streamSeq: BigInt(99) });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(5) });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'failed',    streamSeq: BigInt(99) });
     const result = await getLastStreamSeq(ctx.db, TENANT);
     expect(result).toBe(BigInt(5));
   });
@@ -203,12 +203,6 @@ describe('Stage 3 — dispatch() correct-tenant processing', () => {
     'srs.catalogue.programme-updated',
     'srs.catalogue.module-updated',
     'srs.catalogue.learning-outcome-updated',
-    'srs.student.enrolled',
-    'srs.student.status-changed',
-    'srs.enrolment.module-registered',
-    'srs.enrolment.module-registration-withdrawn',
-    'srs.enrolment.module-registration-completed',
-    'srs.assessment.module-result-ratified',
     'srs.adjustment.distribution-requested.vle',
     'srs.adjustment.distribution-withdrawal-requested.vle',
   ] as const;
@@ -234,6 +228,20 @@ describe('Stage 3 — dispatch() correct-tenant processing', () => {
 
     const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.eventId, envelope.id));
     expect(rows).toHaveLength(1);
+    expect(rows[0]?.statusCode).toBe('skipped');
+  });
+
+  // ADR-040 (BL-595): person data reaches the connector only through its
+  // F-SIS-VLE-01 ledger items, never from general domain events.
+  it.each([
+    'srs.student.enrolled', 'srs.student.status-changed', 'srs.enrolment.module-registered',
+    'srs.enrolment.module-registration-withdrawn', 'srs.enrolment.module-registration-completed',
+    'srs.assessment.module-result-ratified', 'srs.person.merged', 'srs.person.unmerged',
+  ])('3.14 a person-bearing domain event (%s) is not handled', async (subject) => {
+    const consumer = new VleEventConsumer('nats://unused', ctx.db, TENANT, log);
+    const envelope = makeEnvelope({ type: subject, tenantId: TENANT, payload: { personId: randomUUID(), enrolmentId: randomUUID() } });
+    await consumer.dispatch(envelope);
+    const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.eventId, envelope.id));
     expect(rows[0]?.statusCode).toBe('skipped');
   });
 
@@ -403,7 +411,7 @@ describe('Stage 3 — dispatch() error handling', () => {
     await writeLedger(ctx.db, {
       tenantId:    TENANT,
       eventId,
-      subject:     'srs.student.enrolled',
+      subject:     'srs.catalogue.module-updated',
       statusCode:  'failed',
       errorDetail: 'handler threw: upstream timeout',
       attemptCount: 2,
@@ -419,8 +427,8 @@ describe('Stage 3 — dispatch() error handling', () => {
   it('6.2 multiple failed attempts accumulate (unique constraint not on eventId)', async () => {
     const eventId = randomUUID();
 
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId, subject: 'srs.student.enrolled', statusCode: 'failed', errorDetail: 'attempt 1', attemptCount: 1 });
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId, subject: 'srs.student.enrolled', statusCode: 'failed', errorDetail: 'attempt 2', attemptCount: 2 });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId, subject: 'srs.catalogue.module-updated', statusCode: 'failed', errorDetail: 'attempt 1', attemptCount: 1 });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId, subject: 'srs.catalogue.module-updated', statusCode: 'failed', errorDetail: 'attempt 2', attemptCount: 2 });
 
     const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.eventId, eventId));
     expect(rows).toHaveLength(2);

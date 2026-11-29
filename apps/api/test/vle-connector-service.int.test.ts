@@ -66,9 +66,10 @@ async function distributions(personId: string, enrolmentId: string): Promise<{ a
 }
 
 describe('the vle-connector-service role', () => {
-  it('holds the three VLE-only permissions, which no other role holds', () => {
+  it('holds the four VLE-only permissions, which no other role holds', () => {
     const held = Object.entries(PERMISSION_ROLES).filter(([, roles]) => (roles as string[]).includes('vle-connector-service')).map(([p]) => p).sort();
-    expect(held).toEqual(['adjustment-distribution:reply:vle', 'integration-registration:use:vle', 'mark:record-from-vle']);
+    // delivery:reply:vle: its own F-SIS-VLE-01 delivery items (ADR-040, BL-595).
+    expect(held).toEqual(['adjustment-distribution:reply:vle', 'delivery:reply:vle', 'integration-registration:use:vle', 'mark:record-from-vle']);
     for (const p of held) expect(PERMISSION_ROLES[p as keyof typeof PERMISSION_ROLES]).toEqual(['vle-connector-service']);
   });
 

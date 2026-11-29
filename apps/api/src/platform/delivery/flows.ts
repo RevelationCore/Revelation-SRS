@@ -12,8 +12,10 @@ import type { FulfilmentMode } from '../adjustments/target-config.js';
  *
  * Flows with their own mechanism are not listed here: adjustments
  * (F-SIS-VLE-02, F-SIS-AM-02, F-SIS-EXAMS-01) use adjustment_distribution;
- * regulatory returns, the VLE and portal provisioning, the wellbeing module
- * and exam boards have dedicated integrations.
+ * regulatory returns, portal provisioning, the wellbeing module and exam
+ * boards have dedicated integrations. The VLE's person data is F-SIS-VLE-01
+ * here (ADR-040 decision 1.3): an external connector gets person data only
+ * through its own ledger items, never from general domain events.
  */
 export interface DeliveryFlow {
   flowCode:     string;
@@ -34,6 +36,12 @@ export interface DeliveryFlow {
 }
 
 export const DELIVERY_FLOWS: readonly DeliveryFlow[] = [
+  {
+    flowCode: 'F-SIS-VLE-01', targetSystem: 'vle', targetLabel: 'virtual learning environment',
+    name: 'Module registrations, enrolment status and ratified results to the VLE', defaultMode: 'connected', stateSync: true,
+    producer: 'implemented',
+    producerNote: 'A module registration being created, withdrawn or completed, an enrolment status change (for each of its registrations) and a ratified result send that registration\'s snapshot; a merge or unmerge sends the person redirect (ADR-040, BL-595). The VLE connector applies and acknowledges each.',
+  },
   {
     flowCode: 'F-SIS-FIN-01', targetSystem: 'fin', targetLabel: 'finance system',
     name: 'Enrolment and tuition fee liability to finance', defaultMode: 'manual', stateSync: true,

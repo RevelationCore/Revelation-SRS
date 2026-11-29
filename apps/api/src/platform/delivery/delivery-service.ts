@@ -474,6 +474,11 @@ export class DeliveryService {
     return total;
   }
 
+  /** The target system an item is for: a connector may reply only to its own (ADR-040). */
+  async targetOf(tenantId: string, itemId: string): Promise<string> {
+    return (await this.#get(tenantId, itemId)).targetSystem;
+  }
+
   async #get(tenantId: string, itemId: string): Promise<DeliveryItem> {
     const [row] = await withTenantContext(this.db, tenantId, (tx) =>
       tx.select().from(deliveryItems).where(and(eq(deliveryItems.id, itemId as Uuid), eq(deliveryItems.tenantId, tenantId as Uuid))),

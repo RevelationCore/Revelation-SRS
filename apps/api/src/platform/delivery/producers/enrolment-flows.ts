@@ -14,6 +14,7 @@ import { clockNow } from '../../clock.js';
 import { requestLibraryAccess } from './library.js';
 import { requestItsmSnapshot } from './person-flows.js';
 import { requestAccountAccess } from './access.js';
+import { requestVleForEnrolment } from './vle-flows.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -61,6 +62,8 @@ export async function onEnrolmentChanged(
       effectiveFrom: change.effectiveFrom ?? new Date(`${snapshot.startDate}T00:00:00.000Z`),
       changeKey: change.changeKey,
     });
+    // The enrolment status the VLE's access follows, for each registration (ADR-040, BL-595).
+    await requestVleForEnrolment(delivery, db, tenantId, change.enrolmentId);
   }
 
   if (flows.crm) {
