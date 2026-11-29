@@ -131,4 +131,34 @@ describe('processing restrictions stop outbound flows (BL-285)', () => {
     await restrict(p, 'no-marketing');
     expect((await hand(p, IAM))!.statusCode).toBe('pending');
   });
+
+  it('stops email and template communications about the person, except about their rights request (stage 2)', async () => {
+    const tenantAdmin = await ctx.makeJwt({ roles: ['tenant-administrator'] });
+    const address = `restricted.${randomUUID().slice(0, 8)}@student.example.ac.uk`;
+    const created = await ctx.app.inject({ method: 'POST', url: '/api/v1/students', headers: { authorization: `Bearer ${jwt}` }, payload: { legalFirstName: 'Mail', legalFamilyName: 'Restricted', emailInstitutional: address } });
+    const p = created.json<{ personId: string }>().personId;
+    const restrictionId = await restrict(p);
+    const mail = (token: string, extra: Record<string, unknown> = {}) => call('POST', '/email/messages', { to: address, subject: 'Hello', bodyText: 'Hello.', ...extra }, token);
+
+    // Found by address, so it is about the person even without personId.
+    expect((await mail(jwt)).statusCode).toBe(409);
+    expect((await mail(jwt, { purpose: 'rights-request' })).statusCode).toBe(403);
+    expect((await mail(dpoJwt)).statusCode).toBe(403);
+    expect((await mail(dpoJwt, { purpose: 'rights-request', subject: 'Your request' })).statusCode).toBe(201);
+
+    // Template dispatches are suppressed, on the record.
+    const flags = (await call('GET', '/feature-flags', undefined, tenantAdmin)).json<Array<{ flagKey: string; featureFlagId: string }>>();
+    const flag = flags.find((f) => f.flagKey === 'communications.channel.email.enabled')!;
+    expect((await call('POST', `/feature-flags/${flag.featureFlagId}/assignments`, { variantKey: 'on', activeFrom: new Date(Date.now() - 1000).toISOString() }, tenantAdmin)).statusCode).toBe(201);
+    const dispatch = () => call('POST', '/communications/dispatch', {
+      templateKey: 'enrolment.welcome', channelCode: 'email', subjectEntityType: 'person', subjectEntityId: p,
+      payload: { studentName: 'Mail', institutionName: 'Test University', academicYear: '2026-27' },
+    }, jwt);
+    expect((await dispatch()).json()).toMatchObject({ statusCode: 'suppressed', suppressionReason: "The person's processing is restricted (UK GDPR Art. 18)" });
+
+    // The DPO releases communications: both go again.
+    expect((await call('POST', `/rights-restrictions/${restrictionId}/releases`, { flowCode: 'communications', groundCode: 'consent' })).statusCode).toBe(201);
+    expect((await mail(jwt)).statusCode).toBe(201);
+    expect((await dispatch()).json()).toMatchObject({ statusCode: 'dispatched' });
+  });
 });

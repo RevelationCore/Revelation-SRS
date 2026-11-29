@@ -515,7 +515,7 @@ export async function buildApp(
   const localeService   = new LocaleService(db, audit);
   const currencyService = new CurrencyService(db, audit);
   // Only the fake mail server ships as an email transport (config.emailTransport).
-  const emailService    = new EmailService(db, new FakeEmailTransport(db), config.emailFromAddress ?? 'registry@revelation.example.ac.uk');
+  const emailService    = new EmailService(db, new FakeEmailTransport(db), config.emailFromAddress ?? 'registry@revelation.example.ac.uk', restrictionGuard);
   const communications  = new CommunicationService(db, localeService, featureFlags, emailService);
   const adjustmentTaskNotices = new AdjustmentTaskNoticeService(db, adjustments, adjustmentTargets, communications, config.adminAppUrl, deliveries);
   const ucas = new UcasService(db, valueSets, eventBus, enrolments, regulatoryExchanges, admissions, featureFlags, workflowBridge, reviewExecution, applications);

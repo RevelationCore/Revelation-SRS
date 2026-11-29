@@ -100,6 +100,13 @@ export class CommunicationService {
     private readonly email?: EmailService,
   ) {}
 
+  /** The person a dispatch is about, when its subject is a person or an enrolment. */
+  async #subjectPerson(tenantId: string, input: DispatchCommunicationInput): Promise<string | undefined> {
+    if (input.subjectEntityType === 'person') return input.subjectEntityId;
+    if (input.subjectEntityType === 'enrolment' && this.email) return this.email.personForEnrolment(tenantId, input.subjectEntityId);
+    return undefined;
+  }
+
   // ── Templates ───────────────────────────────────────────────────────────────
 
   async createTemplate(
@@ -213,6 +220,17 @@ export class CommunicationService {
         templateKey:       input.templateKey,
         suppressionReason: `Channel flag '${CHANNEL_FLAGS[input.channelCode]}' is off`,
       };
+    }
+
+    // A person whose processing is paused gets nothing on any channel (BL-285,
+    // UK GDPR Art. 18) unless the DPO has released communications.
+    const personId = await this.#subjectPerson(tenantId, input);
+    if (personId && this.email && await this.email.communicationBlockedBy(tenantId, personId)) {
+      const suppressionReason = "The person's processing is restricted (UK GDPR Art. 18)";
+      const dispatchId = await this.#recordDispatch(tenantId, {
+        ...input, localeCode: resolvedLocale, statusCode: 'suppressed', suppressionReason, dispatchedBy: actorId,
+      });
+      return { dispatchId, statusCode: 'suppressed', localeCode: resolvedLocale, channelCode: input.channelCode, templateKey: input.templateKey, suppressionReason };
     }
 
     const template = await this.#resolveTemplate(

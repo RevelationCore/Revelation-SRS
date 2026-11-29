@@ -3,12 +3,17 @@ import { withTenantContext, type Db, type TenantScopedDb } from '@revelation-srs
 
 import { DELIVERY_FLOWS } from '../delivery/flows.js';
 
+/** Email and template communications about a person (EmailService, CommunicationService). */
+export const COMMUNICATIONS_FLOW = 'communications';
+
 /**
  * Outbound flows a processing-paused restriction stops (BL-285, SME-33),
  * beyond the delivery-ledger flows: each is a code the DPO can release on an
  * Art. 18(2) ground. A mechanism is listed here once it consults the guard.
  */
-export const OTHER_OUTBOUND_FLOWS: ReadonlyArray<{ flowCode: string; name: string }> = [];
+export const OTHER_OUTBOUND_FLOWS: ReadonlyArray<{ flowCode: string; name: string }> = [
+  { flowCode: COMMUNICATIONS_FLOW, name: 'Email and template communications about the person, other than about their rights request' },
+];
 
 /** Every flow code a release may name. */
 export function outboundFlowCodes(): string[] {

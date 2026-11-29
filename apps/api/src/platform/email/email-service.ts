@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { type Db, type EmailMessage, emailMessages, enrolments, personIdentities, withTenantContext } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
+import { COMMUNICATIONS_FLOW, type RestrictionGuard } from '../privacy/restriction-guard.js';
 
 /**
  * Email in and out of the SRS.
@@ -41,6 +42,12 @@ export interface SendEmailInput {
   communicationDispatchId?: string;
   /** Defaults to the institution's address. */
   from?: string;
+  /**
+   * 'rights-request': the message is about the person's own rights request,
+   * which a processing restriction never stops (BL-285). Callers allow it to
+   * the data protection team only.
+   */
+  purpose?: 'rights-request';
 }
 
 export interface InboundEmail {
@@ -75,7 +82,18 @@ export class EmailService {
     private readonly db: Db,
     private readonly transport: EmailTransport,
     readonly fromAddress: string,
+    /** Stops mail about a person whose processing is paused (BL-285). */
+    private readonly restrictions?: RestrictionGuard,
   ) {}
+
+  /**
+   * The restriction stopping communications about this person, or null
+   * (UK GDPR Art. 18, SME-33). Mail about the person's rights request itself
+   * is always allowed; the caller says so with purpose 'rights-request'.
+   */
+  async communicationBlockedBy(tenantId: string, personId: string): Promise<string | null> {
+    return this.restrictions ? this.restrictions.blocking(tenantId, personId, COMMUNICATIONS_FLOW) : null;
+  }
 
   get transportCode(): string {
     return this.transport.code;
@@ -93,6 +111,11 @@ export class EmailService {
     const messageId = `<${id}@srs.revelation>`;
     const from = input.from ?? this.fromAddress;
     const personId = input.personId ?? parent?.personId ?? await this.findPersonByAddress(tenantId, to);
+    if (personId && input.purpose !== 'rights-request' && await this.communicationBlockedBy(tenantId, personId)) {
+      throw new ConflictError(
+        "This person's processing is restricted (UK GDPR Art. 18): only messages about their rights request may be sent, unless the data protection officer releases communications",
+      );
+    }
 
     let failureReason: string | null = null;
     try {
