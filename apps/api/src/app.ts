@@ -434,7 +434,7 @@ export async function buildApp(
     fastify.log.warn({ err, ...context }, 'Adjustment instruction not yet published; it stays due for the reconcile loop');
   });
   const adjustmentTargets = new AdjustmentTargetConfigService(db, valueSets);
-  const adjustments = new AdjustmentService(db, eventBus, valueSets, adjustmentDispatcher, adjustmentTargets, documentStore, audit);
+  const adjustments = new AdjustmentService(db, eventBus, valueSets, adjustmentDispatcher, adjustmentTargets, documentStore, audit, restrictionGuard);
   const businessCases = new BusinessCaseService(db);
   const auditReview = new AuditReviewService(db, businessCases);
   const identityResolution = new IdentityResolutionService(db, businessCases, audit, deliveries);
@@ -692,7 +692,7 @@ export async function buildApp(
   fastify.decorate('demoService', demo);
 
   const retentionService = new RetentionEnforcementService(db, audit);
-  const rightsRequestService = new RightsRequestService(db, businessCases, deliveries);
+  const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments]);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);
   fastify.decorate('restrictionGuard', restrictionGuard);

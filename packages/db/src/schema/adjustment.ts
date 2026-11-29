@@ -87,8 +87,10 @@ export const adjustmentDistributions = pgTable('adjustment_distribution', {
   tenantId:            uuid('tenant_id').notNull().references(() => tenants.id),
   adjustmentId:        uuid('adjustment_id').notNull(),  // FK to reasonable_adjustment.id (logical)
   targetSystem:        text('target_system').notNull(),  // vle | attendance | exams
-  // pending | distributed | failed | superseded | withdrawal-requested | withdrawn
+  // pending | held | distributed | failed | superseded | withdrawal-requested | withdrawn
   statusCode:          text('status_code').notNull().default('pending'),
+  /** Set while status is 'held': the processing-paused restriction keeping it back (BL-285). */
+  heldByRestrictionId: uuid('held_by_restriction_id'),
   distributedAt:       timestamp('distributed_at', { withTimezone: true }),
   failureReason:       text('failure_reason'),
   createdAt:           timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

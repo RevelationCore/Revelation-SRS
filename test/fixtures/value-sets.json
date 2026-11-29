@@ -388,6 +388,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "held",
+    "displayLabel": "Held: the person's processing is restricted",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },

@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { recordApprovedAdjustment } from './helpers/adjustments.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -160,5 +161,41 @@ describe('processing restrictions stop outbound flows (BL-285)', () => {
     expect((await call('POST', `/rights-restrictions/${restrictionId}/releases`, { flowCode: 'communications', groundCode: 'consent' })).statusCode).toBe(201);
     expect((await mail(jwt)).statusCode).toBe(201);
     expect((await dispatch()).json()).toMatchObject({ statusCode: 'dispatched' });
+  });
+
+  it('holds adjustment instructions to the VLE, not those the SRS applies itself (stage 3)', async () => {
+    const enrolFor = async (name: string) => {
+      const p = await person(name);
+      const e = await ctx.app.inject({ method: 'POST', url: '/api/v1/enrolments', headers: { authorization: `Bearer ${jwt}` }, payload: { personId: p, modeOfStudyCode: 'full-time', academicYearOfEntry: '2027-28', startDate: '2027-09-20' } });
+      expect(e.statusCode, e.body).toBe(201);
+      return { p, enrolmentId: e.json<{ enrolmentId: string }>().enrolmentId };
+    };
+    const adjustment = (enrolmentId: string, p: string, sourceCaseId = randomUUID()) => recordApprovedAdjustment(ctx, p, {
+      enrolmentId, adjustmentTypeCode: 'extra-time', scopeCode: 'all', validFrom: '2027-09-01T00:00:00.000Z', amount: { value: 25, unitCode: 'percent-of-duration' },
+    }, { sourceCaseId });
+    const targets = async (adjustmentId: string) => Object.fromEntries(((await ctx.db.execute(sql`
+      SELECT target_system, status_code FROM adjustment_distribution WHERE adjustment_id = ${adjustmentId}::uuid`)) as unknown as Array<{ target_system: string; status_code: string }>)
+      .map((r) => [r.target_system, r.status_code]));
+
+    // Made while restricted: the VLE instruction is held; attendance and exams are the SRS's own.
+    const a = await enrolFor('AdjHeld');
+    const restrictionId = await restrict(a.p);
+    const made = await adjustment(a.enrolmentId, a.p);
+    expect(await targets(made.adjustmentId)).toMatchObject({ vle: 'held', attendance: 'pending', exams: 'pending' });
+    expect((await lift(restrictionId)).statusCode).toBe(204);
+    expect((await targets(made.adjustmentId))['vle']).toBe('pending');
+
+    // Waiting when the restriction is applied: held; withdrawn while held: superseded, nothing to withdraw.
+    const b = await enrolFor('AdjWaiting');
+    const sourceCaseId = randomUUID();
+    const waiting = await adjustment(b.enrolmentId, b.p, sourceCaseId);
+    expect((await targets(waiting.adjustmentId))['vle']).toBe('pending');
+    await restrict(b.p);
+    expect((await targets(waiting.adjustmentId))['vle']).toBe('held');
+    const [vleRow] = await ctx.db.execute(sql`SELECT id::text FROM adjustment_distribution WHERE adjustment_id = ${waiting.adjustmentId}::uuid AND target_system = 'vle'`) as unknown as Array<{ id: string }>;
+    await expect(ctx.app.adjustmentService.acknowledgeDistribution(waiting.adjustmentId, vleRow!.id, ctx.tenantId, 'vle')).rejects.toThrow(/held/);
+    await ctx.app.adjustmentService.withdrawAuthorisedAdjustment(ctx.tenantId, waiting.adjustmentId,
+      { kind: 'wellbeing-case', sourceCaseId, reasonCode: 'no-longer-needed' }, { actorId: 'test', actorType: 'system' });
+    expect((await targets(waiting.adjustmentId))['vle']).toBe('superseded');
   });
 });

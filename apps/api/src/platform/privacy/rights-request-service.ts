@@ -91,15 +91,16 @@ export class RightsRequestService {
   constructor(
     private readonly db: Db,
     private readonly businessCases: BusinessCaseService,
-    private readonly enforcement?: RestrictionEnforcement,
+    /** Each outbound ledger that holds items for restricted people (delivery, adjustment distribution). */
+    private readonly enforcement: RestrictionEnforcement[] = [],
   ) {}
 
   async #enforce(tx: TenantScopedDb, tenantId: string, personId: string): Promise<void> {
-    await this.enforcement?.applyRestrictions(tx, tenantId, personId);
+    for (const e of this.enforcement) await e.applyRestrictions(tx, tenantId, personId);
   }
 
   async #dispatch(tenantId: string): Promise<void> {
-    await this.enforcement?.dispatchTenant(tenantId);
+    for (const e of this.enforcement) await e.dispatchTenant(tenantId);
   }
 
   async openRequest(tenantId: string, input: OpenRightsRequestInput, actorId: string): Promise<string> {

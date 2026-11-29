@@ -31,6 +31,7 @@ import type {
 import type { AuditService } from '../audit/service.js';
 import type { ApiDocumentStore } from '../documents/document-store.js';
 import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import { ADJUSTMENT_TARGET_FLOWS, type RestrictionGuard } from '../privacy/restriction-guard.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
 
@@ -220,7 +221,51 @@ export class AdjustmentService {
     private readonly targetConfig: AdjustmentTargetConfigService,
     private readonly documents: ApiDocumentStore,
     private readonly audit: AuditService,
+    /** Holds instructions to external targets about a restricted person (BL-285). */
+    private readonly restrictions?: RestrictionGuard,
   ) {}
+
+  /** The restriction holding an instruction to `targetSystem` about the person, or null. */
+  async #blockedBy(tx: TenantScopedDb, tenantId: string, personId: string, targetSystem: string): Promise<string | null> {
+    const flowCode = ADJUSTMENT_TARGET_FLOWS[targetSystem];
+    return flowCode && this.restrictions ? this.restrictions.blockingIn(tx, tenantId, personId, flowCode) : null;
+  }
+
+  /**
+   * A restriction on the person changed (BL-285): hold their instructions to
+   * external targets that are not yet sent, and send on those no longer
+   * blocked. Withdrawals are never held. Call the dispatcher after the commit.
+   */
+  async applyRestrictions(tx: TenantScopedDb, tenantId: string, personId: string): Promise<{ held: number; released: number }> {
+    if (!this.restrictions) return { held: 0, released: 0 };
+    const rows = await tx.select({ d: adjustmentDistributions }).from(adjustmentDistributions)
+      .innerJoin(reasonableAdjustments, and(eq(reasonableAdjustments.id, adjustmentDistributions.adjustmentId), eq(reasonableAdjustments.tenantId, adjustmentDistributions.tenantId)))
+      .where(and(
+        eq(adjustmentDistributions.tenantId, tenantId as Uuid),
+        eq(reasonableAdjustments.personId, personId as Uuid),
+        inArray(adjustmentDistributions.statusCode, ['pending', 'held']),
+      ));
+    let held = 0;
+    let released = 0;
+    const now = clockNow();
+    for (const { d } of rows) {
+      if (d.statusCode === 'pending' && d.fulfilmentModeCode === 'connected' && d.requestPublishedAt) continue;
+      const blocker = await this.#blockedBy(tx, tenantId, personId, d.targetSystem);
+      if (blocker && (d.statusCode !== 'held' || d.heldByRestrictionId !== blocker)) {
+        await tx.update(adjustmentDistributions).set({ statusCode: 'held', heldByRestrictionId: blocker, updatedAt: now }).where(eq(adjustmentDistributions.id, d.id));
+        if (d.statusCode !== 'held') held += 1;
+      } else if (!blocker && d.statusCode === 'held') {
+        await tx.update(adjustmentDistributions).set({ statusCode: 'pending', heldByRestrictionId: null, updatedAt: now }).where(eq(adjustmentDistributions.id, d.id));
+        released += 1;
+      }
+    }
+    return { held, released };
+  }
+
+  async dispatchTenant(tenantId: string): Promise<number> {
+    const result = await this.dispatcher.dispatchTenant(tenantId);
+    return result.requestsPublished + result.withdrawalsPublished;
+  }
 
   async recordAuthorisedAdjustment(
     tenantId: string,
@@ -803,6 +848,11 @@ export class AdjustmentService {
         eq(adjustmentDistributions.tenantId, tenantId as Uuid),
       )).for('update');
       for (const d of distributions) {
+        // Held for a restriction (BL-285): never sent, so there is nothing to withdraw.
+        if (d.statusCode === 'held') {
+          await tx.update(adjustmentDistributions).set({ statusCode: 'superseded', heldByRestrictionId: null, updatedAt: now }).where(eq(adjustmentDistributions.id, d.id));
+          continue;
+        }
         if (!['pending', 'distributed', 'failed'].includes(d.statusCode)) continue;
         if (d.requestPublishedAt === null && d.statusCode !== 'distributed') {
           await tx.update(adjustmentDistributions).set({ statusCode: 'superseded', updatedAt: now }).where(eq(adjustmentDistributions.id, d.id));
@@ -959,13 +1009,21 @@ export class AdjustmentService {
       .map((targetSystem) => ({ targetSystem, mode: isAdjustmentTarget(targetSystem) ? modes[targetSystem] : 'connected' }))
       .filter((t) => t.mode !== 'not-used');
     if (delivered.length === 0) return;
+    const [owner] = await tx.select({ personId: reasonableAdjustments.personId }).from(reasonableAdjustments)
+      .where(and(eq(reasonableAdjustments.id, adjustmentId as Uuid), eq(reasonableAdjustments.tenantId, tenantId as Uuid)));
+    const heldBy = new Map<string, string | null>();
+    for (const { targetSystem } of delivered) {
+      heldBy.set(targetSystem, owner ? await this.#blockedBy(tx, tenantId, owner.personId, targetSystem) : null);
+    }
     await tx.insert(adjustmentDistributions).values(delivered.map(({ targetSystem, mode }) => ({
       id: randomUUID(),
       tenantId: tenantId as `${string}-${string}-${string}-${string}-${string}`,
       adjustmentId,
       targetSystem,
       fulfilmentModeCode: mode,
-      statusCode: 'pending',
+      // Recorded either way; held while the person's processing is paused (BL-285).
+      statusCode: heldBy.get(targetSystem) ? 'held' : 'pending',
+      heldByRestrictionId: (heldBy.get(targetSystem) ?? null) as Uuid | null,
       distributedAt: null,
       failureReason: null,
       requestPublishedAt: mode === 'connected' ? null : now,
@@ -1196,6 +1254,9 @@ function assertActorMayReply(distribution: { fulfilmentModeCode: string }, actor
 
 /** An acknowledgement only applies while the target is still meant to apply it. */
 function assertStillApplicable(statusCode: string): void {
+  if (statusCode === 'held') {
+    throw new ConflictError("This instruction is held: the person's processing is restricted (Art. 18), so it must not be applied yet");
+  }
   if (statusCode === 'superseded') {
     throw new ConflictError('This distribution was superseded and can no longer be acknowledged');
   }

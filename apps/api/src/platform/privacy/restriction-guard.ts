@@ -11,8 +11,17 @@ export const COMMUNICATIONS_FLOW = 'communications';
  * beyond the delivery-ledger flows: each is a code the DPO can release on an
  * Art. 18(2) ground. A mechanism is listed here once it consults the guard.
  */
+/**
+ * Adjustment targets that are external systems, by their reference-model
+ * flow. The exams target is the SRS itself and attendance is an SRS module,
+ * so applying the person's adjustments there is the institution's own
+ * processing and is not held.
+ */
+export const ADJUSTMENT_TARGET_FLOWS: Readonly<Record<string, string>> = { vle: 'F-SIS-VLE-02' };
+
 export const OTHER_OUTBOUND_FLOWS: ReadonlyArray<{ flowCode: string; name: string }> = [
   { flowCode: COMMUNICATIONS_FLOW, name: 'Email and template communications about the person, other than about their rights request' },
+  { flowCode: 'F-SIS-VLE-02', name: 'Reasonable adjustment instructions to the VLE' },
 ];
 
 /** Every flow code a release may name. */
