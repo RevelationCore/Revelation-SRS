@@ -52,6 +52,8 @@ export const hesaStudentReturnRecords = pgTable('hesa_student_return_record', {
   recordPayload:       jsonb('record_payload').notNull().$type<Record<string, unknown>>().default({}),
   amendmentDiff:       jsonb('amendment_diff').$type<Record<string, { previous: unknown; current: unknown }> | null>(),
   createdAt:           timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The processing restriction holding this record back from submission (ADR-040 2.2). */
+  restrictionHeldBy:   uuid('restriction_held_by'),
 });
 
 export const hesaSubmissions = pgTable('hesa_submission', {
@@ -368,6 +370,8 @@ export const regulatoryRecords = pgTable('regulatory_record', {
   enrolmentId:        uuid('enrolment_id'),
   recordPayload:      jsonb('record_payload').notNull().$type<Record<string, unknown>>(),
   createdAt:          timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The processing restriction holding this record back from submission (ADR-040 2.2). */
+  restrictionHeldBy:  uuid('restriction_held_by'),
 });
 
 export type RegulatoryRecord    = typeof regulatoryRecords.$inferSelect;

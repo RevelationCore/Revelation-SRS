@@ -104,3 +104,30 @@ describe('Regulatory collection & lineage (BPR-D16)', () => {
       .toContainEqual(expect.objectContaining({ regulatoryCollectionId, regulatorCode: 'DFE-NI', statusCode: 'draft' }));
   });
 });
+
+describe('a restricted student in a regulatory collection (ADR-040 2.2, BL-600)', () => {
+  it('is flagged, never left out; sign-off and submission are refused with the count until the restriction is lifted', async () => {
+    const dpoJwt = await ctx.makeJwt({ sub: 'regcol-dpo', roles: ['dpo'] });
+    const post = (url: string, payload: Record<string, unknown>, token = jwt) => ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${token}` }, payload });
+    const personId = (await post('/students', { legalFirstName: 'Coll', legalFamilyName: 'Restricted' })).json<{ personId: string }>().personId;
+    const enrolmentId = (await post('/enrolments', { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2027-28', startDate: '2027-09-20' })).json<{ enrolmentId: string }>().enrolmentId;
+    const restriction = (await post('/rights-restrictions', { personId, restrictionTypeCode: 'processing-paused' }, dpoJwt)).json<{ restrictionId: string }>();
+
+    const { regulatoryCollectionId } = (await post('/regulatory/collections', { regulatorCode: 'SFC', collectionTypeCode: 'annual-return', academicYear: '2027-28' })).json<{ regulatoryCollectionId: string }>();
+    const { collectionSnapshotId } = (await post(`/regulatory/collections/${regulatoryCollectionId}/snapshots`, { sourceTransactionTime: new Date().toISOString() })).json<{ collectionSnapshotId: string }>();
+    expect((await post(`/regulatory/snapshots/${collectionSnapshotId}/records`, { enrolmentId, recordPayload: { enrolmentId } })).statusCode).toBe(201);
+
+    const held = await ctx.app.inject({ method: 'GET', url: `/api/v1/regulatory/collections/${regulatoryCollectionId}/restriction-held`, headers: { authorization: `Bearer ${jwt}` } });
+    expect(held.json()).toEqual([expect.objectContaining({ enrolmentId })]);
+    const refused = await post(`/regulatory/collections/${regulatoryCollectionId}/signoff`, { commentary: 'Reviewed' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ type: string }>().type).toBe('https://srs.example.com/errors/restriction-held');
+    expect((await post(`/regulatory/collections/${regulatoryCollectionId}/submit`, { collectionSnapshotId })).statusCode).toBe(409);
+
+    await new Promise((r) => setTimeout(r, 5));
+    const lifted = await ctx.app.inject({ method: 'PATCH', url: `/api/v1/rights-restrictions/${restriction.restrictionId}/lift`, headers: { authorization: `Bearer ${dpoJwt}` }, payload: { liftReasonCode: 'person-withdrew', subjectInformedAt: new Date().toISOString() } });
+    expect(lifted.statusCode).toBe(204);
+    expect((await ctx.app.inject({ method: 'GET', url: `/api/v1/regulatory/collections/${regulatoryCollectionId}/restriction-held`, headers: { authorization: `Bearer ${jwt}` } })).json()).toEqual([]);
+    expect((await post(`/regulatory/collections/${regulatoryCollectionId}/signoff`, { commentary: 'Reviewed' })).statusCode).toBe(201);
+  });
+});

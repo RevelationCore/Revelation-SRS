@@ -1,5 +1,5 @@
 import { enrolments, integrationExchanges, withTenantContext, type Db, type IntegrationExchange, type TenantScopedDb } from '@revelation-srs/db';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { addWorkingDaysFor } from '../calendar/working-days.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
@@ -12,6 +12,8 @@ type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
 /** The per-person regulator flows (ADR-040 decision 2.1), by their reference-model codes. */
 export const REGULATOR_FLOWS = { ukvi: 'F-SIS-UKVI-01', slc: 'F-SIS-SLC-01', ucas: 'F-SIS-UCAS-01' } as const;
+/** Whole-population returns (ADR-040 2.2, BL-600): records are flagged, and the return waits. */
+export const RETURN_FLOWS = { hesa: 'F-SIS-HESA-01', collections: 'F-SIS-REGCOL-01' } as const;
 /** Partner exchanges held the same way (BL-607): the research information system and exam scheduling. */
 export const PARTNER_FLOWS = { cris: 'F-SIS-CRIS-01', exams: 'F-SIS-EXAMS-01' } as const;
 
@@ -32,6 +34,8 @@ const CONTRACT_FLOWS: Readonly<Record<string, string>> = {
  */
 export const HELD_LINE_DUE_WORKING_DAYS: Readonly<Record<string, number>> = {
   [REGULATOR_FLOWS.ukvi]: 10, [REGULATOR_FLOWS.slc]: 5, [REGULATOR_FLOWS.ucas]: 5,
+  // A return carries no collection deadline yet (BL-614): two working weeks, so the DPO acts well before it.
+  [RETURN_FLOWS.hesa]: 10, [RETURN_FLOWS.collections]: 10,
 };
 
 export const HELD_LINE_DEADLINE_TYPE = 'restriction-statutory-release';
@@ -167,7 +171,106 @@ export class RegulatoryLineHolds {
         released += 1;
       }
     }
+    const returns = await this.#reflagReturns(tx, tenantId, personId);
+    return { held: held + returns.held, released: released + returns.released };
+  }
+
+  // ── Whole-population returns (ADR-040 2.2, BL-600) ─────────────────────────
+
+  /** In the generation's transaction: flags each HESA record of a restricted person, with the DPO's deadline on the return. */
+  async flagHesaReturn(tx: TenantScopedDb, tenantId: string, returnId: string, actorId: string): Promise<number> {
+    const flagged = await tx.execute(sql`
+      UPDATE hesa_student_return_record r SET restriction_held_by = (
+        SELECT p.id FROM processing_restriction p
+        WHERE p.tenant_id = ${tenantId}::uuid AND p.person_id::text = r.record_payload ->> '_personId'
+          AND p.lifted_at IS NULL AND p.restriction_type_code = 'processing-paused'
+          AND NOT EXISTS (SELECT 1 FROM processing_restriction_release x WHERE x.restriction_id = p.id AND x.flow_code = ${RETURN_FLOWS.hesa} AND x.withdrawn_at IS NULL)
+        ORDER BY p.applied_at LIMIT 1)
+      WHERE r.hesa_student_return_id = ${returnId}::uuid
+      RETURNING r.restriction_held_by`) as unknown as Array<{ restriction_held_by: string | null }>;
+    const count = flagged.filter((f) => f.restriction_held_by).length;
+    await this.#returnDeadline(tx, tenantId, 'hesa_student_return', returnId, RETURN_FLOWS.hesa, count, actorId);
+    return count;
+  }
+
+  /** In the record's transaction: flags a collection record of a restricted person, with the DPO's deadline on the collection. */
+  async flagCollectionRecord(tx: TenantScopedDb, tenantId: string, recordId: string, actorId: string): Promise<boolean> {
+    const [row] = await tx.execute(sql`
+      UPDATE regulatory_record r SET restriction_held_by = (
+        SELECT p.id FROM processing_restriction p JOIN enrolment e ON e.person_id = p.person_id AND e.id = r.enrolment_id AND e.recorded_until IS NULL
+        WHERE p.tenant_id = ${tenantId}::uuid AND p.lifted_at IS NULL AND p.restriction_type_code = 'processing-paused'
+          AND NOT EXISTS (SELECT 1 FROM processing_restriction_release x WHERE x.restriction_id = p.id AND x.flow_code = ${RETURN_FLOWS.collections} AND x.withdrawn_at IS NULL)
+        ORDER BY p.applied_at LIMIT 1)
+      WHERE r.id = ${recordId}::uuid
+      RETURNING r.restriction_held_by, (SELECT s.regulatory_collection_id::text FROM collection_snapshot s WHERE s.id = r.collection_snapshot_id) AS collection_id`) as unknown as Array<{ restriction_held_by: string | null; collection_id: string }>;
+    if (!row) return false;
+    await this.#returnDeadline(tx, tenantId, 'regulatory_collection', row.collection_id, RETURN_FLOWS.collections,
+      await this.#collectionHeldCount(tx, row.collection_id), actorId);
+    return row.restriction_held_by !== null;
+  }
+
+  /** The held records of a HESA return: the person-level view the regulatory officer sees, with no detail of the restriction. */
+  async heldInHesaReturn(tenantId: string, returnId: string): Promise<Array<{ recordId: string; enrolmentId: string; personId: string }>> {
+    return withTenantContext(this.db, tenantId, async (tx) => (await tx.execute(sql`
+      SELECT id::text AS "recordId", enrolment_id::text AS "enrolmentId", record_payload ->> '_personId' AS "personId"
+      FROM hesa_student_return_record WHERE hesa_student_return_id = ${returnId}::uuid AND restriction_held_by IS NOT NULL
+      ORDER BY id`)) as unknown as Array<{ recordId: string; enrolmentId: string; personId: string }>);
+  }
+
+  /** The held records of a regulatory collection. */
+  async heldInCollection(tenantId: string, collectionId: string): Promise<Array<{ recordId: string; enrolmentId: string | null }>> {
+    return withTenantContext(this.db, tenantId, async (tx) => (await tx.execute(sql`
+      SELECT r.id::text AS "recordId", r.enrolment_id::text AS "enrolmentId"
+      FROM regulatory_record r JOIN collection_snapshot s ON s.id = r.collection_snapshot_id
+      WHERE s.regulatory_collection_id = ${collectionId}::uuid AND r.restriction_held_by IS NOT NULL ORDER BY r.id`)) as unknown as Array<{ recordId: string; enrolmentId: string | null }>);
+  }
+
+  /** On a restriction change: re-flag the person's records in returns not yet submitted, and meet or set each return's deadline. */
+  async #reflagReturns(tx: TenantScopedDb, tenantId: string, personId: string): Promise<{ held: number; released: number }> {
+    let held = 0;
+    let released = 0;
+    const hesa = await tx.execute(sql`
+      SELECT DISTINCT r.hesa_student_return_id::text AS id FROM hesa_student_return_record r JOIN hesa_student_return h ON h.id = r.hesa_student_return_id
+      WHERE h.tenant_id = ${tenantId}::uuid AND h.status_code <> 'submitted' AND r.record_payload ->> '_personId' = ${personId}`) as unknown as Array<{ id: string }>;
+    for (const { id } of hesa) {
+      const before = await this.#hesaHeldCount(tx, id);
+      const after = await this.flagHesaReturn(tx, tenantId, id, RELEASED_BY);
+      if (after > before) held += after - before; else released += before - after;
+    }
+    const records = await tx.execute(sql`
+      SELECT r.id::text AS id, r.restriction_held_by IS NOT NULL AS was FROM regulatory_record r
+      JOIN collection_snapshot s ON s.id = r.collection_snapshot_id JOIN regulatory_collection c ON c.id = s.regulatory_collection_id
+      JOIN enrolment e ON e.id = r.enrolment_id AND e.recorded_until IS NULL
+      WHERE c.tenant_id = ${tenantId}::uuid AND c.status_code <> 'submitted' AND e.person_id = ${personId}::uuid`) as unknown as Array<{ id: string; was: boolean }>;
+    for (const r of records) {
+      const now = await this.flagCollectionRecord(tx, tenantId, r.id, RELEASED_BY);
+      if (now && !r.was) held += 1;
+      if (!now && r.was) released += 1;
+    }
     return { held, released };
+  }
+
+  async #hesaHeldCount(tx: TenantScopedDb, returnId: string): Promise<number> {
+    const [row] = await tx.execute(sql`SELECT count(*)::int AS n FROM hesa_student_return_record WHERE hesa_student_return_id = ${returnId}::uuid AND restriction_held_by IS NOT NULL`) as unknown as Array<{ n: number }>;
+    return row?.n ?? 0;
+  }
+
+  async #collectionHeldCount(tx: TenantScopedDb, collectionId: string): Promise<number> {
+    const [row] = await tx.execute(sql`
+      SELECT count(*)::int AS n FROM regulatory_record r JOIN collection_snapshot s ON s.id = r.collection_snapshot_id
+      WHERE s.regulatory_collection_id = ${collectionId}::uuid AND r.restriction_held_by IS NOT NULL`) as unknown as Array<{ n: number }>;
+    return row?.n ?? 0;
+  }
+
+  /** A return with held records has an open DPO deadline; one with none has it met. */
+  async #returnDeadline(tx: TenantScopedDb, tenantId: string, subjectType: string, subjectId: string, flowCode: string, heldCount: number, actorId: string): Promise<void> {
+    const open = await this.deadlines.findOpen(tx, tenantId, subjectType, subjectId, HELD_LINE_DEADLINE_TYPE);
+    if (heldCount > 0 && !open) {
+      const dueAt = await addWorkingDaysFor(this.db, tenantId, clockNow(), HELD_LINE_DUE_WORKING_DAYS[flowCode] ?? 10, 'statutory');
+      await this.deadlines.set(tx, { tenantId, subjectType, subjectId, processId: RESTRICTION_PROCESS, deadlineTypeCode: HELD_LINE_DEADLINE_TYPE, dueAt, ownerRoleCode: 'dpo', actorId });
+    } else if (heldCount === 0 && open) {
+      await this.deadlines.close(tx, tenantId, open.id, 'met', actorId);
+    }
   }
 
   /** After the commit: single-call lines released for the tenant are sent again. */

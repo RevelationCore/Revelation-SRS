@@ -76,11 +76,11 @@ export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
   },
   {
     flowCode: 'F-SIS-HESA-01', name: 'HESA returns',
-    files: ['regulatory/hesa-service.ts'], status: 'not-yet-guarded', backlog: 'BL-600',
+    files: ['regulatory/hesa-service.ts'], status: 'guarded', test: 'regulatory-hesa.int.test.ts',
   },
   {
     flowCode: 'F-SIS-REGCOL-01', name: 'Other regulatory collections',
-    files: ['regulatory/regulatory-collection-service.ts'], status: 'not-yet-guarded', backlog: 'BL-600',
+    files: ['regulatory/regulatory-collection-service.ts'], status: 'guarded', test: 'regulatory-collections.int.test.ts',
   },
   {
     flowCode: 'F-SIS-OFS-01', name: 'OfS regulatory extracts (aggregates)',

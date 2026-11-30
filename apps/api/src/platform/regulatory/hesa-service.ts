@@ -20,6 +20,7 @@ import {
 import {
   EVENT_TYPES,
   NotFoundError,
+  RestrictionHeldError,
   ValidationError,
   type RegulatoryHesaIdAssignedV1Payload,
   type RegulatoryHesaReturnGeneratedV1Payload,
@@ -33,6 +34,7 @@ import type { ReviewExecutionService } from '../platform-controls/review-executi
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { StudentService } from '../students/service.js';
 import { clockNow } from '../clock.js';
+import type { RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -135,6 +137,28 @@ export class HesaService {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
   }
 
+  #holds: RegulatoryLineHolds | null = null;
+
+  /**
+   * ADR-040 2.2 (BL-600): records of people whose processing is paused on
+   * F-SIS-HESA-01 are flagged at generation, and the return is not submitted
+   * while any is held. Never left out or altered.
+   */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
+
+  /** The records held back by a restriction: the person-level view (ADR-040 2.2). */
+  async restrictionHeldRecords(returnId: string, tenantId: string): Promise<Array<{ recordId: string; enrolmentId: string; personId: string }>> {
+    await this.#requireReturn(returnId, tenantId);
+    return this.#holds ? this.#holds.heldInHesaReturn(tenantId, returnId) : [];
+  }
+
+  async #refuseWhileHeld(returnId: string, tenantId: string): Promise<void> {
+    const held = await this.restrictionHeldRecords(returnId, tenantId);
+    if (held.length > 0) throw new RestrictionHeldError(held.length, 'This HESA return');
+  }
+
   #submissionReview(): GovernedReview {
     if (!this.workflowBridge) throw new ValidationError('HESA submission workflow is not configured');
     return new GovernedReview(this.workflowBridge, this.reviewExecution, {
@@ -157,6 +181,7 @@ export class HesaService {
   async #applySubmissionApproval(input: ReviewEffectInput): Promise<Record<string, unknown>> {
     const context = input.context as { returnId: string; submissionReference?: string };
     const hesaReturn = await this.#requireReturn(context.returnId, input.tenantId);
+    if (hesaReturn.statusCode !== 'submitted') await this.#refuseWhileHeld(context.returnId, input.tenantId);
     // A retried effect finds the return already submitted.
     if (hesaReturn.statusCode !== 'submitted') {
       await this.markSubmitted(context.returnId, input.tenantId, context.submissionReference ?? null, input.actorId);
@@ -216,6 +241,7 @@ export class HesaService {
           amendmentDiff,
         });
       }
+      await this.#holds?.flagHesaReturn(tx, tenantId, returnId, actorId);
       return this.#publishReturnGenerated(tx, tenantId, actorId, {
         returnId,
         academicYear,
@@ -275,6 +301,7 @@ export class HesaService {
 
   async generateSubmissionFile(returnId: string, tenantId: string, actorId: string): Promise<Buffer> {
     const hesaReturn = await this.#requireReturn(returnId, tenantId);
+    await this.#refuseWhileHeld(returnId, tenantId);
     if (hesaReturn.statusCode === 'draft') {
       throw new ValidationError('HESA return must be validated before a submission file can be generated');
     }
@@ -485,6 +512,7 @@ export class HesaService {
     if (hesaReturn.statusCode === 'submitted') {
       throw new ValidationError('This HESA return has already been submitted');
     }
+    await this.#refuseWhileHeld(returnId, tenantId);
     const submissions = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.select({ id: hesaSubmissions.hesaStudentReturnId }).from(hesaSubmissions)
         .where(eq(hesaSubmissions.hesaStudentReturnId, returnId)).limit(1),
@@ -539,6 +567,9 @@ export class HesaService {
     if (instance.statusCode !== 'running') {
       throw new ValidationError(`Cannot decide a submission request in status '${instance.statusCode}'`);
     }
+    // Approval is refused while records are held back by a restriction (ADR-040 2.2); a rejection is not.
+    const returnId = (instance.context as { returnId?: string }).returnId;
+    if (decisionCode === 'approved' && returnId) await this.#refuseWhileHeld(returnId, tenantId);
     const task = await this.#findSubmissionDecisionTask(tenantId, workflowInstanceId);
     return review.decide(tenantId, {
       instance, legacyTaskId: task?.id ?? null, decisionCode, actorId, ...(reason ? { reason } : {}),

@@ -31,6 +31,18 @@ export class ConflictError extends DomainError {
   }
 }
 
+/**
+ * A whole-population return cannot be submitted while records of people
+ * whose processing is restricted are held in it (ADR-040 2.2): 409
+ * restriction-held, with how many.
+ */
+export class RestrictionHeldError extends DomainError {
+  constructor(public readonly heldCount: number, what = 'This return') {
+    super(`${what} holds ${heldCount} record(s) of people whose processing is restricted; the DPO must release them before it is submitted`, 'restriction-held', 409);
+    this.name = 'RestrictionHeldError';
+  }
+}
+
 export class RecordLockedError extends DomainError {
   constructor(resource: string, id: string) {
     super(`${resource} '${id}' is locked and cannot be modified outside a correction workflow`, 'record-locked', 409);

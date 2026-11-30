@@ -4105,6 +4105,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regulatory/hesa/returns/{returnId}/restriction-held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRegulatoryHesaReturnsByReturnIdRestrictionHeld"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regulatory/hesa/returns/{returnId}/validate": {
         parameters: {
             query?: never;
@@ -4563,6 +4579,22 @@ export interface paths {
         get: operations["getRegulatoryCollections"];
         put?: never;
         post: operations["createRegulatoryCollections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/collections/{regulatoryCollectionId}/restriction-held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRegulatoryCollectionsByRegulatoryCollectionIdRestrictionHeld"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -25201,6 +25233,46 @@ export interface operations {
             };
         };
     };
+    getRegulatoryHesaReturnsByReturnIdRestrictionHeld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                returnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recordId: string;
+                        enrolmentId: string;
+                        personId: string;
+                    }[];
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
     createRegulatoryHesaReturnsByReturnIdValidate: {
         parameters: {
             query?: never;
@@ -25662,6 +25734,10 @@ export interface operations {
                                 startDate: string;
                                 expectedEndDate: string | null;
                             }[];
+                            held?: {
+                                triggerId: string;
+                                enrolmentId: string;
+                            }[];
                         };
                     };
                 };
@@ -25695,6 +25771,8 @@ export interface operations {
                         feeAmount: string | null;
                         startDate: string;
                         expectedEndDate: string | null;
+                    } & {
+                        held?: boolean;
                     };
                 };
             };
@@ -26183,6 +26261,10 @@ export interface operations {
                                 ucasPersonalId: string;
                                 confirmationType: "enrolled" | "withdrawn" | "deferred";
                                 confirmedAt: string;
+                            }[];
+                            held?: {
+                                triggerId: string;
+                                enrolmentId: string;
                             }[];
                         };
                     };
@@ -26899,6 +26981,31 @@ export interface operations {
                     "application/json": {
                         regulatoryCollectionId: string;
                     };
+                };
+            };
+        };
+    };
+    getRegulatoryCollectionsByRegulatoryCollectionIdRestrictionHeld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regulatoryCollectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recordId: string;
+                        enrolmentId: string | null;
+                    }[];
                 };
             };
         };

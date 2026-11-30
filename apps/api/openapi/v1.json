@@ -47360,6 +47360,85 @@
         }
       }
     },
+    "/api/v1/regulatory/hesa/returns/{returnId}/restriction-held": {
+      "get": {
+        "operationId": "getRegulatoryHesaReturnsByReturnIdRestrictionHeld",
+        "tags": [
+          "regulatory"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "returnId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "reporting",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "recordId",
+                      "enrolmentId",
+                      "personId"
+                    ],
+                    "properties": {
+                      "recordId": {
+                        "type": "string"
+                      },
+                      "enrolmentId": {
+                        "type": "string"
+                      },
+                      "personId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/regulatory/hesa/returns/{returnId}/validate": {
       "post": {
         "operationId": "createRegulatoryHesaReturnsByReturnIdValidate",
@@ -48358,6 +48437,24 @@
                               }
                             }
                           }
+                        },
+                        "held": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "triggerId",
+                              "enrolmentId"
+                            ],
+                            "properties": {
+                              "triggerId": {
+                                "type": "string"
+                              },
+                              "enrolmentId": {
+                                "type": "string"
+                              }
+                            }
+                          }
                         }
                       }
                     }
@@ -48393,92 +48490,105 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "triggerId",
-                    "enrolmentId",
-                    "slcReference",
-                    "programmeId",
-                    "modeOfStudyCode",
-                    "confirmationType",
-                    "feeAmount",
-                    "startDate",
-                    "expectedEndDate"
-                  ],
-                  "properties": {
-                    "triggerId": {
-                      "type": "string"
-                    },
-                    "enrolmentId": {
-                      "type": "string"
-                    },
-                    "slcReference": {
-                      "type": "string"
-                    },
-                    "programmeId": {
-                      "anyOf": [
-                        {
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "triggerId",
+                        "enrolmentId",
+                        "slcReference",
+                        "programmeId",
+                        "modeOfStudyCode",
+                        "confirmationType",
+                        "feeAmount",
+                        "startDate",
+                        "expectedEndDate"
+                      ],
+                      "properties": {
+                        "triggerId": {
                           "type": "string"
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "modeOfStudyCode": {
-                      "type": "string"
-                    },
-                    "confirmationType": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "enum": [
-                            "enrolment"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "withdrawal"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "intermission"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "resumption"
-                          ]
-                        }
-                      ]
-                    },
-                    "feeAmount": {
-                      "anyOf": [
-                        {
+                        "enrolmentId": {
                           "type": "string"
                         },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "startDate": {
-                      "type": "string"
-                    },
-                    "expectedEndDate": {
-                      "anyOf": [
-                        {
+                        "slcReference": {
                           "type": "string"
                         },
-                        {
-                          "type": "null"
+                        "programmeId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "modeOfStudyCode": {
+                          "type": "string"
+                        },
+                        "confirmationType": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "enrolment"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "withdrawal"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "intermission"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "resumption"
+                              ]
+                            }
+                          ]
+                        },
+                        "feeAmount": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "startDate": {
+                          "type": "string"
+                        },
+                        "expectedEndDate": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
-                      ]
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "held": {
+                          "type": "boolean"
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -49566,6 +49676,24 @@
                                 ]
                               },
                               "confirmedAt": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "held": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "triggerId",
+                              "enrolmentId"
+                            ],
+                            "properties": {
+                              "triggerId": {
+                                "type": "string"
+                              },
+                              "enrolmentId": {
                                 "type": "string"
                               }
                             }
@@ -51362,6 +51490,59 @@
                   "properties": {
                     "regulatoryCollectionId": {
                       "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/regulatory/collections/{regulatoryCollectionId}/restriction-held": {
+      "get": {
+        "operationId": "getRegulatoryCollectionsByRegulatoryCollectionIdRestrictionHeld",
+        "tags": [
+          "regulatory"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "regulatoryCollectionId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "reporting",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "recordId",
+                      "enrolmentId"
+                    ],
+                    "properties": {
+                      "recordId": {
+                        "type": "string"
+                      },
+                      "enrolmentId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
                     }
                   }
                 }

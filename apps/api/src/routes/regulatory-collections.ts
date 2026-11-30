@@ -70,6 +70,22 @@ export function regulatoryCollectionsRoutes(fastify: FastifyInstance): void {
     },
   );
 
+  // ADR-040 2.2 (BL-600): the records held back from submission by a processing restriction.
+  fastify.get(
+    '/regulatory/collections/:regulatoryCollectionId/restriction-held',
+    {
+      schema: {
+        params: Type.Object({ regulatoryCollectionId: Type.String() }),
+        response: { 200: Type.Array(Type.Object({ recordId: Type.String(), enrolmentId: Type.Union([Type.String(), Type.Null()]) })) },
+      },
+      preHandler: [requireAnyPermission('regulatory:read', 'regulatory:write')],
+    },
+    async (request, reply) => {
+      const { regulatoryCollectionId } = request.params as { regulatoryCollectionId: string };
+      await reply.send(await fastify.regulatoryCollectionService.restrictionHeldRecords(request.tenantId, regulatoryCollectionId));
+    },
+  );
+
   fastify.post(
     '/regulatory/collections',
     {
@@ -122,7 +138,7 @@ export function regulatoryCollectionsRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const { snapshotId } = request.params as { snapshotId: string };
       const body = request.body as { enrolmentId?: string; recordPayload: Record<string, unknown> };
-      const regulatoryRecordId = await fastify.regulatoryCollectionService.addRecord(request.tenantId, snapshotId, body);
+      const regulatoryRecordId = await fastify.regulatoryCollectionService.addRecord(request.tenantId, snapshotId, body, request.user.sub);
       await reply.code(201).send({ regulatoryRecordId });
     },
   );

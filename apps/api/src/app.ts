@@ -543,6 +543,7 @@ export async function buildApp(
   fastify.decorate('ucasDecisionOutbox', ucasOutbox);
   fastify.decorate('ucasResultsService', ucasResults);
   const hesa = new HesaService(db, events, students, regulatoryExchanges, workflowBridge, reviewExecution);
+  hesa.useRestrictionHolds(regulatoryHolds);
   const slc = new SlcService(db, events, valueSets, enrolments, regulatoryExchanges, workflowBridge, reviewExecution);
   slc.useRestrictionHolds(regulatoryHolds);
   // An SLC tuition-fee-loan confirmation arranges that year's financial registration (D-18).
@@ -565,6 +566,7 @@ export async function buildApp(
   // ADR-024 Stage 6a: approvals that change a record, applied by the worker on Temporal-run reviews.
   for (const service of [ucas, hesa, slc, ofs]) service.registerWorkflowEffects(reviewActivities);
   const regulatoryCollectionService = new RegulatoryCollectionService(db);
+  regulatoryCollectionService.useRestrictionHolds(regulatoryHolds);
   const foi = new FoiService(db, valueSets);
   const examEntries = new ExamEntryService(db, events, regulatoryExchanges, adjustments);
   examEntries.useRestrictionHolds(regulatoryHolds);
