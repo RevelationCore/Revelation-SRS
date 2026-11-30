@@ -4411,6 +4411,41 @@
    }
   ]
  },
+ "delivery_item/exception_reason_code": {
+  "setCode": "restriction-notice-exception-reason",
+  "displayName": "Restriction Notice Exception Reason",
+  "entityName": "delivery_item",
+  "fieldName": "exception_reason_code",
+  "members": [
+   {
+    "code": "recipient-no-longer-exists",
+    "displayLabel": "The recipient no longer exists",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "disproportionate-effort",
+    "displayLabel": "Telling the recipient would involve disproportionate effort (Art. 19)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "recipient-is-regulator-statutory",
+    "displayLabel": "The recipient is a regulator receiving under a statutory duty",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "delivery_item/fulfilment_mode_code": {
   "setCode": "distribution-fulfilment-mode-code",
   "displayName": "Adjustment Target Fulfilment Mode",
@@ -4502,6 +4537,15 @@
     "displayLabel": "Held: the person's processing is restricted",
     "description": null,
     "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "accepted-exception",
+    "displayLabel": "Accepted exception: not sent, by a recorded decision",
+    "description": null,
+    "sortOrder": 60,
     "active": true,
     "hidden": false,
     "selectable": true

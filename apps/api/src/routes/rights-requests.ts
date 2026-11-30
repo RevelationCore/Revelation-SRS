@@ -351,6 +351,73 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
     },
   );
 
+  // ── Art. 19 (ADR-040 3, BL-602): who has the person's data, and the notices. ──
+
+  const NoticeSchema = Type.Object({
+    deliveryItemId: Type.String(), flowCode: Type.String(), targetSystem: Type.String(), statusCode: Type.String(),
+    notice: Type.String(), createdAt: Type.String(), deliveredAt: Type.Union([Type.String(), Type.Null()]),
+  });
+
+  fastify.get(
+    '/rights-restrictions/recipients',
+    {
+      schema: {
+        querystring: Type.Object({ personId: Type.String({ minLength: 1 }) }),
+        response: { 200: Type.Array(Type.Object({ flowCode: Type.String(), targetSystem: Type.String() })) },
+      },
+      preHandler: [requirePermission('rights-restriction:manage')],
+    },
+    async (request, reply) => {
+      const { personId } = request.query as { personId: string };
+      await reply.send(await fastify.restrictionNotices.recipients(request.tenantId, personId));
+    },
+  );
+
+  fastify.get(
+    '/rights-restrictions/:restrictionId/notices',
+    {
+      schema: { params: Type.Object({ restrictionId: Type.String() }), response: { 200: Type.Array(NoticeSchema) } },
+      preHandler: [requirePermission('rights-restriction:manage')],
+    },
+    async (request, reply) => {
+      const { restrictionId } = request.params as { restrictionId: string };
+      const items = await fastify.deliveryService.noticesFor(request.tenantId, restrictionId);
+      await reply.send(items.map((i) => ({
+        deliveryItemId: i.deliveryItemId, flowCode: i.flowCode, targetSystem: i.targetSystem, statusCode: i.statusCode,
+        notice: String(i.payload['notice']), createdAt: i.createdAt.toISOString(), deliveredAt: i.deliveredAt?.toISOString() ?? null,
+      })));
+    },
+  );
+
+  fastify.post(
+    '/restriction-notices/:deliveryItemId/accepted-exception',
+    {
+      schema: {
+        params: Type.Object({ deliveryItemId: Type.String() }),
+        body: Type.Object({
+          reasonCode: Type.String({ minLength: 1, description: 'A restriction-notice-exception-reason code' }),
+          sourceEntityType: Type.String({ minLength: 1, description: 'The record holding the reasoning, for example rights_decision' }),
+          sourceEntityId: Type.String({ format: 'uuid' }),
+        }, { additionalProperties: false }),
+        response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      },
+      preHandler: [requirePermission('rights-restriction:manage')],
+    },
+    async (request, reply) => {
+      const { deliveryItemId } = request.params as { deliveryItemId: string };
+      const body = request.body as { reasonCode: string; sourceEntityType: string; sourceEntityId: string };
+      await fastify.deliveryService.acceptNoticeException(request.tenantId, deliveryItemId,
+        { reasonCode: body.reasonCode, source: { entityType: body.sourceEntityType, entityId: body.sourceEntityId } }, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'delivery_item', entityId: deliveryItemId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        fieldName: 'status_code', reasonCode: body.reasonCode, afterValue: { statusCode: 'accepted-exception' },
+        source: { entityType: body.sourceEntityType, entityId: body.sourceEntityId },
+      });
+      await reply.code(204).send();
+    },
+  );
+
   fastify.post(
     '/rights-restriction-releases/:releaseId/withdraw',
     {

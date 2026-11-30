@@ -389,6 +389,7 @@ export class UcasService {
         directionCode: 'outbound' as const,
         exchangeTypeCode: 'ucas-confirmation',
         idempotencyKey: `ucas-confirmation:${row.trigger.id}`,
+        personId: row.enrolment.personId,
         payloadHash: hashPayload(confirmation),
         payloadSummary: confirmation,
       };

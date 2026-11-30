@@ -67,9 +67,12 @@ export async function handleVleDeliveryRequested(
     return 'skipped';
   }
 
-  const item = p.payload as { kind?: string; messageType?: string };
+  const item = p.payload as { kind?: string; messageType?: string; notice?: string };
   let failure: string | null = null;
-  if (item.kind === 'registration') {
+  if (item.notice === 'restriction-applied' || item.notice === 'restriction-lifted') {
+    // An Art. 19 notice (ADR-040 3.2): the connector has nothing to apply; acknowledging it records that the VLE was told.
+    ctx.log.info({ ...ids, notice: item.notice }, 'F-SIS-VLE-01: restriction notice received');
+  } else if (item.kind === 'registration') {
     failure = await applyRegistration(envelope, item as VleRegistrationSnapshot, ctx);
   } else if (item.messageType === 'person-merged') {
     await handlePersonMerged({ ...envelope, payload: item as unknown as PersonMergedV1Payload }, ctx);

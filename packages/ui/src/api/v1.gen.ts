@@ -7603,6 +7603,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rights-restrictions/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRightsRestrictionsRecipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-restrictions/{restrictionId}/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRightsRestrictionsByRestrictionIdNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restriction-notices/{deliveryItemId}/accepted-exception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRestrictionNoticesByDeliveryItemIdAcceptedException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rights-restriction-releases/{releaseId}/withdraw": {
         parameters: {
             query?: never;
@@ -39664,6 +39712,134 @@ export interface operations {
                         releaseId: string;
                     };
                 };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getRightsRestrictionsRecipients: {
+        parameters: {
+            query: {
+                personId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        flowCode: string;
+                        targetSystem: string;
+                    }[];
+                };
+            };
+        };
+    };
+    getRightsRestrictionsByRestrictionIdNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restrictionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deliveryItemId: string;
+                        flowCode: string;
+                        targetSystem: string;
+                        statusCode: string;
+                        notice: string;
+                        createdAt: string;
+                        deliveredAt: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    createRestrictionNoticesByDeliveryItemIdAcceptedException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A restriction-notice-exception-reason code */
+                    reasonCode: string;
+                    /** @description The record holding the reasoning, for example rights_decision */
+                    sourceEntityType: string;
+                    /** Format: uuid */
+                    sourceEntityId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Default Response */
             404: {

@@ -180,6 +180,7 @@ import { nonWorkingDayRoutes } from './routes/non-working-days.js';
 import { caseDeadlineRoutes } from './routes/case-deadlines.js';
 import { CaseDeadlineService } from './platform/cases/case-deadline-service.js';
 import { RegulatoryLineHolds } from './platform/privacy/regulatory-holds.js';
+import { RestrictionNotices } from './platform/privacy/recipients.js';
 import { emailRoutes, emailSimulatorRoutes } from './routes/email.js';
 import { EcDeterminationService } from './platform/circumstances/ec-determination-service.js';
 import { ResearchStaffService } from './platform/pgr/research-staff-service.js';
@@ -281,6 +282,7 @@ function classifyOperation(method: string, url: string): string {
   if ((m === 'POST' || m === 'PATCH') && path.includes('/rights-requests')) return 'workflow';
   if ((m === 'POST' || m === 'PATCH') && path.includes('/rights-restrictions')) return 'workflow';
   if (m === 'POST' && path.includes('/rights-restriction-releases')) return 'workflow';
+  if (m === 'POST' && path.includes('/restriction-notices')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-schedules')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-assignments')) return 'workflow';
   if (m === 'POST' && path.includes('/audit-review')) return 'workflow';
@@ -720,8 +722,11 @@ export async function buildApp(
 
   const retentionService = new RetentionEnforcementService(db, audit);
   const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments, regulatoryHolds], events);
+  const restrictionNotices = new RestrictionNotices(db, deliveries);
+  rightsRequestService.useRecipientNotices(restrictionNotices);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);
+  fastify.decorate('restrictionNotices', restrictionNotices);
   fastify.decorate('restrictionGuard', restrictionGuard);
 
   const nonRegistration = new NonRegistrationService(db, valueSets, businessCases, statusCases, notificationService);
@@ -917,6 +922,7 @@ export async function buildApp(
       ['/rights-restrictions',       'governance'],
       ['/rights-restriction-releases', 'governance'],
       ['/case-deadlines',            'governance'],
+      ['/restriction-notices',       'governance'],
       ['/retention-schedules',       'governance'],
       ['/retention-assignments',     'governance'],
       ['/audit-review',              'governance'],
@@ -1163,6 +1169,7 @@ declare module 'fastify' {
     workflowReconciler: WorkflowReconciler;
     eventOutbox:          EventOutbox;
     caseDeadlineService:  CaseDeadlineService;
+    restrictionNotices:   RestrictionNotices;
     featureFlagService: FeatureFlagService;
     environmentService: EnvironmentService;
     ucasService:        UcasService;

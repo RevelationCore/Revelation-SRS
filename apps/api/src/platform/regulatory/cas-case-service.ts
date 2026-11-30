@@ -268,7 +268,7 @@ export class CasCaseService {
       const latest = c.assignmentVersions.at(-1);
       if (!latest || latest.smsRequestSentAt || !c.preparedPayload) continue;
       const line = {
-        directionCode: 'outbound' as const, exchangeTypeCode: 'ukvi-cas-request', idempotencyKey: `ukvi-cas:${latest.assignmentVersionId}`,
+        directionCode: 'outbound' as const, exchangeTypeCode: 'ukvi-cas-request', idempotencyKey: `ukvi-cas:${latest.assignmentVersionId}`, personId: c.personId,
         payloadHash: latest.assignedPayloadHash,
         payloadSummary: { casCaseId: c.casCaseId, versionNumber: latest.versionNumber, applicationId: c.applicationId, enrolmentId: c.enrolmentId },
       };

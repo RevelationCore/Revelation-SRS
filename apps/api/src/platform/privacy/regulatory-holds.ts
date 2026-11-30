@@ -17,8 +17,8 @@ export const RETURN_FLOWS = { hesa: 'F-SIS-HESA-01', collections: 'F-SIS-REGCOL-
 /** Partner exchanges held the same way (BL-607): the research information system and exam scheduling. */
 export const PARTNER_FLOWS = { cris: 'F-SIS-CRIS-01', exams: 'F-SIS-EXAMS-01' } as const;
 
-/** Each exchange contract's flow, so a stored line can be re-checked. */
-const CONTRACT_FLOWS: Readonly<Record<string, string>> = {
+/** Each exchange contract's flow, so a stored line can be re-checked, and its recipient told (Art. 19). */
+export const CONTRACT_FLOWS: Readonly<Record<string, string>> = {
   'ukvi-sponsor-compliance.v1':     REGULATOR_FLOWS.ukvi,
   'slc-enrolment-exchange.v1':      REGULATOR_FLOWS.slc,
   'ucas-admissions-exchange.{cycle}': REGULATOR_FLOWS.ucas,
@@ -87,7 +87,7 @@ export class RegulatoryLineHolds {
         (tx, ex) => this.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode, restrictionId: blocker, actorId }));
       return { held: true, exchange };
     }
-    const exchange = await exchanges.recordExchange(tenantId, contractId, line, actorId, async (tx, ex) => {
+    const exchange = await exchanges.recordExchange(tenantId, contractId, { ...line, personId }, actorId, async (tx, ex) => {
       await this.sent(tx, tenantId, ex, actorId);
       await input.inTransaction?.(tx, ex);
     });

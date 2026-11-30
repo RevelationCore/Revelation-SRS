@@ -334,6 +334,15 @@ describe('Stage 4 — F-SIS-VLE-01 registration snapshots from the delivery ledg
     expect(ledger?.statusCode).toBe('skipped');
     expect(acks.replies).toEqual([]);
   });
+
+  it('4.7 an Art. 19 restriction notice is acknowledged as received, and changes nothing in the VLE (ADR-040 3.2, BL-602)', async () => {
+    const acks = recordingAcks();
+    const consumer = consumerWith(ctx, ctx.stubVleBaseUrl, acks.client);
+    const env = item({ notice: 'restriction-applied', personRef: 'S1000001', restrictionId: randomUUID(), effectiveAt: new Date().toISOString() });
+    await consumer.dispatch(env);
+    expect(acks.replies).toEqual([{ itemId: env.payload.deliveryItemId, outcome: 'applied' }]);
+    expect(ctx.stubVle.stubStore.enrolments.size).toBe(0);
+  });
 });
 
 // ── Suite 7: full provisioning sequence ──────────────────────────────────────

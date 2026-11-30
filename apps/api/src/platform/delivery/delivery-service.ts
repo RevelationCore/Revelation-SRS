@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   deliveryFlowConfigs,
   deliveryItems,
@@ -20,6 +20,9 @@ import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
 
 import { DELIVERY_FLOWS, findFlow, flowSubjectToken, type DeliveryFlow } from './flows.js';
+
+/** A delivery item that tells a recipient of a restriction (Art. 19; ADR-040 3.2). */
+export const RESTRICTION_NOTICE_SUBJECT = 'processing-restriction-notice';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -123,6 +126,8 @@ export class DeliveryService {
   async #insertItem(tx: TenantScopedDb, tenantId: string, input: RequestDeliveryInput) {
     const flow = findFlow(input.flowCode);
     if (!flow) throw new ValidationError(`Unknown delivery flow '${input.flowCode}'`);
+    const notice = input.subjectType === RESTRICTION_NOTICE_SUBJECT;
+    if (flow.producer === 'notice-only' && !notice) throw new ValidationError(`${flow.flowCode} carries only restriction notices here`);
     {
       const mode = (await this.#configsIn(tx, tenantId)).get(flow.flowCode)?.fulfilmentModeCode as FulfilmentMode | undefined
         ?? flow.defaultMode;
@@ -131,7 +136,8 @@ export class DeliveryService {
       const now = clockNow();
       // Recorded either way (storage is allowed); held while the person's
       // processing is paused and this flow is not released (BL-285).
-      const heldBy = input.personId && this.restrictions
+      // A restriction notice is processing for the rights case itself, so it is never held (ADR-040 3.3).
+      const heldBy = input.personId && this.restrictions && !notice
         ? await this.restrictions.blockingIn(tx, tenantId, input.personId, flow.flowCode)
         : null;
       const inserted = await tx.insert(deliveryItems).values({
@@ -161,7 +167,7 @@ export class DeliveryService {
         return existing ?? null;
       }
 
-      if (flow.stateSync) {
+      if (flow.stateSync && !notice) {
         // The target needs the latest state, not every intermediate one.
         await tx.update(deliveryItems)
           .set({ statusCode: 'superseded', updatedAt: now })
@@ -195,6 +201,7 @@ export class DeliveryService {
     let released = 0;
     const now = clockNow();
     for (const item of items) {
+      if (item.subjectType === RESTRICTION_NOTICE_SUBJECT) continue; // never held (ADR-040 3.3)
       // A connected item already published has gone: only the not-yet-sent can be held.
       if (item.statusCode === 'pending' && item.fulfilmentModeCode === 'connected' && item.requestPublishedAt) continue;
       const blocker = await this.restrictions.blockingIn(tx, tenantId, personId, item.flowCode);
@@ -304,6 +311,36 @@ export class DeliveryService {
   }
 
   /**
+   * The DPO decides a restriction notice will not be sent, for impossible or
+   * disproportionate effort (Art. 19; ADR-040 3.4): an ADR-019 accepted
+   * exception, with a restriction-notice-exception-reason code and the
+   * record that holds the reasoning, never typed text (BL-489).
+   */
+  async acceptNoticeException(
+    tenantId: string, itemId: string,
+    input: { reasonCode: string; source: { entityType: string; entityId: string } }, actorId: string,
+  ): Promise<void> {
+    const item = await this.#get(tenantId, itemId);
+    if (item.subjectType !== RESTRICTION_NOTICE_SUBJECT) throw new ValidationError('Only a restriction notice can be closed as an accepted exception');
+    if (!['pending', 'failed'].includes(item.statusCode)) throw new ConflictError(`A ${item.statusCode} notice cannot be closed as an exception`);
+    const valid = await this.valueSets.validateFieldValue('delivery_item', 'exception_reason_code', input.reasonCode, tenantId);
+    if (valid === false) throw new ValidationError(`'${input.reasonCode}' is not a restriction-notice-exception-reason`, [{ field: 'reasonCode', message: 'Not in the value set' }]);
+    const now = clockNow();
+    await withTenantContext(this.db, tenantId, (tx) => tx.update(deliveryItems).set({
+      statusCode: 'accepted-exception', exceptionReasonCode: input.reasonCode, exceptionSourceType: input.source.entityType,
+      exceptionSourceId: input.source.entityId, exceptionBy: actorId, exceptionAt: now, updatedAt: now,
+    }).where(and(eq(deliveryItems.id, itemId as Uuid), inArray(deliveryItems.statusCode, ['pending', 'failed']))));
+  }
+
+  /** The notices for a restriction, with whether each recipient has been told (ADR-040 3.4, 3.6). */
+  async noticesFor(tenantId: string, restrictionId: string): Promise<DeliveryItemDto[]> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(deliveryItems).where(and(
+      eq(deliveryItems.tenantId, tenantId as Uuid), eq(deliveryItems.subjectType, RESTRICTION_NOTICE_SUBJECT), eq(deliveryItems.subjectId, restrictionId as Uuid),
+    )).orderBy(asc(deliveryItems.createdAt)));
+    return rows.map(toDto);
+  }
+
+  /**
    * The SRS itself records that a flow's item was fulfilled — e.g. an
    * identity check completed through its own endpoint answers the OIV
    * request. Marks open items for the subject delivered; never throws.
@@ -354,7 +391,7 @@ export class DeliveryService {
     actorId: string,
   ): Promise<FlowConfigDto> {
     const flow = findFlow(flowCode);
-    if (!flow) throw new NotFoundError('DeliveryFlow', flowCode);
+    if (!flow || flow.producer === 'notice-only') throw new NotFoundError('DeliveryFlow', flowCode);
     const valid = await this.valueSets.validateFieldValue('delivery_flow_config', 'fulfilment_mode_code', input.fulfilmentModeCode, tenantId);
     if (valid === false) {
       throw new ValidationError(`Invalid value '${input.fulfilmentModeCode}' for delivery_flow_config.fulfilment_mode_code`, [

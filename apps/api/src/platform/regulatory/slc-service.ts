@@ -216,6 +216,7 @@ export class SlcService {
         directionCode: 'outbound' as const,
         exchangeTypeCode: 'slc-confirmation',
         idempotencyKey: `slc-confirmation:${row.trigger.id}`,
+        personId: row.enrolment.personId,
         payloadHash: hashPayload(record),
         payloadSummary: { ...record },
       };
@@ -439,6 +440,7 @@ export class SlcService {
       directionCode: 'outbound' as const,
       exchangeTypeCode: 'slc-status-change',
       idempotencyKey: `slc-status:${enrolmentId}:${enrolment.statusCode}:${record.confirmationType}`,
+      personId: enrolment.personId,
       payloadHash: hashPayload(record),
       payloadSummary: { ...record },
     };

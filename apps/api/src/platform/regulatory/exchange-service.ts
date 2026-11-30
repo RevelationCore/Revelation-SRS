@@ -34,6 +34,8 @@ export interface RegulatoryExchangeInput {
   receivedAt?: Date | null;
   sentAt?: Date | null;
   transportCode?: 'manual-file' | 'manual-api';
+  /** The person a per-person line is about, so a restriction can hold it and its recipient be told (ADR-040). */
+  personId?: string | null;
 }
 
 export class RegulatoryExchangeService {
@@ -183,6 +185,7 @@ export class RegulatoryExchangeService {
           payloadSummary: input.payloadSummary ?? null,
           receivedAt: input.receivedAt ?? (input.directionCode === 'inbound' ? now : null),
           sentAt: input.sentAt ?? (input.directionCode === 'outbound' ? now : null),
+          personId: (input.personId ?? null) as `${string}-${string}-${string}-${string}-${string}` | null,
         })
         .onConflictDoNothing()
         .returning();

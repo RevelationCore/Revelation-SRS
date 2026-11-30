@@ -42,6 +42,12 @@ export const deliveryItems = pgTable('delivery_item', {
   deliveredAt:        timestamp('delivered_at', { withTimezone: true }),
   createdAt:          timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:          timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /** An item the DPO decided not to send (status accepted-exception, ADR-019; BL-602): coded reason and source, no free text. */
+  exceptionReasonCode: text('exception_reason_code'),
+  exceptionSourceType: text('exception_source_type'),
+  exceptionSourceId:   uuid('exception_source_id'),
+  exceptionBy:         text('exception_by'),
+  exceptionAt:         timestamp('exception_at', { withTimezone: true }),
 }, (table) => [unique().on(table.tenantId, table.flowCode, table.idempotencyKey)]);
 
 export type DeliveryItem       = typeof deliveryItems.$inferSelect;

@@ -117,7 +117,7 @@ export class UcasDecisionOutbox {
         await withTenantContext(this.db, tenantId, (tx) => this.#holds!.hold(tx, { tenantId, exchangeId: line.id, personId, flowCode: REGULATOR_FLOWS.ucas, restrictionId: blocker, actorId }));
         continue;
       }
-      (line.statusCode === 'released' ? released : queued).push(line);
+      (line.statusCode === 'released' ? released : queued).push(personId ? { ...line, personId } : line);
     }
     const all = [...queued, ...released];
     const now = clockNow();
@@ -129,8 +129,12 @@ export class UcasDecisionOutbox {
       }),
     };
     if (queued.length > 0) {
-      await withTenantContext(this.db, tenantId, (tx) => tx.update(integrationExchanges).set({ statusCode: 'sent', sentAt: now, attemptCount: sql`${integrationExchanges.attemptCount} + 1`, lastAttemptAt: now })
-        .where(inArray(integrationExchanges.id, queued.map((q) => q.id))));
+      await withTenantContext(this.db, tenantId, async (tx) => {
+        await tx.update(integrationExchanges).set({ statusCode: 'sent', sentAt: now, attemptCount: sql`${integrationExchanges.attemptCount} + 1`, lastAttemptAt: now })
+          .where(inArray(integrationExchanges.id, queued.map((q) => q.id)));
+        // The applicant the decision is about, so a later restriction tells UCAS (Art. 19).
+        for (const q of queued) if (q.personId) await tx.update(integrationExchanges).set({ personId: q.personId }).where(eq(integrationExchanges.id, q.id));
+      });
     }
     if (released.length > 0) {
       await withTenantContext(this.db, tenantId, async (tx) => { for (const r of released) await this.#holds?.sent(tx, tenantId, r, actorId); });

@@ -516,15 +516,16 @@ export class UkviService {
         submittedBy: actorId,
       }).returning({ id: ukviAttendanceReports.id }));
       reportId = report!.id;
+      const personId = await this.#personOfEnrolment(tenantId, decision.enrolmentId);
       const line = {
         directionCode: 'outbound' as const,
+        personId,
         exchangeTypeCode: 'ukvi-sponsor-report',
         idempotencyKey: `ukvi-sponsor-decision:${decisionId}`,
         payloadHash: hashPayload(payload),
         payloadSummary: { decisionId, reportId, enrolmentId: decision.enrolmentId, academicPeriodId: academicPeriod },
       };
       // A restricted person's report is stored and held, not sent; the DPO's deadline is UKVI's reporting window (ADR-040 2.1).
-      const personId = await this.#personOfEnrolment(tenantId, decision.enrolmentId);
       const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.ukvi) ?? null;
       if (blocker && personId) {
         await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', { ...line, statusCode: 'held' }, actorId,

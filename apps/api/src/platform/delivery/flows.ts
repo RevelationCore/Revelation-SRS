@@ -29,8 +29,10 @@ export interface DeliveryFlow {
    * implemented — SRS events create items as things change
    * extract     — run per academic period (an aggregate, one item per offering)
    * none        — nothing in the SRS creates items yet
+   * notice-only — the data goes by its own mechanism; only Art. 19
+   *               restriction notices use this code here (ADR-040 3.2)
    */
-  producer:     'implemented' | 'extract' | 'none';
+  producer:     'implemented' | 'extract' | 'none' | 'notice-only';
   /** What creates items, or what is missing. */
   producerNote: string;
 }
@@ -134,8 +136,32 @@ export const DELIVERY_FLOWS: readonly DeliveryFlow[] = [
   },
 ];
 
+/**
+ * Flows whose data goes by its own mechanism (adjustment instructions,
+ * regulator and partner exchanges), registered here only so an Art. 19
+ * restriction notice to their recipient is a delivery item: a manual task
+ * for the data protection team, who tell the recipient and record that they
+ * did (ADR-040 decision 3.2, BL-602). Never offered as a delivery flow.
+ */
+const noticeOnly = (flowCode: string, targetSystem: string, targetLabel: string): DeliveryFlow => ({
+  flowCode, targetSystem, targetLabel, name: `Restriction notices to the ${targetLabel}`, defaultMode: 'manual', stateSync: false,
+  producer: 'notice-only', producerNote: 'Only Art. 19 restriction notices; the data itself goes by its own mechanism.',
+});
+export const NOTICE_ONLY_FLOWS: readonly DeliveryFlow[] = [
+  noticeOnly('F-SIS-VLE-02', 'vle', 'virtual learning environment (adjustments)'),
+  noticeOnly('F-SIS-AM-02', 'am', 'attendance monitoring (adjustments)'),
+  noticeOnly('F-SIS-EXAMS-01', 'exams', 'exam scheduling system'),
+  noticeOnly('F-SIS-UKVI-01', 'ukvi', 'Home Office (UKVI)'),
+  noticeOnly('F-SIS-SLC-01', 'slc', 'Student Loans Company'),
+  noticeOnly('F-SIS-UCAS-01', 'ucas', 'UCAS'),
+  noticeOnly('F-SIS-HESA-01', 'hesa', 'HESA'),
+  noticeOnly('F-SIS-REGCOL-01', 'regulator', 'regulator (collections)'),
+  noticeOnly('F-SIS-CRIS-01', 'cris', 'research information system'),
+];
+
+/** A delivery flow, or a notice-only flow (for restriction notices only). */
 export function findFlow(flowCode: string): DeliveryFlow | undefined {
-  return DELIVERY_FLOWS.find((f) => f.flowCode === flowCode);
+  return DELIVERY_FLOWS.find((f) => f.flowCode === flowCode) ?? NOTICE_ONLY_FLOWS.find((f) => f.flowCode === flowCode);
 }
 
 /** NATS subject token for a flow: srs.delivery.requested.f-sis-lib-01 */

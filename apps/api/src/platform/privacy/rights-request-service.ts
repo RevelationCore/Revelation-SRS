@@ -23,6 +23,7 @@ import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
 
 import { outboundFlowCodes } from './restriction-guard.js';
+import type { RestrictionNotices } from './recipients.js';
 
 /**
  * What a change to a person's restrictions must re-check (BL-285): the
@@ -202,6 +203,13 @@ export class RightsRequestService {
     return id;
   }
 
+  #notices: RestrictionNotices | null = null;
+
+  /** Tells each recipient of the person's data when a restriction is applied or lifted (Art. 19; ADR-040 3, BL-602). */
+  useRecipientNotices(notices: RestrictionNotices): void {
+    this.#notices = notices;
+  }
+
   async applyRestriction(tenantId: string, personId: string, restrictionTypeCode: string, appliedBy: string, rightsDecisionId?: string): Promise<string> {
     const id = randomUUID();
     let eventId: string | null = null;
@@ -217,9 +225,12 @@ export class RightsRequestService {
         liftedAt:            null,
       });
       await this.#enforce(tx, tenantId, personId);
+      await this.#notices?.applied(tx, tenantId, id, personId);
       eventId = await this.#restrictionChanged(tx, tenantId, id);
     });
     await this.#publish(tenantId, eventId);
+    // Connected notices go now; the reconcile loop sends any it cannot.
+    await this.#dispatch(tenantId);
     return id;
   }
 
@@ -307,6 +318,7 @@ export class RightsRequestService {
         ));
       // Items it held go out, unless another restriction still holds them.
       await this.#enforce(tx, tenantId, existing.personId);
+      await this.#notices?.lifted(tx, tenantId, restrictionId, existing.personId);
       liftEventId = await this.#restrictionChanged(tx, tenantId, restrictionId);
       return { personId: existing.personId, restrictionTypeCode: existing.restrictionTypeCode };
     });
