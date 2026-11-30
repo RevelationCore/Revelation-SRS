@@ -146,3 +146,4 @@ export const EVENT_TYPES = {
   WORKFLOW_DECISION_RECORDED:                'srs.workflow.decision-recorded',
   WORKFLOW_COMPLETED:                        'srs.workflow.completed',
 } as const;
+export * from './catalogue.generated.js';

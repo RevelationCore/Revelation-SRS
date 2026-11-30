@@ -47,6 +47,8 @@ export interface Config {
   temporalDecisionWaitMs?: number;
   /** The reconciler leaves commands/starts younger than this to the API. */
   temporalReconcileGraceSeconds?: number;
+  /** Published domain events are deleted from the outbox after this many days (ADR-038; the stream keeps its copy). */
+  eventOutboxRetentionDays: number;
   deploymentEnvironmentCode: string;
   releaseVersion: string;
   imageDigest: string | undefined;
@@ -156,6 +158,7 @@ export function loadConfig(): Config {
     temporalTaskQueue: process.env['TEMPORAL_TASK_QUEUE'] ?? 'srs-workflows',
     temporalDecisionWaitMs: optionalInt('TEMPORAL_DECISION_WAIT_MS', 10_000),
     temporalReconcileGraceSeconds: optionalInt('TEMPORAL_RECONCILE_GRACE_SECONDS', 15),
+    eventOutboxRetentionDays: optionalInt('EVENT_OUTBOX_RETENTION_DAYS', 7),
     deploymentEnvironmentCode: process.env['SRS_ENVIRONMENT_CODE'] ?? process.env['NODE_ENV'] ?? 'local',
     releaseVersion: process.env['SRS_RELEASE_VERSION'] ?? process.env['npm_package_version'] ?? '0.0.0',
     imageDigest: optional('SRS_IMAGE_DIGEST'),

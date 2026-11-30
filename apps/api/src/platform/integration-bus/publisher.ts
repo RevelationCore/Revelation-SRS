@@ -25,7 +25,13 @@ export interface PublishOptions {
    * authorised for) only its own. The envelope type is unchanged.
    */
   subjectSuffix?: string;
+  /** The ordering key, and this event's place in its order (ADR-038; event outbox relay). */
+  partitionKey?: string;
+  sequence?: number;
 }
+
+/** A publish waits at most this long for the stream's acknowledgement (P-09; ADR-038 decision 4). */
+export const DEFAULT_PUBLISH_TIMEOUT_MS = 5000;
 
 const SUBJECT_TOKEN = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -40,7 +46,11 @@ export class IntegrationBusPublisher {
   private js: JetStreamClient | null = null;
   private readonly jc = JSONCodec<DomainEventEnvelope<unknown>>();
 
-  constructor(private readonly natsUrl: string) {}
+  constructor(
+    private readonly natsUrl: string,
+    /** A relay publishes while holding row locks, so a hung broker must not hold them long. */
+    private readonly publishTimeoutMs: number = DEFAULT_PUBLISH_TIMEOUT_MS,
+  ) {}
 
   async connect(): Promise<void> {
     this.nc = await connect(natsConnectOptions(this.natsUrl));
@@ -99,6 +109,8 @@ export class IntegrationBusPublisher {
       causationId:        options.causationId ?? correlationId,
       source:             'srs-core',
       dataClassification,
+      ...(options.partitionKey !== undefined ? { partitionKey: options.partitionKey } : {}),
+      ...(options.sequence !== undefined ? { sequence: options.sequence } : {}),
       payload,
     };
 
@@ -112,6 +124,7 @@ export class IntegrationBusPublisher {
     try {
       await this.js.publish(subject, this.jc.encode(envelope), {
         headers: hdrs,
+        timeout: this.publishTimeoutMs,
         ...(options.eventId ? { msgID: options.eventId } : {}),
       });
     } catch (err) {

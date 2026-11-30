@@ -22,8 +22,7 @@ import type {
 import { and, eq, inArray, lte, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../audit/service.js';
-
-import { enqueueWorkflowEvent, type WorkflowEventOutbox } from './workflow-event-outbox.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -63,7 +62,7 @@ export class ReviewActivitiesService {
   constructor(
     private readonly db: Db,
     private readonly audit: AuditService,
-    private readonly outbox: WorkflowEventOutbox,
+    private readonly outbox: EventOutbox,
     private readonly recordEvent: (input: RecordWorkflowEventInput) => Promise<void>,
   ) {}
 
@@ -201,9 +200,9 @@ export class ReviewActivitiesService {
         executionUpdatedAt: sql`now()`,
       }).where(eq(workflowInstances.id, task.workflowInstanceId));
 
-      const eventId = await enqueueWorkflowEvent(tx, {
+      const eventId = await this.outbox.enqueue(tx, {
         tenantId: input.tenantId,
-        eventType: EVENT_TYPES.WORKFLOW_TASK_ESCALATED,
+        type: EVENT_TYPES.WORKFLOW_TASK_ESCALATED,
         correlationId: task.workflowInstanceId,
         payload: {
           workflowInstanceId: task.workflowInstanceId,
@@ -285,9 +284,9 @@ export class ReviewActivitiesService {
             ...(full.errorDetail ? { error: full.errorDetail } : {}),
           },
         });
-        events.push(await enqueueWorkflowEvent(tx, {
+        events.push(await this.outbox.enqueue(tx, {
           tenantId,
-          eventType: EVENT_TYPES.WORKFLOW_DECISION_RECORDED,
+          type: EVENT_TYPES.WORKFLOW_DECISION_RECORDED,
           correlationId: command.workflowInstanceId,
           payload: {
             workflowInstanceId: command.workflowInstanceId,
@@ -317,15 +316,15 @@ export class ReviewActivitiesService {
           executionStatusDetail: null,
           executionUpdatedAt: sql`now()`,
         }).where(eq(workflowInstances.id, command.workflowInstanceId));
-        events.push(await enqueueWorkflowEvent(tx, {
+        events.push(await this.outbox.enqueue(tx, {
           tenantId,
-          eventType: EVENT_TYPES.WORKFLOW_TASK_COMPLETED,
+          type: EVENT_TYPES.WORKFLOW_TASK_COMPLETED,
           correlationId: command.workflowInstanceId,
           payload: { workflowInstanceId: command.workflowInstanceId, workflowTaskId: task.id, completedBy: command.actorId },
         }));
-        events.push(await enqueueWorkflowEvent(tx, {
+        events.push(await this.outbox.enqueue(tx, {
           tenantId,
-          eventType: EVENT_TYPES.WORKFLOW_COMPLETED,
+          type: EVENT_TYPES.WORKFLOW_COMPLETED,
           correlationId: command.workflowInstanceId,
           payload: {
             workflowInstanceId: command.workflowInstanceId,

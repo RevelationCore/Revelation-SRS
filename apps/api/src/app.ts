@@ -85,6 +85,7 @@ import { DemoService } from './platform/demo/service.js';
 import { RetentionEnforcementService } from './platform/privacy/retention-service.js';
 import { RightsRequestService } from './platform/privacy/rights-request-service.js';
 import { requestVleRegistration } from './platform/delivery/producers/vle-flows.js';
+import { EventOutbox } from './platform/integration-bus/event-outbox.js';
 import { RestrictionGuard } from './platform/privacy/restriction-guard.js';
 import { NotificationService } from './platform/notifications/notification-service.js';
 import { FoiService } from './platform/regulatory/foi-service.js';
@@ -383,7 +384,9 @@ export async function buildApp(
   fastify.decorate('documentStore', documentStore);
   const featureFlags = new FeatureFlagService(db);
   const triggerRules = new TriggerRuleEvaluator(db, featureFlags);
-  const workflowBridge = new WorkflowBridgeService(db, audit, eventBus);
+  // The one outbox for domain events (ADR-038); services enqueue through it.
+  const events = new EventOutbox(db, eventBus);
+  const workflowBridge = new WorkflowBridgeService(db, audit, eventBus, events);
 
   // Live Temporal execution (ADR-024). Off unless TEMPORAL_EXECUTION_ENABLED
   // is set; then the rollout flag picks which new reviews use it.
@@ -438,8 +441,8 @@ export async function buildApp(
   const adjustments = new AdjustmentService(db, eventBus, valueSets, adjustmentDispatcher, adjustmentTargets, documentStore, audit, restrictionGuard);
   const businessCases = new BusinessCaseService(db);
   const auditReview = new AuditReviewService(db, businessCases);
-  const identityResolution = new IdentityResolutionService(db, businessCases, audit, deliveries);
-  fastify.decorate('identityUnmergeService', new IdentityUnmergeService(db, businessCases, audit, deliveries));
+  const identityResolution = new IdentityResolutionService(db, businessCases, audit, deliveries, events);
+  fastify.decorate('identityUnmergeService', new IdentityUnmergeService(db, businessCases, audit, deliveries, events));
   // ADR-031 items 6 and 9 (BL-356): old, merged-away ids are resolved at the edge.
   const personRedirects = new PersonRedirectResolver(db);
   fastify.decorate('personRedirectResolver', personRedirects);
@@ -668,6 +671,7 @@ export async function buildApp(
   fastify.decorate('reviewExecutionService', reviewExecution);
   fastify.decorate('reviewActivitiesService', reviewActivities);
   fastify.decorate('workflowReconciler', workflowReconciler);
+  fastify.decorate('eventOutbox', events);
   fastify.addHook('onClose', async () => {
     if (temporalGateway instanceof SdkTemporalGateway) await temporalGateway.close();
   });
@@ -1137,6 +1141,7 @@ declare module 'fastify' {
     reviewExecutionService: ReviewExecutionService;
     reviewActivitiesService: ReviewActivitiesService;
     workflowReconciler: WorkflowReconciler;
+    eventOutbox:          EventOutbox;
     featureFlagService: FeatureFlagService;
     environmentService: EnvironmentService;
     ucasService:        UcasService;

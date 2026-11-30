@@ -7,8 +7,9 @@ import {
 } from '@revelation-srs/db';
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
+
 import type { ReviewExecutionService } from './review-execution-service.js';
-import type { WorkflowEventOutbox } from './workflow-event-outbox.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -44,7 +45,7 @@ export class WorkflowReconciler {
   constructor(
     private readonly db: Db,
     private readonly reviews: ReviewExecutionService,
-    private readonly outbox: WorkflowEventOutbox,
+    private readonly outbox: EventOutbox,
     private readonly options: { graceSeconds: number; batchSize: number } = { graceSeconds: 15, batchSize: 50 },
   ) {}
 

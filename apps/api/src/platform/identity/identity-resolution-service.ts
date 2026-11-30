@@ -28,7 +28,7 @@ import type { DeliveryService } from '../delivery/delivery-service.js';
 import { requestMergeNotices, requestPostMergeSnapshots, type MergeForNotices, type MergeNoticePlan } from '../delivery/producers/merge-notices.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
-import { enqueueWorkflowEvent } from '../platform-controls/workflow-event-outbox.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 import { moveToSurvivor } from './person-merge.js';
 
@@ -121,7 +121,15 @@ export class IdentityResolutionService {
     private readonly businessCases: BusinessCaseService,
     private readonly audit?: AuditService,
     private readonly delivery?: DeliveryService,
+    /** The event outbox (ADR-038): srs.person.merged / unmerged are enqueued in the merge's transaction. */
+    private readonly events?: EventOutbox,
   ) {}
+
+  /** The merge event is part of the decision: refuse to decide without an outbox rather than drop it. */
+  #events(): EventOutbox {
+    if (!this.events) throw new Error('This service needs the event outbox to record identity merges');
+    return this.events;
+  }
 
   async openCase(tenantId: string, input: OpenResolutionCaseInput, actorId: string): Promise<string> {
     const businessCaseId = await this.businessCases.openCase(tenantId, {
@@ -279,8 +287,8 @@ export class IdentityResolutionService {
         const merge: MergeForNotices = { mergeId, survivorPersonId: proposal.survivorPersonId, mergedPersonId: proposal.mergedPersonId, effectiveAt: now };
         if (this.delivery) executed = { merge, plan: await requestMergeNotices(this.delivery, tx, tenantId, merge) };
         const payload: PersonMergedV1Payload = { mergeId, survivorPersonId: proposal.survivorPersonId, mergedPersonId: proposal.mergedPersonId, effectiveAt: now.toISOString() };
-        await enqueueWorkflowEvent(tx, {
-          tenantId, eventType: EVENT_TYPES.PERSON_MERGED, correlationId: decisionId, dataClassification: 'personal',
+        await this.#events().enqueue(tx, {
+          tenantId, type: EVENT_TYPES.PERSON_MERGED, correlationId: decisionId, dataClassification: 'personal',
           payload: payload as unknown as Record<string, unknown>,
         });
         if (this.audit) {

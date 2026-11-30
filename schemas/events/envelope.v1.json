@@ -77,6 +77,15 @@
         "regulatory"
       ]
     },
+    "partitionKey": {
+      "type": "string",
+      "description": "The ordering key, for example the personId (ADR-038). Optional."
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The event's place in its partition key's order (ADR-038). Optional."
+    },
     "payload": {
       "description": "Event-specific payload. Validate against the schema identified by schemaRef."
     }

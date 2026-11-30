@@ -21,9 +21,9 @@ import {
 import { and, eq, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../audit/service.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 import type { FeatureFlagService } from './feature-flag-service.js';
-import { enqueueWorkflowEvent, type WorkflowEventOutbox } from './workflow-event-outbox.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -116,7 +116,7 @@ export class ReviewExecutionService {
   constructor(
     private readonly db: Db,
     private readonly audit: AuditService,
-    private readonly outbox: WorkflowEventOutbox,
+    private readonly outbox: EventOutbox,
     private readonly featureFlags: FeatureFlagService,
     private readonly settings: TemporalExecutionSettings,
     private readonly gateway: TemporalGateway | null,
@@ -220,9 +220,9 @@ export class ReviewExecutionService {
       }).returning({ id: workflowTasks.id });
       const taskId = taskRows[0]!.id;
 
-      const assignedEvent = await enqueueWorkflowEvent(tx, {
+      const assignedEvent = await this.outbox.enqueue(tx, {
         tenantId: input.tenantId,
-        eventType: EVENT_TYPES.WORKFLOW_TASK_ASSIGNED,
+        type: EVENT_TYPES.WORKFLOW_TASK_ASSIGNED,
         correlationId: workflowInstanceId,
         payload: {
           workflowInstanceId,

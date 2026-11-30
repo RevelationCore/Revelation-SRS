@@ -14,7 +14,7 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ReviewExecutionService, type TemporalGateway } from '../src/platform/platform-controls/review-execution-service.js';
-import { WorkflowEventOutbox } from '../src/platform/platform-controls/workflow-event-outbox.js';
+import { EventOutbox } from '../src/platform/integration-bus/event-outbox.js';
 import { AuditService } from '../src/platform/audit/service.js';
 import { FeatureFlagService } from '../src/platform/platform-controls/feature-flag-service.js';
 import type { IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
@@ -352,7 +352,7 @@ describe('recovery', () => {
     };
     const disconnectedBus = { isConnected: () => false } as unknown as IntegrationBusPublisher;
     const offline = new ReviewExecutionService(
-      ctx.db, new AuditService(ctx.db), new WorkflowEventOutbox(ctx.db, disconnectedBus), new FeatureFlagService(ctx.db),
+      ctx.db, new AuditService(ctx.db), new EventOutbox(ctx.db, disconnectedBus), new FeatureFlagService(ctx.db),
       { enabled: true, namespace: NAMESPACE, taskQueue: TASK_QUEUE, environmentCode: 'test', decisionWaitMs: 1_000 },
       unreachable,
     );
@@ -409,9 +409,9 @@ describe('recovery', () => {
   });
 
   it('saves workflow events while NATS is down', async () => {
-    const before = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM workflow_event_outbox WHERE published_at IS NULL`);
+    const before = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM event_outbox WHERE published_at IS NULL`);
     await startReview();
-    const after = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM workflow_event_outbox WHERE published_at IS NULL`);
+    const after = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM event_outbox WHERE published_at IS NULL`);
     expect(after.n).toBeGreaterThan(before.n);
     // The reconcile loop reports the same backlog, with its age (ADR-035 srs_outbox_*).
     const backlog = await ctx.app.workflowReconciler.outboxBacklog(ctx.tenantId);

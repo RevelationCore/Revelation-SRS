@@ -85,9 +85,13 @@ Temporal stay on Temporal.
 
 ## Step 4 — NATS unavailable
 
-Workflow events are saved in `workflow_event_outbox` and published by the
-reconciler when NATS returns. Consumers receive each event's stable `id` and
-must de-duplicate on it. No action is needed beyond restoring NATS.
+Workflow and identity events are saved in `event_outbox` (ADR-038) and
+published by the reconciler when NATS returns. Consumers receive each event's
+stable `id` and must de-duplicate on it. Events for one partition key (for
+example one student) go out in order: a row that keeps failing holds back only
+its own key, and its `last_error` says why. No action is needed beyond
+restoring NATS. Published rows are deleted after `EVENT_OUTBOX_RETENTION_DAYS`
+(default 7).
 
 ---
 

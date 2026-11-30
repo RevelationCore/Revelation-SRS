@@ -243,7 +243,7 @@ changes.
    gets `202 Accepted`; the decision is saved, and the reconciler delivers it
    when the worker is back.
 3. *Apply.* The worker applies the command, its audit trail and its events in
-   one transaction. Events go to `workflow_event_outbox` and are published
+   one transaction. Events go to `event_outbox` and are published
    to NATS from there, so a NATS outage no longer loses them.
 
 The worker is `apps/api/src/worker.ts`. It builds the same service graph as

@@ -36,5 +36,13 @@ export interface DomainEventEnvelope<TPayload = unknown> {
   /** Identifies the publishing service, e.g. "srs-core", "wellbeing-module". */
   readonly source: string;
   readonly dataClassification: DataClassification;
+  /**
+   * The ordering key (for example the personId) and the event's place in its
+   * order, from the event outbox (ADR-038). A consumer that applies state
+   * where order matters keeps the last sequence applied per key and ignores
+   * an older one. Absent on events not yet published through the outbox.
+   */
+  readonly partitionKey?: string;
+  readonly sequence?: number;
   readonly payload: TPayload;
 }

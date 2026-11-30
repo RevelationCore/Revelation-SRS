@@ -80,7 +80,7 @@ describe('merge execution (ADR-031 item 5)', () => {
     expect(redirect!.propagated_at).not.toBeNull();
 
     // srs.person.merged queued in the outbox, ids only.
-    const events = await rows<{ payload: Record<string, unknown>; data_classification: string }>(sql`SELECT payload, data_classification FROM workflow_event_outbox WHERE event_type = 'srs.person.merged' AND correlation_id = ${decisionId}`);
+    const events = await rows<{ payload: Record<string, unknown>; data_classification: string }>(sql`SELECT payload, data_classification FROM event_outbox WHERE event_type = 'srs.person.merged' AND correlation_id = ${decisionId}`);
     expect(events).toHaveLength(1);
     expect(events[0]!.data_classification).toBe('personal');
     expect(Object.keys(events[0]!.payload).sort()).toEqual(['effectiveAt', 'mergeId', 'mergedPersonId', 'survivorPersonId']);
@@ -254,7 +254,7 @@ describe('unmerge (ADR-031 item 10, BL-359)', () => {
     expect(await rows(sql`SELECT 1 FROM person_identifier_alias WHERE value = '1833333333333'`)).toEqual([]);
     expect((await call(registry, 'GET', `/students/${merged}/adjustments`)).statusCode).toBe(200);
 
-    const [event] = await rows<{ payload: { reallocatedToRestored: Record<string, string[]>; restoredPersonId: string } }>(sql`SELECT payload FROM workflow_event_outbox WHERE event_type = 'srs.person.unmerged' AND correlation_id = ${caseId}`);
+    const [event] = await rows<{ payload: { reallocatedToRestored: Record<string, string[]>; restoredPersonId: string } }>(sql`SELECT payload FROM event_outbox WHERE event_type = 'srs.person.unmerged' AND correlation_id = ${caseId}`);
     expect(event!.payload).toMatchObject({ restoredPersonId: merged, reallocatedToRestored: { enrolment: [laterEnrolment] } });
     expect((await rows<{ u: Date | null }>(sql`SELECT unmerged_at AS u FROM identity_merge WHERE id = ${mergeId}::uuid`))[0]!.u).not.toBeNull();
     // The decision reason stays on the case; the audit row points to it (BL-489).

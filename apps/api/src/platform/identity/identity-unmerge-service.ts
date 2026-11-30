@@ -19,7 +19,7 @@ import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
 import { requestPostUnmergeSnapshots, requestUnmergeNotices, type MergeNoticePlan, type UnmergeForNotices } from '../delivery/producers/merge-notices.js';
-import { enqueueWorkflowEvent } from '../platform-controls/workflow-event-outbox.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 import { postMergeRecords, reverseMoves, type PostMergeRecord } from './person-merge.js';
 
@@ -65,7 +65,15 @@ export class IdentityUnmergeService {
     private readonly businessCases: BusinessCaseService,
     private readonly audit?: AuditService,
     private readonly delivery?: DeliveryService,
+    /** The event outbox (ADR-038): srs.person.merged / unmerged are enqueued in the merge's transaction. */
+    private readonly events?: EventOutbox,
   ) {}
+
+  /** The merge event is part of the decision: refuse to decide without an outbox rather than drop it. */
+  #events(): EventOutbox {
+    if (!this.events) throw new Error('This service needs the event outbox to record identity merges');
+    return this.events;
+  }
 
   async openCase(tenantId: string, mergeId: string, actor: UnmergeActor): Promise<string> {
     const merge = await this.#merge(tenantId, mergeId);
@@ -163,8 +171,8 @@ export class IdentityUnmergeService {
         mergeId: merge.id, survivorPersonId: merge.survivorPersonId, restoredPersonId: merge.mergedPersonId,
         effectiveAt: now.toISOString(), reallocatedToRestored: reallocated,
       };
-      await enqueueWorkflowEvent(tx, {
-        tenantId, eventType: EVENT_TYPES.PERSON_UNMERGED, correlationId: kase.id, dataClassification: 'personal',
+      await this.#events().enqueue(tx, {
+        tenantId, type: EVENT_TYPES.PERSON_UNMERGED, correlationId: kase.id, dataClassification: 'personal',
         payload: payload as unknown as Record<string, unknown>,
       });
       const unmerge: UnmergeForNotices = { mergeId: merge.id, survivorPersonId: merge.survivorPersonId, restoredPersonId: merge.mergedPersonId, effectiveAt: now };

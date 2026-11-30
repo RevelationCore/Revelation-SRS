@@ -28,6 +28,7 @@ import { clockNow } from './platform/clock.js';
  * Environment: the API's variables, plus
  *   WORKER_HEALTH_PORT        (default 9466)
  *   RECONCILE_INTERVAL_MS     (default 15000; 0 disables the reconciler)
+ *   EVENT_OUTBOX_RETENTION_DAYS (default 7: published events are purged hourly after this, ADR-038)
  *   AUDIT_VERIFY_INTERVAL_MS  (default 86400000, daily; 0 disables audit chain
  *                              verification, BL-286. The first run is a minute after start)
  *   METRICS_PORT              (default 9464: the SRS metrics, ADR-035)
@@ -145,6 +146,18 @@ const verifyAudit = async (): Promise<void> => {
     verifyingAudit = false;
   }
 };
+// Published domain events leave the outbox after EVENT_OUTBOX_RETENTION_DAYS
+// (ADR-038): their payloads carry personal data, and the stream keeps its copy.
+const purgeOutbox = async (): Promise<void> => {
+  try {
+    const deleted = await app.eventOutbox.purge(config.eventOutboxRetentionDays);
+    if (deleted > 0) app.log.info({ deleted, retentionDays: config.eventOutboxRetentionDays }, 'Purged published events from the outbox');
+  } catch (err) {
+    app.log.warn({ err }, 'Event outbox purge failed');
+  }
+};
+const purgeTimer = setInterval(() => void purgeOutbox(), 3_600_000);
+
 const auditVerifyTimers = auditVerifyIntervalMs > 0
   ? [setTimeout(() => void verifyAudit(), 60_000), setInterval(() => void verifyAudit(), auditVerifyIntervalMs)]
   : [];
@@ -165,6 +178,7 @@ function shutdown(signal: NodeJS.Signals): void {
   app.log.info({ signal }, 'Draining Temporal worker');
   if (reconcileTimer) clearInterval(reconcileTimer);
   for (const t of auditVerifyTimers) clearTimeout(t);
+  clearInterval(purgeTimer);
   // Stops polling and waits for in-flight activities, up to the SDK's grace time.
   worker.shutdown();
 }
