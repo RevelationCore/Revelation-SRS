@@ -314,6 +314,7 @@ Full developer setup guide, including troubleshooting and monorepo commands: [do
 | [ADR-039](docs/decisions/ADR-039-governed-cases-stay-off-temporal-and-every-deadline-is-swept.md) | Governed cases and wellbeing state machines stay off Temporal (Stage 6b closed); every stored deadline is registered and swept by the worker |
 | [ADR-040](docs/decisions/ADR-040-processing-restrictions-enforced-where-data-leaves-or-an-outcome-takes-effect.md) | Processing restrictions enforced where data leaves or an outcome takes effect: connectors get person data only through per-target ledgers; statutory lines held, returns blocked until the DPO releases; Art. 19 notices from the ledgers; one automated-outcome gate |
 | [ADR-041](docs/decisions/ADR-041-staff-hear-of-case-deadlines-through-a-role-scoped-deadlines-queue.md) | Staff hear of case deadlines through a role-scoped Deadlines queue on the `case_deadline` rows, with a navigation count; no staff notification table or reminder tasks; amends ADR-039 decision 3 |
+| [ADR-042](docs/decisions/ADR-042-one-nats-identity-per-service-and-a-filtered-stream-for-each-connector.md) | One NATS identity per service with allow-list permissions; the VLE connector reads only `VLE_EVENTS`, a stream sourced from `SRS_EVENTS` with its allowed subjects; decides ADR-040 decision 1.8 |
 
 ---
 
