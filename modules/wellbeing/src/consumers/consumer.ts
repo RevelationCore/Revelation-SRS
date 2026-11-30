@@ -14,7 +14,7 @@ import type { DomainEventEnvelope } from '@revelation-srs/domain';
 import { EVENT_TYPES } from '@revelation-srs/domain';
 import type { ConsumerMessages, JetStreamClient, JetStreamManager, NatsConnection } from 'nats';
 import { AckPolicy, connect, DeliverPolicy, JSONCodec, ReplayPolicy } from 'nats';
-import { natsConnectOptions } from '@revelation-srs/auth';
+import { NATS_INBOX_PREFIX, natsConnectOptions } from '@revelation-srs/auth';
 import type { Logger } from 'pino';
 import { recordEventConsumed } from '@revelation-srs/telemetry/metrics';
 
@@ -78,7 +78,7 @@ export class WellbeingEventConsumer {
   ) {}
 
   async connect(): Promise<void> {
-    this.nc = await connect(natsConnectOptions(this.natsUrl));
+    this.nc = await connect(natsConnectOptions(this.natsUrl, process.env, { inboxPrefix: NATS_INBOX_PREFIX.wellbeing }));
     this.log.info({ natsUrl: this.natsUrl }, 'Wellbeing NATS consumer connected');
     await this.ensureConsumer(this.nc);
   }

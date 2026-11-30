@@ -4,7 +4,7 @@ import { context, propagation } from '@opentelemetry/api';
 import type { DomainEventEnvelope, DataClassification } from '@revelation-srs/domain';
 import type { JetStreamClient, NatsConnection, MsgHdrs, StreamConfig } from 'nats';
 import { connect, JSONCodec, headers as natsHeaders, nanos, StorageType } from 'nats';
-import { natsConnectOptions } from '@revelation-srs/auth';
+import { NATS_INBOX_PREFIX, natsConnectOptions } from '@revelation-srs/auth';
 import { recordEventPublished } from '@revelation-srs/telemetry/metrics';
 
 import { clockNow } from '../clock.js';
@@ -88,7 +88,7 @@ export class IntegrationBusPublisher {
   }
 
   async connect(): Promise<void> {
-    this.nc = await connect(natsConnectOptions(this.natsUrl));
+    this.nc = await connect(natsConnectOptions(this.natsUrl, process.env, { inboxPrefix: NATS_INBOX_PREFIX.core }));
     this.js = this.nc.jetstream();
     await this.ensureStream();
   }

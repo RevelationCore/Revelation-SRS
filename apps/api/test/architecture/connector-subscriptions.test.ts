@@ -134,3 +134,35 @@ describe('connector subscriptions (ADR-040, BL-596)', () => {
     expect(problems).toEqual([]);
   });
 });
+
+/**
+ * ADR-042 Guard 3 (BL-605): the broker enforces the audience. The VLE
+ * connector reads only VLE_EVENTS, which holds exactly its subjects, sourced
+ * from SRS_EVENTS; and every service connects with its own inbox prefix.
+ */
+describe('the VLE connector\'s stream, and each service\'s inbox (ADR-042)', () => {
+  it('VLE_EVENTS has no subjects of its own and sources exactly VLE_SUBSCRIBED_SUBJECTS from SRS_EVENTS', async () => {
+    const { VLE_SUBSCRIBED_SUBJECTS } = await import('../../../../adapters/vle/src/consumers/handlers.js');
+    const stream = JSON.parse(await readFile(join(REPO, 'infra/k8s/base/nats/vle-events.json'), 'utf8')) as {
+      subjects: string[]; sources: Array<{ name: string; subject_transforms: Array<{ src: string; dest: string }> }>;
+    };
+    expect(stream.subjects).toEqual([]);
+    expect(stream.sources.map((s) => s.name)).toEqual(['SRS_EVENTS']);
+    const transforms = stream.sources[0]!.subject_transforms;
+    for (const t of transforms) expect(t.dest).toBe(t.src);
+    expect(transforms.map((t) => t.src).sort()).toEqual([...VLE_SUBSCRIBED_SUBJECTS].sort());
+  });
+
+  it('every service connects to NATS with its own inbox prefix', async () => {
+    const expected: Record<string, string> = {
+      'apps/api/src/platform/integration-bus/publisher.ts': 'NATS_INBOX_PREFIX.core',
+      'modules/wellbeing/src/consumers/consumer.ts': 'NATS_INBOX_PREFIX.wellbeing',
+      'modules/attendance/src/consumers/consumer.ts': 'NATS_INBOX_PREFIX.attendance',
+      'adapters/vle/src/consumers/vle-event-consumer.ts': 'NATS_INBOX_PREFIX.vle',
+    };
+    for (const [file, prefix] of Object.entries(expected)) {
+      const text = await readFile(join(REPO, file), 'utf8');
+      expect(text, file).toContain(`inboxPrefix: ${prefix}`);
+    }
+  });
+});

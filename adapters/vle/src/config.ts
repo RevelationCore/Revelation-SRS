@@ -29,6 +29,8 @@ export interface Config {
   /** The egress proxy listener for calls to the VLE (ADR-036): http://srs-egress-proxy:3130. Required in production. */
   egressProxyUrl:            string | undefined;
   natsUrl:                   string;
+  /** The stream the connector reads (ADR-042): VLE_EVENTS, sourced with only its subjects. */
+  vleEventStream:            string;
   tenantId:                  string;
   integrationRegistrationId: string;
   srsClient:                 VleSrsClientConfig;
@@ -136,6 +138,7 @@ export function loadConfig(): Config {
     srsApiUrl:               process.env['SRS_API_URL'] ?? 'http://localhost:3000',
     egressProxyUrl:          process.env['SRS_EGRESS_PROXY_URL'] || undefined,
     natsUrl:                 process.env['NATS_URL'] ?? 'nats://localhost:4222',
+    vleEventStream:          streamName(process.env['VLE_EVENT_STREAM'] ?? 'VLE_EVENTS'),
     tenantId:                  requiredUuid('TENANT_ID'),
     integrationRegistrationId: requiredUuid('INTEGRATION_REGISTRATION_ID'),
     srsClient:                 loadVleSrsClientConfig(process.env['NODE_ENV'] ?? 'development'),
@@ -144,4 +147,10 @@ export function loadConfig(): Config {
     retryMaxAttempts:        optionalInt('RETRY_MAX_ATTEMPTS', 5),
     retryBackoffMs:          optionalInt('RETRY_BACKOFF_MS', 500),
   };
+}
+
+/** A JetStream stream name (ADR-042). */
+function streamName(value: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error(`VLE_EVENT_STREAM '${value}' is not a stream name`);
+  return value;
 }

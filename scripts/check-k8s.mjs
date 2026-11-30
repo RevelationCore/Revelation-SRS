@@ -486,6 +486,47 @@ for (const target of targets) {
       }
     }
   }
+  // ADR-042 (BL-605): one NATS identity per service, allow-lists only, a
+  // separate system account, keys mapped both ways, a seed path per service,
+  // and the VLE connector's stream declared from its mounted file.
+  {
+    const natsCm = docs.find((x) => x.kind === 'ConfigMap' && x.metadata.name === 'srs-nats-config');
+    const conf = natsCm?.data?.['nats.conf'] ?? '';
+    if (natsCm) {
+      const nkeyVars = [...conf.matchAll(/nkey:\s*\$([A-Z0-9_]+)/g)].map((m) => m[1]);
+      const userLines = [...conf.matchAll(/\{\s*nkey:[^\n]*/g)].map((m) => m[0]);
+      for (const u of userLines) if (!/permissions:/.test(u)) errors.push(`${target}: a NATS user has no permissions (${u.trim().slice(0, 60)}) (ADR-042)`);
+      for (const bad of ['">"', '"$JS.API.>"', '"_INBOX.>"']) if (conf.includes(bad)) errors.push(`${target}: nats.conf grants ${bad}; grant only the subjects a service uses (ADR-042)`);
+      const sys = /system_account:\s*(\w+)/.exec(conf)?.[1];
+      const sysBlock = sys ? new RegExp(`\\b${sys}\\s*:?\\s*\\{([^{}]*)\\}`).exec(conf)?.[1] ?? null : null;
+      if (!sys || sysBlock === null || /jetstream|users/.test(sysBlock)) errors.push(`${target}: system_account must be a separate account with no users and no JetStream (ADR-042)`);
+      if (/\blog_time\b/.test(conf)) errors.push(`${target}: nats.conf uses log_time, which nats-server rejects; it is logtime (BL-616)`);
+      const sts = docs.find((x) => x.kind === 'StatefulSet' && x.metadata.name === 'srs-nats');
+      const envNames = (sts?.spec.template.spec.containers.find((c) => c.name === 'nats')?.env ?? []).map((e) => e.name);
+      for (const v of nkeyVars) if (!envNames.includes(v)) errors.push(`${target}: nats.conf names $${v} but the srs-nats StatefulSet does not set it`);
+      for (const e of envNames) if (/^SRS_NATS_.*_PUBLIC$/.test(e) && !nkeyVars.includes(e)) errors.push(`${target}: srs-nats sets ${e} but nats.conf has no user for it`);
+    }
+    // Each service reads only its own NATS seed path.
+    const seedPaths = new Map();
+    for (const d of docs.filter((x) => x.kind === 'Deployment')) {
+      const path = d.spec.template.metadata?.annotations?.['vault.hashicorp.com/agent-inject-secret-nats'];
+      if (!path) continue;
+      if (!/^kv\/data\/srs\/nats\/[a-z-]+$/.test(path)) errors.push(`${target}: ${d.metadata.name} reads the shared NATS seed ${path}; each service has its own path (ADR-042)`);
+      if (seedPaths.has(path)) errors.push(`${target}: ${d.metadata.name} and ${seedPaths.get(path)} read the same NATS seed ${path}`);
+      seedPaths.set(path, d.metadata.name);
+    }
+    const policies = docs.find((x) => x.kind === 'ConfigMap' && x.metadata.name === 'srs-openbao-policies');
+    for (const [name, hcl] of Object.entries(policies?.data ?? {})) {
+      const natsPaths = [...String(hcl).matchAll(/path "(kv\/data\/srs\/nats[^"]*)"/g)].map((m) => m[1]);
+      if (natsPaths.length > 1 || natsPaths.some((p) => p === 'kv/data/srs/nats')) errors.push(`${target}: OpenBao ${name} grants ${natsPaths.join(', ')}; a policy reads one service's NATS seed only (ADR-042)`);
+    }
+    const streamsJob = docs.find((x) => x.kind === 'Job' && x.metadata.name === 'srs-nats-streams');
+    if (streamsJob) {
+      const script = streamsJob.spec.template.spec.containers[0].args?.join('\n') ?? '';
+      const mounted = (streamsJob.spec.template.spec.volumes ?? []).some((v) => /^srs-nats-streams/.test(v.configMap?.name ?? ''));
+      if (!/stream (add|edit) VLE_EVENTS --config \/tmp\/vle-events\.json/.test(script) || !mounted) errors.push(`${target}: srs-nats-streams must declare VLE_EVENTS from the mounted srs-nats-streams ConfigMap (ADR-042)`);
+    }
+  }
   // ADR-038 decision 6 (BL-573): the stream job and the app agree on SRS_EVENTS.
   // The duplicate window outlasts the relay's 5-minute backoff cap; the maximum
   // age is the app's EVENT_STREAM_MAX_AGE_DAYS (default 30), or the two would

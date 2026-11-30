@@ -20,20 +20,57 @@ data:
       max_file_store: 10GB
     }
 
+    # ADR-042: one identity per service, each with an allow-list; anything not
+    # allowed is denied. Each service has its own inbox prefix, so no service
+    # can read another's replies.
+    CORE = {
+      publish: { allow: ["srs.>", "$JS.API.INFO",
+                         "$JS.API.STREAM.INFO.SRS_EVENTS", "$JS.API.STREAM.CREATE.SRS_EVENTS", "$JS.API.STREAM.UPDATE.SRS_EVENTS"] }
+      subscribe: { allow: ["_INBOX_core.>"] }
+    }
+
     accounts {
       SRS {
         jetstream: enabled
         users: [
-          { nkey: $SRS_NKEY_PUBLIC }
+          { nkey: $SRS_NATS_API_PUBLIC,    permissions: $CORE }
+          { nkey: $SRS_NATS_WORKER_PUBLIC, permissions: $CORE }
+          { nkey: $SRS_NATS_WELLBEING_PUBLIC, permissions: {
+              publish: { allow: ["$JS.API.INFO", "$JS.API.STREAM.INFO.SRS_EVENTS",
+                                 "$JS.API.CONSUMER.DURABLE.CREATE.SRS_EVENTS.wellbeing-context-consumer",
+                                 "$JS.API.CONSUMER.INFO.SRS_EVENTS.wellbeing-context-consumer",
+                                 "$JS.API.CONSUMER.MSG.NEXT.SRS_EVENTS.wellbeing-context-consumer",
+                                 "$JS.ACK.SRS_EVENTS.wellbeing-context-consumer.>"] }
+              subscribe: { allow: ["_INBOX_wellbeing.>"] } } }
+          { nkey: $SRS_NATS_ATTENDANCE_PUBLIC, permissions: {
+              publish: { allow: ["$JS.API.INFO", "$JS.API.STREAM.INFO.SRS_EVENTS",
+                                 "$JS.API.CONSUMER.DURABLE.CREATE.SRS_EVENTS.attendance-context-consumer",
+                                 "$JS.API.CONSUMER.INFO.SRS_EVENTS.attendance-context-consumer",
+                                 "$JS.API.CONSUMER.MSG.NEXT.SRS_EVENTS.attendance-context-consumer",
+                                 "$JS.ACK.SRS_EVENTS.attendance-context-consumer.>"] }
+              subscribe: { allow: ["_INBOX_attendance.>"] } } }
+          { nkey: $SRS_NATS_VLE_PUBLIC, permissions: {
+              publish: { allow: ["$JS.API.INFO", "$JS.API.STREAM.INFO.VLE_EVENTS",
+                                 "$JS.API.CONSUMER.DURABLE.CREATE.VLE_EVENTS.*",
+                                 "$JS.API.CONSUMER.INFO.VLE_EVENTS.*",
+                                 "$JS.API.CONSUMER.MSG.NEXT.VLE_EVENTS.*",
+                                 "$JS.ACK.VLE_EVENTS.>"] }
+              subscribe: { allow: ["_INBOX_vle.>"] } } }
+          { nkey: $SRS_NATS_STREAMS_PUBLIC, permissions: {
+              publish: { allow: ["$JS.API.INFO",
+                                 "$JS.API.STREAM.INFO.SRS_EVENTS", "$JS.API.STREAM.CREATE.SRS_EVENTS", "$JS.API.STREAM.UPDATE.SRS_EVENTS",
+                                 "$JS.API.STREAM.INFO.VLE_EVENTS", "$JS.API.STREAM.CREATE.VLE_EVENTS", "$JS.API.STREAM.UPDATE.VLE_EVENTS"] }
+              subscribe: { allow: ["_INBOX_streams.>"] } } }
         ]
       }
+      # No users and no JetStream: nats-server refuses JetStream on the system account.
+      SYS: {}
     }
 
-    system_account: SRS
-
+    system_account: SYS
     no_auth_user: ""
 
-    log_time: true
+    logtime: true
     debug: false
     trace: false
 
@@ -129,12 +166,38 @@ spec:
           args:
             - -c
             - /etc/nats/nats.conf
+          # ADR-042: one nkey user per service; infra/scripts/provision-nats-identities.mjs makes them.
           env:
-            - name: SRS_NKEY_PUBLIC
+            - name: SRS_NATS_API_PUBLIC
               valueFrom:
                 secretKeyRef:
                   name: srs-nats-nkey
-                  key: public
+                  key: api-public
+            - name: SRS_NATS_WORKER_PUBLIC
+              valueFrom:
+                secretKeyRef:
+                  name: srs-nats-nkey
+                  key: worker-public
+            - name: SRS_NATS_WELLBEING_PUBLIC
+              valueFrom:
+                secretKeyRef:
+                  name: srs-nats-nkey
+                  key: wellbeing-public
+            - name: SRS_NATS_ATTENDANCE_PUBLIC
+              valueFrom:
+                secretKeyRef:
+                  name: srs-nats-nkey
+                  key: attendance-public
+            - name: SRS_NATS_VLE_PUBLIC
+              valueFrom:
+                secretKeyRef:
+                  name: srs-nats-nkey
+                  key: vle-public
+            - name: SRS_NATS_STREAMS_PUBLIC
+              valueFrom:
+                secretKeyRef:
+                  name: srs-nats-nkey
+                  key: streams-public
           resources:
             requests:
               cpu: 100m
@@ -246,7 +309,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: srs-nats-nkey
-                  key: seed
+                  key: streams-seed
           command: ["/bin/sh", "-c"]
           args:
             - |
@@ -255,13 +318,26 @@ spec:
               # 5-minute backoff; --max-age matches the app's EVENT_STREAM_MAX_AGE_DAYS
               # (default 30). The app sets the same on connect; check:k8s keeps them equal.
               printf '%s' "$NKEY_SEED" > /tmp/nkey && chmod 600 /tmp/nkey
+              OPTS="--server $NATS_URL --nkey /tmp/nkey --inbox-prefix _INBOX_streams"
               SETTINGS="--subjects srs.> --storage file --replicas $STREAM_REPLICAS --retention limits --max-age 30d --max-bytes 8GB --discard old --dupe-window 10m"
-              if nats --server "$NATS_URL" --nkey /tmp/nkey stream info SRS_EVENTS >/dev/null 2>&1; then
-                nats --server "$NATS_URL" --nkey /tmp/nkey stream edit SRS_EVENTS $SETTINGS --force
+              if nats $OPTS stream info SRS_EVENTS >/dev/null 2>&1; then
+                nats $OPTS stream edit SRS_EVENTS $SETTINGS --force
               else
-                nats --server "$NATS_URL" --nkey /tmp/nkey stream add SRS_EVENTS $SETTINGS --defaults
+                nats $OPTS stream add SRS_EVENTS $SETTINGS --defaults
               fi
-              nats --server "$NATS_URL" --nkey /tmp/nkey stream info SRS_EVENTS --json | head -c 400
+              nats $OPTS stream info SRS_EVENTS --json | head -c 400
+              # ADR-042: the VLE connector's stream, sourcing only its subjects.
+              jq --argjson r "$STREAM_REPLICAS" '.num_replicas = $r' /etc/nats-streams/vle-events.json > /tmp/vle-events.json
+              if nats $OPTS stream info VLE_EVENTS >/dev/null 2>&1; then
+                nats $OPTS stream edit VLE_EVENTS --config /tmp/vle-events.json --force
+              else
+                nats $OPTS stream add VLE_EVENTS --config /tmp/vle-events.json
+              fi
+              nats $OPTS stream info VLE_EVENTS --json | head -c 400
+          volumeMounts:
+            - name: streams
+              mountPath: /etc/nats-streams
+              readOnly: true
           resources:
             requests:
               cpu: 10m
@@ -274,3 +350,7 @@ spec:
             readOnlyRootFilesystem: false
             capabilities:
               drop: [ALL]
+      volumes:
+        - name: streams
+          configMap:
+            name: srs-nats-streams

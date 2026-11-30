@@ -135,23 +135,32 @@ describe('Stage 3 — Event ledger repository', () => {
   });
 
   it('1.6 getLastStreamSeq returns null when no events exist', async () => {
-    const result = await getLastStreamSeq(ctx.db, TENANT);
+    const result = await getLastStreamSeq(ctx.db, TENANT, 'VLE_EVENTS');
     expect(result).toBeNull();
   });
 
   it('1.7 getLastStreamSeq returns the highest processed streamSeq', async () => {
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(10) });
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(25) });
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(18) });
-    const result = await getLastStreamSeq(ctx.db, TENANT);
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(10), streamName: 'VLE_EVENTS' });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(25), streamName: 'VLE_EVENTS' });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(18), streamName: 'VLE_EVENTS' });
+    const result = await getLastStreamSeq(ctx.db, TENANT, 'VLE_EVENTS');
     expect(result).toBe(BigInt(25));
   });
 
   it('1.8 getLastStreamSeq ignores failed rows', async () => {
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(5) });
-    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'failed',    streamSeq: BigInt(99) });
-    const result = await getLastStreamSeq(ctx.db, TENANT);
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(5), streamName: 'VLE_EVENTS' });
+    await writeLedger(ctx.db, { tenantId: TENANT, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'failed',    streamSeq: BigInt(99), streamName: 'VLE_EVENTS' });
+    const result = await getLastStreamSeq(ctx.db, TENANT, 'VLE_EVENTS');
     expect(result).toBe(BigInt(5));
+  });
+
+  it('1.9 getLastStreamSeq reads only the named stream; SRS_EVENTS sequence numbers and unnamed rows are ignored', async () => {
+    const tenant = randomUUID();
+    await writeLedger(ctx.db, { tenantId: tenant, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(900) });
+    await writeLedger(ctx.db, { tenantId: tenant, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(800), streamName: 'SRS_EVENTS' });
+    expect(await getLastStreamSeq(ctx.db, tenant, 'VLE_EVENTS')).toBeNull();
+    await writeLedger(ctx.db, { tenantId: tenant, eventId: randomUUID(), subject: 'srs.catalogue.module-updated', statusCode: 'processed', streamSeq: BigInt(3), streamName: 'VLE_EVENTS' });
+    expect(await getLastStreamSeq(ctx.db, tenant, 'VLE_EVENTS')).toBe(BigInt(3));
   });
 });
 
@@ -475,7 +484,7 @@ describe('Stage 3 — Replay checkpoint', () => {
     await consumer.dispatch(makeEnvelope({ tenantId: TENANT }), BigInt(200));
     await consumer.dispatch(makeEnvelope({ tenantId: TENANT }), BigInt(150));
 
-    const checkpoint = await getLastStreamSeq(ctx.db, TENANT);
+    const checkpoint = await getLastStreamSeq(ctx.db, TENANT, 'VLE_EVENTS');
     expect(checkpoint).toBe(BigInt(200));
   });
 
@@ -492,7 +501,7 @@ describe('Stage 3 — Replay checkpoint', () => {
     await consumer.dispatch(envA, BigInt(10));
     await consumer.dispatch(envB, BigInt(20));
 
-    const checkpoint = await getLastStreamSeq(ctx.db, TENANT);
+    const checkpoint = await getLastStreamSeq(ctx.db, TENANT, 'VLE_EVENTS');
     expect(checkpoint).toBe(BigInt(20));
 
     const rows = await ctx.db.select().from(eventLedger).where(eq(eventLedger.tenantId, TENANT));

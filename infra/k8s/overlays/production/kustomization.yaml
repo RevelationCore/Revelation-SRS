@@ -7,8 +7,10 @@ kind: Kustomization
 #
 # Prerequisites:
 #   1. OpenBao initialised and policies applied (infra/scripts/apply-openbao-policies.sh)
-#   2. srs-nats-nkey Secret created with keys public and seed (kubectl create secret generic srs-nats-nkey ...);
-#      the srs-nats-streams Job declares SRS_EVENTS with it
+#   2. The six NATS identities (ADR-042): node infra/scripts/provision-nats-identities.mjs prints the
+#      kubectl command for the srs-nats-nkey Secret (six public keys and streams-seed) and the bao
+#      commands for each service's seed (kv/srs/nats/<service>); the srs-nats-streams Job declares
+#      SRS_EVENTS and VLE_EVENTS with the streams identity
 #   3. srs-grafana-secret created
 #   4. cert-manager installed with letsencrypt-prod ClusterIssuer configured
 #   5. ingress-nginx installed

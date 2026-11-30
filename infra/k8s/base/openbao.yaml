@@ -29,7 +29,8 @@
 #        bao secrets enable -path=kv kv-v2
 #   6. Write secrets:
 #        bao kv put kv/srs/keycloak client_secret=<value>
-#        bao kv put kv/srs/nats nkey_seed=<value>
+#        node infra/scripts/provision-nats-identities.mjs prints the six NATS identities (ADR-042):
+#        bao kv put kv/srs/nats/<api|worker|wellbeing|attendance|vle-adapter> nkey_seed=<value>
 #        bao kv put kv/srs/temporal-db username=temporal password=<value>
 #        bao kv put kv/srs/vle-adapter api_key=<value>
 #   7. Apply policies and roles (see ConfigMap below).
@@ -49,7 +50,7 @@ data:
     path "database/creds/srs-api" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/api" {
       capabilities = ["read"]
     }
     # BL-184: the key for the public verification IP hash.
@@ -61,7 +62,7 @@ data:
     path "database/creds/srs-worker" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/worker" {
       capabilities = ["read"]
     }
 
@@ -69,7 +70,7 @@ data:
     path "database/creds/srs-wellbeing" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/wellbeing" {
       capabilities = ["read"]
     }
     # ADR-029: the key for the hand-offs' client assertions.
@@ -81,7 +82,7 @@ data:
     path "database/creds/srs-attendance" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/attendance" {
       capabilities = ["read"]
     }
 
@@ -89,7 +90,7 @@ data:
     path "database/creds/srs-adapter" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/vle-adapter" {
       capabilities = ["read"]
     }
     path "kv/data/srs/vle-adapter" {

@@ -44,6 +44,26 @@ services:
       timeout:  5s
       retries:  10
 
+  # ADR-042: the VLE connector reads VLE_EVENTS, sourced from SRS_EVENTS with
+  # only its subjects; declared from the same file as the srs-nats-streams Job.
+  # Development NATS is unauthenticated. The source waits for SRS_EVENTS, which
+  # the API creates when it connects.
+  nats-streams:
+    image: natsio/nats-box:0.14.5
+    container_name: srs-nats-streams
+    restart: "no"
+    depends_on:
+      nats:
+        condition: service_healthy
+    volumes:
+      - ../k8s/base/nats/vle-events.json:/etc/nats-streams/vle-events.json:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        nats --server nats://nats:4222 stream info VLE_EVENTS >/dev/null 2>&1
+        && nats --server nats://nats:4222 stream edit VLE_EVENTS --config /etc/nats-streams/vle-events.json --force
+        || nats --server nats://nats:4222 stream add VLE_EVENTS --config /etc/nats-streams/vle-events.json
+
   # The same exporter the Kubernetes NATS pods run as a sidecar (ADR-035), so
   # the JetStream consumer-lag metric exists locally too.
   nats-exporter:

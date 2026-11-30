@@ -21,6 +21,10 @@ resources:
 
 # Alert rules and routing (ADR-035): one source, also mounted by compose.
 configMapGenerator:
+  # ADR-042: the VLE connector's stream, declared by the srs-nats-streams Job.
+  - name: srs-nats-streams
+    files:
+      - nats/vle-events.json
   - name: srs-prometheus-rules
     files:
       - observability/rules/prometheus/srs.yml

@@ -9,9 +9,20 @@ import { nkeyAuthenticator, type ConnectionOptions } from 'nats';
  * Services call this rather than building connect() options themselves
  * (enforced by lint), so none can forget the credentials.
  */
-export function natsConnectOptions(servers: string, env: NodeJS.ProcessEnv = process.env): ConnectionOptions {
+/**
+ * Each service's inbox prefix (ADR-042): the broker lets a service subscribe
+ * only under its own, so no service can read another's replies (which carry
+ * pulled event data). srs-api and srs-worker share core: they run the same
+ * publisher, and their replies are publish acknowledgements.
+ */
+export const NATS_INBOX_PREFIX = {
+  core: '_INBOX_core', wellbeing: '_INBOX_wellbeing', attendance: '_INBOX_attendance', vle: '_INBOX_vle',
+} as const;
+export type NatsInboxPrefix = (typeof NATS_INBOX_PREFIX)[keyof typeof NATS_INBOX_PREFIX];
+
+export function natsConnectOptions(servers: string, env: NodeJS.ProcessEnv, opts: { inboxPrefix: NatsInboxPrefix }): ConnectionOptions {
   const seed = env['NATS_NKEY_SEED']?.trim();
-  return { servers, ...(seed ? { authenticator: nkeyAuthenticator(new TextEncoder().encode(seed)) } : {}) };
+  return { servers, inboxPrefix: opts.inboxPrefix, ...(seed ? { authenticator: nkeyAuthenticator(new TextEncoder().encode(seed)) } : {}) };
 }
 
 /**

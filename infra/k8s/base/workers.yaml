@@ -35,9 +35,9 @@ spec:
           {{- with secret "database/creds/srs-worker" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/worker"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/worker" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
         prometheus.io/scrape: "true"
@@ -211,9 +211,9 @@ spec:
           {{- with secret "database/creds/srs-adapter" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/vle-adapter"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/vle-adapter" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
         vault.hashicorp.com/agent-inject-secret-vle: "kv/data/srs/vle-adapter"
@@ -395,9 +395,9 @@ spec:
           {{- with secret "database/creds/srs-wellbeing" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/wellbeing"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/wellbeing" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
         # ADR-029: the private key the wellbeing service signs its client
@@ -571,9 +571,9 @@ spec:
           {{- with secret "database/creds/srs-attendance" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/attendance"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/attendance" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
     spec:

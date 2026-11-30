@@ -39,9 +39,9 @@ spec:
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
         # Injects NATS NKey credentials
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/api"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/api" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
         # BL-184: the secret key for the public verification IP hash

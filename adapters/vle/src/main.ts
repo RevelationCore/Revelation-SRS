@@ -38,6 +38,7 @@ async function main(): Promise<void> {
       srsAckClient,
       platformDriver: app.platformDriver,
       maxAttempts:    config.retryMaxAttempts,
+      streamName:     config.vleEventStream,
     });
     await consumer.connect();
     await consumer.start();

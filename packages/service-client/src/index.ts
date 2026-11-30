@@ -6,7 +6,7 @@ export {
   EgressDeniedError,
   externalFetch,
 } from './external-fetch.js';
-export { assertNatsCredentials, natsConnectOptions } from './nats.js';
+export { assertNatsCredentials, NATS_INBOX_PREFIX, natsConnectOptions, type NatsInboxPrefix } from './nats.js';
 export { createClientAssertion, keycloakKeyId, type ClientAssertionInput } from './client-assertion.js';
 export {
   callCoreAsService,
