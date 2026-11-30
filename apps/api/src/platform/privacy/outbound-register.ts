@@ -36,19 +36,24 @@ export const ADJUSTMENT_TARGET_FLOWS: Readonly<Record<string, string>> = { vle: 
 const DELIVERY = 'delivery/delivery-service.ts';
 const HELD = 'restriction-enforcement.int.test.ts';
 
-/** Delivery flows whose items are not about one person, so the per-person hold does not reach them. */
-const DELIVERY_NOT_YET: Readonly<Record<string, string>> = {
-  'F-SIS-SETS-01': 'BL-601', // survey rosters list student numbers in one per-offering item
-  'F-SIS-EST-01':  'BL-601', // occupancy aggregates, not yet small-cell suppressed
-  'F-SIS-CM-01':   'BL-601', // curriculum counts, not yet small-cell suppressed
+/**
+ * Delivery flows whose items are not about one person, so the per-person
+ * hold does not reach them; each guards itself (ADR-040 2.3-2.4, BL-601):
+ * the survey roster leaves restricted people out, and the occupancy and
+ * curriculum counts suppress small cells.
+ */
+const DELIVERY_EXTRACT_TESTS: Readonly<Record<string, string>> = {
+  'F-SIS-SETS-01': 'delivery-producers.int.test.ts',
+  'F-SIS-EST-01':  'delivery-producers.int.test.ts',
+  'F-SIS-CM-01':   'delivery-producers.int.test.ts',
 };
 
 const RULE_FAMILIES = ['selection', 'assessment', 'progression', 'award', 'adjustments', 'engagement', 'regulatory'] as const;
 
 export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
   ...DELIVERY_FLOWS.map((f): OutboundMechanism => {
-    const backlog = DELIVERY_NOT_YET[f.flowCode];
-    if (backlog) return { flowCode: f.flowCode, name: f.name, files: [DELIVERY], status: 'not-yet-guarded', backlog };
+    const extractTest = DELIVERY_EXTRACT_TESTS[f.flowCode];
+    if (extractTest) return { flowCode: f.flowCode, name: f.name, files: [DELIVERY, 'delivery/producers/extracts.ts'], status: 'guarded', test: extractTest };
     return {
       flowCode: f.flowCode, name: f.name, files: [DELIVERY], status: 'guarded',
       test: f.flowCode === 'F-SIS-VLE-01' ? 'restriction-connectors.int.test.ts' : HELD,
@@ -84,7 +89,7 @@ export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
   },
   {
     flowCode: 'F-SIS-OFS-01', name: 'OfS regulatory extracts (aggregates)',
-    files: ['regulatory/ofs-service.ts'], status: 'not-yet-guarded', backlog: 'BL-601',
+    files: ['regulatory/ofs-service.ts'], status: 'guarded', test: 'regulatory-ofs-foi.int.test.ts',
   },
   {
     flowCode: 'F-SIS-CRIS-01', name: 'PGR profile and milestones to the research information system',

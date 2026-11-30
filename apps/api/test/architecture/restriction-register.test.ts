@@ -24,7 +24,6 @@ const PLATFORM = join(REPO, 'apps/api/src/platform');
  * remove its codes here and mark them guarded in the register.
  */
 const NOT_YET_GUARDED_ALLOWED: Readonly<Record<string, string>> = {
-  'F-SIS-SETS-01': 'BL-601', 'F-SIS-EST-01': 'BL-601', 'F-SIS-CM-01': 'BL-601', 'F-SIS-OFS-01': 'BL-601',
   'rules:selection': 'BL-603', 'rules:assessment': 'BL-603', 'rules:progression': 'BL-603', 'rules:award': 'BL-603',
   'rules:adjustments': 'BL-603', 'rules:engagement': 'BL-603', 'rules:regulatory': 'BL-603',
 };
@@ -113,8 +112,8 @@ describe('the outbound register (ADR-040 Guard 2, BL-604)', () => {
 
   it('every file the register names does send data out, so the register is not stale', async () => {
     // The ledger dispatcher publishes for every delivery flow, and these
-    // build aggregates or collections without recording an exchange.
-    const exempt = new Set(['delivery/delivery-service.ts', 'regulatory/regulatory-collection-service.ts', 'regulatory/ofs-service.ts']);
+    // build aggregates, extracts or collections without recording an exchange.
+    const exempt = new Set(['delivery/delivery-service.ts', 'delivery/producers/extracts.ts', 'regulatory/regulatory-collection-service.ts', 'regulatory/ofs-service.ts']);
     const stale: string[] = [];
     for (const f of new Set(OUTBOUND_REGISTER.flatMap((m) => m.files))) {
       if (!exempt.has(f) && !sendsOut(await readFile(join(PLATFORM, f), 'utf8'))) stale.push(f);

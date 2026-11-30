@@ -25,6 +25,7 @@ import type { ReviewActivitiesService } from '../platform-controls/review-activi
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
+import { minimumCellSize, suppressCount, suppressRate } from '../privacy/aggregates.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 type OfsExtractTypeCode = 'b3-student-outcomes' | 'access-participation-progress';
@@ -120,27 +121,23 @@ export class OfsService {
     const now = clockNow();
     const metrics = await this.#loadB3Metrics(tenantId, academicYear);
     const total = toNumber(metrics.total_enrolments);
+    // Small cells are suppressed, so no figure singles a person out (ADR-040 2.3, BL-601).
+    const minimum = await minimumCellSize(this.db, tenantId);
+    const measure = (count: number) => ({
+      denominator: suppressCount(total, minimum),
+      numerator: total < minimum ? null : suppressCount(count, minimum),
+      rate: suppressRate(rate(count, total), total, minimum),
+    });
     const payload = {
       extractTypeCode: 'b3-student-outcomes',
       academicYear,
       generatedAt: now.toISOString(),
       metrics: {
-        continuation: {
-          denominator: total,
-          numerator: toNumber(metrics.continuation_count),
-          rate: rate(toNumber(metrics.continuation_count), total),
-        },
-        completion: {
-          denominator: total,
-          numerator: toNumber(metrics.completion_count),
-          rate: rate(toNumber(metrics.completion_count), total),
-        },
-        progression: {
-          denominator: total,
-          numerator: toNumber(metrics.progression_count),
-          rate: rate(toNumber(metrics.progression_count), total),
-        },
+        continuation: measure(toNumber(metrics.continuation_count)),
+        completion: measure(toNumber(metrics.completion_count)),
+        progression: measure(toNumber(metrics.progression_count)),
       },
+      suppressedBelow: minimum,
       dataQualityNotes: [
         'Progression metric uses current awards and progression decisions available in SRS.',
         'Employment and further-study destinations require downstream graduate-outcomes integration.',
@@ -169,6 +166,8 @@ export class OfsService {
   ): Promise<{ extractId: string; recordCount: number; payload: Record<string, unknown> }> {
     const now = clockNow();
     const rows = await this.#loadParticipationRows(tenantId, academicYear);
+    const minimum = await minimumCellSize(this.db, tenantId);
+    const recordCount = rows.reduce((sum, row) => sum + toNumber(row.student_count), 0);
     const segments = rows.map((row) => {
       const total = toNumber(row.student_count);
       return {
@@ -176,17 +175,17 @@ export class OfsService {
         imdDecile: row.imd_decile ?? 'unknown',
         careExperienced: row.care_experienced ?? 'unknown',
         declaredDisability: row.declared_disability ?? 'unknown',
-        studentCount: total,
-        continuationRate: rate(toNumber(row.continuation_count), total),
-        completionRate: rate(toNumber(row.completion_count), total),
+        studentCount: suppressCount(total, minimum),
+        continuationRate: suppressRate(rate(toNumber(row.continuation_count), total), total, minimum),
+        completionRate: suppressRate(rate(toNumber(row.completion_count), total), total, minimum),
       };
     });
-    const recordCount = segments.reduce((sum, segment) => sum + segment.studentCount, 0);
     const payload = {
       extractTypeCode: 'access-participation-progress',
       academicYear,
       generatedAt: now.toISOString(),
       segments,
+      suppressedBelow: minimum,
       dataQualityNotes: [
         'Missing POLAR4, IMD, care-experienced, and disability values are emitted as unknown.',
         'Participation segmentation is sourced only from student_regulatory_profile and disability declarations.',

@@ -64,11 +64,16 @@ describe('OfS reporting and FOI support', () => {
     const body = res.json<{
       extractId: string;
       recordCount: number;
-      payload: { metrics: { completion: { numerator: number }; continuation: { denominator: number } } };
+      payload: { metrics: { completion: { numerator: number | null }; continuation: { denominator: number | null } } };
     }>();
     expect(body.recordCount).toBeGreaterThanOrEqual(2);
-    expect(body.payload.metrics.continuation.denominator).toBe(body.recordCount);
-    expect(body.payload.metrics.completion.numerator).toBeGreaterThanOrEqual(1);
+    // Fewer than five students: every cell is suppressed (ADR-040 2.3, BL-601); from five, the figures show.
+    if (body.recordCount < 5) {
+      expect(body.payload.metrics.continuation).toEqual({ denominator: null, numerator: null, rate: null });
+      expect(body.payload.metrics.completion).toEqual({ denominator: null, numerator: null, rate: null });
+    } else {
+      expect(body.payload.metrics.continuation.denominator).toBe(body.recordCount);
+    }
     expect(events.find((e) => e.type === 'srs.regulatory.ofs-extract-generated')).toMatchObject({
       classification: 'regulatory',
     });
@@ -81,6 +86,16 @@ describe('OfS reporting and FOI support', () => {
     expect(detail.statusCode).toBe(200);
     expect(detail.json<{ extractId: string; payload: { extractTypeCode: string } }>())
       .toMatchObject({ extractId: body.extractId, payload: { extractTypeCode: 'b3-student-outcomes' } });
+  });
+
+  it('suppresses B3 cells below the minimum cell size, and shows them from it (ADR-040 2.3, BL-601)', async () => {
+    const b3 = async (academicYear: string) => (await ctx.app.inject({
+      method: 'POST', url: '/api/v1/regulatory/ofs/b3-extracts', headers: { authorization: `Bearer ${jwt}` }, payload: { academicYear },
+    })).json<{ payload: { suppressedBelow: number; metrics: { continuation: { denominator: number | null; numerator: number | null; rate: number | null } } } }>().payload;
+    for (let i = 0; i < 2; i += 1) await createEnrolment('Ofs', `Small${i}`, '2034-35');
+    expect(await b3('2034-35')).toMatchObject({ suppressedBelow: 5, metrics: { continuation: { denominator: null, numerator: null, rate: null } } });
+    for (let i = 0; i < 6; i += 1) await createEnrolment('Ofs', `Large${i}`, '2035-36');
+    expect((await b3('2035-36')).metrics.continuation.denominator).toBe(6);
   });
 
   it('generates participation reports using regulatory profile segmentation', async () => {

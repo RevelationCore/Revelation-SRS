@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { DeliveryItemDto, DeliveryReplyActor, DeliveryTaskDto, FlowConfigDto } from '../platform/delivery/delivery-service.js';
 import { INBOUND_FLOWS, type ExternalRecordDto } from '../platform/delivery/inbound.js';
 import { runExtract } from '../platform/delivery/producers/extracts.js';
+import { RestrictionGuard } from '../platform/privacy/restriction-guard.js';
 import { TIMETABLING_FLOW, runTimetableDemandSnapshot } from '../platform/delivery/producers/timetable-demand.js';
 
 const ErrorSchema = Type.Object({
@@ -174,7 +175,7 @@ export function deliveryRoutes(fastify: FastifyInstance): void {
     // F-SIS-TTB-01 runs a roster snapshot for reconciliation (Phase 4 D-26); the others are aggregate extracts.
     const result = flowCode === TIMETABLING_FLOW
       ? { flowCode, ...(await runTimetableDemandSnapshot(fastify.deliveryService, fastify.db, request.tenantId, academicPeriodId)) }
-      : await runExtract(fastify.deliveryService, fastify.db, request.tenantId, flowCode, academicPeriodId);
+      : await runExtract(fastify.deliveryService, fastify.db, request.tenantId, flowCode, academicPeriodId, new RestrictionGuard(fastify.db));
     await fastify.audit.record({
       tenantId: request.tenantId,
       entityType: 'delivery_flow_config',

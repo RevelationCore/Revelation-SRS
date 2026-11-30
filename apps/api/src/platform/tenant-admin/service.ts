@@ -12,6 +12,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/d
 
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
+import { minimumCellSizeProblem } from '../privacy/aggregates.js';
 
 export interface CreateTenantInput {
   code: string;
@@ -140,6 +141,9 @@ export class TenantAdminService {
     }
 
     const configuration = { ...current.configuration, ...patch };
+    // ADR-040 2.3 (BL-601): the small-cell threshold for aggregate outputs.
+    const cellProblem = minimumCellSizeProblem(configuration);
+    if (cellProblem) throw new ValidationError(`privacy.aggregate.minimumCellSize: ${cellProblem}`, [{ field: 'privacy.aggregate.minimumCellSize', message: cellProblem }]);
     // F-5 (BL-182): a sponsor-licence holder must check every entrant's right
     // to study, so 'none' needs the tenant to record that it holds no licence.
     const rts = configuration['rightToStudy'] as Record<string, unknown> | undefined;
