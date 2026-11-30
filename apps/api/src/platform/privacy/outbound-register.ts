@@ -64,15 +64,15 @@ export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
   },
   {
     flowCode: 'F-SIS-UKVI-01', name: 'UKVI: CAS export to the Sponsor Management System, sponsor reports and attendance submissions',
-    files: ['regulatory/ukvi-service.ts', 'regulatory/cas-case-service.ts'], status: 'not-yet-guarded', backlog: 'BL-599',
+    files: ['regulatory/ukvi-service.ts', 'regulatory/cas-case-service.ts'], status: 'guarded', test: 'restriction-regulatory.int.test.ts',
   },
   {
     flowCode: 'F-SIS-SLC-01', name: 'SLC attendance confirmations and change-of-circumstance notifications',
-    files: ['regulatory/slc-service.ts'], status: 'not-yet-guarded', backlog: 'BL-599',
+    files: ['regulatory/slc-service.ts'], status: 'guarded', test: 'restriction-regulatory.int.test.ts',
   },
   {
     flowCode: 'F-SIS-UCAS-01', name: 'UCAS confirmations and decisions',
-    files: ['regulatory/ucas-service.ts', 'regulatory/ucas-decision-outbox.ts'], status: 'not-yet-guarded', backlog: 'BL-599',
+    files: ['regulatory/ucas-service.ts', 'regulatory/ucas-decision-outbox.ts'], status: 'guarded', test: 'restriction-regulatory.int.test.ts',
   },
   {
     flowCode: 'F-SIS-HESA-01', name: 'HESA returns',

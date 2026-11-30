@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   integrationExchanges,
+  studentApplications,
   tenants,
   valueSetMembers,
   valueSets as valueSetTable,
@@ -14,6 +15,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
 import { addWorkingDaysFor } from '../calendar/working-days.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -63,6 +65,13 @@ export class UcasDecisionOutbox {
     this.#exchanges = exchanges ?? new RegulatoryExchangeService(db);
   }
 
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused applicant's decision line (ADR-040 2.1, BL-599). */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
+
   /** The ledger registration, fetched before the decision's transaction opens. */
   async registration(tenantId: string, actorId: string): Promise<string> {
     return (await this.#exchanges.ensureRegistration(tenantId, UCAS_DECISION_CONTRACT, actorId, 'manual-file')).id;
@@ -75,6 +84,12 @@ export class UcasDecisionOutbox {
       eq(integrationExchanges.tenantId, t), eq(integrationExchanges.contractId, UCAS_DECISION_CONTRACT), eq(integrationExchanges.statusCode, 'queued'),
       sql`${integrationExchanges.payloadSummary}->>'applicationId' = ${input.applicationId}`,
     ));
+    // A held or released decision not yet sent is replaced too, and its DPO deadline cancelled.
+    const waiting = await tx.select({ id: integrationExchanges.id }).from(integrationExchanges).where(and(
+      eq(integrationExchanges.tenantId, t), eq(integrationExchanges.contractId, UCAS_DECISION_CONTRACT), inArray(integrationExchanges.statusCode, ['held', 'released']),
+      sql`${integrationExchanges.payloadSummary}->>'applicationId' = ${input.applicationId}`,
+    ));
+    if (this.#holds) await this.#holds.superseded(tx, tenantId, waiting.map((w) => w.id), 'ucas-decision-superseded');
     const summary = { applicationId: input.applicationId, ucasApplicationId: input.ucasApplicationId, sourceReference: input.sourceReference, cycle: input.cycle, outcome: input.outcome, detail: input.detail };
     await tx.insert(integrationExchanges).values({
       tenantId: t, integrationRegistrationId: registrationId as Uuid, contractId: UCAS_DECISION_CONTRACT, directionCode: 'outbound',
@@ -87,13 +102,28 @@ export class UcasDecisionOutbox {
   async dispatch(tenantId: string, actorId: string, simulator?: (tenantId: string, file: UcasDecisionFile) => Promise<void>): Promise<UcasDecisionFile> {
     const transport = await this.#transport(tenantId);
     const crosswalk = await this.#crosswalk();
-    const queued = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(integrationExchanges).where(and(
-      eq(integrationExchanges.tenantId, tenantId as Uuid), eq(integrationExchanges.contractId, UCAS_DECISION_CONTRACT), eq(integrationExchanges.statusCode, 'queued'),
-    )).orderBy(asc(integrationExchanges.createdAt)));
+    const waiting = await withTenantContext(this.db, tenantId, (tx) => tx.select({ line: integrationExchanges, personId: studentApplications.personId })
+      .from(integrationExchanges)
+      .leftJoin(studentApplications, sql`${studentApplications.id}::text = ${integrationExchanges.payloadSummary}->>'applicationId'`)
+      .where(and(
+        eq(integrationExchanges.tenantId, tenantId as Uuid), eq(integrationExchanges.contractId, UCAS_DECISION_CONTRACT), inArray(integrationExchanges.statusCode, ['queued', 'released']),
+      )).orderBy(asc(integrationExchanges.createdAt)));
+    // A restricted applicant's decision is held and left out of the file (ADR-040 2.1).
+    const queued: IntegrationExchange[] = [];
+    const released: IntegrationExchange[] = [];
+    for (const { line, personId } of waiting) {
+      const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.ucas) ?? null;
+      if (blocker && personId) {
+        await withTenantContext(this.db, tenantId, (tx) => this.#holds!.hold(tx, { tenantId, exchangeId: line.id, personId, flowCode: REGULATOR_FLOWS.ucas, restrictionId: blocker, actorId }));
+        continue;
+      }
+      (line.statusCode === 'released' ? released : queued).push(line);
+    }
+    const all = [...queued, ...released];
     const now = clockNow();
     const file: UcasDecisionFile = {
-      contract: 'ucas/decisions-outbound.v1', generatedAt: now.toISOString(), transport, processedCount: queued.length,
-      decisions: queued.map((q) => {
+      contract: 'ucas/decisions-outbound.v1', generatedAt: now.toISOString(), transport, processedCount: all.length,
+      decisions: all.map((q) => {
         const s = q.payloadSummary as Record<string, unknown>;
         return { exchangeId: q.id, sourceReference: String(s['sourceReference']), cycle: String(s['cycle']), outcome: String(s['outcome']), ucasCode: crosswalk.get(String(s['outcome']))?.ucasCode ?? null, detail: (s['detail'] ?? {}) as Record<string, unknown> };
       }),
@@ -101,6 +131,9 @@ export class UcasDecisionOutbox {
     if (queued.length > 0) {
       await withTenantContext(this.db, tenantId, (tx) => tx.update(integrationExchanges).set({ statusCode: 'sent', sentAt: now, attemptCount: sql`${integrationExchanges.attemptCount} + 1`, lastAttemptAt: now })
         .where(inArray(integrationExchanges.id, queued.map((q) => q.id))));
+    }
+    if (released.length > 0) {
+      await withTenantContext(this.db, tenantId, async (tx) => { for (const r of released) await this.#holds?.sent(tx, tenantId, r, actorId); });
     }
     if (transport === 'simulator' && simulator) await simulator(tenantId, file);
     void actorId;
@@ -136,7 +169,8 @@ export class UcasDecisionOutbox {
     const crosswalk = await this.#crosswalk();
     const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(integrationExchanges).where(and(
       eq(integrationExchanges.tenantId, tenantId as Uuid), eq(integrationExchanges.contractId, UCAS_DECISION_CONTRACT),
-      inArray(integrationExchanges.statusCode, ['queued', 'sent', 'mismatch', 'reconciled']),
+      // Held lines show as held, with no detail of the restriction (ADR-040 2.1).
+      inArray(integrationExchanges.statusCode, ['queued', 'held', 'released', 'sent', 'mismatch', 'reconciled']),
     )).orderBy(asc(integrationExchanges.createdAt)));
     const now = clockNow();
     const items: UcasOutboundItem[] = [];

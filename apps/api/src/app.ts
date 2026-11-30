@@ -179,6 +179,7 @@ import { researchStaffRoutes } from './routes/research-staff.js';
 import { nonWorkingDayRoutes } from './routes/non-working-days.js';
 import { caseDeadlineRoutes } from './routes/case-deadlines.js';
 import { CaseDeadlineService } from './platform/cases/case-deadline-service.js';
+import { RegulatoryLineHolds } from './platform/privacy/regulatory-holds.js';
 import { emailRoutes, emailSimulatorRoutes } from './routes/email.js';
 import { EcDeterminationService } from './platform/circumstances/ec-determination-service.js';
 import { ResearchStaffService } from './platform/pgr/research-staff-service.js';
@@ -419,6 +420,9 @@ export async function buildApp(
   });
   // Art. 18 restrictions stop outbound flows about the person (BL-285).
   const restrictionGuard = new RestrictionGuard(db);
+  const caseDeadlines = new CaseDeadlineService(db, events, audit);
+  // ADR-040 2.1 (BL-599): a restricted person's line in a per-person regulator exchange is held.
+  const regulatoryHolds = new RegulatoryLineHolds(db, restrictionGuard, caseDeadlines);
   const deliveries = new DeliveryService(db, eventBus, valueSets, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Delivery item not yet published; it stays due for the reconcile loop');
   }, restrictionGuard);
@@ -533,11 +537,14 @@ export async function buildApp(
   const ucasOutbox = new UcasDecisionOutbox(db, regulatoryExchanges);
   applications.useUcasOutbox(ucasOutbox);
   ucas.useDecisionOutbox(ucasOutbox);
+  ucas.useRestrictionHolds(regulatoryHolds);
+  ucasOutbox.useRestrictionHolds(regulatoryHolds);
   const ucasResults = new UcasResultsService(db, applications, regulatoryExchanges);
   fastify.decorate('ucasDecisionOutbox', ucasOutbox);
   fastify.decorate('ucasResultsService', ucasResults);
   const hesa = new HesaService(db, events, students, regulatoryExchanges, workflowBridge, reviewExecution);
   const slc = new SlcService(db, events, valueSets, enrolments, regulatoryExchanges, workflowBridge, reviewExecution);
+  slc.useRestrictionHolds(regulatoryHolds);
   // An SLC tuition-fee-loan confirmation arranges that year's financial registration (D-18).
   slc.onNotification(async (tenantId, notification, actorId) => {
     const loanType = (notification.rawPayload?.['loanType'] as string | undefined) ?? 'tuition-fee';
@@ -549,6 +556,8 @@ export async function buildApp(
   });
   const casCases = new CasCaseService(db, events, regulatoryExchanges);
   const ukvi = new UkviService(db, events, valueSets, rules, regulatoryExchanges, workflowBridge, reviewExecution, casCases);
+  casCases.useRestrictionHolds(regulatoryHolds);
+  ukvi.useRestrictionHolds(regulatoryHolds);
   // A visa status change means the right to study is checked again; it is never inferred from the update (D-17).
   ukvi.onVisaStatus((tenantId, personId, statusCode, actorId) =>
     rightToStudy.markRecheckRequired(tenantId, personId, `UKVI visa status changed to ${statusCode}`, actorId));
@@ -674,7 +683,7 @@ export async function buildApp(
   fastify.decorate('reviewActivitiesService', reviewActivities);
   fastify.decorate('workflowReconciler', workflowReconciler);
   fastify.decorate('eventOutbox', events);
-  fastify.decorate('caseDeadlineService', new CaseDeadlineService(db, events, audit));
+  fastify.decorate('caseDeadlineService', caseDeadlines);
   fastify.addHook('onClose', async () => {
     if (temporalGateway instanceof SdkTemporalGateway) await temporalGateway.close();
   });
@@ -704,7 +713,7 @@ export async function buildApp(
   fastify.decorate('demoService', demo);
 
   const retentionService = new RetentionEnforcementService(db, audit);
-  const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments], events);
+  const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments, regulatoryHolds], events);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);
   fastify.decorate('restrictionGuard', restrictionGuard);

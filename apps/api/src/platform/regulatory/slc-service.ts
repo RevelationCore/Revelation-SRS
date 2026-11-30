@@ -32,6 +32,7 @@ import type { ReviewActivitiesService } from '../platform-controls/review-activi
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -64,6 +65,8 @@ export interface SlcConfirmationRecord {
 
 export interface SlcConfirmationPayload {
   confirmations: SlcConfirmationRecord[];
+  /** Lines held because the person's processing is restricted (ADR-040 2.1): left out of the file. */
+  held: Array<{ triggerId: string; enrolmentId: string }>;
 }
 
 export interface SlcNotificationInput {
@@ -112,6 +115,25 @@ export class SlcService {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
   }
 
+  #holds: RegulatoryLineHolds | null = null;
+
+  /**
+   * Holds a processing-paused person's line (ADR-040 2.1, BL-599). A released
+   * status-change line is sent again from current state.
+   */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+    holds.onRelease('slc-status-change', async (tenantId, line) => {
+      const enrolmentId = String((line.payloadSummary as Record<string, unknown>)['enrolmentId']);
+      await this.generateStatusChangeNotification(enrolmentId, tenantId, 'restriction-change');
+      // State changed while it was held: the line sent now replaces it.
+      await withTenantContext(this.db, tenantId, async (tx) => {
+        const [still] = await tx.select().from(integrationExchanges).where(and(eq(integrationExchanges.id, line.id), eq(integrationExchanges.statusCode, 'released')));
+        if (still) await holds.superseded(tx, tenantId, [line.id], 'restriction-change');
+      });
+    });
+  }
+
   #submissionReview(): GovernedReview {
     if (!this.workflowBridge) throw new ValidationError('SLC submission workflow is not configured');
     return new GovernedReview(this.workflowBridge, this.reviewExecution, {
@@ -148,6 +170,7 @@ export class SlcService {
   ): Promise<{ processedCount: number; payload: SlcConfirmationPayload }> {
     const now = clockNow();
     const confirmations: SlcConfirmationRecord[] = [];
+    const held: SlcConfirmationPayload['held'] = [];
 
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx
@@ -189,6 +212,24 @@ export class SlcService {
 
       const record = buildConfirmationRecord(row.trigger.id, row.enrolment, row.fee,
         (row.trigger.payloadSummary)?.['notificationType'] === 'resumption');
+      const line = {
+        directionCode: 'outbound' as const,
+        exchangeTypeCode: 'slc-confirmation',
+        idempotencyKey: `slc-confirmation:${row.trigger.id}`,
+        payloadHash: hashPayload(record),
+        payloadSummary: { ...record },
+      };
+
+      // A restricted person's line is stored, held and left out; the trigger stays pending for the next batch.
+      const personId = row.enrolment.personId;
+      const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.slc) ?? null;
+      if (blocker) {
+        held.push({ triggerId: row.trigger.id, enrolmentId: row.enrolment.id });
+        if (opts.dryRun) continue;
+        await this.exchanges.recordExchange(tenantId, 'slc-enrolment-exchange.v1', { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: REGULATOR_FLOWS.slc, restrictionId: blocker, actorId }));
+        continue;
+      }
       confirmations.push(record);
 
       if (opts.dryRun) continue;
@@ -196,15 +237,10 @@ export class SlcService {
       const exchange = await this.exchanges.recordExchange(
         tenantId,
         'slc-enrolment-exchange.v1',
-        {
-          directionCode: 'outbound',
-          exchangeTypeCode: 'slc-confirmation',
-          idempotencyKey: `slc-confirmation:${row.trigger.id}`,
-          payloadHash: hashPayload(record),
-          payloadSummary: { ...record },
-          sentAt: now,
-        },
+        { ...line, sentAt: now },
         actorId,
+        // A line held before goes now, as it is today.
+        async (tx, ex) => { await this.#holds?.sent(tx, tenantId, ex, actorId, { payloadSummary: line.payloadSummary, payloadHash: line.payloadHash }); },
       );
 
       // The event commits with the trigger's processing (ADR-038, BL-608).
@@ -228,7 +264,7 @@ export class SlcService {
       await this.events.publishNow(tenantId, [sentEvent]);
     }
 
-    return { processedCount: confirmations.length, payload: { confirmations } };
+    return { processedCount: confirmations.length, payload: { confirmations, held } };
   }
 
   // ── Submission approval workflow ────────────────────────────────────────────
@@ -372,7 +408,7 @@ export class SlcService {
     enrolmentId: string,
     tenantId: string,
     actorId: string,
-  ): Promise<SlcConfirmationRecord> {
+  ): Promise<SlcConfirmationRecord & { held?: true }> {
     const enrolment = await this.enrolmentService.getEnrolment(enrolmentId, tenantId);
     if (!enrolment) throw new NotFoundError('Enrolment', enrolmentId);
     if (!enrolment.slcReference) {
@@ -399,20 +435,31 @@ export class SlcService {
       expectedEndDate: enrolment.expectedEndDate,
     };
 
+    const line = {
+      directionCode: 'outbound' as const,
+      exchangeTypeCode: 'slc-status-change',
+      idempotencyKey: `slc-status:${enrolmentId}:${enrolment.statusCode}:${record.confirmationType}`,
+      payloadHash: hashPayload(record),
+      payloadSummary: { ...record },
+    };
+
+    // A restricted person's notification is stored and held; it is sent from current state when released (ADR-040 2.1).
+    const blocker = await this.#holds?.blocking(tenantId, enrolment.personId, REGULATOR_FLOWS.slc) ?? null;
+    if (blocker) {
+      await this.exchanges.recordExchange(tenantId, 'slc-enrolment-exchange.v1', { ...line, statusCode: 'held' }, actorId,
+        (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId: enrolment.personId, flowCode: REGULATOR_FLOWS.slc, restrictionId: blocker, actorId }));
+      return { ...record, held: true };
+    }
+
     // The event commits with the exchange (ADR-038, BL-608).
     const statusEvents: string[] = [];
     await this.exchanges.recordExchange(
       tenantId,
       'slc-enrolment-exchange.v1',
-      {
-        directionCode: 'outbound',
-        exchangeTypeCode: 'slc-status-change',
-        idempotencyKey: `slc-status:${enrolmentId}:${enrolment.statusCode}:${record.confirmationType}`,
-        payloadHash: hashPayload(record),
-        payloadSummary: { ...record },
-      },
+      line,
       actorId,
       async (tx, exchange) => {
+        await this.#holds?.sent(tx, tenantId, exchange, actorId, { payloadSummary: line.payloadSummary, payloadHash: line.payloadHash });
         statusEvents.push(await this.#publishConfirmationSent(tx, tenantId, actorId, {
           enrolmentId,
           confirmationType: record.confirmationType,

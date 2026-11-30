@@ -165,3 +165,35 @@ describe('CAS preparation rules (BP-01 pre-review F8, BL-198)', () => {
   });
 });
 
+
+describe('a restricted applicant\'s CAS request (ADR-040 2.1, BL-599)', () => {
+  it('is held out of the SMS export with a DPO deadline, and goes in the next export once the flow is released', async () => {
+    const dpoJwt = await ctx.makeJwt({ sub: 'cas-dpo', roles: ['dpo'] });
+    const approve = async (ref: string, name: string) => {
+      const { applicationId, personId } = await offered(ref, name);
+      const id = (await call('POST', `/applications/${applicationId}/cas-cases`, officerJwt)).json<CasCase>().casCaseId;
+      await recordRequiredCasChecks(ctx, id, officerJwt);
+      expect((await call('POST', `/regulatory/cas-cases/${id}/preparation`, officerJwt)).statusCode).toBe(200);
+      expect((await call('POST', `/regulatory/cas-cases/${id}/approval`, secondOfficerJwt)).statusCode).toBe(200);
+      return { id, personId };
+    };
+    const restricted = await approve('CAS-R01', 'Rhea');
+    const other = await approve('CAS-R02', 'Omar');
+    const restriction = (await call('POST', '/rights-restrictions', dpoJwt, { personId: restricted.personId, restrictionTypeCode: 'processing-paused' })).json<{ restrictionId: string }>();
+
+    const file = (await call('POST', '/regulatory/cas-cases/sms-export', officerJwt)).json<{ casRequests: Array<{ casCaseId: string }>; held: Array<{ casCaseId: string }> }>();
+    expect(file.casRequests.map((r) => r.casCaseId)).toEqual([other.id]);
+    expect(file.held).toEqual([{ casCaseId: restricted.id }]);
+    const [line] = (await ctx.db.execute(sql`SELECT id::text, status_code FROM integration_exchange WHERE person_id = ${restricted.personId}::uuid`)) as unknown as Array<{ id: string; status_code: string }>;
+    expect(line!.status_code).toBe('held');
+    const [deadline] = (await ctx.db.execute(sql`SELECT status_code FROM case_deadline WHERE subject_id = ${line!.id}::uuid`)) as unknown as Array<{ status_code: string }>;
+    expect(deadline!.status_code).toBe('open');
+    expect((await call('GET', `/regulatory/cas-cases/${restricted.id}`, officerJwt)).json<CasCase>().statusCode).toBe('approved');
+
+    expect((await call('POST', `/rights-restrictions/${restriction.restrictionId}/releases`, dpoJwt, { flowCode: 'F-SIS-UKVI-01', groundCode: 'required-by-enactment' })).statusCode).toBe(201);
+    const next = (await call('POST', '/regulatory/cas-cases/sms-export', officerJwt)).json<{ casRequests: Array<{ casCaseId: string }>; held: unknown[] }>();
+    expect(next).toMatchObject({ casRequests: [{ casCaseId: restricted.id }], held: [] });
+    const [sentLine] = (await ctx.db.execute(sql`SELECT status_code FROM integration_exchange WHERE id = ${line!.id}::uuid`)) as unknown as Array<{ status_code: string }>;
+    expect(sentLine!.status_code).toBe('sent');
+  });
+});

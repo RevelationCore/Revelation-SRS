@@ -8484,6 +8484,24 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "held",
+    "displayLabel": "Held: processing restricted",
+    "description": null,
+    "sortOrder": 95,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "released",
+    "displayLabel": "Released: goes in the next file or call",
+    "description": null,
+    "sortOrder": 96,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -11461,6 +11479,15 @@
     "displayLabel": "Important public interest, for example a statutory duty (Art. 18(2))",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "required-by-enactment",
+    "displayLabel": "Disclosure required by an enactment, rule of law or court order (DPA 2018 Sch. 2 para 5(2))",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true

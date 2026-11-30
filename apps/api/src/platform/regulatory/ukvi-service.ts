@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   engagementOutcomes,
+  enrolments,
   ukviAttendanceReports,
   ukviComplianceAlerts,
   ukviEngagementEvidenceSnapshots,
@@ -28,6 +29,7 @@ import type { ReviewActivitiesService } from '../platform-controls/review-activi
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import type { CasCaseService } from './cas-case-service.js';
 import { RegulatoryExchangeService } from './exchange-service.js';
@@ -163,6 +165,33 @@ export class UkviService {
     private readonly casCases?: CasCaseService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
+  }
+
+  #holds: RegulatoryLineHolds | null = null;
+
+  /**
+   * Holds a processing-paused person's sponsor report (ADR-040 2.1, BL-599);
+   * a released report is sent then, with its event.
+   */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+    holds.onRelease('ukvi-sponsor-report', async (tenantId, line) => {
+      const summary = line.payloadSummary as { reportId: string; academicPeriodId: string };
+      const events = await withTenantContext(this.db, tenantId, async (tx) => {
+        await holds.sent(tx, tenantId, line, 'restriction-change');
+        return [await this.#publishAttendanceSubmitted(tx, tenantId, 'restriction-change', {
+          academicPeriodId: summary.academicPeriodId, reportId: summary.reportId, submittedAt: clockNow().toISOString(), studentCount: 1,
+        })];
+      });
+      await this.events.publishNow(tenantId, events);
+    });
+  }
+
+  async #personOfEnrolment(tenantId: string, enrolmentId: string | null): Promise<string | null> {
+    if (!enrolmentId) return null;
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
+      .where(and(eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`), isNull(enrolments.recordedUntil))).limit(1));
+    return row?.personId ?? null;
   }
 
   /** The CAS submission approval is now the CAS case's own approval step (D-16): nothing runs on the worker. */
@@ -479,33 +508,37 @@ export class UkviService {
         tenantId,
         snapshot.evidenceWindowFrom,
       );
-      // The event commits with the report (ADR-038, BL-608).
-      const { id: newReportId, event: reportEvent } = await withTenantContext(this.db, tenantId, async (tx) => {
-        const [report] = await tx.insert(ukviAttendanceReports).values({
-          tenantId,
-          academicPeriodId: academicPeriod,
-          submittedAt: now,
-          reportPayload: payload,
-          submittedBy: actorId,
-        }).returning({ id: ukviAttendanceReports.id });
-        const event = await this.#publishAttendanceSubmitted(tx, tenantId, actorId, {
-          academicPeriodId: academicPeriod,
-          reportId: report!.id,
-          submittedAt: now.toISOString(),
-          studentCount: 1,
-        });
-        return { id: report!.id, event };
-      });
-      reportId = newReportId;
-      await this.events.publishNow(tenantId, [reportEvent]);
-      await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', {
-        directionCode: 'outbound',
+      const [report] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(ukviAttendanceReports).values({
+        tenantId,
+        academicPeriodId: academicPeriod,
+        submittedAt: now,
+        reportPayload: payload,
+        submittedBy: actorId,
+      }).returning({ id: ukviAttendanceReports.id }));
+      reportId = report!.id;
+      const line = {
+        directionCode: 'outbound' as const,
         exchangeTypeCode: 'ukvi-sponsor-report',
         idempotencyKey: `ukvi-sponsor-decision:${decisionId}`,
         payloadHash: hashPayload(payload),
-        payloadSummary: { decisionId, reportId, enrolmentId: decision.enrolmentId },
-        sentAt: now,
-      }, actorId);
+        payloadSummary: { decisionId, reportId, enrolmentId: decision.enrolmentId, academicPeriodId: academicPeriod },
+      };
+      // A restricted person's report is stored and held, not sent; the DPO's deadline is UKVI's reporting window (ADR-040 2.1).
+      const personId = await this.#personOfEnrolment(tenantId, decision.enrolmentId);
+      const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.ukvi) ?? null;
+      if (blocker && personId) {
+        await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: REGULATOR_FLOWS.ukvi, restrictionId: blocker, actorId }));
+      } else {
+        // The event commits with the report's exchange (ADR-038, BL-608).
+        const reportEvents: string[] = [];
+        await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', { ...line, sentAt: now }, actorId, async (tx) => {
+          reportEvents.push(await this.#publishAttendanceSubmitted(tx, tenantId, actorId, {
+            academicPeriodId: academicPeriod, reportId: reportId!, submittedAt: now.toISOString(), studentCount: 1,
+          }));
+        });
+        await this.events.publishNow(tenantId, reportEvents);
+      }
     }
     const updated = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.update(ukviSponsorDecisions).set({

@@ -25,7 +25,6 @@ const PLATFORM = join(REPO, 'apps/api/src/platform');
  */
 const NOT_YET_GUARDED_ALLOWED: Readonly<Record<string, string>> = {
   'F-SIS-SETS-01': 'BL-601', 'F-SIS-EST-01': 'BL-601', 'F-SIS-CM-01': 'BL-601', 'F-SIS-OFS-01': 'BL-601',
-  'F-SIS-UKVI-01': 'BL-599', 'F-SIS-SLC-01': 'BL-599', 'F-SIS-UCAS-01': 'BL-599',
   'F-SIS-HESA-01': 'BL-600', 'F-SIS-REGCOL-01': 'BL-600',
   'F-SIS-CRIS-01': 'BL-607', 'F-SIS-EXAMS-01': 'BL-607',
   'rules:selection': 'BL-603', 'rules:assessment': 'BL-603', 'rules:progression': 'BL-603', 'rules:award': 'BL-603',
@@ -57,6 +56,8 @@ export function sendsOut(text: string): string | null {
     const opened = Math.max(before.lastIndexOf('recordExchange('), before.lastIndexOf('insert(integrationExchanges)'));
     if (opened >= 0 && !/\)\s*;/.test(before.slice(opened).replace(/\([^()]*\)/g, ''))) return 'records an outbound exchange';
   }
+  // A line built first and then recorded (ADR-040 2.1 holds build the line once, for the held or the sent record).
+  if (/directionCode:\s*'outbound' as const/.test(text) && /\brecordExchange\(/.test(text)) return 'records an outbound exchange';
   if (/insert\(adjustmentDistributions\)/.test(text)) return 'creates adjustment instructions';
   if (/class (EmailService|CommunicationService)\b|\bcommunications\.dispatch\(|\b(email|emailService)\.send\(/.test(text)) return 'sends email or a template communication';
   return null;
@@ -75,6 +76,8 @@ describe('the outbound register (ADR-040 Guard 2, BL-604)', () => {
     expect(sendsOut("directionCode: 'inbound' | 'outbound'; recordExchange(")).toBeNull();
     expect(sendsOut("assertIntegrationEndpointAllowed({ directionCode: 'outbound' }); await tx.insert(integrationExchanges).values({ directionCode: 'inbound' })")).toBeNull();
     expect(sendsOut("await tx.insert(integrationExchanges).values({ tenantId: t, directionCode: 'outbound' })")).toMatch(/exchange/);
+    expect(sendsOut("const line = { directionCode: 'outbound' as const, idempotencyKey: k }; await this.exchanges.recordExchange(t, c, line, a);")).toMatch(/exchange/);
+    expect(sendsOut("const line = { directionCode: 'outbound' as const };")).toBeNull();
     expect(sendsOut('await tx.insert(adjustmentDistributions).values(rows)')).toMatch(/adjustment/);
     expect(sendsOut('await this.communications.dispatch(tenantId, input, actor)')).toMatch(/communication/);
     expect(sendsOut('await this.email.send(tenantId, msg, actor)')).toMatch(/email/);

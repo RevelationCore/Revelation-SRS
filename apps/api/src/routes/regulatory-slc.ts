@@ -54,7 +54,11 @@ export function regulatorySlcRoutes(fastify: FastifyInstance): void {
           200: Type.Object({
             processedCount: Type.Number(),
             dryRun: Type.Boolean(),
-            payload: Type.Object({ confirmations: Type.Array(SlcConfirmationRecordSchema) }),
+            payload: Type.Object({
+              confirmations: Type.Array(SlcConfirmationRecordSchema),
+              // ADR-040 2.1: lines held because the person's processing is restricted, left out of the file.
+              held: Type.Optional(Type.Array(Type.Object({ triggerId: Type.String(), enrolmentId: Type.String() }))),
+            }),
           }),
         },
       },
@@ -82,7 +86,7 @@ export function regulatorySlcRoutes(fastify: FastifyInstance): void {
     {
       schema: {
         params: Type.Object({ enrolmentId: Type.String() }),
-        response: { 200: SlcConfirmationRecordSchema, 404: ErrorSchema, 422: ErrorSchema },
+        response: { 200: Type.Intersect([SlcConfirmationRecordSchema, Type.Object({ held: Type.Optional(Type.Boolean()) })]), 404: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('regulatory:write')],
     },

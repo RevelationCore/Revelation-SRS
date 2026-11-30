@@ -26,6 +26,7 @@ import {
 } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
@@ -89,6 +90,8 @@ export interface CasSmsExport {
   generatedAt: string;
   processedCount: number;
   casRequests: Array<{ casCaseId: string; assignmentVersionId: string; versionNumber: number; payloadHash: string; personData: Record<string, unknown> }>;
+  /** Requests held because the person's processing is restricted (ADR-040 2.1): left out of the file. */
+  held: Array<{ casCaseId: string }>;
 }
 
 const hashPayload = (p: unknown) => createHash('sha256').update(JSON.stringify(p)).digest('hex');
@@ -103,6 +106,13 @@ export class CasCaseService {
     exchanges?: RegulatoryExchangeService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
+  }
+
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused person's CAS request (ADR-040 2.1, BL-599). */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
   }
 
   // ── Opening ────────────────────────────────────────────────────────────────
@@ -253,23 +263,34 @@ export class CasCaseService {
     const approved = await this.listCases(tenantId, { statusCode: 'approved' });
     const now = clockNow();
     const casRequests: CasSmsExport['casRequests'] = [];
+    const held: CasSmsExport['held'] = [];
     for (const c of approved) {
       const latest = c.assignmentVersions.at(-1);
       if (!latest || latest.smsRequestSentAt || !c.preparedPayload) continue;
+      const line = {
+        directionCode: 'outbound' as const, exchangeTypeCode: 'ukvi-cas-request', idempotencyKey: `ukvi-cas:${latest.assignmentVersionId}`,
+        payloadHash: latest.assignedPayloadHash,
+        payloadSummary: { casCaseId: c.casCaseId, versionNumber: latest.versionNumber, applicationId: c.applicationId, enrolmentId: c.enrolmentId },
+      };
+      // A restricted person's CAS request is stored, held and left out of the file; the case stays approved for the next export (ADR-040 2.1).
+      const blocker = await this.#holds?.blocking(tenantId, c.personId, REGULATOR_FLOWS.ukvi) ?? null;
+      if (blocker) {
+        await this.exchanges.recordExchange(tenantId, CAS_SMS_CONTRACT, { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId: c.personId, flowCode: REGULATOR_FLOWS.ukvi, restrictionId: blocker, actorId }));
+        held.push({ casCaseId: c.casCaseId });
+        continue;
+      }
       await withTenantContext(this.db, tenantId, (tx) => tx.update(casAssignmentVersions).set({ smsRequestSentAt: now })
         .where(eq(casAssignmentVersions.id, latest.assignmentVersionId as Uuid)));
-      await this.exchanges.recordExchange(tenantId, CAS_SMS_CONTRACT, {
-        directionCode: 'outbound', exchangeTypeCode: 'ukvi-cas-request', idempotencyKey: `ukvi-cas:${latest.assignmentVersionId}`,
-        payloadHash: latest.assignedPayloadHash, statusCode: 'sent', sentAt: now,
-        payloadSummary: { casCaseId: c.casCaseId, versionNumber: latest.versionNumber, applicationId: c.applicationId, enrolmentId: c.enrolmentId },
-      }, actorId);
+      await this.exchanges.recordExchange(tenantId, CAS_SMS_CONTRACT, { ...line, statusCode: 'sent', sentAt: now }, actorId,
+        async (tx, ex) => { await this.#holds?.sent(tx, tenantId, ex, actorId); });
       await this.#version(tenantId, c, { statusCode: 'requested' }, actorId, c.enrolmentId ? {
         type: EVENT_TYPES.REGULATORY_UKVI_CAS_REQUESTED,
         payload: { enrolmentId: c.enrolmentId, casRequestId: c.casCaseId, requestedAt: now.toISOString() } satisfies RegulatoryUkviCasRequestedV1Payload,
       } : undefined);
       casRequests.push({ casCaseId: c.casCaseId, assignmentVersionId: latest.assignmentVersionId, versionNumber: latest.versionNumber, payloadHash: latest.assignedPayloadHash, personData: c.preparedPayload });
     }
-    return { contract: 'ukvi/cas-request-outbound.v2', generatedAt: now.toISOString(), processedCount: casRequests.length, casRequests };
+    return { contract: 'ukvi/cas-request-outbound.v2', generatedAt: now.toISOString(), processedCount: casRequests.length, casRequests, held };
   }
 
   /** The CAS number and SMS receipt, recorded on the assignment version that was sent. */

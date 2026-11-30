@@ -33,6 +33,7 @@ import type { ReviewActivitiesService } from '../platform-controls/review-activi
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 import type { UcasDecisionOutbox } from './ucas-decision-outbox.js';
@@ -117,10 +118,18 @@ export interface UcasConfirmationPayload {
     confirmationType: 'enrolled' | 'withdrawn' | 'deferred';
     confirmedAt:      string;
   }>;
+  /** Lines held because the person's processing is restricted (ADR-040 2.1): left out of the file. */
+  held: Array<{ triggerId: string; enrolmentId: string }>;
 }
 
 export class UcasService {
   #outbox: UcasDecisionOutbox | null = null;
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused person's confirmation line (ADR-040 2.1, BL-599). */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
 
   /** Inbound statuses reconcile outbound decisions (D-15). */
   useDecisionOutbox(outbox: UcasDecisionOutbox): void {
@@ -341,6 +350,7 @@ export class UcasService {
   ): Promise<{ processedCount: number; payload: UcasConfirmationPayload }> {
     const now = clockNow();
     const confirmations: UcasConfirmationPayload['confirmations'] = [];
+    const held: UcasConfirmationPayload['held'] = [];
 
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx
@@ -375,6 +385,24 @@ export class UcasService {
         confirmationType: mapConfirmationType(row.enrolment.statusCode),
         confirmedAt: now.toISOString(),
       };
+      const line = {
+        directionCode: 'outbound' as const,
+        exchangeTypeCode: 'ucas-confirmation',
+        idempotencyKey: `ucas-confirmation:${row.trigger.id}`,
+        payloadHash: hashPayload(confirmation),
+        payloadSummary: confirmation,
+      };
+
+      // A restricted person's line is stored, held and left out; the trigger stays pending for the next batch.
+      const personId = row.enrolment.personId;
+      const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.ucas) ?? null;
+      if (blocker) {
+        held.push({ triggerId: row.trigger.id, enrolmentId: row.enrolment.id });
+        if (opts.dryRun) continue;
+        await this.exchanges.recordExchange(tenantId, 'ucas-admissions-exchange.{cycle}', { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: REGULATOR_FLOWS.ucas, restrictionId: blocker, actorId }));
+        continue;
+      }
       confirmations.push(confirmation);
 
       if (opts.dryRun) continue;
@@ -382,15 +410,10 @@ export class UcasService {
       const exchange = await this.exchanges.recordExchange(
         tenantId,
         'ucas-admissions-exchange.{cycle}',
-        {
-          directionCode: 'outbound',
-          exchangeTypeCode: 'ucas-confirmation',
-          idempotencyKey: `ucas-confirmation:${row.trigger.id}`,
-          payloadHash: hashPayload(confirmation),
-          payloadSummary: confirmation,
-          sentAt: now,
-        },
+        { ...line, sentAt: now },
         actorId,
+        // A line held before goes now, as it is today.
+        async (tx, ex) => { await this.#holds?.sent(tx, tenantId, ex, actorId, { payloadSummary: line.payloadSummary, payloadHash: line.payloadHash }); },
       );
 
       // The event commits with the trigger's processing (ADR-038, BL-608).
@@ -418,7 +441,7 @@ export class UcasService {
 
     return {
       processedCount: confirmations.length,
-      payload: { cycle, confirmations },
+      payload: { cycle, confirmations, held },
     };
   }
 
