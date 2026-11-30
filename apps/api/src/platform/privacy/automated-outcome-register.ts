@@ -30,7 +30,7 @@ const API = 'apps/api/src/platform';
 export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
   {
     file: `${API}/module-selection/service.ts`, site: 'auto-confirmation of a valid module selection proposal',
-    status: 'not-yet-gated', family: 'selection', kind: 'outcome', decisionRoleCode: 'registry-administrator', backlog: 'BL-603',
+    status: 'gated', siteCode: 'selection.auto-confirmation', family: 'selection', kind: 'outcome', decisionRoleCode: 'registry-administrator',
   },
   {
     file: `${API}/module-selection/service.ts`, site: 'binding the programme default rule set',
@@ -38,7 +38,7 @@ export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
   },
   {
     file: `${API}/assessment/mark-service.ts`, site: 'late penalty applied to a mark',
-    status: 'not-yet-gated', family: 'assessment', kind: 'outcome', decisionRoleCode: 'module-tutor', backlog: 'BL-603',
+    status: 'gated', siteCode: 'assessment.late-penalty', family: 'assessment', kind: 'outcome', decisionRoleCode: 'module-tutor',
   },
   {
     file: `${API}/adjustments/adjustment-withdrawal-service.ts`, site: 'adjustments ended when the enrolment ends',

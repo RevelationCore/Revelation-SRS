@@ -181,6 +181,8 @@ import { caseDeadlineRoutes } from './routes/case-deadlines.js';
 import { CaseDeadlineService } from './platform/cases/case-deadline-service.js';
 import { RegulatoryLineHolds } from './platform/privacy/regulatory-holds.js';
 import { RestrictionNotices } from './platform/privacy/recipients.js';
+import { AutomatedOutcomeGate } from './platform/privacy/automated-outcome-gate.js';
+import { automatedOutcomeRoutes } from './routes/automated-outcomes.js';
 import { emailRoutes, emailSimulatorRoutes } from './routes/email.js';
 import { EcDeterminationService } from './platform/circumstances/ec-determination-service.js';
 import { ResearchStaffService } from './platform/pgr/research-staff-service.js';
@@ -283,6 +285,7 @@ function classifyOperation(method: string, url: string): string {
   if ((m === 'POST' || m === 'PATCH') && path.includes('/rights-restrictions')) return 'workflow';
   if (m === 'POST' && path.includes('/rights-restriction-releases')) return 'workflow';
   if (m === 'POST' && path.includes('/restriction-notices')) return 'workflow';
+  if (m === 'POST' && path.includes('/automated-outcomes')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-schedules')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-assignments')) return 'workflow';
   if (m === 'POST' && path.includes('/audit-review')) return 'workflow';
@@ -440,7 +443,11 @@ export async function buildApp(
   const tenantAdmin = new TenantAdminService(db);
   const assessmentComponents = new AssessmentComponentService(db, valueSets);
   const moduleResults = new ModuleResultService(db, events, rules);
+  // ADR-040 4 (BL-603): automated outcomes meet the person's restrictions in one gate.
+  const automatedOutcomeGate = new AutomatedOutcomeGate(db, workflowBridge, reviewExecution);
+  automatedOutcomeGate.registerWorkflowEffects(reviewActivities);
   const marks = new MarkService(db, events, rules, moduleResults, featureFlags);
+  marks.useAutomatedOutcomeGate(automatedOutcomeGate);
   const moderation = new ModerationService(db);
   const adjustmentDispatcher = new AdjustmentDistributionDispatcher(db, eventBus, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Adjustment instruction not yet published; it stays due for the reconcile loop');
@@ -522,6 +529,7 @@ export async function buildApp(
   fastify.decorate('rightToStudyService', rightToStudy);
   fastify.decorate('financialRegistrationService', financialRegistration);
   moduleSelection.registerWorkflowEffects(reviewActivities);
+  moduleSelection.useAutomatedOutcomeGate(automatedOutcomeGate);
   const workflowResponsibilities = new WorkflowResponsibilityService(db);
   const workflowBuilder = new WorkflowBuilderService(db, workflowResponsibilities);
   const workflowEscalation = new WorkflowEscalationService(db, workflowBridge);
@@ -721,12 +729,13 @@ export async function buildApp(
   fastify.decorate('demoService', demo);
 
   const retentionService = new RetentionEnforcementService(db, audit);
-  const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments, regulatoryHolds], events);
+  const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments, regulatoryHolds, automatedOutcomeGate], events);
   const restrictionNotices = new RestrictionNotices(db, deliveries);
   rightsRequestService.useRecipientNotices(restrictionNotices);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);
   fastify.decorate('restrictionNotices', restrictionNotices);
+  fastify.decorate('automatedOutcomeGate', automatedOutcomeGate);
   fastify.decorate('restrictionGuard', restrictionGuard);
 
   const nonRegistration = new NonRegistrationService(db, valueSets, businessCases, statusCases, notificationService);
@@ -923,6 +932,7 @@ export async function buildApp(
       ['/rights-restriction-releases', 'governance'],
       ['/case-deadlines',            'governance'],
       ['/restriction-notices',       'governance'],
+      ['/automated-outcomes',        'governance'],
       ['/retention-schedules',       'governance'],
       ['/retention-assignments',     'governance'],
       ['/audit-review',              'governance'],
@@ -1039,6 +1049,7 @@ export async function buildApp(
   await fastify.register(researchStaffRoutes,       { prefix: '/api/v1' });
   await fastify.register(nonWorkingDayRoutes,       { prefix: '/api/v1' });
   await fastify.register(caseDeadlineRoutes,        { prefix: '/api/v1' });
+  await fastify.register(automatedOutcomeRoutes,    { prefix: '/api/v1' });
   await fastify.register(emailRoutes,               { prefix: '/api/v1' });
   if ((config.emailTransport ?? 'fake') === 'fake') {
     await fastify.register(emailSimulatorRoutes,    { prefix: '/api/v1' });
@@ -1170,6 +1181,7 @@ declare module 'fastify' {
     eventOutbox:          EventOutbox;
     caseDeadlineService:  CaseDeadlineService;
     restrictionNotices:   RestrictionNotices;
+    automatedOutcomeGate: AutomatedOutcomeGate;
     featureFlagService: FeatureFlagService;
     environmentService: EnvironmentService;
     ucasService:        UcasService;

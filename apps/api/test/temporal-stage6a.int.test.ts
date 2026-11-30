@@ -82,6 +82,7 @@ describe('coverage', () => {
     expect(ctx.app.reviewActivitiesService.effectWorkflowCodes()).toEqual([
       'adjustment-manual-approval', // ADR-033 (BL-378)
       'adjustment-withdrawal-approval', // ADR-034 (BL-408)
+      'automated-outcome-review', // ADR-040 4 (BL-603)
       'ec-determination',
       'hesa-return-submission-approval',
       'legal-identity-change-approval',

@@ -28,6 +28,7 @@ import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import { RuleTrace, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 
 import { assertNotLocked } from './lock.js';
 import type { ModuleResultService } from './module-result-service.js';
@@ -42,6 +43,9 @@ export interface IngestMarkInput {
   dueAt?: string;
   rawPayload?: Record<string, unknown>;
 }
+
+/** The automated-outcome site for a late penalty (automated-outcome-register.ts). */
+export const LATE_PENALTY_SITE = 'assessment.late-penalty';
 
 export interface UpdateMarkInput {
   rawMark?: number;
@@ -135,13 +139,29 @@ export class MarkService {
     const registration = await this.#getRegistrationContext(moduleRegistrationId, tenantId);
     await this.#ensureComponentBelongsToOffering(input.assessmentComponentId, registration.moduleOfferingId, tenantId);
 
-    const penalty = await this.#applyLatePenalty(tenantId, registration, input.rawMark, input.attemptNumber ?? 1, input);
+    const proposedPenalty = await this.#applyLatePenalty(tenantId, registration, input.rawMark, input.attemptNumber ?? 1, input);
+    let penalty = proposedPenalty;
+    let referred = false;
     const markId = randomUUID();
     const now = clockNow();
     const eventIds: string[] = [];
     let assessmentSubmissionId: string | null = null;
 
     await withTenantContext(this.db, tenantId, async (tx) => {
+      // A late penalty is an automated outcome: a restriction on the student
+      // keeps it for a module tutor to decide (ADR-040 4, BL-603). The mark
+      // stands without it until then.
+      if (proposedPenalty.penaltyApplied && this.#gate) {
+        const decision = await this.#gate.decide(tx, {
+          tenantId, personId: registration.personId, siteCode: LATE_PENALTY_SITE, family: 'assessment', decisionRoleCode: 'module-tutor',
+          subject: { type: 'mark', id: markId },
+          proposed: { markId, penaltyPercent: proposedPenalty.penaltyPercent, adjustedMark: proposedPenalty.adjustedMark, submittedAt: input.submittedAt ?? null, dueAt: input.dueAt ?? null },
+        });
+        if (decision.kind !== 'apply') {
+          referred = true;
+          penalty = { ...proposedPenalty, adjustedMark: input.rawMark, penaltyApplied: false, penaltyPercent: null };
+        }
+      }
       // BL-269 (pre-review BP-05 F7): a ratified registration takes no new mark;
       // a late mark goes through a correction case. Checked under a row lock on
       // the current result, so ratification and this insert cannot interleave.
@@ -216,6 +236,8 @@ export class MarkService {
         await tx.execute(sql`DELETE FROM event_outbox WHERE id = ANY(${eventIds}::uuid[]) AND published_at IS NULL`);
         await tx.execute(sql`DELETE FROM mark_calculation_evidence WHERE mark_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
         await tx.execute(sql`DELETE FROM mark WHERE id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
+        // A penalty kept for review goes with it: there is no mark to apply it to.
+        if (referred) await tx.execute(sql`UPDATE automated_outcome SET status_code = 'rejected', decided_by = 'mark-withdrawn', decided_at = now() WHERE subject_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
         if (assessmentSubmissionId) await tx.execute(sql`DELETE FROM assessment_submission WHERE id = ${assessmentSubmissionId}::uuid AND tenant_id = ${tenantId}::uuid`);
       });
       if (err instanceof ForbiddenError) throw new RecordLockedError('ModuleRegistration', moduleRegistrationId);
@@ -223,6 +245,7 @@ export class MarkService {
     }
 
     await this.events.publishNow(tenantId, eventIds);
+    if (referred) await this.#gate?.startReviews(tenantId);
 
     return markId;
   }
@@ -449,6 +472,22 @@ export class MarkService {
     );
 
     if (rows.length === 0) throw new NotFoundError('AssessmentComponent', assessmentComponentId);
+  }
+
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /**
+   * ADR-040 4 (BL-603): a late penalty passes the automated-outcome gate; a
+   * module tutor approving its review applies it, as a penalty review.
+   */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+    gate.registerSite(LATE_PENALTY_SITE, async ({ tenantId, outcome, actorId }) => {
+      const p = outcome.proposed as { markId: string; submittedAt: string | null; dueAt: string | null };
+      await this.updateMark(p.markId, tenantId, {
+        reasonCode: 'penalty-review', ...(p.submittedAt ? { submittedAt: p.submittedAt } : {}), ...(p.dueAt ? { dueAt: p.dueAt } : {}),
+      }, actorId);
+    });
   }
 
   #validateMarkInput(rawMark: number, attemptNumber = 1): void {

@@ -120,7 +120,10 @@ const reconcile = async (): Promise<void> => {
     }
     // Case deadlines (ADR-039, ADR-041): warn, then mark missed and publish the miss.
     const caseDeadlines = await app.caseDeadlineService.sweep();
-    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, rightToStudy, caseDeadlines };
+    // Automated outcomes referred to a person whose review has not started (ADR-040 4).
+    let outcomeReviews = 0;
+    for (const tenantId of await app.adjustmentDispatcher.tenantIds()) outcomeReviews += await app.automatedOutcomeGate.startReviews(tenantId);
+    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, rightToStudy, caseDeadlines, outcomeReviews };
     const at = clockNow();
     lastReconcile = { at: at.toISOString(), ok: true, result };
     recordReconcileRun('ok', at.getTime() / 1000);

@@ -215,6 +215,9 @@ export const PERMISSION_ROLES = {
   // for administrators and the DPO, who owns the statutory restriction ones.
   'case-deadline:read':                 ['module-tutor', 'personal-tutor', 'engagement-officer', 'research-supervisor', 'wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-specialist-assessor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'exam-board-member', 'exam-board-chair', 'integrity-officer', 'registry-administrator', 'regulatory-officer', 'finance-administrator', 'dpo', 'tenant-administrator', 'system-administrator', 'programme-approver', 'pgr-administrator', 'pgr-director', 'ec-case-officer', 'ec-decision-maker', 'identity-resolution-officer', 'conferment-authority'] as Role[],
   'case-deadline:read:all':             ['tenant-administrator', 'registry-administrator', 'dpo'] as Role[],
+  // ADR-040 4 (BL-603): deciding an automated outcome a restriction stopped. The service also
+  // checks the caller holds the site's decision role (automated-outcome-register.ts).
+  'automated-outcome:decide':           ['registry-administrator', 'module-tutor'] as Role[],
   'workflow:write':                     ['tenant-administrator'] as Role[],
   'workflow-task:complete':             ['registry-administrator', 'module-tutor', 'personal-tutor', 'wellbeing-advisor', 'exam-board-member', 'exam-board-chair', 'regulatory-officer', 'finance-administrator', 'tenant-administrator'] as Role[],
   'feature-flag:read':                  ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],

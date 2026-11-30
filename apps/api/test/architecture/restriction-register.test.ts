@@ -24,13 +24,10 @@ const PLATFORM = join(REPO, 'apps/api/src/platform');
  * remove its codes here and mark them guarded in the register.
  */
 const NOT_YET_GUARDED_ALLOWED: Readonly<Record<string, string>> = {
-  'rules:selection': 'BL-603', 'rules:assessment': 'BL-603', 'rules:progression': 'BL-603', 'rules:award': 'BL-603',
-  'rules:adjustments': 'BL-603', 'rules:engagement': 'BL-603', 'rules:regulatory': 'BL-603',
+  'rules:progression': 'BL-615', 'rules:award': 'BL-615',
+  'rules:adjustments': 'BL-615', 'rules:engagement': 'BL-615', 'rules:regulatory': 'BL-615',
 };
-const NOT_YET_GATED_ALLOWED: ReadonlyArray<string> = [
-  'apps/api/src/platform/module-selection/service.ts: auto-confirmation of a valid module selection proposal',
-  'apps/api/src/platform/assessment/mark-service.ts: late penalty applied to a mark',
-];
+const NOT_YET_GATED_ALLOWED: ReadonlyArray<string> = [];
 
 async function sources(dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -143,7 +140,8 @@ describe('the automated-outcome register (ADR-040 Guard 3, BL-604)', () => {
   it('names real files; a gated site\'s file calls gate.decide', async () => {
     for (const s of AUTOMATED_OUTCOME_REGISTER) {
       const text = await readFile(join(REPO, s.file), 'utf8');
-      if (s.status === 'gated') expect(text, `${s.file} is gated but does not call gate.decide`).toMatch(/\.decide\(/);
+      if (s.status === 'gated') expect(text, `${s.file} is gated but does not call gate.decide`).toMatch(/\bgate\.decide\(/);
+      if (s.status === 'gated') expect(text, `${s.file} does not name its site code ${s.siteCode}`).toContain(`'${s.siteCode}'`);
     }
   });
 

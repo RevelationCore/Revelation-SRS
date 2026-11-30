@@ -3945,6 +3945,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/automated-outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAutomatedOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automated-outcomes/{outcomeId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAutomatedOutcomesByOutcomeIdDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/email/settings": {
         parameters: {
             query?: never;
@@ -24699,6 +24731,128 @@ export interface operations {
                     "application/json": {
                         count: number;
                         missed: number;
+                    };
+                };
+            };
+        };
+    };
+    getAutomatedOutcomes: {
+        parameters: {
+            query?: {
+                personId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        outcomeId: string;
+                        personId: string;
+                        siteCode: string;
+                        familyCode: string;
+                        subjectType: string;
+                        subjectId: string;
+                        proposed: {
+                            [key: string]: unknown;
+                        };
+                        statusCode: string;
+                        decisionRoleCode: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        createdAt: string;
+                    }[];
+                };
+            };
+        };
+    };
+    createAutomatedOutcomesByOutcomeIdDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outcomeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    decisionCode: "approved" | "rejected";
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        outcomeId: string;
+                        personId: string;
+                        siteCode: string;
+                        familyCode: string;
+                        subjectType: string;
+                        subjectId: string;
+                        proposed: {
+                            [key: string]: unknown;
+                        };
+                        statusCode: string;
+                        decisionRoleCode: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };

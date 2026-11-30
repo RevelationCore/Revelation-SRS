@@ -290,6 +290,33 @@ interface AssessmentFixture {
   assessmentComponentId: string;
 }
 
+describe('a late penalty for a restricted student (ADR-040 4, BL-603)', () => {
+  it('stands without the penalty until a module tutor approves it; approval applies it as a penalty review', async () => {
+    const fixture = await createAssessmentFixture('MRK-GATE');
+    await createLatePenaltyRule(5);
+    const dpoJwt = await ctx.makeJwt({ sub: 'mark-dpo', roles: ['dpo'] });
+    const tutorJwt = await ctx.makeJwt({ sub: 'mark-tutor', roles: ['module-tutor'] });
+    expect((await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${dpoJwt}` }, payload: { personId: fixture.personId, restrictionTypeCode: 'no-automated-decision' } })).statusCode).toBe(201);
+
+    const ingest = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/module-registrations/${fixture.moduleRegistrationId}/marks`, headers: { authorization: `Bearer ${jwt}` },
+      payload: { assessmentComponentId: fixture.assessmentComponentId, rawMark: 70, attemptNumber: 1, submittedAt: '2027-10-03T09:00:00.000Z', dueAt: '2027-10-01T09:00:00.000Z' },
+    });
+    expect(ingest.statusCode).toBe(201);
+    const markId = ingest.json<{ markId: string }>().markId;
+    const mark = async () => (await ctx.app.inject({ method: 'GET', url: `/api/v1/module-registrations/${fixture.moduleRegistrationId}/marks`, headers: { authorization: `Bearer ${jwt}` } }))
+      .json<Array<{ markId: string; adjustedMark: number; penaltyApplied: boolean }>>().find((m) => m.markId === markId);
+    expect(await mark()).toMatchObject({ adjustedMark: 70, penaltyApplied: false });
+
+    const [outcome] = (await ctx.app.inject({ method: 'GET', url: `/api/v1/automated-outcomes?personId=${fixture.personId}`, headers: { authorization: `Bearer ${tutorJwt}` } }))
+      .json<Array<{ outcomeId: string; siteCode: string; statusCode: string; proposed: { penaltyPercent: number } }>>();
+    expect(outcome).toMatchObject({ siteCode: 'assessment.late-penalty', statusCode: 'in-review', proposed: { penaltyPercent: 10 } });
+    const decided = await ctx.app.inject({ method: 'POST', url: `/api/v1/automated-outcomes/${outcome!.outcomeId}/decision`, headers: { authorization: `Bearer ${tutorJwt}` }, payload: { decisionCode: 'approved' } });
+    expect(decided.statusCode, decided.body).toBe(200);
+    expect(await mark()).toMatchObject({ adjustedMark: 60, penaltyApplied: true });
+  });
+});
+
 async function createAssessmentFixture(code: string): Promise<AssessmentFixture> {
   const student = await ctx.app.inject({
     method: 'POST',
