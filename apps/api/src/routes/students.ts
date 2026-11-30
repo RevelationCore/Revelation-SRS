@@ -178,7 +178,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
       const { personId } = request.params as { personId: string };
       const body = request.body as { hesaId: string };
 
-      await fastify.studentService.updateHesaId(personId, request.tenantId, body.hesaId);
+      await fastify.studentService.updateHesaId(personId, request.tenantId, body.hesaId, { correlationId: request.id });
 
       await fastify.audit.record({
         tenantId:        request.tenantId,
@@ -193,17 +193,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId:   request.id,
       });
 
-      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
-
-      {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_IDENTITY_UPDATED, correlationId: request.id, dataClassification: 'personal', payload: {
-            personId,
-            changedFields: ['hesaId'],
-            effectiveDate: clockNow().toISOString(),
-          } });
-
-      }
 
       await reply.code(204).send();
     },
@@ -237,7 +226,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
     },
     async (request, reply) => {
       const body = request.body as CreatePersonInput;
-      const result = await fastify.studentService.createPerson(request.tenantId, body);
+      const result = await fastify.studentService.createPerson(request.tenantId, body, { correlationId: request.id });
 
       await fastify.audit.record({
         tenantId:        request.tenantId,
@@ -250,18 +239,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId:   request.id,
       });
 
-      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
-
-      {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_CREATED, correlationId: request.id, dataClassification: 'personal', payload: {
-            personId:      result.personId,
-            studentNumber: result.studentNumber,
-            tenantId:      request.tenantId,
-            sourceSystem:  body.sourceSystem,
-          } });
-
-      }
 
       await reply.code(201).send(result);
     },
@@ -337,6 +314,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         personId,
         request.tenantId,
         body,
+        { correlationId: request.id },
       );
 
       await fastify.audit.record({
@@ -349,13 +327,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
-
-      {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.IDENTITY_VERIFICATION_REQUESTED, correlationId: request.id, dataClassification: 'personal', payload: { personId, verificationCheckId } });
-
-      }
 
       await reply.code(201).send({ verificationCheckId });
     },
@@ -407,6 +378,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         request.tenantId,
         verificationCheckId,
         input,
+        { correlationId: request.id },
       );
 
       await fastify.audit.record({
@@ -421,18 +393,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
-
-      {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.IDENTITY_VERIFICATION_COMPLETED, correlationId: request.id, dataClassification: body.statusCode === 'fraud-flagged' ? 'special-category' : 'personal', payload: {
-            personId,
-            verificationCheckId,
-            statusCode: body.statusCode,
-            fraudFlag: body.fraudFlag ?? body.statusCode === 'fraud-flagged',
-          } });
-
-      }
 
       await reply.code(204).send();
     },
@@ -514,6 +474,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         request.tenantId,
         patch,
         vfStr ? new Date(vfStr) : undefined,
+        { correlationId: request.id, effectiveDate: vfStr ?? clockNow().toISOString() },
       );
 
       const changedFields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
@@ -529,17 +490,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         afterValue:      { changedFields },
       });
 
-      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
-
-      {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_IDENTITY_UPDATED, correlationId: request.id, dataClassification: 'personal', payload: {
-            personId,
-            changedFields,
-            effectiveDate: (vfStr ?? clockNow().toISOString()),
-          } });
-
-      }
 
       await reply.code(204).send();
     },
@@ -868,6 +818,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         personId,
         request.tenantId,
         body,
+        { correlationId: request.id },
       );
 
       await fastify.audit.record({
@@ -880,18 +831,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
-
-      {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_DISABILITY_DECLARATION_UPDATED, correlationId: request.id, dataClassification: 'special-category', payload: {
-            personId,
-            declarationId,
-            disabilityCategoryCode: body.disabilityCategoryCode,
-            declarationStatusCode:  body.declarationStatusCode ?? 'declared',
-          } });
-
-      }
 
       await reply.code(201).send({ declarationId });
     },

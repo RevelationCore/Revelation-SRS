@@ -11,6 +11,7 @@ import {
   workflowInstances,
   workflowTasks,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
 import {
@@ -189,7 +190,8 @@ export class UcasService {
     const applicationId = existing?.id ?? randomUUID();
     let linkedEnrolmentId = existing?.linkedEnrolmentId ?? null;
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the application's new version (ADR-038, BL-608).
+    const receivedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       if (existing) {
         await tx
           .update(ucasApplications)
@@ -218,7 +220,15 @@ export class UcasService {
         recordedAt:         now,
         recordedUntil:      null,
       });
+      return this.#publishApplicationReceived(tx, tenantId, actorId, {
+        applicationId,
+        ucasPersonalId: payload.ucasPersonalId,
+        cycle: payload.cycle,
+        statusCode: payload.statusCode,
+        tenantId,
+      });
     });
+    await this.events.publishNow(tenantId, [receivedEvent]);
 
     await this.exchanges.recordExchange(
       tenantId,
@@ -242,13 +252,6 @@ export class UcasService {
     // UCAS's status for the applicant reconciles (or contradicts) the decisions sent for them (D-15).
     if (studentApplicationId) await this.#outbox?.reconcile(tenantId, studentApplicationId, payload.statusCode);
 
-    await this.#publishApplicationReceived(tenantId, actorId, {
-      applicationId,
-      ucasPersonalId: payload.ucasPersonalId,
-      cycle: payload.cycle,
-      statusCode: payload.statusCode,
-      tenantId,
-    });
 
     if (
       payload.statusCode === 'confirmed'
@@ -390,7 +393,8 @@ export class UcasService {
         actorId,
       );
 
-      await withTenantContext(this.db, tenantId, async (tx) => {
+      // The event commits with the trigger's processing (ADR-038, BL-608).
+      const sentEvent = await withTenantContext(this.db, tenantId, async (tx) => {
         await tx
           .update(enrolmentDownstreamTriggers)
           .set({ statusCode: 'processed', sentAt: now })
@@ -401,15 +405,15 @@ export class UcasService {
               eq(enrolmentDownstreamTriggers.statusCode, 'pending'),
             ),
           );
+        return this.#publishConfirmationSent(tx, tenantId, actorId, {
+          enrolmentId: row.enrolment.id,
+          ucasPersonalId,
+          cycle,
+          confirmationType: confirmation.confirmationType,
+          exchangeId: exchange.id,
+        });
       });
-
-      await this.#publishConfirmationSent(tenantId, actorId, {
-        enrolmentId: row.enrolment.id,
-        ucasPersonalId,
-        cycle,
-        confirmationType: confirmation.confirmationType,
-        exchangeId: exchange.id,
-      });
+      await this.events.publishNow(tenantId, [sentEvent]);
     }
 
     return {
@@ -684,20 +688,22 @@ export class UcasService {
     });
   }
 
-  async #publishApplicationReceived(
+  #publishApplicationReceived(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUcasApplicationReceivedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_APPLICATION_RECEIVED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_APPLICATION_RECEIVED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishConfirmationSent(
+  #publishConfirmationSent(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUcasConfirmationSentV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

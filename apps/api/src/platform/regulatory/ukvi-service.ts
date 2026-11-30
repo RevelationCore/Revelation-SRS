@@ -9,6 +9,7 @@ import {
   ukviSponsorDecisions,
   ukviVisaStatuses,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
 import {
@@ -197,7 +198,8 @@ export class UkviService {
     const visaStatusId = randomUUID();
     const rawPayload = update.rawPayload ?? { casReference, ...update };
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the visa status (ADR-038, BL-608).
+    const visaEvents = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(ukviVisaStatuses).values({
         versionId: randomUUID(),
         id: visaStatusId,
@@ -213,7 +215,15 @@ export class UkviService {
         recordedAt: now,
         recordedUntil: null,
       });
+      if (!casRequest.enrolmentId) return [];
+      return [await this.#publishVisaStatusUpdated(tx, tenantId, actorId, {
+        enrolmentId: casRequest.enrolmentId,
+        casReference,
+        statusCode: update.statusCode,
+        effectiveDate: update.effectiveDate,
+      })];
     });
+    await this.events.publishNow(tenantId, visaEvents);
 
     await this.exchanges.recordExchange(
       tenantId,
@@ -243,15 +253,6 @@ export class UkviService {
         actorId,
         now,
       );
-    }
-
-    if (casRequest.enrolmentId) {
-      await this.#publishVisaStatusUpdated(tenantId, actorId, {
-        enrolmentId: casRequest.enrolmentId,
-        casReference,
-        statusCode: update.statusCode,
-        effectiveDate: update.effectiveDate,
-      });
     }
 
     for (const listener of this.#visaListeners) await listener(tenantId, casCase.personId, update.statusCode, actorId);
@@ -478,16 +479,25 @@ export class UkviService {
         tenantId,
         snapshot.evidenceWindowFrom,
       );
-      const reports = await withTenantContext(this.db, tenantId, async (tx) =>
-        tx.insert(ukviAttendanceReports).values({
+      // The event commits with the report (ADR-038, BL-608).
+      const { id: newReportId, event: reportEvent } = await withTenantContext(this.db, tenantId, async (tx) => {
+        const [report] = await tx.insert(ukviAttendanceReports).values({
           tenantId,
           academicPeriodId: academicPeriod,
           submittedAt: now,
           reportPayload: payload,
           submittedBy: actorId,
-        }).returning({ id: ukviAttendanceReports.id }),
-      );
-      reportId = reports[0]!.id;
+        }).returning({ id: ukviAttendanceReports.id });
+        const event = await this.#publishAttendanceSubmitted(tx, tenantId, actorId, {
+          academicPeriodId: academicPeriod,
+          reportId: report!.id,
+          submittedAt: now.toISOString(),
+          studentCount: 1,
+        });
+        return { id: report!.id, event };
+      });
+      reportId = newReportId;
+      await this.events.publishNow(tenantId, [reportEvent]);
       await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', {
         directionCode: 'outbound',
         exchangeTypeCode: 'ukvi-sponsor-report',
@@ -496,12 +506,6 @@ export class UkviService {
         payloadSummary: { decisionId, reportId, enrolmentId: decision.enrolmentId },
         sentAt: now,
       }, actorId);
-      await this.#publishAttendanceSubmitted(tenantId, actorId, {
-        academicPeriodId: academicPeriod,
-        reportId,
-        submittedAt: now.toISOString(),
-        studentCount: 1,
-      });
     }
     const updated = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.update(ukviSponsorDecisions).set({
@@ -670,8 +674,9 @@ export class UkviService {
     // Use ON CONFLICT DO NOTHING against the unique partial index
     // (tenant_id, enrolment_id, alert_type_code) WHERE resolved_at IS NULL
     // to guard against a concurrent insert that passed the SELECT check above.
-    const inserted = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
+    // The event commits with the alert (ADR-038, BL-608).
+    const raised = await withTenantContext(this.db, tenantId, async (tx) => {
+      const inserted = await tx
         .insert(ukviComplianceAlerts)
         .values({
           tenantId,
@@ -684,18 +689,19 @@ export class UkviService {
           ruleVersions: ruleVersions as unknown as Array<Record<string, unknown>>,
         })
         .onConflictDoNothing()
-        .returning({ id: ukviComplianceAlerts.id }),
-    );
-
-    if (!inserted[0]) return null; // concurrent insert won the race; not an error
-    const alertId = inserted[0].id;
-    await this.#publishComplianceAlertRaised(tenantId, actorId, {
-      enrolmentId,
-      alertTypeCode,
-      casReference,
-      triggeredAt: triggeredAt.toISOString(),
+        .returning({ id: ukviComplianceAlerts.id });
+      if (!inserted[0]) return null; // concurrent insert won the race; not an error
+      const event = await this.#publishComplianceAlertRaised(tx, tenantId, actorId, {
+        enrolmentId,
+        alertTypeCode,
+        casReference,
+        triggeredAt: triggeredAt.toISOString(),
+      });
+      return { alertId: inserted[0].id, event };
     });
-    return alertId;
+    if (!raised) return null;
+    await this.events.publishNow(tenantId, [raised.event]);
+    return raised.alertId;
   }
 
   async #validateVisaStatus(tenantId: string, statusCode: string): Promise<void> {
@@ -717,28 +723,31 @@ export class UkviService {
     return rule.maxUnauthorisedAbsences ?? rule.threshold ?? 10;
   }
 
-  async #publishAttendanceSubmitted(
+  #publishAttendanceSubmitted(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUkviAttendanceSubmittedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_ATTENDANCE_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_ATTENDANCE_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishVisaStatusUpdated(
+  #publishVisaStatusUpdated(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUkviVisaStatusUpdatedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_VISA_STATUS_UPDATED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_VISA_STATUS_UPDATED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishComplianceAlertRaised(
+  #publishComplianceAlertRaised(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUkviComplianceAlertRaisedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_COMPLIANCE_ALERT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_COMPLIANCE_ALERT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

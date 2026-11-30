@@ -15,7 +15,7 @@ import {
   withTenantContext,
   type TenantScopedDb,
 } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { EVENT_TYPES, NotFoundError, ValidationError, type DataClassification } from '@revelation-srs/domain';
 
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import { GovernedReview, type ReviewDecisionResult, type ReviewEffectInput } from '../platform-controls/governed-review.js';
@@ -25,6 +25,7 @@ import type { ValueSetService } from '../value-sets/service.js';
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { OIV_FLOW, requestIdentityVerification, requestItsmSnapshot } from '../delivery/producers/person-flows.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -162,6 +163,13 @@ export interface IdentityChangeRequestDto {
   startedAt:           Date;
 }
 
+/**
+ * Asks a StudentService change to raise its domain event, in the change's
+ * transaction (ADR-038). The staff and self-service routes do; internal
+ * callers (HESA identifier assignment, applicant conversion, demo data) do not.
+ */
+export interface RaiseEvent { correlationId: string }
+
 // ── Service ──────────────────────────────────────────────────────────────────
 
 export class StudentService {
@@ -172,7 +180,18 @@ export class StudentService {
     /** F-SIS-ITSM-01 and F-SIS-OIV-01 follow the person. */
     private readonly delivery?: DeliveryService,
     private readonly reviewExecution?: ReviewExecutionService,
+    /** Domain events, saved in the change's transaction (ADR-038, BL-608). */
+    private readonly events?: EventOutbox,
   ) {}
+
+  /** Saves the event in the change's transaction when the caller asks for it (`raise`). */
+  async #raise(
+    tx: TenantScopedDb, tenantId: string, raise: RaiseEvent | undefined,
+    type: string, dataClassification: DataClassification, payload: Record<string, unknown>,
+  ): Promise<string[]> {
+    if (!raise || !this.events) return [];
+    return [await this.events.enqueue(tx, { tenantId, type, correlationId: raise.correlationId, dataClassification, partitionKey: payload['personId'] as string, payload })];
+  }
 
   #identityChangeReview(): GovernedReview {
     if (!this.workflowBridge) throw new ValidationError('Legal identity change workflow is not configured');
@@ -253,6 +272,7 @@ export class StudentService {
   async createPerson(
     tenantId: string,
     input: CreatePersonInput,
+    raise?: RaiseEvent,
   ): Promise<{ personId: string; studentNumber: string }> {
     await this.#validateFieldValue(tenantId, 'person_identity', 'gender_code', input.genderCode);
     await this.#validateFieldValue(tenantId, 'person_identity', 'nationality_code', input.nationalityCode);
@@ -303,10 +323,14 @@ export class StudentService {
         recordedUntil:      null,
       });
 
-      return { personId, studentNumber };
+      const eventIds = await this.#raise(tx, tenantId, raise, EVENT_TYPES.STUDENT_CREATED, 'personal', {
+        personId, studentNumber, tenantId, sourceSystem: input.sourceSystem,
+      });
+      return { personId, studentNumber, eventIds };
     });
+    await this.events?.publishNow(tenantId, created.eventIds);
     await this.#afterPersonCreated(tenantId, created.personId);
-    return created;
+    return { personId: created.personId, studentNumber: created.studentNumber };
   }
 
   /** createPerson, then tell the service desk (F-SIS-ITSM-01). */
@@ -447,12 +471,13 @@ export class StudentService {
     tenantId: string,
     patch: PersonIdentityPatch,
     validFrom: Date = clockNow(),
+    raise?: RaiseEvent & { effectiveDate: string },
   ): Promise<void> {
     await this.#validateFieldValue(tenantId, 'person_identity', 'gender_code', patch.genderCode);
     await this.#validateFieldValue(tenantId, 'person_identity', 'nationality_code', patch.nationalityCode);
     await this.#validateFieldValue(tenantId, 'person_identity', 'domicile_code', patch.domicileCode);
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       // Find current identity version
       const current = await tx
         .select()
@@ -503,7 +528,12 @@ export class StudentService {
         recordedAt:     now,
         recordedUntil:  null,
       });
+      const changedFields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
+      return this.#raise(tx, tenantId, raise, EVENT_TYPES.STUDENT_IDENTITY_UPDATED, 'personal', {
+        personId, changedFields, effectiveDate: raise?.effectiveDate,
+      });
     });
+    await this.events?.publishNow(tenantId, eventIds);
     if (this.delivery) {
       await requestItsmSnapshot(this.delivery, this.db, tenantId, personId, `identity-updated:${personId}:${validFrom.toISOString()}:${clockNow().toISOString()}`);
     }
@@ -808,12 +838,13 @@ export class StudentService {
     personId: string,
     tenantId: string,
     input: DisabilityDeclarationInput,
+    raise?: RaiseEvent,
   ): Promise<string> {
     await this.#validateFieldValue(tenantId, 'disability_declaration', 'disability_category_code', input.disabilityCategoryCode);
     await this.#validateFieldValue(tenantId, 'disability_declaration', 'declaration_status_code', input.declarationStatusCode ?? 'declared');
     await this.#ensurePersonExists(personId, tenantId);
 
-    return withTenantContext(this.db, tenantId, async (tx) => {
+    const added = await withTenantContext(this.db, tenantId, async (tx) => {
       const now           = clockNow();
       const declarationId = randomUUID();
 
@@ -832,8 +863,13 @@ export class StudentService {
         recordedUntil:          null,
       });
 
-      return declarationId;
+      const eventIds = await this.#raise(tx, tenantId, raise, EVENT_TYPES.STUDENT_DISABILITY_DECLARATION_UPDATED, 'special-category', {
+        personId, declarationId, disabilityCategoryCode: input.disabilityCategoryCode, declarationStatusCode: input.declarationStatusCode ?? 'declared',
+      });
+      return { declarationId, eventIds };
     });
+    await this.events?.publishNow(tenantId, added.eventIds);
+    return added.declarationId;
   }
 
   /**
@@ -946,10 +982,10 @@ export class StudentService {
     });
   }
 
-  async updateHesaId(personId: string, tenantId: string, hesaId: string): Promise<void> {
+  async updateHesaId(personId: string, tenantId: string, hesaId: string, raise?: RaiseEvent): Promise<void> {
     await this.#ensurePersonExists(personId, tenantId);
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
         .update(persons)
         .set({ hesaId })
@@ -959,17 +995,22 @@ export class StudentService {
             eq(persons.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
           ),
         );
+      return this.#raise(tx, tenantId, raise, EVENT_TYPES.STUDENT_IDENTITY_UPDATED, 'personal', {
+        personId, changedFields: ['hesaId'], effectiveDate: clockNow().toISOString(),
+      });
     });
+    await this.events?.publishNow(tenantId, eventIds);
   }
 
   async requestIdentityVerification(
     personId: string,
     tenantId: string,
     input: IdentityVerificationRequestInput = {},
+    raise?: RaiseEvent,
   ): Promise<string> {
     await this.#ensurePersonExists(personId, tenantId);
 
-    const verificationCheckId = await withTenantContext(this.db, tenantId, async (tx) => {
+    const { verificationCheckId, eventIds } = await withTenantContext(this.db, tenantId, async (tx) => {
       const now = clockNow();
       const verificationCheckId = randomUUID();
 
@@ -990,8 +1031,10 @@ export class StudentService {
         recordedUntil:     null,
       });
 
-      return verificationCheckId;
+      const eventIds = await this.#raise(tx, tenantId, raise, EVENT_TYPES.IDENTITY_VERIFICATION_REQUESTED, 'personal', { personId, verificationCheckId });
+      return { verificationCheckId, eventIds };
     });
+    await this.events?.publishNow(tenantId, eventIds);
     // F-SIS-OIV-01: ask the verification provider (manual by default).
     if (this.delivery) await requestIdentityVerification(this.delivery, this.db, tenantId, personId, verificationCheckId);
     return verificationCheckId;
@@ -1002,6 +1045,7 @@ export class StudentService {
     tenantId: string,
     verificationCheckId: string,
     input: IdentityVerificationCompletionInput,
+    raise?: RaiseEvent,
   ): Promise<void> {
     const currentRows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx
@@ -1029,7 +1073,7 @@ export class StudentService {
     const now = clockNow();
     const completedAt = input.completedAt ?? now;
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
         .update(identityVerificationChecks)
         .set({ recordedUntil: now, validTo: completedAt })
@@ -1051,7 +1095,11 @@ export class StudentService {
         recordedAt:        now,
         recordedUntil:     null,
       });
+      return this.#raise(tx, tenantId, raise, EVENT_TYPES.IDENTITY_VERIFICATION_COMPLETED, input.statusCode === 'fraud-flagged' ? 'special-category' : 'personal', {
+        personId, verificationCheckId, statusCode: input.statusCode, fraudFlag: input.fraudFlag ?? input.statusCode === 'fraud-flagged',
+      });
     });
+    await this.events?.publishNow(tenantId, eventIds);
     // The provider's outcome answers the F-SIS-OIV-01 request.
     if (this.delivery) await this.delivery.completeForSubject(tenantId, OIV_FLOW, verificationCheckId);
   }

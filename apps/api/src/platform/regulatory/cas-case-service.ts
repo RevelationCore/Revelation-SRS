@@ -98,7 +98,7 @@ export class CasCaseService {
 
   constructor(
     private readonly db: Db,
-    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    /** Domain events, saved with each case version (ADR-038). */
     private readonly events?: EventOutbox,
     exchanges?: RegulatoryExchangeService,
   ) {
@@ -263,11 +263,10 @@ export class CasCaseService {
         payloadHash: latest.assignedPayloadHash, statusCode: 'sent', sentAt: now,
         payloadSummary: { casCaseId: c.casCaseId, versionNumber: latest.versionNumber, applicationId: c.applicationId, enrolmentId: c.enrolmentId },
       }, actorId);
-      await this.#version(tenantId, c, { statusCode: 'requested' }, actorId);
-      if (c.enrolmentId) {
-        await this.#publish(EVENT_TYPES.REGULATORY_UKVI_CAS_REQUESTED, tenantId, actorId,
-          { enrolmentId: c.enrolmentId, casRequestId: c.casCaseId, requestedAt: now.toISOString() } satisfies RegulatoryUkviCasRequestedV1Payload);
-      }
+      await this.#version(tenantId, c, { statusCode: 'requested' }, actorId, c.enrolmentId ? {
+        type: EVENT_TYPES.REGULATORY_UKVI_CAS_REQUESTED,
+        payload: { enrolmentId: c.enrolmentId, casRequestId: c.casCaseId, requestedAt: now.toISOString() } satisfies RegulatoryUkviCasRequestedV1Payload,
+      } : undefined);
       casRequests.push({ casCaseId: c.casCaseId, assignmentVersionId: latest.assignmentVersionId, versionNumber: latest.versionNumber, payloadHash: latest.assignedPayloadHash, personData: c.preparedPayload });
     }
     return { contract: 'ukvi/cas-request-outbound.v2', generatedAt: now.toISOString(), processedCount: casRequests.length, casRequests };
@@ -286,11 +285,10 @@ export class CasCaseService {
     await withTenantContext(this.db, tenantId, (tx) => tx.update(casAssignmentVersions)
       .set({ casNumber, smsReceiptRef: input.smsReceiptRef?.trim() || null })
       .where(eq(casAssignmentVersions.id, latest.assignmentVersionId as Uuid)));
-    await this.#version(tenantId, current, { statusCode: 'assigned', casReference: casNumber }, actorId);
-    if (current.enrolmentId) {
-      await this.#publish(EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED, tenantId, actorId,
-        { enrolmentId: current.enrolmentId, casRequestId: casCaseId, casReference: casNumber, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload);
-    }
+    await this.#version(tenantId, current, { statusCode: 'assigned', casReference: casNumber }, actorId, current.enrolmentId ? {
+      type: EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED,
+      payload: { enrolmentId: current.enrolmentId, casRequestId: casCaseId, casReference: casNumber, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload,
+    } : undefined);
     return this.getCase(tenantId, casCaseId);
   }
 
@@ -316,11 +314,10 @@ export class CasCaseService {
     const cases = await this.listCases(tenantId, { applicationId });
     for (const c of cases) {
       if (c.enrolmentId || c.statusCode === 'withdrawn') continue;
-      await this.#version(tenantId, c, { enrolmentId }, actorId);
-      if (c.statusCode === 'assigned' && c.casReference) {
-        await this.#publish(EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED, tenantId, actorId,
-          { enrolmentId, casRequestId: c.casCaseId, casReference: c.casReference, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload);
-      }
+      await this.#version(tenantId, c, { enrolmentId }, actorId, c.statusCode === 'assigned' && c.casReference ? {
+        type: EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED,
+        payload: { enrolmentId, casRequestId: c.casCaseId, casReference: c.casReference, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload,
+      } : undefined);
     }
   }
 
@@ -352,9 +349,13 @@ export class CasCaseService {
     return current;
   }
 
-  async #version(tenantId: string, current: CasCaseDto, change: Partial<Pick<CasCaseDto, 'statusCode' | 'casReference' | 'enrolmentId' | 'preparedPayload' | 'preparedBy'>>, actorId: string): Promise<void> {
+  /** A new version of the case; `event`, if given, commits with it (ADR-038, BL-608). */
+  async #version(
+    tenantId: string, current: CasCaseDto, change: Partial<Pick<CasCaseDto, 'statusCode' | 'casReference' | 'enrolmentId' | 'preparedPayload' | 'preparedBy'>>, actorId: string,
+    event?: { type: string; payload: object },
+  ): Promise<void> {
     const now = clockNow();
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(casCases).set({ recordedUntil: now, validTo: now }).where(and(
         eq(casCases.id, current.casCaseId as Uuid), eq(casCases.tenantId, tenantId as Uuid), isNull(casCases.recordedUntil),
       ));
@@ -365,7 +366,10 @@ export class CasCaseService {
         casReference: next.casReference, statusCode: next.statusCode, preparedPayload: next.preparedPayload, preparedBy: next.preparedBy,
         actorId, validFrom: now, recordedAt: now,
       });
+      if (!event || !this.events) return [];
+      return [await this.events.enqueue(tx, { tenantId, type: event.type, correlationId: actorId, dataClassification: 'sensitive', payload: event.payload as Record<string, unknown> })];
     });
+    await this.events?.publishNow(tenantId, eventIds);
   }
 
   async #personData(tenantId: string, c: CasCaseDto): Promise<Record<string, unknown>> {
@@ -417,10 +421,6 @@ export class CasCaseService {
     const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
     const cas = (row?.configuration?.['cas'] ?? {}) as Record<string, unknown>;
     return cas['approverMustDiffer'] !== false;
-  }
-
-  async #publish(type: string, tenantId: string, actorId: string, payload: object): Promise<void> {
-    await this.events?.enqueueCommitted({ tenantId: tenantId, type: type, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #details(tenantId: string, ids: string[]): Promise<CasCaseDetailDto[]> {

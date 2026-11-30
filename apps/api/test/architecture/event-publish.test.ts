@@ -10,6 +10,9 @@
  * - Only the relays and the app's wiring know the publisher's type, so no
  *   service can be handed one.
  *
+ * - Every event is saved in the transaction that makes its change: there is
+ *   no "save it after the commit" path (BL-608 removed enqueueCommitted).
+ *
  * There is no allow-list of not-yet-migrated files: BL-571 moved every
  * publish into the outbox (2026-11-30), so the list is empty and stays so.
  */
@@ -77,6 +80,11 @@ describe('domain events are published only through the event outbox (ADR-038 Gua
     const allowed = new Set([...RELAYS, TRANSPORT, WIRING, ...NOT_YET_MIGRATED]);
     const offenders = (await sources()).filter((s) => PUBLISHER_TYPE.test(code(s.text)) && !allowed.has(s.file)).map((s) => s.file);
     expect(offenders, 'take EventOutbox in the constructor, not IntegrationBusPublisher').toEqual([]);
+  });
+
+  it('every event is saved in the transaction that makes its change: nothing saves one after the commit (BL-608)', async () => {
+    const offenders = (await sources()).filter((s) => /\benqueueCommitted\b/.test(code(s.text))).map((s) => s.file);
+    expect(offenders, 'pass the change\'s transaction to EventOutbox.enqueue').toEqual([]);
   });
 
   it('the not-yet-migrated list is empty, and each relay still publishes', async () => {

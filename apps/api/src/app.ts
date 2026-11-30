@@ -420,7 +420,7 @@ export async function buildApp(
   const deliveries = new DeliveryService(db, eventBus, valueSets, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Delivery item not yet published; it stays due for the reconcile loop');
   }, restrictionGuard);
-  const students   = new StudentService(db, valueSets, workflowBridge, deliveries, reviewExecution);
+  const students   = new StudentService(db, valueSets, workflowBridge, deliveries, reviewExecution, events);
   students.registerWorkflowEffects(reviewActivities);
   const enrolments = new EnrolmentService(db, events, valueSets, triggerRules, deliveries);
   const catalogue  = new CatalogueService(db, events, valueSets);

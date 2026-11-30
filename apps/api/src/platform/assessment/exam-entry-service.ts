@@ -13,6 +13,7 @@ import {
   moduleRegistrations,
   reasonableAdjustments,
   type Db,
+  type TenantScopedDb,
   type ExamEntry,
   withTenantContext,
 } from '@revelation-srs/db';
@@ -168,6 +169,8 @@ export class ExamEntryService {
       }
     }
 
+    // The event commits with the submission's exchange (ADR-038, BL-608).
+    const submittedEvents: string[] = [];
     await this.exchanges.recordExchange(
       tenantId,
       'exam-scheduling.v1',
@@ -179,13 +182,15 @@ export class ExamEntryService {
         payloadSummary: { examBoardId, entryCount: created.length },
       },
       actorId,
+      async (tx) => {
+        submittedEvents.push(await this.#publishEntriesSubmitted(tx, tenantId, actorId, {
+          examBoardId,
+          entryCount: created.length,
+          submittedAt: now.toISOString(),
+        }));
+      },
     );
-
-    await this.#publishEntriesSubmitted(tenantId, actorId, {
-      examBoardId,
-      entryCount: created.length,
-      submittedAt: now.toISOString(),
-    });
+    await this.events.publishNow(tenantId, submittedEvents);
 
     return { entryCount: created.length, entries: created };
   }
@@ -200,7 +205,8 @@ export class ExamEntryService {
     const now = clockNow();
     let receiptId = '';
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the receipt (ADR-038, BL-608).
+    const receivedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       const inserted = await tx
         .insert(examTimetableReceipts)
         .values({
@@ -213,7 +219,14 @@ export class ExamEntryService {
         })
         .returning({ id: examTimetableReceipts.id });
       receiptId = inserted[0]!.id;
+      return this.#publishScheduleReceived(tx, tenantId, actorId, {
+        examBoardId,
+        receiptId,
+        candidateCount: payload.candidates.length,
+        receivedAt: now.toISOString(),
+      });
     });
+    await this.events.publishNow(tenantId, [receivedEvent]);
 
     let updatedCount = 0;
     for (const candidate of payload.candidates) {
@@ -238,12 +251,6 @@ export class ExamEntryService {
       actorId,
     );
 
-    await this.#publishScheduleReceived(tenantId, actorId, {
-      examBoardId,
-      receiptId,
-      candidateCount: payload.candidates.length,
-      receivedAt: now.toISOString(),
-    });
 
     return { receiptId, updatedCount };
   }
@@ -708,20 +715,22 @@ export class ExamEntryService {
     return rows[0] ?? null;
   }
 
-  async #publishEntriesSubmitted(
+  #publishEntriesSubmitted(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: GovernanceExamEntrySubmittedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_ENTRY_SUBMITTED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_ENTRY_SUBMITTED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishScheduleReceived(
+  #publishScheduleReceived(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: GovernanceExamScheduleReceivedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_SCHEDULE_RECEIVED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_SCHEDULE_RECEIVED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

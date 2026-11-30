@@ -8,6 +8,7 @@ import {
   workflowInstances,
   workflowTasks,
   type Db,
+  type TenantScopedDb,
   type OfsExtract,
   withTenantContext,
 } from '@revelation-srs/db';
@@ -156,13 +157,6 @@ export class OfsService {
       now,
       requestedExtractId,
     );
-    await this.#publishExtractGenerated(tenantId, actorId, {
-      extractId,
-      extractTypeCode: 'b3-student-outcomes',
-      academicYear,
-      recordCount: total,
-      generatedAt: now.toISOString(),
-    });
 
     return { extractId, recordCount: total, payload };
   }
@@ -209,13 +203,6 @@ export class OfsService {
       now,
       requestedExtractId,
     );
-    await this.#publishExtractGenerated(tenantId, actorId, {
-      extractId,
-      extractTypeCode: 'access-participation-progress',
-      academicYear,
-      recordCount,
-      generatedAt: now.toISOString(),
-    });
 
     return { extractId, recordCount, payload };
   }
@@ -354,7 +341,8 @@ export class OfsService {
     generatedAt: Date,
     extractId: string = randomUUID(),
   ): Promise<string> {
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the extract (ADR-038, BL-608).
+    const event = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(ofsExtracts).values({
         id: extractId,
         tenantId,
@@ -366,7 +354,15 @@ export class OfsService {
         extractPayload: payload,
         statusCode: 'generated',
       });
+      return this.#publishExtractGenerated(tx, tenantId, actorId, {
+        extractId,
+        extractTypeCode,
+        academicYear,
+        recordCount,
+        generatedAt: generatedAt.toISOString(),
+      });
     });
+    await this.events.publishNow(tenantId, [event]);
     return extractId;
   }
 
@@ -473,12 +469,13 @@ export class OfsService {
     )) as unknown as ParticipationRow[];
   }
 
-  async #publishExtractGenerated(
+  #publishExtractGenerated(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryOfsExtractGeneratedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_OFS_EXTRACT_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_OFS_EXTRACT_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

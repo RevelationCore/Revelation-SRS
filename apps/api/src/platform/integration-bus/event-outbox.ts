@@ -106,20 +106,6 @@ export class EventOutbox {
     return rows[0]!.id;
   }
 
-  /**
-   * For a change already committed across several transactions, where the
-   * event cannot join "the" change's transaction: saves it in its own, then
-   * publishes it. Durable and ordered like any other event, but not atomic
-   * with the change: a crash between the change and this loses the event.
-   * Prefer enqueue in the change's transaction; each use names why it
-   * cannot (ADR-038 decision 7).
-   */
-  async enqueueCommitted(input: EnqueueEventInput): Promise<string> {
-    const id = await withTenantContext(this.db, input.tenantId, (tx) => this.enqueue(tx, input));
-    await this.publishNow(input.tenantId, [id]);
-    return id;
-  }
-
   /** Publishes these events now, after their transaction committed. Never throws: what it cannot send, drain sends. */
   async publishNow(tenantId: string, eventIds: string[]): Promise<void> {
     if (eventIds.length === 0 || !this.eventBus.isConnected()) return;

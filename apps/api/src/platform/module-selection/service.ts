@@ -374,25 +374,21 @@ export class ModuleSelectionService {
     const returnedByAllocation = proposal.statusCode === 'returned' && proposal.decisionAuthorityCode === 'allocation';
     const ranked = windowCheck.open && windowCheck.window?.allocationModeCode === 'ranked' && !returnedByAllocation
       && !(await this.#allocationApplied(tenantId, windowCheck.window.id));
-    await this.#transitionProposal(proposal, tenantId, { statusCode: 'submitted', submittedAt: now, ...lateFields }, now);
+    const submitted: EnrolmentModuleSelectionProposalSubmittedV1Payload = {
+      enrolmentId: proposal.enrolmentId,
+      moduleSelectionProposalId: proposalId,
+      academicPeriodId: proposal.academicPeriodId,
+      statusCode: 'submitted',
+    };
+    await this.#transitionProposal(proposal, tenantId, { statusCode: 'submitted', submittedAt: now, ...lateFields }, now, {
+      type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_SUBMITTED, actorId, payload: submitted as unknown as Record<string, unknown>,
+    });
 
     // Validate the set made of fixed items and each slot's first (or allocated) choice; alternatives are checked on their own.
     const effective = await this.#effectiveItems(tenantId, proposalId, items);
     const validation = await this.#validateSelection(tenantId, proposal, enrolment, effective);
     for (const [itemId, ms] of await this.#checkAlternatives(tenantId, proposal.enrolmentId, items, effective)) validation.itemMessages.set(itemId, ms);
     await this.#persistItemValidation(tenantId, validation.itemMessages);
-
-    // The proposal's change spans several transactions (transition, validation), so the event is saved straight after them (ADR-038 decision 7).
-
-    {
-      const payload: EnrolmentModuleSelectionProposalSubmittedV1Payload = {
-        enrolmentId: proposal.enrolmentId,
-        moduleSelectionProposalId: proposalId,
-        academicPeriodId: proposal.academicPeriodId,
-        statusCode: 'submitted',
-      };
-      await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_SUBMITTED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
-    }
 
     const updated = await this.#getCurrentProposalRow(proposalId, tenantId);
 
@@ -517,17 +513,14 @@ export class ModuleSelectionService {
       throw new ValidationError(`Cannot decide a proposal in status '${proposal.statusCode}'`);
     }
 
-    // The proposal's change spans several transactions (transition, validation), so the event is saved straight after them (ADR-038 decision 7).
-
-    {
-      const payload: EnrolmentModuleSelectionProposalDecidedV1Payload = {
-        enrolmentId: proposal.enrolmentId,
-        moduleSelectionProposalId: proposalId,
-        statusCode: decisionCode,
-        decisionAuthorityCode: 'registry-administrator',
-      };
-      await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_DECIDED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
-    }
+    // The decision event commits with the decided version (ADR-038, BL-608).
+    const decided: EnrolmentModuleSelectionProposalDecidedV1Payload = {
+      enrolmentId: proposal.enrolmentId,
+      moduleSelectionProposalId: proposalId,
+      statusCode: decisionCode,
+      decisionAuthorityCode: 'registry-administrator',
+    };
+    const decidedEvent = { type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_DECIDED, actorId, payload: decided as unknown as Record<string, unknown> };
 
     if (decisionCode === 'approved') {
       await this.#transitionProposal(proposal, tenantId, {
@@ -535,7 +528,7 @@ export class ModuleSelectionService {
         decisionAuthorityCode: 'registry-administrator',
         decisionReason: reason,
         decidedAt: clockNow(),
-      }, clockNow());
+      }, clockNow(), decidedEvent);
       return this.#confirmProposal(tenantId, proposalId, actorId);
     }
 
@@ -544,7 +537,7 @@ export class ModuleSelectionService {
       decisionAuthorityCode: 'registry-administrator',
       decisionReason: reason,
       decidedAt: clockNow(),
-    }, clockNow());
+    }, clockNow(), decidedEvent);
     return (await this.getProposal(proposalId, tenantId))!;
   }
 
@@ -1729,9 +1722,11 @@ export class ModuleSelectionService {
       lateSubmittedBy: string;
     }>,
     validFrom: Date,
+    /** Commits with the new version (ADR-038, BL-608). */
+    event?: { type: string; actorId: string; payload: Record<string, unknown> },
   ): Promise<void> {
     const now = clockNow();
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(moduleSelectionProposals).set({ recordedUntil: now }).where(
         and(
           eq(moduleSelectionProposals.id, current.id as Uuid),
@@ -1762,7 +1757,10 @@ export class ModuleSelectionService {
         recordedAt:             now,
         recordedUntil:          null,
       });
+      if (!event) return [];
+      return [await this.events.enqueue(tx, { tenantId, type: event.type, correlationId: event.actorId, dataClassification: 'personal', payload: event.payload })];
     });
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   async #listItems(tenantId: string, proposalId: string): Promise<ProposalItemDto[]> {

@@ -14,6 +14,7 @@ import {
   workflowTasks,
   type Db,
   type HesaStudentReturn,
+  type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
 import {
@@ -198,7 +199,8 @@ export class HesaService {
       : new Map<string, typeof hesaStudentReturnRecords.$inferSelect>();
 
     const crosswalk = await this.#modeCrosswalk(tenantId);
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the return's records (ADR-038, BL-608).
+    const generatedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       for (const source of sourceRows) {
         const payload = mapStudentToHesa(source, crosswalk.toHesa);
         const amendmentDiff = amendmentOfId
@@ -214,14 +216,14 @@ export class HesaService {
           amendmentDiff,
         });
       }
+      return this.#publishReturnGenerated(tx, tenantId, actorId, {
+        returnId,
+        academicYear,
+        recordCount: sourceRows.length,
+        generatedAt: now.toISOString(),
+      });
     });
-
-    await this.#publishReturnGenerated(tenantId, actorId, {
-      returnId,
-      academicYear,
-      recordCount: sourceRows.length,
-      generatedAt: now.toISOString(),
-    });
+    await this.events.publishNow(tenantId, [generatedEvent]);
 
     return returnId;
   }
@@ -385,7 +387,8 @@ export class HesaService {
       if (!personId || !enrolmentId) continue;
 
       await this.students.updateHesaId(personId, tenantId, assignment.hesaId);
-      await withTenantContext(this.db, tenantId, async (tx) => {
+      // The event commits with the assignment (ADR-038, BL-608).
+      const assignedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
         await tx
           .update(hesaStudentReturnRecords)
           .set({ hesaId: assignment.hesaId })
@@ -399,15 +402,16 @@ export class HesaService {
           hesaId: assignment.hesaId,
           assignedBy: actorId,
         });
+        return this.#publishHesaIdAssigned(tx, tenantId, actorId, {
+          returnId,
+          enrolmentId,
+          hesaId: assignment.hesaId,
+          assignedAt: clockNow().toISOString(),
+        });
       });
+      await this.events.publishNow(tenantId, [assignedEvent]);
 
       assignmentsProcessed += 1;
-      await this.#publishHesaIdAssigned(tenantId, actorId, {
-        returnId,
-        enrolmentId,
-        hesaId: assignment.hesaId,
-        assignedAt: clockNow().toISOString(),
-      });
     }
 
     await withTenantContext(this.db, tenantId, async (tx) => {
@@ -440,7 +444,8 @@ export class HesaService {
       throw new ValidationError('A generated HESA submission file is required before marking the return submitted');
     }
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the submission (ADR-038, BL-608).
+    const submittedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
         .update(hesaSubmissions)
         .set({ submittedAt: now, submissionReference })
@@ -450,14 +455,14 @@ export class HesaService {
         .update(hesaStudentReturns)
         .set({ statusCode: 'submitted', submittedAt: now, submissionReference })
         .where(and(eq(hesaStudentReturns.id, returnId), eq(hesaStudentReturns.tenantId, tenantId)));
+      return this.#publishReturnSubmitted(tx, tenantId, actorId, {
+        returnId,
+        academicYear: hesaReturn.academicYear,
+        submissionReference,
+        submittedAt: now.toISOString(),
+      });
     });
-
-    await this.#publishReturnSubmitted(tenantId, actorId, {
-      returnId,
-      academicYear: hesaReturn.academicYear,
-      submissionReference,
-      submittedAt: now.toISOString(),
-    });
+    await this.events.publishNow(tenantId, [submittedEvent]);
   }
 
   // ── Submission approval workflow ────────────────────────────────────────────
@@ -815,28 +820,31 @@ export class HesaService {
     };
   }
 
-  async #publishReturnGenerated(
+  #publishReturnGenerated(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryHesaReturnGeneratedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishReturnSubmitted(
+  #publishReturnSubmitted(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryHesaReturnSubmittedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishHesaIdAssigned(
+  #publishHesaIdAssigned(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryHesaIdAssignedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_ID_ASSIGNED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_ID_ASSIGNED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

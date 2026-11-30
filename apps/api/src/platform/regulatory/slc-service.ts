@@ -13,6 +13,7 @@ import {
   workflowInstances,
   workflowTasks,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
 import {
@@ -206,7 +207,8 @@ export class SlcService {
         actorId,
       );
 
-      await withTenantContext(this.db, tenantId, async (tx) => {
+      // The event commits with the trigger's processing (ADR-038, BL-608).
+      const sentEvent = await withTenantContext(this.db, tenantId, async (tx) => {
         await tx
           .update(enrolmentDownstreamTriggers)
           .set({ statusCode: 'processed', sentAt: now })
@@ -217,13 +219,13 @@ export class SlcService {
               eq(enrolmentDownstreamTriggers.statusCode, 'pending'),
             ),
           );
+        return this.#publishConfirmationSent(tx, tenantId, actorId, {
+          enrolmentId: row.enrolment.id,
+          confirmationType: record.confirmationType,
+          exchangeId: exchange.id,
+        });
       });
-
-      await this.#publishConfirmationSent(tenantId, actorId, {
-        enrolmentId: row.enrolment.id,
-        confirmationType: record.confirmationType,
-        exchangeId: exchange.id,
-      });
+      await this.events.publishNow(tenantId, [sentEvent]);
     }
 
     return { processedCount: confirmations.length, payload: { confirmations } };
@@ -397,7 +399,9 @@ export class SlcService {
       expectedEndDate: enrolment.expectedEndDate,
     };
 
-    const exchange = await this.exchanges.recordExchange(
+    // The event commits with the exchange (ADR-038, BL-608).
+    const statusEvents: string[] = [];
+    await this.exchanges.recordExchange(
       tenantId,
       'slc-enrolment-exchange.v1',
       {
@@ -408,13 +412,15 @@ export class SlcService {
         payloadSummary: { ...record },
       },
       actorId,
+      async (tx, exchange) => {
+        statusEvents.push(await this.#publishConfirmationSent(tx, tenantId, actorId, {
+          enrolmentId,
+          confirmationType: record.confirmationType,
+          exchangeId: exchange.id,
+        }));
+      },
     );
-
-    await this.#publishConfirmationSent(tenantId, actorId, {
-      enrolmentId,
-      confirmationType: record.confirmationType,
-      exchangeId: exchange.id,
-    });
+    await this.events.publishNow(tenantId, statusEvents);
 
     return record;
   }
@@ -434,8 +440,9 @@ export class SlcService {
       ?? notification.notificationId
       ?? `slc-notification:${notification.enrolmentId}:${notification.notificationTypeCode}:${notification.effectiveDate}`;
 
-    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
+    // The event commits with the notification (ADR-038, BL-608).
+    const { notificationId, event: receivedEvent } = await withTenantContext(this.db, tenantId, async (tx) => {
+      const rows = await tx
         .insert(slcNotifications)
         .values({
           tenantId,
@@ -447,9 +454,20 @@ export class SlcService {
             : String(notification.amount),
           rawPayload,
         })
-        .returning({ id: slcNotifications.id }),
-    );
-    const notificationId = rows[0]!.id;
+        .returning({ id: slcNotifications.id });
+      const id = rows[0]!.id;
+      const event = await this.#publishNotificationReceived(tx, tenantId, actorId, {
+        enrolmentId: notification.enrolmentId,
+        notificationTypeCode: notification.notificationTypeCode,
+        amount: notification.amount === undefined || notification.amount === null
+          ? null
+          : String(notification.amount),
+        effectiveDate: notification.effectiveDate,
+        notificationId: id,
+      });
+      return { notificationId: id, event };
+    });
+    await this.events.publishNow(tenantId, [receivedEvent]);
 
     const exchange = await this.exchanges.recordExchange(
       tenantId,
@@ -467,17 +485,6 @@ export class SlcService {
       },
       actorId,
     );
-
-    await this.#publishNotificationReceived(tenantId, actorId, {
-      enrolmentId: notification.enrolmentId,
-      notificationTypeCode: notification.notificationTypeCode,
-      amount: notification.amount === undefined || notification.amount === null
-        ? null
-        : String(notification.amount),
-      effectiveDate: notification.effectiveDate,
-      notificationId,
-    });
-
     void exchange;
     for (const listener of this.#notificationListeners) await listener(tenantId, notification, actorId);
     return notificationId;
@@ -547,12 +554,13 @@ export class SlcService {
     }
   }
 
-  async #publishConfirmationSent(
+  #publishConfirmationSent(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatorySlcConfirmationSentV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
   /** Whether the enrolment's latest status change was a return from interruption or suspension (F3). */
@@ -565,12 +573,13 @@ export class SlcService {
     return latest?.to === 'enrolled' && ['intermitting', 'suspended'].includes(latest.from);
   }
 
-  async #publishNotificationReceived(
+  #publishNotificationReceived(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatorySlcNotificationReceivedV1Payload,
-  ): Promise<void> {
-    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_NOTIFICATION_RECEIVED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_NOTIFICATION_RECEIVED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 }
 
