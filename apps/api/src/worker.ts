@@ -29,6 +29,7 @@ import { clockNow } from './platform/clock.js';
  *   WORKER_HEALTH_PORT        (default 9466)
  *   RECONCILE_INTERVAL_MS     (default 15000; 0 disables the reconciler)
  *   EVENT_OUTBOX_RETENTION_DAYS (default 7: published events are purged hourly after this, ADR-038)
+ *   EVENT_STREAM_MAX_AGE_DAYS (default 30: how long SRS_EVENTS keeps an event; set on connect, BL-573)
  *   AUDIT_VERIFY_INTERVAL_MS  (default 86400000, daily; 0 disables audit chain
  *                              verification, BL-286. The first run is a minute after start)
  *   METRICS_PORT              (default 9464: the SRS metrics, ADR-035)

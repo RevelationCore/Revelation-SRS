@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { context, propagation } from '@opentelemetry/api';
 import type { DomainEventEnvelope, DataClassification } from '@revelation-srs/domain';
-import type { JetStreamClient, NatsConnection, MsgHdrs } from 'nats';
-import { connect, JSONCodec, headers as natsHeaders } from 'nats';
+import type { JetStreamClient, NatsConnection, MsgHdrs, StreamConfig } from 'nats';
+import { connect, JSONCodec, headers as natsHeaders, nanos, StorageType } from 'nats';
 import { natsConnectOptions } from '@revelation-srs/auth';
 import { recordEventPublished } from '@revelation-srs/telemetry/metrics';
 
@@ -35,6 +35,33 @@ export const DEFAULT_PUBLISH_TIMEOUT_MS = 5000;
 
 const SUBJECT_TOKEN = /^[a-z0-9][a-z0-9-]*$/;
 
+export const EVENT_STREAM = 'SRS_EVENTS';
+/**
+ * JetStream drops a message whose Nats-Msg-Id it saw within this window. It
+ * is longer than the relay's 5-minute backoff cap, so a republish after a
+ * crash between publish and stamp is dropped (ADR-038 decision 6).
+ */
+export const EVENT_STREAM_DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
+export const DEFAULT_EVENT_STREAM_MAX_AGE_DAYS = 30;
+
+export interface IntegrationBusOptions {
+  /** A relay publishes while holding row locks, so a hung broker must not hold them long. */
+  publishTimeoutMs?: number;
+  /** How long the stream keeps an event (EVENT_STREAM_MAX_AGE_DAYS). */
+  streamMaxAgeDays?: number;
+}
+
+/** The SRS_EVENTS stream's settings, set explicitly rather than taken from server defaults (ADR-038, BL-573). */
+export function eventStreamConfig(maxAgeDays: number = DEFAULT_EVENT_STREAM_MAX_AGE_DAYS): Partial<StreamConfig> & { name: string; subjects: string[] } {
+  return {
+    name:             EVENT_STREAM,
+    subjects:         ['srs.>'],
+    storage:          StorageType.File,
+    duplicate_window: nanos(EVENT_STREAM_DUPLICATE_WINDOW_MS),
+    max_age:          nanos(maxAgeDays * 24 * 60 * 60 * 1000),
+  };
+}
+
 /**
  * Publishes domain events to NATS JetStream using the standard envelope.
  *
@@ -46,11 +73,19 @@ export class IntegrationBusPublisher {
   private js: JetStreamClient | null = null;
   private readonly jc = JSONCodec<DomainEventEnvelope<unknown>>();
 
+  private readonly publishTimeoutMs: number;
+  private readonly streamMaxAgeDays: number;
+
   constructor(
     private readonly natsUrl: string,
-    /** A relay publishes while holding row locks, so a hung broker must not hold them long. */
-    private readonly publishTimeoutMs: number = DEFAULT_PUBLISH_TIMEOUT_MS,
-  ) {}
+    options: IntegrationBusOptions = {},
+  ) {
+    this.publishTimeoutMs = options.publishTimeoutMs ?? DEFAULT_PUBLISH_TIMEOUT_MS;
+    this.streamMaxAgeDays = options.streamMaxAgeDays ?? DEFAULT_EVENT_STREAM_MAX_AGE_DAYS;
+    if (!Number.isInteger(this.streamMaxAgeDays) || this.streamMaxAgeDays < 1) {
+      throw new Error(`EVENT_STREAM_MAX_AGE_DAYS must be a whole number of days, at least 1 (got ${String(options.streamMaxAgeDays)})`);
+    }
+  }
 
   async connect(): Promise<void> {
     this.nc = await connect(natsConnectOptions(this.natsUrl));
@@ -58,12 +93,25 @@ export class IntegrationBusPublisher {
     await this.ensureStream();
   }
 
+  /**
+   * Creates SRS_EVENTS with explicit settings, or brings an existing stream's
+   * duplicate window and maximum age into line. Storage cannot be changed on
+   * an existing stream; a stream created with server defaults already uses
+   * file storage.
+   */
   private async ensureStream(): Promise<void> {
     const jsm = await this.nc!.jetstreamManager();
+    const wanted = eventStreamConfig(this.streamMaxAgeDays);
+    let existing;
     try {
-      await jsm.streams.info('SRS_EVENTS');
+      existing = await jsm.streams.info(EVENT_STREAM);
     } catch {
-      await jsm.streams.add({ name: 'SRS_EVENTS', subjects: ['srs.>'] });
+      await jsm.streams.add(wanted);
+      return;
+    }
+    const { config } = existing;
+    if (config.duplicate_window !== wanted.duplicate_window || config.max_age !== wanted.max_age) {
+      await jsm.streams.update(EVENT_STREAM, { ...config, duplicate_window: wanted.duplicate_window!, max_age: wanted.max_age! });
     }
   }
 

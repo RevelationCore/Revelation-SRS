@@ -486,6 +486,23 @@ for (const target of targets) {
       }
     }
   }
+  // ADR-038 decision 6 (BL-573): the stream job and the app agree on SRS_EVENTS.
+  // The duplicate window outlasts the relay's 5-minute backoff cap; the maximum
+  // age is the app's EVENT_STREAM_MAX_AGE_DAYS (default 30), or the two would
+  // keep editing the stream back and forth.
+  {
+    const streams = docs.find((x) => x.kind === 'Job' && x.metadata.name === 'srs-nats-streams');
+    const script = streams?.spec.template.spec.containers[0].args?.join('\n') ?? '';
+    if (streams) {
+      const minutes = (v) => { const m = /^(\d+)(s|m|h)$/.exec(v ?? ''); return m ? Number(m[1]) * { s: 1 / 60, m: 1, h: 60 }[m[2]] : NaN; };
+      const dupe = /--dupe-window ([^\s"]+)/.exec(script)?.[1];
+      if (!(minutes(dupe) >= 10)) errors.push(`${target}: srs-nats-streams sets SRS_EVENTS --dupe-window ${dupe ?? '(unset)'}; it must be at least 10m, longer than the relay's 5-minute backoff (ADR-038)`);
+      const maxAge = /--max-age (\d+)d\b/.exec(script)?.[1];
+      const appEnv = docs.filter((x) => ['Deployment', 'StatefulSet'].includes(x.kind)).flatMap((x) => x.spec.template.spec.containers.flatMap((c) => c.env ?? []))
+        .find((e) => e.name === 'EVENT_STREAM_MAX_AGE_DAYS')?.value ?? '30';
+      if (maxAge !== String(appEnv)) errors.push(`${target}: srs-nats-streams sets SRS_EVENTS --max-age ${maxAge ?? '(unset)'}d but the app's EVENT_STREAM_MAX_AGE_DAYS is ${appEnv}`);
+    }
+  }
   if (target === 'overlays/production') {
     for (const app of ['admin', 'portal']) if (!docs.some((x) => x.kind === 'PodDisruptionBudget' && x.metadata.name === `srs-${app}-bff-pdb`)) errors.push(`production: PodDisruptionBudget srs-${app}-bff-pdb is missing`);
     if (!docs.some((x) => x.kind === 'PodDisruptionBudget' && x.metadata.name === 'srs-clamav-pdb')) errors.push('production: PodDisruptionBudget srs-clamav-pdb is missing');

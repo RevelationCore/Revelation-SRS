@@ -251,8 +251,11 @@ spec:
           args:
             - |
               set -e
+              # ADR-038 (BL-573): the duplicate window outlasts the outbox relay's
+              # 5-minute backoff; --max-age matches the app's EVENT_STREAM_MAX_AGE_DAYS
+              # (default 30). The app sets the same on connect; check:k8s keeps them equal.
               printf '%s' "$NKEY_SEED" > /tmp/nkey && chmod 600 /tmp/nkey
-              SETTINGS="--subjects srs.> --storage file --replicas $STREAM_REPLICAS --retention limits --max-age 30d --max-bytes 8GB --discard old --dupe-window 2m"
+              SETTINGS="--subjects srs.> --storage file --replicas $STREAM_REPLICAS --retention limits --max-age 30d --max-bytes 8GB --discard old --dupe-window 10m"
               if nats --server "$NATS_URL" --nkey /tmp/nkey stream info SRS_EVENTS >/dev/null 2>&1; then
                 nats --server "$NATS_URL" --nkey /tmp/nkey stream edit SRS_EVENTS $SETTINGS --force
               else

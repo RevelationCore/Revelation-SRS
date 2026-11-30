@@ -13,11 +13,11 @@ import { randomUUID } from 'node:crypto';
 
 import { EVENT_TYPES, type DomainEventEnvelope } from '@revelation-srs/domain';
 import { sql } from 'drizzle-orm';
-import { AckPolicy, connect, DeliverPolicy, JSONCodec, type NatsConnection } from 'nats';
+import { AckPolicy, connect, DeliverPolicy, JSONCodec, nanos, StorageType, type NatsConnection } from 'nats';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
+import { EVENT_STREAM, IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
@@ -146,4 +146,21 @@ describe('the event outbox over a real NATS JetStream (ADR-038 Guard 3, BL-572)'
     expect(await unpublished()).toBe(0);
     expect((await streamEvents()).length).toBe(before);
   }, 60_000);
+
+  it('sets the stream explicitly: file storage, a 10-minute duplicate window and the configured maximum age (BL-573)', async () => {
+    const jsm = await reader.jetstreamManager();
+    const DAY = nanos(24 * 60 * 60 * 1000);
+    let { config } = await jsm.streams.info(EVENT_STREAM);
+    expect(config).toMatchObject({ storage: StorageType.File, duplicate_window: nanos(10 * 60 * 1000), max_age: 30 * DAY });
+
+    // A stream left with server defaults is brought into line when a publisher connects.
+    await jsm.streams.update(EVENT_STREAM, { ...config, duplicate_window: nanos(2 * 60 * 1000), max_age: 0 });
+    const other = new IntegrationBusPublisher(natsUrl, { streamMaxAgeDays: 14 });
+    await other.connect();
+    await other.close();
+    ({ config } = await jsm.streams.info(EVENT_STREAM));
+    expect(config).toMatchObject({ duplicate_window: nanos(10 * 60 * 1000), max_age: 14 * DAY });
+
+    expect(() => new IntegrationBusPublisher(natsUrl, { streamMaxAgeDays: 0 })).toThrow(/at least 1/);
+  });
 });

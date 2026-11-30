@@ -373,7 +373,7 @@ export async function buildApp(
   const audit      = new AuditService(db);
   const rules      = new RulesEngine(db, { nodeEnv: config.nodeEnv, log: fastify.log });
   const valueSets  = new ValueSetService(db);
-  const eventBus   = overrides.eventBus ?? new IntegrationBusPublisher(config.natsUrl);
+  const eventBus   = overrides.eventBus ?? new IntegrationBusPublisher(config.natsUrl, { streamMaxAgeDays: config.eventStreamMaxAgeDays });
   // ADR-030: every upload is scanned before it is stored. The configuration
   // is explicit: clamd by default, noop only in development and test.
   const documentStore = createApiDocumentStore(
