@@ -163,6 +163,14 @@ Published by the attendance and engagement module (`modules/attendance`) and the
 | `srs.assessment.module-result-calculated` | standard | `moduleRegistrationId` | bi-adapter, transcript-service |
 | `srs.assessment.module-result-ratified` | standard | `moduleRegistrationId` | bi-adapter, transcript-service, hear-service |
 
+### Case deadlines (`srs.case.*`)
+
+| Subject | Data Class | Partition Key | Consumers |
+|---|---|---|---|
+| `srs.case.deadline-missed` | personal | `subjectId` | none yet: staff see the missed deadline on its row in the Deadlines queue (ADR-041); statutory misses alert through `StatutoryDeadlineMissed` (BL-584) |
+
+Published by the case-deadlines sweep through the event outbox when an open deadline passes (ADR-039). Ids and codes only, because the subject may be a person; its audience is `internal`.
+
 ### Adjustments (`srs.adjustment.*`)
 
 | Subject | Data Class | Partition Key | Consumers |

@@ -112,11 +112,12 @@ describe('Stage 2 — event registry completeness', () => {
   });
 
   // 64 since srs.person.merged and srs.person.unmerged (ADR-031, BL-355, BL-359);
-  // 65 since srs.privacy.restriction-changed (ADR-040, BL-597).
-  it('registry.json contains 65 published events and 6 internal events', () => {
+  // 65 since srs.privacy.restriction-changed (ADR-040, BL-597);
+  // 66 since srs.case.deadline-missed (ADR-039, ADR-041, BL-581).
+  it('registry.json contains 66 published events and 6 internal events', () => {
     const published = registry.events.filter(e => e.status === 'published');
     const internal  = registry.events.filter(e => e.status === 'internal');
-    expect(published.length).toBe(65);
+    expect(published.length).toBe(66);
     expect(internal.length).toBe(6);
   });
 
@@ -229,10 +230,10 @@ describe('Stage 2 — schema file structure', () => {
     }
   });
 
-  it('all 65 domain-specific schema files exist on disk', async () => {
+  it('all 66 domain-specific schema files exist on disk', async () => {
     const found = await readdir(SCHEMA_ROOT, { recursive: true });
     const jsonFiles = found.filter(f => (f).endsWith('v1.json') && f !== 'envelope.v1.json');
-    expect(jsonFiles.length).toBe(65); // srs.person.merged and .unmerged (BL-355, BL-359); srs.privacy.restriction-changed (BL-597)
+    expect(jsonFiles.length).toBe(66); // srs.person.merged and .unmerged (BL-355, BL-359); srs.privacy.restriction-changed (BL-597); srs.case.deadline-missed (BL-581)
   });
 });
 
@@ -543,9 +544,13 @@ describe('Stage 2 — schema registry consistency', () => {
     expect(invalid, 'events with invalid data classification').toEqual([]);
   });
 
+  // Published so an alert or a later integration can act on it, with no SRS
+  // subscriber yet: the staff see a missed deadline on its row (ADR-041).
+  const NO_CONSUMER_YET = new Set(['srs.case.deadline-missed']);
+
   it('every published event has at least one consumer declared', () => {
     const empty = PUBLISHED_EVENTS
-      .filter(e => !e.consumers.length)
+      .filter(e => !e.consumers.length && !NO_CONSUMER_YET.has(e.subject))
       .map(e => e.subject);
     expect(empty, 'events with no declared consumers').toEqual([]);
   });

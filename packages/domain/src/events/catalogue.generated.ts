@@ -1248,6 +1248,78 @@ export const EVENT_CATALOGUE: Readonly<Record<string, EventCatalogueEntry>> = {
       "description": "Payload schema for srs.privacy.restriction-changed v1.0.0"
     }
   },
+  "srs.case.deadline-missed": {
+    "version": "1.0.0",
+    "partitionKey": "subjectId",
+    "dataClass": "personal",
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/CaseDeadlineMissedV1Payload",
+      "definitions": {
+        "CaseDeadlineMissedV1Payload": {
+          "type": "object",
+          "properties": {
+            "deadlineId": {
+              "type": "string"
+            },
+            "processId": {
+              "type": "string"
+            },
+            "deadlineTypeCode": {
+              "type": "string"
+            },
+            "statutory": {
+              "type": "boolean"
+            },
+            "subjectType": {
+              "type": "string"
+            },
+            "subjectId": {
+              "type": "string"
+            },
+            "businessCaseId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dueAt": {
+              "type": "string"
+            },
+            "missedAt": {
+              "type": "string"
+            },
+            "ownerRoleCode": {
+              "type": "string"
+            },
+            "escalatedToRoleCode": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "deadlineId",
+            "processId",
+            "deadlineTypeCode",
+            "statutory",
+            "subjectType",
+            "subjectId",
+            "businessCaseId",
+            "dueAt",
+            "missedAt",
+            "ownerRoleCode",
+            "escalatedToRoleCode"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "$id": "https://schemas.revelation-srs.io/events/case/deadline-missed/v1.json",
+      "title": "CaseDeadlineMissedV1Payload",
+      "description": "Payload schema for srs.case.deadline-missed v1.0.0"
+    }
+  },
   "srs.adjustment.distribution-requested": {
     "version": "1.0.0",
     "partitionKey": "distributionId",

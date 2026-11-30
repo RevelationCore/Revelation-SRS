@@ -50,6 +50,29 @@ export async function addWorkingDaysFor(db: Db, tenantId: string, from: Date, da
   return d;
 }
 
+/**
+ * The working day `days` working days before `to` (a deadline's warning
+ * date, ADR-039), counted as addWorkingDaysFor counts forwards. 0 is `to`.
+ */
+export async function workingDaysBeforeFor(db: Db, tenantId: string, to: Date, days: number, kind: DeadlineKind): Promise<Date> {
+  if (days <= 0) return new Date(to);
+  const division = await divisionFor(db, tenantId);
+  const from = new Date(to.getTime() - (days * 2 + 21) * DAY_MS);
+  const rows = await withTenantContext(db, tenantId, (tx) => tx.select({ date: nonWorkingDays.date }).from(nonWorkingDays).where(and(
+    eq(nonWorkingDays.tenantId, tenantId as Uuid), inArray(nonWorkingDays.divisionCode, kind === 'statutory' ? [division] : [division, 'tenant']),
+    gte(nonWorkingDays.date, isoDay(from)), lte(nonWorkingDays.date, isoDay(to)),
+  )));
+  const closed = new Set(rows.map((r) => r.date));
+  const d = new Date(to);
+  let left = days;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6 && !closed.has(isoDay(d))) left -= 1;
+  }
+  return d;
+}
+
 /** The GOV.UK bank holidays JSON (https://www.gov.uk/bank-holidays.json). */
 export type GovUkBankHolidays = Partial<Record<CalendarDivision, { division?: string; events: Array<{ title: string; date: string; notes?: string; bunting?: boolean }> }>>;
 

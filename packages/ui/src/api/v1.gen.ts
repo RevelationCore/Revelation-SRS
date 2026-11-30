@@ -3913,6 +3913,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/case-deadlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCaseDeadlines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/case-deadlines/attention-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCaseDeadlinesAttentionCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/email/settings": {
         parameters: {
             query?: never;
@@ -24488,6 +24520,105 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getCaseDeadlines: {
+        parameters: {
+            query?: {
+                scope?: "mine" | "team" | "all";
+                attention?: boolean;
+                statusCode?: "open" | "missed";
+                processId?: string;
+                deadlineTypeCode?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            processId: string;
+                            deadlineTypeCode: string;
+                            statutory: boolean;
+                            subjectType: string;
+                            subjectId: string;
+                            businessCaseId: string | null;
+                            dueAt: string;
+                            warnAt: string | null;
+                            statusCode: "open" | "missed";
+                            warnedAt: string | null;
+                            missedAt: string | null;
+                            ownerRoleCode: string;
+                            ownerActorId: string | null;
+                            escalatedToRoleCode: string | null;
+                            needsAttention: boolean;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getCaseDeadlinesAttentionCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                        missed: number;
                     };
                 };
             };

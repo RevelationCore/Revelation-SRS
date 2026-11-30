@@ -118,7 +118,9 @@ const reconcile = async (): Promise<void> => {
       const r = await app.rightToStudyService.scanExpiry(tenantId);
       rightToStudy = { warned: rightToStudy.warned + r.warned, alerts: rightToStudy.alerts + r.alerts };
     }
-    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, rightToStudy };
+    // Case deadlines (ADR-039, ADR-041): warn, then mark missed and publish the miss.
+    const caseDeadlines = await app.caseDeadlineService.sweep();
+    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, rightToStudy, caseDeadlines };
     const at = clockNow();
     lastReconcile = { at: at.toISOString(), ok: true, result };
     recordReconcileRun('ok', at.getTime() / 1000);

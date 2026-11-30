@@ -41,6 +41,7 @@ const SlcPage = lazy(() => import('./pages/SlcPage.js').then((m) => ({ default: 
 const StudentDetailPage = lazy(() => import('./pages/StudentDetailPage.js').then((m) => ({ default: m.StudentDetailPage })));
 const StudentsPage = lazy(() => import('./pages/StudentsPage.js').then((m) => ({ default: m.StudentsPage })));
 const TaskInboxPage = lazy(() => import('./pages/TaskInboxPage.js').then((m) => ({ default: m.TaskInboxPage })));
+const DeadlinesPage = lazy(() => import('./pages/DeadlinesPage.js').then((m) => ({ default: m.DeadlinesPage })));
 const ModuleSelectionProposalsPage = lazy(() => import('./pages/ModuleSelectionProposalsPage.js').then((m) => ({ default: m.ModuleSelectionProposalsPage })));
 const ModuleRegistrationRequestsPage = lazy(() => import('./pages/ModuleRegistrationRequestsPage.js').then((m) => ({ default: m.ModuleRegistrationRequestsPage })));
 const IdentityChangeRequestsPage = lazy(() => import('./pages/IdentityChangeRequestsPage.js').then((m) => ({ default: m.IdentityChangeRequestsPage })));
@@ -124,6 +125,7 @@ export function App() {
                 <Route index                              element={<Navigate to="/dashboard" replace />} />
                 <Route path="dashboard"                  element={<DashboardPage />} />
                 <Route path="tasks" element={<RequirePermission permissions={['workflow-task:complete']}><TaskInboxPage /></RequirePermission>} />
+                <Route path="deadlines" element={<RequirePermission permissions={['case-deadline:read']}><DeadlinesPage /></RequirePermission>} />
                 <Route path="module-selection-proposals" element={<RequirePermission permissions={['module-selection:decide', 'module-selection:read:all']}><ModuleSelectionProposalsPage /></RequirePermission>} />
                 <Route path="module-registration-requests" element={<RequirePermission permissions={['module-registration:decide']}><ModuleRegistrationRequestsPage /></RequirePermission>} />
                 <Route path="identity-change-requests" element={<RequirePermission permissions={['student:decide']}><IdentityChangeRequestsPage /></RequirePermission>} />

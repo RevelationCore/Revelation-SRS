@@ -302,6 +302,15 @@ export const PUBLISHED_EVENTS: EventDef[] = [
     consumers: ['wellbeing-module', 'attendance-module'],
   },
   {
+    typeName: 'CaseDeadlineMissedV1Payload',
+    file: 'case/deadline-missed.v1.ts',
+    subject: 'srs.case.deadline-missed',
+    schemaPath: 'case/deadline-missed',
+    dataClass: 'personal',
+    partitionKey: 'subjectId',
+    consumers: [],
+  },
+  {
     typeName: 'AdjustmentDistributionRequestedV1Payload',
     file: 'adjustment/distribution-requested.v1.ts',
     subject: 'srs.adjustment.distribution-requested',

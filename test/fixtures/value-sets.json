@@ -3106,6 +3106,651 @@
    }
   ]
  },
+ "case_deadline/deadline_type_code": {
+  "setCode": "case-deadline-type-code",
+  "displayName": "Case Deadline Type",
+  "entityName": "case_deadline",
+  "fieldName": "deadline_type_code",
+  "members": [
+   {
+    "code": "restriction-statutory-release",
+    "displayLabel": "Release a held regulator line by its statutory date",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "case_deadline/escalated_to_role_code": {
+  "setCode": "srs-role-code",
+  "displayName": "Role",
+  "entityName": "case_deadline",
+  "fieldName": "escalated_to_role_code",
+  "members": [
+   {
+    "code": "student",
+    "displayLabel": "Student",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "applicant",
+    "displayLabel": "Applicant",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "module-tutor",
+    "displayLabel": "Module tutor",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "personal-tutor",
+    "displayLabel": "Personal tutor",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "engagement-officer",
+    "displayLabel": "Engagement officer",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-supervisor",
+    "displayLabel": "Research supervisor",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-advisor",
+    "displayLabel": "Wellbeing advisor",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-mental-health-advisor",
+    "displayLabel": "Mental health advisor",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-specialist-assessor",
+    "displayLabel": "Specialist assessor",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-panel-chair",
+    "displayLabel": "Wellbeing panel chair",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-auditor",
+    "displayLabel": "Wellbeing auditor",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-member",
+    "displayLabel": "Exam board member",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-chair",
+    "displayLabel": "Exam board chair",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "external-examiner",
+    "displayLabel": "External examiner",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integrity-officer",
+    "displayLabel": "Academic integrity officer",
+    "description": null,
+    "sortOrder": 150,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "registry-administrator",
+    "displayLabel": "Registry administrator",
+    "description": null,
+    "sortOrder": 160,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulatory-officer",
+    "displayLabel": "Regulatory officer",
+    "description": null,
+    "sortOrder": 170,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-administrator",
+    "displayLabel": "Finance administrator",
+    "description": null,
+    "sortOrder": 180,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dpo",
+    "displayLabel": "Data protection officer",
+    "description": null,
+    "sortOrder": 190,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "tenant-administrator",
+    "displayLabel": "Tenant administrator",
+    "description": null,
+    "sortOrder": 200,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "system-administrator",
+    "displayLabel": "System administrator",
+    "description": null,
+    "sortOrder": 210,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integration-service",
+    "displayLabel": "Integration service",
+    "description": null,
+    "sortOrder": 220,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "programme-approver",
+    "displayLabel": "Programme approver",
+    "description": null,
+    "sortOrder": 230,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-administrator",
+    "displayLabel": "PGR administrator",
+    "description": null,
+    "sortOrder": 240,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-director",
+    "displayLabel": "PGR director",
+    "description": null,
+    "sortOrder": 250,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-examiner",
+    "displayLabel": "PGR examiner",
+    "description": null,
+    "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "case_deadline/owner_role_code": {
+  "setCode": "srs-role-code",
+  "displayName": "Role",
+  "entityName": "case_deadline",
+  "fieldName": "owner_role_code",
+  "members": [
+   {
+    "code": "student",
+    "displayLabel": "Student",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "applicant",
+    "displayLabel": "Applicant",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "module-tutor",
+    "displayLabel": "Module tutor",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "personal-tutor",
+    "displayLabel": "Personal tutor",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "engagement-officer",
+    "displayLabel": "Engagement officer",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-supervisor",
+    "displayLabel": "Research supervisor",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-advisor",
+    "displayLabel": "Wellbeing advisor",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-mental-health-advisor",
+    "displayLabel": "Mental health advisor",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-specialist-assessor",
+    "displayLabel": "Specialist assessor",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-panel-chair",
+    "displayLabel": "Wellbeing panel chair",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-auditor",
+    "displayLabel": "Wellbeing auditor",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-member",
+    "displayLabel": "Exam board member",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-chair",
+    "displayLabel": "Exam board chair",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "external-examiner",
+    "displayLabel": "External examiner",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integrity-officer",
+    "displayLabel": "Academic integrity officer",
+    "description": null,
+    "sortOrder": 150,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "registry-administrator",
+    "displayLabel": "Registry administrator",
+    "description": null,
+    "sortOrder": 160,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulatory-officer",
+    "displayLabel": "Regulatory officer",
+    "description": null,
+    "sortOrder": 170,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-administrator",
+    "displayLabel": "Finance administrator",
+    "description": null,
+    "sortOrder": 180,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dpo",
+    "displayLabel": "Data protection officer",
+    "description": null,
+    "sortOrder": 190,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "tenant-administrator",
+    "displayLabel": "Tenant administrator",
+    "description": null,
+    "sortOrder": 200,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "system-administrator",
+    "displayLabel": "System administrator",
+    "description": null,
+    "sortOrder": 210,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integration-service",
+    "displayLabel": "Integration service",
+    "description": null,
+    "sortOrder": 220,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "programme-approver",
+    "displayLabel": "Programme approver",
+    "description": null,
+    "sortOrder": 230,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-administrator",
+    "displayLabel": "PGR administrator",
+    "description": null,
+    "sortOrder": 240,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-director",
+    "displayLabel": "PGR director",
+    "description": null,
+    "sortOrder": 250,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-examiner",
+    "displayLabel": "PGR examiner",
+    "description": null,
+    "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "case_evidence_reference/classification_code": {
   "setCode": "case-evidence-classification-code",
   "displayName": "Case Evidence Classification",

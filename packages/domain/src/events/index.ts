@@ -1,5 +1,6 @@
 export * from './audience.js';
 export * from './privacy/restriction-changed.v1.js';
+export * from './case/deadline-missed.v1.js';
 export * from './student/created.v1.js';
 export * from './student/identity-updated.v1.js';
 export * from './student/enrolled.v1.js';
@@ -148,5 +149,7 @@ export const EVENT_TYPES = {
   WORKFLOW_COMPLETED:                        'srs.workflow.completed',
   // ADR-040 decision 1.6 (BL-597).
   PRIVACY_RESTRICTION_CHANGED:               'srs.privacy.restriction-changed',
+  // ADR-039 / ADR-041: a case deadline passed while open.
+  CASE_DEADLINE_MISSED:                      'srs.case.deadline-missed',
 } as const;
 export * from './catalogue.generated.js';

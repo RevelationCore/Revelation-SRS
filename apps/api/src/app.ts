@@ -177,6 +177,8 @@ import { identityResolutionRoutes } from './routes/identity-resolution.js';
 import { pgrRoutes } from './routes/pgr.js';
 import { researchStaffRoutes } from './routes/research-staff.js';
 import { nonWorkingDayRoutes } from './routes/non-working-days.js';
+import { caseDeadlineRoutes } from './routes/case-deadlines.js';
+import { CaseDeadlineService } from './platform/cases/case-deadline-service.js';
 import { emailRoutes, emailSimulatorRoutes } from './routes/email.js';
 import { EcDeterminationService } from './platform/circumstances/ec-determination-service.js';
 import { ResearchStaffService } from './platform/pgr/research-staff-service.js';
@@ -672,6 +674,7 @@ export async function buildApp(
   fastify.decorate('reviewActivitiesService', reviewActivities);
   fastify.decorate('workflowReconciler', workflowReconciler);
   fastify.decorate('eventOutbox', events);
+  fastify.decorate('caseDeadlineService', new CaseDeadlineService(db, events, audit));
   fastify.addHook('onClose', async () => {
     if (temporalGateway instanceof SdkTemporalGateway) await temporalGateway.close();
   });
@@ -898,6 +901,7 @@ export async function buildApp(
       ['/rights-requests',           'governance'],
       ['/rights-restrictions',       'governance'],
       ['/rights-restriction-releases', 'governance'],
+      ['/case-deadlines',            'governance'],
       ['/retention-schedules',       'governance'],
       ['/retention-assignments',     'governance'],
       ['/audit-review',              'governance'],
@@ -1013,6 +1017,7 @@ export async function buildApp(
   await fastify.register(pgrRoutes,                 { prefix: '/api/v1' });
   await fastify.register(researchStaffRoutes,       { prefix: '/api/v1' });
   await fastify.register(nonWorkingDayRoutes,       { prefix: '/api/v1' });
+  await fastify.register(caseDeadlineRoutes,        { prefix: '/api/v1' });
   await fastify.register(emailRoutes,               { prefix: '/api/v1' });
   if ((config.emailTransport ?? 'fake') === 'fake') {
     await fastify.register(emailSimulatorRoutes,    { prefix: '/api/v1' });
@@ -1142,6 +1147,7 @@ declare module 'fastify' {
     reviewActivitiesService: ReviewActivitiesService;
     workflowReconciler: WorkflowReconciler;
     eventOutbox:          EventOutbox;
+    caseDeadlineService:  CaseDeadlineService;
     featureFlagService: FeatureFlagService;
     environmentService: EnvironmentService;
     ucasService:        UcasService;

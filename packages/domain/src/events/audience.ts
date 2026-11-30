@@ -95,4 +95,5 @@ export const EVENT_AUDIENCE: Record<keyof typeof EVENT_TYPES, EventAudience> = {
   WORKFLOW_DECISION_RECORDED: 'internal',
   WORKFLOW_COMPLETED: 'internal',
   PRIVACY_RESTRICTION_CHANGED: 'internal',
+  CASE_DEADLINE_MISSED: 'internal', // the subject may be a person (ADR-041)
 };
