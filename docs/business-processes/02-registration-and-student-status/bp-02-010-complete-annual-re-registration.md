@@ -3,7 +3,7 @@
 > Status: Draft
 > Domain: 02 — Registration and student status
 > Owner: TBC
-> Version: 0.1
+> Version: 0.2
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
 
@@ -27,7 +27,7 @@
 | Reference-model flows | F-SIS-FIN-01, F-EWP-SIS-01, F-SIS-VLE-01, F-SIS-IAM-01, F-SIS-SLC-01 and related entitlement flows, depending on provider design |
 | Functional requirements | ENR-003, ENR-005, ENR-008, ENR-009, ENR-010; REG-001–REG-007 where module selection is coupled |
 | Data entities | `enrolment`, `reenrolment_period`, `reenrolment_confirmation`, `person_identity`, `student_address`, `student_contact_method`, `student_hold`, `student_obligation`, `fee_liability`, `slc_notification`, `integration_exchange` |
-| Domain events | `srs.student.re-enrolled` is documented but remains in the not-implemented backlog; `srs.student.status-changed` applies only if a later status decision is made |
+| Domain events | `srs.student.re-enrolled`, saved through the event outbox in the confirmation's transaction (ADR-038) on every confirmation, with `periodType`; `srs.student.status-changed` applies only if a later status decision is made |
 | Integration contracts | `portal-self-service-update.v1`, `finance-fee-liability.v1`, `slc-enrolment-exchange.v1`, `iam-account-provisioning.v1`, `vle-course-provisioning.v1`, `library-access-entitlement.v1` |
 
 ## Purpose and outcome
@@ -206,7 +206,7 @@ A configured re-registration period opens. The SRS evaluates potentially continu
 | BR-6 | MANDATED | Student sponsors must retain required evidence and report applicable sponsored-student circumstances under current sponsor guidance | UK; sponsored students | SRC-001, SRC-002 |
 | BR-7 | REVELATION | W010 currently moves from an open window through confirmed/reminder/lapsed and routes lapse towards W007 | Revelation | SRC-015 |
 | BR-8 | REVELATION | The current data model stores period, status and confirmation time but not accepted terms version, channel or assisted-confirmation authority | Revelation | SRC-018 |
-| BR-9 | REVELATION | `srs.student.re-enrolled` is documented but explicitly listed as not implemented | Revelation | SRC-017 and Domain Events catalogue |
+| BR-9 | REVELATION | `srs.student.re-enrolled` is published on every confirmation, through the event outbox: saved in the confirmation's transaction, delivered at least once and in order for the student (v0.2; it was listed as not implemented in v0.1) | Revelation | SRC-017 and Domain Events catalogue; ADR-038 |
 | BR-10 | PROPOSED | Failure to re-register must enter BP-02-011 before a withdrawal/status change is committed | Revelation target | Process analysis |
 
 ## National and institutional variations
@@ -330,7 +330,7 @@ sequenceDiagram
 | OQ-4 | Which exact SLC confirmation messages occur at annual re-registration versus later attendance points for each scheme/course/mode? | Student finance SME | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Head of Student Finance) — a confirmed annual re-registration raises the year's SLC attendance confirmation for an SLC-funded continuing student, as initial registration already does (BL-576); within the year attendance is not re-confirmed, and changes go as change-of-circumstance notices with the last attendance date; SAAS and the Lifelong Learning Entitlement are separate exchanges, and the institution confirms its scheme map (A-90); see [SME delegate decisions, 2026-11-29](../../decisions/sme-delegate-decisions-2026-11-29.md) (SME-50) |
 | OQ-5 | What minimum evidence should partner providers supply where Revelation's tenant retains registration responsibility? | Collaborative provision SME | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the collaborative provision lead) — per student and by the period close, a confirmation of continued registration from a named partner contact, held as an evidence reference, with a missing confirmation blocking; until that is built (BL-579, after BL-309) registry confirms partner students as assisted with the partner's confirmation recorded, and each partnership's format and timing is A-91; see [SME delegate decisions, 2026-11-29](../../decisions/sme-delegate-decisions-2026-11-29.md) (SME-51) |
 | OQ-6 | Should failure to re-register trigger W007 automatically, as currently documented, or always require a BP-02-011 decision? | Registry/product owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — never automatically: closing a period only lapses pending confirmations and opens a BP-02-011 case, whose decision opens a withdrawal case that a second person decides (D-9, built in `apps/api/src/platform/registration-periods/`); see [delegate review of BP-02-010](../delegate-reviews/review-bp-02-010.md) (OQ-6) |
-| OQ-7 | `srs.student.re-enrolled` is documented but not implemented; should it be implemented or replaced by a more general registration event? | Integration architect | **Resolved** (2026-11-29, AI delegate architecture decision; ratifiable by the integration architect) — implemented: keep `srs.student.re-enrolled`, published on every confirmation with `periodType`, as the registration event; until it is enqueued through the event outbox (BL-571) no adapter may depend on it alone; see [ADR-038](../../decisions/ADR-038-one-transactional-outbox-for-domain-events.md) |
+| OQ-7 | `srs.student.re-enrolled` is documented but not implemented; should it be implemented or replaced by a more general registration event? | Integration architect | **Resolved** (2026-11-29, AI delegate architecture decision; ratifiable by the integration architect) — implemented: keep `srs.student.re-enrolled`, published on every confirmation with `periodType`, as the registration event; the interim rule that no adapter may depend on it alone lifted on 2026-11-30: it is saved in the confirmation's transaction through the event outbox (BL-571), and the outbox guards pass (BL-572). Adapters may rely on it, de-duplicating on the event `id` and ordering by `sequence` for the student; see [ADR-038](../../decisions/ADR-038-one-transactional-outbox-for-domain-events.md) and the [publishing and ordering contract](../../architecture/domain-events.md#publishing-and-ordering-adr-038) |
 
 ## Sources
 
@@ -376,4 +376,5 @@ Related candidate pages are listed in the [process inventory](../process-invento
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-07-26 | Codex | Initial UK-wide researched draft and Revelation impact assessment |
+| 0.2 | 2026-11-30 | Claude (BL-575) | OQ-7 answered for adapters: `srs.student.re-enrolled` goes through the event outbox (ADR-038), so the interim rule is lifted; BR-9 and the domain events row describe it as built |
 

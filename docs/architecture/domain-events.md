@@ -1,7 +1,7 @@
 # Domain Event Taxonomy
 
 > Status: Reconciled with implementation — Phase 7 Stage 2
-> Last updated: 2026-11-18 (engagement, delivery and module-selection events added; checked against `schemas/events/registry.json`, 68 published events)
+> Last updated: 2026-11-30 (ADR-038: every event goes through the event outbox; envelope `partitionKey` and `sequence`; the publishing and ordering contract. 2026-11-18: engagement, delivery and module-selection events added; checked against `schemas/events/registry.json`)
 > Authoritative source of truth: `packages/domain/src/events/index.ts` (`EVENT_TYPES`) and `schemas/events/registry.json`.
 >
 > The Phase 2 draft of this document described planned events. Phases 4–6 implementation introduced domain namespace restructuring and additions. This document reflects the **as-built** state. Planned events that are not yet implemented are listed in the [Backlog](#backlog--not-yet-implemented) section.
@@ -28,9 +28,13 @@ interface DomainEventEnvelope<T> {
   causationId:        string;   // UUID — the ID of the event or command that caused this event
   source:             string;   // "srs-core" / "wellbeing-module" / etc.
   dataClassification: string;   // "standard" | "personal" | "sensitive" | "special-category" | "regulatory"
+  partitionKey?:      string;   // the ordering key, usually the personId; the tenantId when the event has none (ADR-038)
+  sequence?:          number;   // the event's place in the publishing order; increases for each partitionKey (ADR-038)
   payload:            T;        // Event-specific typed payload (validate against schemaRef)
 }
 ```
+
+`partitionKey` and `sequence` are optional, so they are non-breaking under [Schema Versioning](#schema-versioning). Events from the event outbox carry both; the two per-target ledgers' events (adjustment instructions and delivery items) do not.
 
 `id` doubles as the **idempotency key**: consumers store processed event IDs and discard duplicates on retry.
 
@@ -45,6 +49,32 @@ interface DomainEventEnvelope<T> {
 | `sensitive` | Sensitive personal data — access controls required |
 | `special-category` | Special category data (UK GDPR Art. 9) — strict access controls |
 | `regulatory` | Regulatory submission data — audit retention requirements |
+
+## Publishing and ordering (ADR-038)
+
+**How an event is published.** A service never publishes to NATS. It saves the event with `EventOutbox.enqueue(tx, ...)` in the transaction that makes the change, and the outbox publishes it:
+
+- If the change rolls back, no event exists. If it commits, the event is saved, even if NATS is down or the process crashes.
+- `enqueue` checks the type against `EVENT_TYPES` and the payload against its schema. A bad event fails the change, while the user is still there, rather than blocking the relay later.
+- `publishNow` sends it just after the commit. The worker's reconcile loop (every 15 seconds) sends anything left, with exponential backoff capped at 5 minutes.
+- Only three relays publish: the event outbox, the adjustment distribution dispatcher and the delivery ledger's dispatch. `apps/api/test/architecture/event-publish.test.ts` keeps it so.
+- A few events are saved just after their change, in their own transaction, where the change spans several transactions (module selection, the regulatory services, exam entries and the student routes). They are durable and ordered, but a crash between the change and the save loses the event. BL-608 moves them into their changes' transactions.
+
+**Delivery is at least once.** The outbox row's id is the event's `id` and its JetStream `Nats-Msg-Id`:
+
+- The `SRS_EVENTS` stream drops a republish within its 10-minute duplicate window. That window is longer than the relay's backoff cap, so it catches a republish after a crash between publish and stamp.
+- Beyond the window, consumers de-duplicate on `id`. Their `event_log` is the authoritative record.
+- The stream keeps events for `EVENT_STREAM_MAX_AGE_DAYS` (default 30), in file storage. The outbox purges published rows after `EVENT_OUTBOX_RETENTION_DAYS` (default 7).
+
+**Ordering contract.**
+
+| Side | Promise |
+|---|---|
+| Producer | Events with the same `(tenantId, partitionKey)` are published in `sequence` order. `sequence` follows commit order for one aggregate. A failed publish holds back only its own key: other keys carry on, and no event overtakes an earlier one for the same key. |
+| Consumer | JetStream redelivery can reorder messages. A consumer that applies state where order matters keeps the last `sequence` it applied for each `partitionKey`, and ignores an older one. For example, the wellbeing and attendance restriction projections do this. |
+| Across keys | There is no global order. Do not rely on the order of events about different people. |
+
+The partition key is the catalogue's ordering field for the event (usually `personId`). When the payload has no such field, it is the tenant.
 
 ---
 
