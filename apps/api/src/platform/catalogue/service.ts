@@ -21,7 +21,7 @@ import type {
   CatalogueProgrammeUpdatedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
@@ -127,7 +127,8 @@ export interface ModuleRelationshipDto {
 export class CatalogueService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly valueSets: ValueSetService,
   ) {}
 
@@ -156,6 +157,8 @@ export class CatalogueService {
     const now = clockNow();
     const validFrom = input.validFrom ?? now;
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(programmes).values({
         versionId:             randomUUID(),
@@ -177,24 +180,20 @@ export class CatalogueService {
         recordedAt:            now,
         recordedUntil:         null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CatalogueProgrammeUpdatedV1Payload = {
         programmeId,
         code:         input.code,
         title:        input.title,
         effectiveDate: validFrom.toISOString(),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.CATALOGUE_PROGRAMME_UPDATED,
-        '1.0.0',
-        tenantId,
-        programmeId,
-        'standard',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CATALOGUE_PROGRAMME_UPDATED, correlationId: programmeId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return programmeId;
   }
@@ -227,6 +226,8 @@ export class CatalogueService {
     let newCode  = '';
     let newTitle = '';
     let validFrom = clockNow();
+
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       const currentRows = await tx
@@ -275,24 +276,20 @@ export class CatalogueService {
         recordedAt:            now,
         recordedUntil:         null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CatalogueProgrammeUpdatedV1Payload = {
         programmeId,
         code:         newCode,
         title:        newTitle,
         effectiveDate: validFrom.toISOString(),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.CATALOGUE_PROGRAMME_UPDATED,
-        '1.0.0',
-        tenantId,
-        programmeId,
-        'standard',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CATALOGUE_PROGRAMME_UPDATED, correlationId: programmeId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   async getProgrammeHistory(programmeId: string, tenantId: string): Promise<ProgrammeDto[]> {
@@ -319,6 +316,8 @@ export class CatalogueService {
     const now = clockNow();
     const validFrom = input.validFrom ?? now;
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(modules).values({
         versionId:             randomUUID(),
@@ -334,9 +333,9 @@ export class CatalogueService {
         recordedAt:            now,
         recordedUntil:         null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CatalogueModuleUpdatedV1Payload = {
         moduleId,
         code:         input.code,
@@ -344,15 +343,11 @@ export class CatalogueService {
         creditValue:  input.creditValue ?? null,
         effectiveDate: validFrom.toISOString(),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.CATALOGUE_MODULE_UPDATED,
-        '1.0.0',
-        tenantId,
-        moduleId,
-        'standard',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CATALOGUE_MODULE_UPDATED, correlationId: moduleId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return moduleId;
   }
@@ -386,6 +381,8 @@ export class CatalogueService {
     let newTitle       = '';
     let newCreditValue: number | null = null;
     let validFrom      = clockNow();
+
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       const currentRows = await tx
@@ -429,9 +426,9 @@ export class CatalogueService {
         recordedAt:            now,
         recordedUntil:         null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CatalogueModuleUpdatedV1Payload = {
         moduleId,
         code:         newCode,
@@ -439,15 +436,11 @@ export class CatalogueService {
         creditValue:  newCreditValue,
         effectiveDate: validFrom.toISOString(),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.CATALOGUE_MODULE_UPDATED,
-        '1.0.0',
-        tenantId,
-        moduleId,
-        'standard',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CATALOGUE_MODULE_UPDATED, correlationId: moduleId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   async getModuleHistory(moduleId: string, tenantId: string): Promise<ModuleDto[]> {
@@ -478,6 +471,8 @@ export class CatalogueService {
     const now = clockNow();
     const validFrom = input.validFrom ?? now;
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(learningOutcomes).values({
         versionId:   randomUUID(),
@@ -492,9 +487,9 @@ export class CatalogueService {
         recordedAt:  now,
         recordedUntil: null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CatalogueLearningOutcomeUpdatedV1Payload = {
         learningOutcomeId,
         programmeId:  input.programmeId ?? null,
@@ -502,15 +497,11 @@ export class CatalogueService {
         outcomeCode:  input.outcomeCode,
         effectiveDate: validFrom.toISOString(),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.CATALOGUE_LEARNING_OUTCOME_UPDATED,
-        '1.0.0',
-        tenantId,
-        learningOutcomeId,
-        'standard',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CATALOGUE_LEARNING_OUTCOME_UPDATED, correlationId: learningOutcomeId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return learningOutcomeId;
   }
@@ -553,6 +544,8 @@ export class CatalogueService {
     const now = clockNow();
     const validFrom = input.validFrom ?? now;
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(moduleRelationships).values({
         versionId:            randomUUID(),
@@ -566,9 +559,9 @@ export class CatalogueService {
         recordedAt:           now,
         recordedUntil:        null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CatalogueModuleRelationshipUpdatedV1Payload = {
         relationshipId,
         moduleId:             input.moduleId,
@@ -576,15 +569,11 @@ export class CatalogueService {
         relationshipTypeCode: input.relationshipTypeCode,
         effectiveDate:        validFrom.toISOString(),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.CATALOGUE_MODULE_RELATIONSHIP_UPDATED,
-        '1.0.0',
-        tenantId,
-        relationshipId,
-        'standard',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CATALOGUE_MODULE_RELATIONSHIP_UPDATED, correlationId: relationshipId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return relationshipId;
   }

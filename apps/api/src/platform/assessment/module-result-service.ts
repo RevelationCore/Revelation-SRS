@@ -18,7 +18,7 @@ import {
 } from '@revelation-srs/domain';
 import type { AssessmentModuleResultCalculatedV1Payload } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RuleTrace, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
 
@@ -55,7 +55,8 @@ interface ComponentMark {
 export class ModuleResultService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
   ) {}
 
@@ -91,6 +92,8 @@ export class ModuleResultService {
     const moduleResultId = current?.moduleResultId ?? randomUUID();
     const now = clockNow();
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       if (current) {
         await tx
@@ -120,24 +123,20 @@ export class ModuleResultService {
         recordedAt: now,
         recordedUntil: null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: AssessmentModuleResultCalculatedV1Payload = {
         moduleResultId,
         moduleRegistrationId,
         aggregateMark,
         resultCode,
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.ASSESSMENT_MODULE_RESULT_CALCULATED,
-        '1.0.0',
-        tenantId,
-        moduleResultId,
-        'personal',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.ASSESSMENT_MODULE_RESULT_CALCULATED, correlationId: moduleResultId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return moduleResultId;
   }

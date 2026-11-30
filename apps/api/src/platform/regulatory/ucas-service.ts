@@ -22,7 +22,7 @@ import {
 } from '@revelation-srs/domain';
 
 import type { EnrolmentService } from '../enrolment/service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { AdmissionsService } from '../admissions/admissions-service.js';
 import type { ApplicationService, ReceiveApplicationInput } from '../admissions/application-service.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
@@ -131,7 +131,8 @@ export class UcasService {
   constructor(
     private readonly db: Db,
     private readonly valueSets: ValueSetService,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly enrolmentsService: EnrolmentService,
     exchanges?: RegulatoryExchangeService,
     private readonly admissionsService?: AdmissionsService,
@@ -688,15 +689,7 @@ export class UcasService {
     actorId: string,
     payload: RegulatoryUcasApplicationReceivedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(
-      EVENT_TYPES.REGULATORY_UCAS_APPLICATION_RECEIVED,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'personal',
-      payload,
-    );
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_APPLICATION_RECEIVED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #publishConfirmationSent(
@@ -704,15 +697,7 @@ export class UcasService {
     actorId: string,
     payload: RegulatoryUcasConfirmationSentV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(
-      EVENT_TYPES.REGULATORY_UCAS_CONFIRMATION_SENT,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'personal',
-      payload,
-    );
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

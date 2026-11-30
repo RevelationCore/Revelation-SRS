@@ -20,7 +20,7 @@ import {
   type RegulatoryUkviVisaStatusUpdatedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RuleTrace, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
@@ -152,7 +152,8 @@ export class UkviService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly valueSets: ValueSetService,
     private readonly rules: RulesEngine,
     exchanges?: RegulatoryExchangeService,
@@ -721,8 +722,7 @@ export class UkviService {
     actorId: string,
     payload: RegulatoryUkviAttendanceSubmittedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_UKVI_ATTENDANCE_SUBMITTED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_ATTENDANCE_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #publishVisaStatusUpdated(
@@ -730,8 +730,7 @@ export class UkviService {
     actorId: string,
     payload: RegulatoryUkviVisaStatusUpdatedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_UKVI_VISA_STATUS_UPDATED, '1.0.0', tenantId, actorId, 'sensitive', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_VISA_STATUS_UPDATED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #publishComplianceAlertRaised(
@@ -739,8 +738,7 @@ export class UkviService {
     actorId: string,
     payload: RegulatoryUkviComplianceAlertRaisedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_UKVI_COMPLIANCE_ALERT, '1.0.0', tenantId, actorId, 'sensitive', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_COMPLIANCE_ALERT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

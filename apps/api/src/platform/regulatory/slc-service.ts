@@ -24,7 +24,7 @@ import {
 } from '@revelation-srs/domain';
 
 import type { EnrolmentService } from '../enrolment/service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import { GovernedReview, type ReviewEffectInput } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
@@ -100,7 +100,8 @@ export class SlcService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly valueSets: ValueSetService,
     private readonly enrolmentService: EnrolmentService,
     exchanges?: RegulatoryExchangeService,
@@ -551,8 +552,7 @@ export class SlcService {
     actorId: string,
     payload: RegulatorySlcConfirmationSentV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_SLC_CONFIRMATION_SENT, '1.0.0', tenantId, actorId, 'sensitive', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
   /** Whether the enrolment's latest status change was a return from interruption or suspension (F3). */
@@ -570,8 +570,7 @@ export class SlcService {
     actorId: string,
     payload: RegulatorySlcNotificationReceivedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_SLC_NOTIFICATION_RECEIVED, '1.0.0', tenantId, actorId, 'sensitive', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_NOTIFICATION_RECEIVED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

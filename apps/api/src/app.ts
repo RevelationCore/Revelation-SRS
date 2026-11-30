@@ -422,23 +422,23 @@ export async function buildApp(
   }, restrictionGuard);
   const students   = new StudentService(db, valueSets, workflowBridge, deliveries, reviewExecution);
   students.registerWorkflowEffects(reviewActivities);
-  const enrolments = new EnrolmentService(db, eventBus, valueSets, triggerRules, deliveries);
-  const catalogue  = new CatalogueService(db, eventBus, valueSets);
+  const enrolments = new EnrolmentService(db, events, valueSets, triggerRules, deliveries);
+  const catalogue  = new CatalogueService(db, events, valueSets);
   const calendar   = new CalendarService(db);
   const selectionWindows = new SelectionWindowService(db);
   const timetables = new TimetableService(db, valueSets);
-  const registrations = new ModuleRegistrationService(db, eventBus, rules, selectionWindows, workflowBridge, reviewExecution, deliveries);
+  const registrations = new ModuleRegistrationService(db, events, rules, selectionWindows, workflowBridge, reviewExecution, deliveries);
   registrations.registerWorkflowEffects(reviewActivities);
   const tenantAdmin = new TenantAdminService(db);
   const assessmentComponents = new AssessmentComponentService(db, valueSets);
-  const moduleResults = new ModuleResultService(db, eventBus, rules);
-  const marks = new MarkService(db, eventBus, rules, moduleResults, featureFlags);
+  const moduleResults = new ModuleResultService(db, events, rules);
+  const marks = new MarkService(db, events, rules, moduleResults, featureFlags);
   const moderation = new ModerationService(db);
   const adjustmentDispatcher = new AdjustmentDistributionDispatcher(db, eventBus, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Adjustment instruction not yet published; it stays due for the reconcile loop');
   });
   const adjustmentTargets = new AdjustmentTargetConfigService(db, valueSets);
-  const adjustments = new AdjustmentService(db, eventBus, valueSets, adjustmentDispatcher, adjustmentTargets, documentStore, audit, restrictionGuard);
+  const adjustments = new AdjustmentService(db, events, valueSets, adjustmentDispatcher, adjustmentTargets, documentStore, audit, restrictionGuard);
   const businessCases = new BusinessCaseService(db);
   const auditReview = new AuditReviewService(db, businessCases);
   const identityResolution = new IdentityResolutionService(db, businessCases, audit, deliveries, events);
@@ -472,23 +472,23 @@ export async function buildApp(
     }
     await reply.code(409).type('application/problem+json').send(problem);
   });
-  const engagementOutcomes = new EngagementOutcomeService(db, eventBus);
-  const exceptionalCircumstances = new ExceptionalCircumstancesService(db, eventBus);
-  const misconduct = new MisconductService(db, valueSets, eventBus);
-  const progression = new ProgressionService(db, eventBus, rules, deliveries);
-  const awards      = new AwardService(db, eventBus, rules, enrolments);
+  const engagementOutcomes = new EngagementOutcomeService(db, events);
+  const exceptionalCircumstances = new ExceptionalCircumstancesService(db, events);
+  const misconduct = new MisconductService(db, valueSets, events);
+  const progression = new ProgressionService(db, events, rules, deliveries);
+  const awards      = new AwardService(db, events, rules, enrolments);
   const conferment = new ConfermentService(db, valueSets, enrolments, awards);
   // Rendered with pdfmake and signed by the configured signer (Phase 3 D-20).
   const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, signerFromEnv(), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
   const graduation = new GraduationService(db);
-  const boards = new BoardService(db, eventBus, valueSets, awards, featureFlags, rules);
+  const boards = new BoardService(db, events, valueSets, awards, featureFlags, rules);
   // The VLE learns of ratified results from its own ledger flow (ADR-040, BL-595).
   boards.useRatificationHook(async (tenantId, ids) => {
     for (const id of ids) await requestVleRegistration(deliveries, db, tenantId, id);
   });
   const boardAuthority = new BoardAuthorityService(db);
   const hear        = new HearService(db);
-  const corrections = new CorrectionService(db, eventBus, marks, moduleResults, progression, valueSets, businessCases);
+  const corrections = new CorrectionService(db, events, marks, moduleResults, progression, valueSets, businessCases);
   const runtimeDeployment = {
     environmentCode: config.deploymentEnvironmentCode,
     releaseVersion: config.releaseVersion,
@@ -504,13 +504,13 @@ export async function buildApp(
   const workflowDefinitions = new WorkflowDefinitionService(db);
   const workflowInstances = new WorkflowInstanceService(db);
   const workflowTasks = new WorkflowTaskService(db);
-  const moduleSelection = new ModuleSelectionService(db, eventBus, rules, workflowBridge, registrations, selectionWindows, timetables, reviewExecution);
+  const moduleSelection = new ModuleSelectionService(db, events, rules, workflowBridge, registrations, selectionWindows, timetables, reviewExecution);
   const bindingChanges = new BindingChangeService(db, valueSets, enrolments, moduleSelection);
   const notificationService = new NotificationService(db);
   // Registration is blocked by right to study and, if the tenant chooses, a tuition hold (Phase 3 D-17, D-18).
   const rightToStudy = new RightToStudyService(db, valueSets, notificationService);
   const financialRegistration = new FinancialRegistrationService(db, valueSets, enrolments, businessCases, deliveries);
-  const registrationPeriods = new RegistrationPeriodService(db, valueSets, eventBus, composeBlockers(rightToStudy, financialRegistration));
+  const registrationPeriods = new RegistrationPeriodService(db, valueSets, events, composeBlockers(rightToStudy, financialRegistration));
   fastify.decorate('rightToStudyService', rightToStudy);
   fastify.decorate('financialRegistrationService', financialRegistration);
   moduleSelection.registerWorkflowEffects(reviewActivities);
@@ -526,7 +526,7 @@ export async function buildApp(
   const emailService    = new EmailService(db, new FakeEmailTransport(db), config.emailFromAddress ?? 'registry@revelation.example.ac.uk', restrictionGuard);
   const communications  = new CommunicationService(db, localeService, featureFlags, emailService);
   const adjustmentTaskNotices = new AdjustmentTaskNoticeService(db, adjustments, adjustmentTargets, communications, config.adminAppUrl, deliveries);
-  const ucas = new UcasService(db, valueSets, eventBus, enrolments, regulatoryExchanges, admissions, featureFlags, workflowBridge, reviewExecution, applications);
+  const ucas = new UcasService(db, valueSets, events, enrolments, regulatoryExchanges, admissions, featureFlags, workflowBridge, reviewExecution, applications);
   // UCAS outbound decisions and results mapped to conditions (Phase 3 D-14, D-15).
   const ucasOutbox = new UcasDecisionOutbox(db, regulatoryExchanges);
   applications.useUcasOutbox(ucasOutbox);
@@ -534,8 +534,8 @@ export async function buildApp(
   const ucasResults = new UcasResultsService(db, applications, regulatoryExchanges);
   fastify.decorate('ucasDecisionOutbox', ucasOutbox);
   fastify.decorate('ucasResultsService', ucasResults);
-  const hesa = new HesaService(db, eventBus, students, regulatoryExchanges, workflowBridge, reviewExecution);
-  const slc = new SlcService(db, eventBus, valueSets, enrolments, regulatoryExchanges, workflowBridge, reviewExecution);
+  const hesa = new HesaService(db, events, students, regulatoryExchanges, workflowBridge, reviewExecution);
+  const slc = new SlcService(db, events, valueSets, enrolments, regulatoryExchanges, workflowBridge, reviewExecution);
   // An SLC tuition-fee-loan confirmation arranges that year's financial registration (D-18).
   slc.onNotification(async (tenantId, notification, actorId) => {
     const loanType = (notification.rawPayload?.['loanType'] as string | undefined) ?? 'tuition-fee';
@@ -545,17 +545,17 @@ export async function buildApp(
       : academicYearOf(notification.effectiveDate);
     await financialRegistration.applySlcTuitionLoan(tenantId, notification.enrolmentId, academicYear, actorId);
   });
-  const casCases = new CasCaseService(db, eventBus, regulatoryExchanges);
-  const ukvi = new UkviService(db, eventBus, valueSets, rules, regulatoryExchanges, workflowBridge, reviewExecution, casCases);
+  const casCases = new CasCaseService(db, events, regulatoryExchanges);
+  const ukvi = new UkviService(db, events, valueSets, rules, regulatoryExchanges, workflowBridge, reviewExecution, casCases);
   // A visa status change means the right to study is checked again; it is never inferred from the update (D-17).
   ukvi.onVisaStatus((tenantId, personId, statusCode, actorId) =>
     rightToStudy.markRecheckRequired(tenantId, personId, `UKVI visa status changed to ${statusCode}`, actorId));
-  const ofs = new OfsService(db, eventBus, workflowBridge, reviewExecution);
+  const ofs = new OfsService(db, events, workflowBridge, reviewExecution);
   // ADR-024 Stage 6a: approvals that change a record, applied by the worker on Temporal-run reviews.
   for (const service of [ucas, hesa, slc, ofs]) service.registerWorkflowEffects(reviewActivities);
   const regulatoryCollectionService = new RegulatoryCollectionService(db);
   const foi = new FoiService(db, valueSets);
-  const examEntries = new ExamEntryService(db, eventBus, regulatoryExchanges, adjustments);
+  const examEntries = new ExamEntryService(db, events, regulatoryExchanges, adjustments);
   // ADR-033 (BL-378): case-less adjustments, approved by a second person.
   const adjustmentProposals = new AdjustmentProposalService(db, adjustments, valueSets, featureFlags, workflowBridge, examEntries, reviewExecution, fastify.log);
   adjustmentProposals.registerWorkflowEffects(reviewActivities);

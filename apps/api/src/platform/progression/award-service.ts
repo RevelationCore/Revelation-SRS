@@ -16,7 +16,7 @@ import {
 import { EVENT_TYPES, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import type { AwardConferredV1Payload } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { EnrolmentService } from '../enrolment/service.js';
 import { approvedCreditFor } from '../curriculum/academic-exception-service.js';
 import { RuleTrace, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
@@ -79,7 +79,8 @@ export interface ConferResearchAwardInput {
 export class AwardService {
   constructor(
     private readonly db:             Db,
-    private readonly eventBus:       IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules:          RulesEngine,
     private readonly enrolmentService: EnrolmentService,
   ) {}
@@ -232,6 +233,7 @@ export class AwardService {
     const now   = clockNow();
     const awardId = requestedAwardId ?? randomUUID();
 
+    const eventIds: string[] = [];
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(awards).values({
         versionId:           randomUUID(),
@@ -257,32 +259,20 @@ export class AwardService {
         await tx.execute(sql`UPDATE award_calculation_evidence SET award_id = ${awardId}::uuid
           WHERE tenant_id = ${tenantId}::uuid AND award_recommendation_id = ${evidenceRecommendationId}::uuid`);
       }
+      // The event commits with the award (ADR-038).
+      const payload: AwardConferredV1Payload = {
+        awardId, enrolmentId, personId: enrolment.personId, examBoardId: input.examBoardId ?? '',
+        qualificationCode: input.qualificationCode, classificationCode: input.classificationCode, awardDate: input.awardDate,
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.AWARD_CONFERRED, partitionKey: enrolment.personId, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
+    // Before the graduation below, whose status event follows it in the person's order.
+    await this.events.publishNow(tenantId, eventIds);
 
     // Graduate the enrolment via the standard transition path to preserve
     // the transition ledger and person status cascade (→ alumnus).
     if (enrolment.statusCode !== 'graduated') {
       await this.enrolmentService.transitionStatus(enrolmentId, tenantId, 'graduated', now, actorId, {});
-    }
-
-    if (this.eventBus.isConnected()) {
-      const payload: AwardConferredV1Payload = {
-        awardId,
-        enrolmentId,
-        personId:           enrolment.personId,
-        examBoardId:        input.examBoardId ?? '',
-        qualificationCode:  input.qualificationCode,
-        classificationCode: input.classificationCode,
-        awardDate:          input.awardDate,
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.AWARD_CONFERRED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
     }
 
     return awardId;
@@ -311,6 +301,7 @@ export class AwardService {
     const now     = clockNow();
     const awardId = randomUUID();
 
+    const eventIds: string[] = [];
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(awards).values({
         versionId:           randomUUID(),
@@ -332,32 +323,20 @@ export class AwardService {
         recordedAt:          now,
         recordedUntil:       null,
       });
+      // The event commits with the award (ADR-038).
+      const payload: AwardConferredV1Payload = {
+        awardId, enrolmentId, personId: enrolment.personId, sourceCaseId: input.sourceCaseId,
+        qualificationCode: input.qualificationCode, classificationCode: 'pass', awardDate: input.awardDate,
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.AWARD_CONFERRED, partitionKey: enrolment.personId, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
+    // Before the graduation below, whose status event follows it in the person's order.
+    await this.events.publishNow(tenantId, eventIds);
 
     // Graduate the enrolment via the standard transition path to preserve
     // the transition ledger and person status cascade (→ alumnus).
     if (enrolment.statusCode !== 'graduated') {
       await this.enrolmentService.transitionStatus(enrolmentId, tenantId, 'graduated', now, actorId, {});
-    }
-
-    if (this.eventBus.isConnected()) {
-      const payload: AwardConferredV1Payload = {
-        awardId,
-        enrolmentId,
-        personId:           enrolment.personId,
-        sourceCaseId:       input.sourceCaseId,
-        qualificationCode:  input.qualificationCode,
-        classificationCode: 'pass',
-        awardDate:          input.awardDate,
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.AWARD_CONFERRED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
     }
 
     return awardId;

@@ -29,7 +29,7 @@ import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge
 import { GovernedReview, type ReviewDecisionResult, type ReviewEffectInput } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { StudentService } from '../students/service.js';
 import { clockNow } from '../clock.js';
 
@@ -124,7 +124,8 @@ export class HesaService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly students: StudentService,
     exchanges?: RegulatoryExchangeService,
     private readonly workflowBridge?: WorkflowBridgeService,
@@ -819,8 +820,7 @@ export class HesaService {
     actorId: string,
     payload: RegulatoryHesaReturnGeneratedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_HESA_RETURN_GENERATED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #publishReturnSubmitted(
@@ -828,8 +828,7 @@ export class HesaService {
     actorId: string,
     payload: RegulatoryHesaReturnSubmittedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_HESA_RETURN_SUBMITTED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #publishHesaIdAssigned(
@@ -837,8 +836,7 @@ export class HesaService {
     actorId: string,
     payload: RegulatoryHesaIdAssignedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_HESA_ID_ASSIGNED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_ID_ASSIGNED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

@@ -27,7 +27,7 @@ import type {
   EnrolmentModuleRegistrationWithdrawnV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
@@ -143,7 +143,8 @@ interface OfferingContext {
 export class ModuleRegistrationService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
     private readonly selectionWindows: SelectionWindowService,
     private readonly workflowBridge: WorkflowBridgeService,
@@ -220,6 +221,7 @@ export class ModuleRegistrationService {
 
     const moduleRegistrationId = input.moduleRegistrationId ?? randomUUID();
     const now = clockNow();
+    const eventIds: string[] = [];
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(moduleRegistrations).values({
         versionId:        randomUUID(),
@@ -234,26 +236,14 @@ export class ModuleRegistrationService {
         recordedAt:       now,
         recordedUntil:    null,
       });
-    });
-
-    if (this.eventBus.isConnected()) {
+      // The event commits with the registration (ADR-038).
       const payload: EnrolmentModuleRegisteredV1Payload = {
-        enrolmentId: input.enrolmentId,
-        moduleRegistrationId,
-        moduleOfferingId: input.moduleOfferingId,
-        moduleId: offering.moduleId,
-        academicPeriodId: offering.academicPeriodId,
-        registrationDate,
+        enrolmentId: input.enrolmentId, moduleRegistrationId, moduleOfferingId: input.moduleOfferingId,
+        moduleId: offering.moduleId, academicPeriodId: offering.academicPeriodId, registrationDate,
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.ENROLMENT_MODULE_REGISTERED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_REGISTERED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+    });
+    await this.events.publishNow(tenantId, eventIds);
 
     await this.#provision(tenantId, [moduleRegistrationId]);
     return moduleRegistrationId;
@@ -282,6 +272,7 @@ export class ModuleRegistrationService {
     const created: Array<{ id: string; offering: OfferingContext }> = [];
     const offerings = new Map<string, OfferingContext>();
     for (const item of input.items) offerings.set(item.moduleOfferingId, await this.#getOfferingContext(item.moduleOfferingId, tenantId));
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       if (input.enforceCapacity) {
@@ -316,18 +307,15 @@ export class ModuleRegistrationService {
           validFrom: now, validTo: null, recordedAt: now, recordedUntil: null,
         });
         created.push({ id: item.moduleRegistrationId, offering });
+        // The event commits with the registration (ADR-038).
+        const payload: EnrolmentModuleRegisteredV1Payload = {
+          enrolmentId: input.enrolmentId, moduleRegistrationId: item.moduleRegistrationId, moduleOfferingId: offering.moduleOfferingId,
+          moduleId: offering.moduleId, academicPeriodId: offering.academicPeriodId, registrationDate,
+        };
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_REGISTERED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
       }
     });
-
-    if (this.eventBus.isConnected()) {
-      for (const c of created) {
-        const payload: EnrolmentModuleRegisteredV1Payload = {
-          enrolmentId: input.enrolmentId, moduleRegistrationId: c.id, moduleOfferingId: c.offering.moduleOfferingId,
-          moduleId: c.offering.moduleId, academicPeriodId: c.offering.academicPeriodId, registrationDate,
-        };
-        await this.eventBus.publish(EVENT_TYPES.ENROLMENT_MODULE_REGISTERED, '1.0.0', tenantId, actorId, 'personal', payload);
-      }
-    }
+    await this.events.publishNow(tenantId, eventIds);
     await this.#provision(tenantId, created.map((c) => c.id));
     return created.map((c) => c.id);
   }
@@ -794,6 +782,7 @@ export class ModuleRegistrationService {
     assertChangeAfterCurrentVersion(current.validFrom, validFrom);
 
     const now = clockNow();
+    const eventIds: string[] = [];
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
         .update(moduleRegistrations)
@@ -819,41 +808,21 @@ export class ModuleRegistrationService {
         recordedAt:       now,
         recordedUntil:    null,
       });
-    });
-
-    if (this.eventBus.isConnected()) {
+      // The event commits with the change (ADR-038).
       if (newStatus === 'withdrawn') {
         const payload: EnrolmentModuleRegistrationWithdrawnV1Payload = {
-          enrolmentId: current.enrolmentId,
-          moduleRegistrationId,
-          moduleOfferingId: current.moduleOfferingId,
-          withdrawnAt: validFrom.toISOString(),
+          enrolmentId: current.enrolmentId, moduleRegistrationId, moduleOfferingId: current.moduleOfferingId, withdrawnAt: validFrom.toISOString(),
         };
-        await this.eventBus.publish(
-          EVENT_TYPES.ENROLMENT_MODULE_REGISTRATION_WITHDRAWN,
-          '1.0.0',
-          tenantId,
-          actorId,
-          'personal',
-          payload,
-        );
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_REGISTRATION_WITHDRAWN, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
       } else if (newStatus === 'completed') {
         const payload: EnrolmentModuleRegistrationCompletedV1Payload = {
-          enrolmentId: current.enrolmentId,
-          moduleRegistrationId,
-          moduleOfferingId: current.moduleOfferingId,
-          completedAt: validFrom.toISOString(),
+          enrolmentId: current.enrolmentId, moduleRegistrationId, moduleOfferingId: current.moduleOfferingId, completedAt: validFrom.toISOString(),
         };
-        await this.eventBus.publish(
-          EVENT_TYPES.ENROLMENT_MODULE_REGISTRATION_COMPLETED,
-          '1.0.0',
-          tenantId,
-          actorId,
-          'personal',
-          payload,
-        );
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_REGISTRATION_COMPLETED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
       }
-    }
+    });
+    await this.events.publishNow(tenantId, eventIds);
+
     await this.#provision(tenantId, [moduleRegistrationId]);
   }
 

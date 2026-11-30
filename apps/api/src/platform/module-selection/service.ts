@@ -36,7 +36,7 @@ import type {
   EnrolmentModuleSelectionProposalSubmittedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import { GovernedReview, deterministicUuid } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
@@ -191,7 +191,8 @@ export interface ModuleGroupDto {
 export class ModuleSelectionService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
     private readonly workflowBridge: WorkflowBridgeService,
     private readonly moduleRegistrations: ModuleRegistrationService,
@@ -381,16 +382,16 @@ export class ModuleSelectionService {
     for (const [itemId, ms] of await this.#checkAlternatives(tenantId, proposal.enrolmentId, items, effective)) validation.itemMessages.set(itemId, ms);
     await this.#persistItemValidation(tenantId, validation.itemMessages);
 
-    if (this.eventBus.isConnected()) {
+    // The proposal's change spans several transactions (transition, validation), so the event is saved straight after them (ADR-038 decision 7).
+
+    {
       const payload: EnrolmentModuleSelectionProposalSubmittedV1Payload = {
         enrolmentId: proposal.enrolmentId,
         moduleSelectionProposalId: proposalId,
         academicPeriodId: proposal.academicPeriodId,
         statusCode: 'submitted',
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_SUBMITTED, '1.0.0', tenantId, actorId, 'personal', payload,
-      );
+      await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_SUBMITTED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
     }
 
     const updated = await this.#getCurrentProposalRow(proposalId, tenantId);
@@ -516,16 +517,16 @@ export class ModuleSelectionService {
       throw new ValidationError(`Cannot decide a proposal in status '${proposal.statusCode}'`);
     }
 
-    if (this.eventBus.isConnected()) {
+    // The proposal's change spans several transactions (transition, validation), so the event is saved straight after them (ADR-038 decision 7).
+
+    {
       const payload: EnrolmentModuleSelectionProposalDecidedV1Payload = {
         enrolmentId: proposal.enrolmentId,
         moduleSelectionProposalId: proposalId,
         statusCode: decisionCode,
         decisionAuthorityCode: 'registry-administrator',
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_DECIDED, '1.0.0', tenantId, actorId, 'personal', payload,
-      );
+      await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_DECIDED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
     }
 
     if (decisionCode === 'approved') {

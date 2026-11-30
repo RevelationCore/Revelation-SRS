@@ -193,20 +193,16 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId:   request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
+      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
+
+      {
         const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_IDENTITY_UPDATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          {
+        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_IDENTITY_UPDATED, correlationId: request.id, dataClassification: 'personal', payload: {
             personId,
             changedFields: ['hesaId'],
             effectiveDate: clockNow().toISOString(),
-          },
-        );
+          } });
+
       }
 
       await reply.code(204).send();
@@ -254,21 +250,17 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId:   request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
+      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
+
+      {
         const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_CREATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          {
+        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_CREATED, correlationId: request.id, dataClassification: 'personal', payload: {
             personId:      result.personId,
             studentNumber: result.studentNumber,
             tenantId:      request.tenantId,
             sourceSystem:  body.sourceSystem,
-          },
-        );
+          } });
+
       }
 
       await reply.code(201).send(result);
@@ -357,16 +349,12 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
+      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
+
+      {
         const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.IDENTITY_VERIFICATION_REQUESTED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          { personId, verificationCheckId },
-        );
+        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.IDENTITY_VERIFICATION_REQUESTED, correlationId: request.id, dataClassification: 'personal', payload: { personId, verificationCheckId } });
+
       }
 
       await reply.code(201).send({ verificationCheckId });
@@ -433,21 +421,17 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
+      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
+
+      {
         const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.IDENTITY_VERIFICATION_COMPLETED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          body.statusCode === 'fraud-flagged' ? 'special-category' : 'personal',
-          {
+        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.IDENTITY_VERIFICATION_COMPLETED, correlationId: request.id, dataClassification: body.statusCode === 'fraud-flagged' ? 'special-category' : 'personal', payload: {
             personId,
             verificationCheckId,
             statusCode: body.statusCode,
             fraudFlag: body.fraudFlag ?? body.statusCode === 'fraud-flagged',
-          },
-        );
+          } });
+
       }
 
       await reply.code(204).send();
@@ -545,20 +529,16 @@ export function studentRoutes(fastify: FastifyInstance): void {
         afterValue:      { changedFields },
       });
 
-      if (fastify.eventBus.isConnected()) {
+      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
+
+      {
         const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_IDENTITY_UPDATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          {
+        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_IDENTITY_UPDATED, correlationId: request.id, dataClassification: 'personal', payload: {
             personId,
             changedFields,
             effectiveDate: (vfStr ?? clockNow().toISOString()),
-          },
-        );
+          } });
+
       }
 
       await reply.code(204).send();
@@ -900,21 +880,17 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
+      // Through the event outbox after the change commits (ADR-038); into the service's transaction in BL-608.
+
+      {
         const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_DISABILITY_DECLARATION_UPDATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'special-category',
-          {
+        await fastify.eventOutbox.enqueueCommitted({ tenantId: request.tenantId, type: EVENT_TYPES.STUDENT_DISABILITY_DECLARATION_UPDATED, correlationId: request.id, dataClassification: 'special-category', payload: {
             personId,
             declarationId,
             disabilityCategoryCode: body.disabilityCategoryCode,
             declarationStatusCode:  body.declarationStatusCode ?? 'declared',
-          },
-        );
+          } });
+
       }
 
       await reply.code(201).send({ declarationId });

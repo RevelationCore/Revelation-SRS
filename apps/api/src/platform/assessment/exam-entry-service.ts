@@ -26,7 +26,7 @@ import {
 } from '@revelation-srs/domain';
 
 import type { AdjustmentService } from '../adjustments/adjustment-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
 import { clockNow } from '../clock.js';
 
@@ -94,7 +94,8 @@ export class ExamEntryService {
    */
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     exchanges?: RegulatoryExchangeService,
     private readonly adjustments?: AdjustmentService,
   ) {
@@ -712,8 +713,7 @@ export class ExamEntryService {
     actorId: string,
     payload: GovernanceExamEntrySubmittedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.GOVERNANCE_EXAM_ENTRY_SUBMITTED, '1.0.0', tenantId, actorId, 'standard', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_ENTRY_SUBMITTED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #publishScheduleReceived(
@@ -721,8 +721,7 @@ export class ExamEntryService {
     actorId: string,
     payload: GovernanceExamScheduleReceivedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.GOVERNANCE_EXAM_SCHEDULE_RECEIVED, '1.0.0', tenantId, actorId, 'standard', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_SCHEDULE_RECEIVED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

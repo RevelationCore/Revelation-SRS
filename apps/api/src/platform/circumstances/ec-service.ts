@@ -16,7 +16,7 @@ import type {
   CircumstancesEcUpdatedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
 
 export interface RecordExceptionalCircumstancesInput {
@@ -55,7 +55,8 @@ export interface ExceptionalCircumstancesDto {
 export class ExceptionalCircumstancesService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
   ) {}
 
   async recordExceptionalCircumstances(
@@ -69,6 +70,8 @@ export class ExceptionalCircumstancesService {
 
     const ecId = randomUUID();
     const now = clockNow();
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(exceptionalCircumstances).values({
         versionId: randomUUID(),
@@ -87,9 +90,9 @@ export class ExceptionalCircumstancesService {
         recordedAt: now,
         recordedUntil: null,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CircumstancesEcFlaggedV1Payload = {
         exceptionalCircumstancesId: ecId,
         enrolmentId: input.enrolmentId,
@@ -98,8 +101,11 @@ export class ExceptionalCircumstancesService {
         outcomeCode: 'pending',
         determinationDate: input.determinationDate,
       };
-      await this.eventBus.publish(EVENT_TYPES.CIRCUMSTANCES_EC_FLAGGED, '1.0.0', tenantId, actorId, 'sensitive', payload);
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CIRCUMSTANCES_EC_FLAGGED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return ecId;
   }
@@ -145,6 +151,8 @@ export class ExceptionalCircumstancesService {
 
     const now = clockNow();
     const nextOutcomeCode = input.outcomeCode;
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
         .update(exceptionalCircumstances)
@@ -171,16 +179,24 @@ export class ExceptionalCircumstancesService {
         recordedAt: now,
         recordedUntil: null,
       });
-    });
 
-    if (this.eventBus.isConnected() && nextOutcomeCode !== current.outcomeCode) {
+
+      // Events commit with the change (ADR-038).
+
+        if (nextOutcomeCode !== current.outcomeCode) {
       const payload: CircumstancesEcUpdatedV1Payload = {
         exceptionalCircumstancesId: ecId,
         previousOutcomeCode: current.outcomeCode,
         newOutcomeCode: nextOutcomeCode,
       };
-      await this.eventBus.publish(EVENT_TYPES.CIRCUMSTANCES_EC_UPDATED, '1.0.0', tenantId, actorId, 'sensitive', payload);
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CIRCUMSTANCES_EC_UPDATED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> }));
+    
+
+        }
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   async listExceptionalCircumstances(

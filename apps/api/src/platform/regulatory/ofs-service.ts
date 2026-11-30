@@ -22,7 +22,7 @@ import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge
 import { GovernedReview, deterministicUuid, type ReviewEffectInput } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -71,7 +71,8 @@ export interface OfsExtractDto {
 export class OfsService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly workflowBridge?: WorkflowBridgeService,
     private readonly reviewExecution?: ReviewExecutionService,
   ) {}
@@ -477,8 +478,7 @@ export class OfsService {
     actorId: string,
     payload: RegulatoryOfsExtractGeneratedV1Payload,
   ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_OFS_EXTRACT_GENERATED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+    await this.events.enqueueCommitted({ tenantId: tenantId, type: EVENT_TYPES.REGULATORY_OFS_EXTRACT_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

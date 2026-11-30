@@ -30,7 +30,7 @@ import type {
 
 import type { AuditService } from '../audit/service.js';
 import type { ApiDocumentStore } from '../documents/document-store.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { ADJUSTMENT_TARGET_FLOWS, type RestrictionGuard } from '../privacy/restriction-guard.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
@@ -215,7 +215,8 @@ const TARGET_SYSTEMS_BY_SCOPE: Record<string, string[]> = {
 export class AdjustmentService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly valueSets: ValueSetService,
     private readonly dispatcher: AdjustmentDistributionDispatcher,
     private readonly targetConfig: AdjustmentTargetConfigService,
@@ -299,6 +300,7 @@ export class AdjustmentService {
       manualProposalId: authority.kind === 'manual-proposal' ? authority.proposalId : null,
     });
 
+    const eventIds: string[] = [];
     const result = await withTenantContext(this.db, tenantId, async (tx): Promise<RecordAdjustmentResult> => {
       const adjustmentId = randomUUID();
 
@@ -349,10 +351,15 @@ export class AdjustmentService {
       });
 
       await this.#createDistributions(tx, tenantId, adjustmentId, targetSystems, now);
+      eventIds.push(await this.#enqueueApproved(tx, tenantId, actorId, {
+        adjustmentId, enrolmentId: input.enrolmentId, personId, adjustmentTypeCode: input.adjustmentTypeCode,
+        scopeCode: input.scopeCode, amount: input.amount ?? null, validFrom, validTo,
+      }));
 
       if (inTransaction) await inTransaction(tx, adjustmentId);
       return { adjustmentId, replayed: false };
     });
+    await this.events.publishNow(tenantId, eventIds);
 
     if (result.replayed) {
       // The original attempt may have stopped before dispatching.
@@ -360,11 +367,6 @@ export class AdjustmentService {
       return result;
     }
     const { adjustmentId } = result;
-
-    await this.#publishApproved(tenantId, actorId, {
-      adjustmentId, enrolmentId: input.enrolmentId, personId, adjustmentTypeCode: input.adjustmentTypeCode,
-      scopeCode: input.scopeCode, amount: input.amount ?? null, validFrom, validTo,
-    });
 
     // Instruct each target. Failures leave the rows due; the worker's
     // reconcile loop republishes them.
@@ -411,6 +413,7 @@ export class AdjustmentService {
       throw new ValidationError('reconciliationReference must be 1 to 100 characters', [{ field: 'reconciliationReference', message: 'The reference of the legacy report the count was checked against' }]);
     }
     const now = clockNow();
+    const releaseEventIds: string[] = [];
     const outcome = await withTenantContext(this.db, tenantId, async (tx) => {
       // One release of a batch at a time.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`adjustment-migration-batch:${batchId}`}))`);
@@ -436,16 +439,14 @@ export class AdjustmentService {
           adjustmentId: a.id, migrationBatchId: batchId as `${string}-${string}-${string}-${string}-${string}`,
           reconciliationReference: reference, releasedBy: actorId, releasedAt: now,
         });
+        releaseEventIds.push(await this.#enqueueApproved(tx, tenantId, actorId, {
+          adjustmentId: a.id, enrolmentId: a.enrolmentId, personId: a.personId, adjustmentTypeCode: a.adjustmentTypeCode,
+          scopeCode: a.scopeCode, amount: amountFromRow(a), validFrom: a.validFrom, validTo: a.validTo,
+        }));
       }
       return { released: toRelease.map((r) => r.reasonable_adjustment), summary };
     });
-
-    for (const a of outcome.released) {
-      await this.#publishApproved(tenantId, actorId, {
-        adjustmentId: a.id, enrolmentId: a.enrolmentId, personId: a.personId, adjustmentTypeCode: a.adjustmentTypeCode,
-        scopeCode: a.scopeCode, amount: amountFromRow(a), validFrom: a.validFrom, validTo: a.validTo,
-      });
-    }
+    await this.events.publishNow(tenantId, releaseEventIds);
     if (outcome.released.length > 0) await this.dispatcher.dispatchTenant(tenantId);
     return {
       released: outcome.released.length,
@@ -545,8 +546,9 @@ export class AdjustmentService {
     assertStillApplicable(distribution.statusCode);
 
     const now = clockNow();
-    const updated = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
+    const eventIds: string[] = [];
+    const updated = await withTenantContext(this.db, tenantId, async (tx) => {
+      const rows = await tx
         .update(adjustmentDistributions)
         .set({
           statusCode: 'distributed',
@@ -561,38 +563,26 @@ export class AdjustmentService {
             inArray(adjustmentDistributions.statusCode, ['pending', 'failed']),
           ),
         )
-        .returning({ id: adjustmentDistributions.id }),
-    );
+        .returning({ id: adjustmentDistributions.id });
+      if (rows.length > 0) {
+        // The event commits with the acknowledgement (ADR-038).
+        const payload: AdjustmentDistributedV1Payload = {
+          adjustmentId, distributionId, targetSystem, distributedAt: now.toISOString(),
+          personId: adjustment.personId, enrolmentId: adjustment.enrolmentId, adjustmentTypeCode: adjustment.adjustmentTypeCode,
+          scopeCode: adjustment.scopeCode, ...(adjustment.amount ? { amount: adjustment.amount } : {}),
+          validFrom: adjustment.validFrom.toISOString(), ...(adjustment.validTo ? { validTo: adjustment.validTo.toISOString() } : {}),
+        };
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ADJUSTMENT_DISTRIBUTED, partitionKey: adjustment.personId, correlationId: distributionId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> }));
+      }
+      return rows;
+    });
+    await this.events.publishNow(tenantId, eventIds);
 
     // Lost a race with a concurrent acknowledgement or expiry.
     if (updated.length === 0) {
       const latest = await this.#getDistribution(adjustmentId, distributionId, tenantId);
       assertStillApplicable(latest.statusCode);
       return;
-    }
-
-    if (this.eventBus.isConnected()) {
-      const payload: AdjustmentDistributedV1Payload = {
-        adjustmentId,
-        distributionId,
-        targetSystem,
-        distributedAt:      now.toISOString(),
-        personId:           adjustment.personId,
-        enrolmentId:        adjustment.enrolmentId,
-        adjustmentTypeCode: adjustment.adjustmentTypeCode,
-        scopeCode:          adjustment.scopeCode,
-        ...(adjustment.amount ? { amount: adjustment.amount } : {}),
-        validFrom:          adjustment.validFrom.toISOString(),
-        ...(adjustment.validTo ? { validTo: adjustment.validTo.toISOString() } : {}),
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ADJUSTMENT_DISTRIBUTED,
-        '1.0.0',
-        tenantId,
-        distributionId,
-        'sensitive',
-        payload,
-      );
     }
   }
 
@@ -799,6 +789,7 @@ export class AdjustmentService {
       }
     }
 
+    const eventIds: string[] = [];
     const outcome = await withTenantContext(this.db, tenantId, async (tx) => {
       const rows = await tx.select().from(reasonableAdjustments).where(and(
         eq(reasonableAdjustments.id, adjustmentId as Uuid),
@@ -875,9 +866,14 @@ export class AdjustmentService {
         reasonCode, reasonText: `Adjustment withdrawn: ${reasonCode} (${reference})`,
       }, tx);
 
+      // The event commits with the withdrawal (ADR-038).
+      const expired: AdjustmentExpiredV1Payload = { adjustmentId, enrolmentId: current.enrolmentId, personId: current.personId, expiredAt: endAt.toISOString() };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ADJUSTMENT_EXPIRED, partitionKey: current.personId, correlationId: actor.actorId, dataClassification: 'sensitive', payload: expired as unknown as Record<string, unknown> }));
+
       if (inTransaction) await inTransaction(tx, { changed: true, validTo: endAt });
       return { current, changed: true as const, validTo: endAt };
     });
+    await this.events.publishNow(tenantId, eventIds);
 
     if (!outcome.changed) {
       return {
@@ -886,15 +882,6 @@ export class AdjustmentService {
       };
     }
 
-    if (this.eventBus.isConnected()) {
-      const payload: AdjustmentExpiredV1Payload = {
-        adjustmentId,
-        enrolmentId: outcome.current.enrolmentId,
-        personId: outcome.current.personId,
-        expiredAt: outcome.validTo.toISOString(),
-      };
-      await this.eventBus.publish(EVENT_TYPES.ADJUSTMENT_EXPIRED, '1.0.0', tenantId, actor.actorId, 'sensitive', payload);
-    }
     await this.dispatcher.dispatchTenant(tenantId);
     return { adjustmentId, changed: true, validTo: outcome.validTo, withdrawalAuthorityCode: authority.kind, withdrawalReasonCode: reasonCode };
   }
@@ -1032,22 +1019,17 @@ export class AdjustmentService {
     })));
   }
 
-  async #publishApproved(tenantId: string, actorId: string, a: {
+  /** srs.adjustment.approved, in the transaction that records or releases the adjustment (ADR-038). */
+  async #enqueueApproved(tx: TenantScopedDb, tenantId: string, actorId: string, a: {
     adjustmentId: string; enrolmentId: string; personId: string; adjustmentTypeCode: string; scopeCode: string;
     amount: AdjustmentAmountV1 | null; validFrom: Date; validTo: Date | null;
-  }): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
+  }): Promise<string> {
     const payload: AdjustmentApprovedV1Payload = {
-      adjustmentId: a.adjustmentId,
-      enrolmentId: a.enrolmentId,
-      personId: a.personId,
-      adjustmentTypeCode: a.adjustmentTypeCode,
-      scopeCode: a.scopeCode,
+      adjustmentId: a.adjustmentId, enrolmentId: a.enrolmentId, personId: a.personId, adjustmentTypeCode: a.adjustmentTypeCode, scopeCode: a.scopeCode,
       ...(a.amount ? { amount: { value: a.amount.value, unitCode: a.amount.unitCode } } : {}),
-      validFrom: a.validFrom.toISOString(),
-      ...(a.validTo ? { validTo: a.validTo.toISOString() } : {}),
+      validFrom: a.validFrom.toISOString(), ...(a.validTo ? { validTo: a.validTo.toISOString() } : {}),
     };
-    await this.eventBus.publish(EVENT_TYPES.ADJUSTMENT_APPROVED, '1.0.0', tenantId, actorId, 'sensitive', payload);
+    return this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ADJUSTMENT_APPROVED, partitionKey: a.personId, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
   /** A replacement is a different adjustment of the same student, in force now (ADR-034 item 3). */

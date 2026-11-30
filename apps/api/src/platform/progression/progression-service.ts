@@ -16,7 +16,7 @@ import { EVENT_TYPES, NotFoundError, RuleNotConfiguredError } from '@revelation-
 import type { ProgressionDecidedV1Payload } from '@revelation-srs/domain';
 
 import { assertNotLocked } from '../assessment/lock.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { approvedCreditForYearFor } from '../curriculum/academic-exception-service.js';
 import { RuleTrace, type AppliedRuleException, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
@@ -102,7 +102,8 @@ export interface ProgressionEvidenceDto {
 export class ProgressionService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
     /** F-SIS-CRM-01 carries the latest progression decision. */
     private readonly delivery?: DeliveryService,
@@ -127,6 +128,7 @@ export class ProgressionService {
     const progressionDecisionId = current?.progressionDecisionId ?? randomUUID();
     const yearOfStudy = inferYearOfStudy(enrolment.academicYearOfEntry, academicYear);
 
+    const eventIds: string[] = [];
     await withTenantContext(this.db, tenantId, async (tx) => {
       if (current) {
         await tx.update(progressionDecisions)
@@ -156,33 +158,20 @@ export class ProgressionService {
       });
       // In the decision's transaction: an evidence failure fails the decision (D-35).
       await this.#writeProgressionEvidence(tx, tenantId, progressionDecisionId, academicYear, rules, evidence);
+      // The event commits with the decision (ADR-038).
+      const payload: ProgressionDecidedV1Payload = {
+        progressionDecisionId, enrolmentId, personId: enrolment.personId, academicYear, yearOfStudy, decisionCode,
+        ...(current?.examBoardId ? { examBoardId: current.examBoardId } : {}),
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.PROGRESSION_DECIDED, partitionKey: enrolment.personId, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
+    await this.events.publishNow(tenantId, eventIds);
 
     if (this.delivery) {
       await onEnrolmentChanged(this.delivery, this.db, tenantId, {
         enrolmentId,
         changeKey: `progression:${progressionDecisionId}:${academicYear}:${decisionCode}:${now.toISOString()}`,
       }, { library: false, crm: true, accommodation: false, cms: true, itsm: false });
-    }
-
-    if (this.eventBus.isConnected()) {
-      const payload: ProgressionDecidedV1Payload = {
-        progressionDecisionId,
-        enrolmentId,
-        personId: enrolment.personId,
-        academicYear,
-        yearOfStudy,
-        decisionCode,
-        ...(current?.examBoardId ? { examBoardId: current.examBoardId } : {}),
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.PROGRESSION_DECIDED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
     }
 
     return progressionDecisionId;

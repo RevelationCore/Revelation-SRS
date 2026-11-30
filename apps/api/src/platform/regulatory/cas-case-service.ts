@@ -26,7 +26,7 @@ import {
 } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -98,7 +98,8 @@ export class CasCaseService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus?: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events?: EventOutbox,
     exchanges?: RegulatoryExchangeService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
@@ -419,8 +420,7 @@ export class CasCaseService {
   }
 
   async #publish(type: string, tenantId: string, actorId: string, payload: object): Promise<void> {
-    if (!this.eventBus?.isConnected()) return;
-    await this.eventBus.publish(type, '1.0.0', tenantId, actorId, 'sensitive', payload as never);
+    await this.events?.enqueueCommitted({ tenantId: tenantId, type: type, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
   async #details(tenantId: string, ids: string[]): Promise<CasCaseDetailDto[]> {

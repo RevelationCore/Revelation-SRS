@@ -24,7 +24,7 @@ import type {
   AssessmentMarkUpdatedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import { RuleTrace, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
@@ -98,7 +98,8 @@ interface PenaltyResult {
 export class MarkService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
     private readonly moduleResults?: ModuleResultService,
     private readonly featureFlags?: FeatureFlagService,
@@ -137,6 +138,7 @@ export class MarkService {
     const penalty = await this.#applyLatePenalty(tenantId, registration, input.rawMark, input.attemptNumber ?? 1, input);
     const markId = randomUUID();
     const now = clockNow();
+    const eventIds: string[] = [];
     let assessmentSubmissionId: string | null = null;
 
     await withTenantContext(this.db, tenantId, async (tx) => {
@@ -193,6 +195,14 @@ export class MarkService {
         recordedUntil: null,
       });
       await this.#writeMarkEvidence(tx, tenantId, markId, input.attemptNumber ?? 1, input.rawMark, penalty);
+      // The event commits with the mark (ADR-038) and is published once the result is recalculated.
+      const payload: AssessmentMarkReceivedV1Payload = {
+        markId, moduleRegistrationId, assessmentComponentId: input.assessmentComponentId,
+        ...(assessmentSubmissionId ? { assessmentSubmissionId } : {}),
+        rawMark: input.rawMark, adjustedMark: penalty.adjustedMark, attemptNumber: input.attemptNumber ?? 1,
+        penaltyApplied: penalty.penaltyApplied, ...(input.sourceSystem ? { sourceSystem: input.sourceSystem } : {}),
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MARK_RECEIVED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
 
     try {
@@ -202,6 +212,8 @@ export class MarkService {
       // between): take the mark back out rather than leave an unlocked mark
       // under a locked result (BL-269), and refuse as a locked record.
       await withTenantContext(this.db, tenantId, async (tx) => {
+        // Its event too, if not yet published: the mark never stood.
+        await tx.execute(sql`DELETE FROM event_outbox WHERE id = ANY(${eventIds}::uuid[]) AND published_at IS NULL`);
         await tx.execute(sql`DELETE FROM mark_calculation_evidence WHERE mark_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
         await tx.execute(sql`DELETE FROM mark WHERE id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
         if (assessmentSubmissionId) await tx.execute(sql`DELETE FROM assessment_submission WHERE id = ${assessmentSubmissionId}::uuid AND tenant_id = ${tenantId}::uuid`);
@@ -210,27 +222,7 @@ export class MarkService {
       throw err;
     }
 
-    if (this.eventBus.isConnected()) {
-      const payload: AssessmentMarkReceivedV1Payload = {
-        markId,
-        moduleRegistrationId,
-        assessmentComponentId: input.assessmentComponentId,
-        ...(assessmentSubmissionId ? { assessmentSubmissionId } : {}),
-        rawMark: input.rawMark,
-        adjustedMark: penalty.adjustedMark,
-        attemptNumber: input.attemptNumber ?? 1,
-        penaltyApplied: penalty.penaltyApplied,
-        ...(input.sourceSystem ? { sourceSystem: input.sourceSystem } : {}),
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ASSESSMENT_MARK_RECEIVED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+    await this.events.publishNow(tenantId, eventIds);
 
     return markId;
   }
@@ -270,6 +262,7 @@ export class MarkService {
     const registration = await this.#getRegistrationContext(current.moduleRegistrationId, tenantId);
     const penalty = await this.#applyLatePenaltyForUpdate(tenantId, registration, current, rawMark, input);
     const now = clockNow();
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
@@ -306,28 +299,15 @@ export class MarkService {
         recordedAt: now,
         recordedUntil: null,
       });
+      // The event commits with the correction (ADR-038).
+      const payload: AssessmentMarkUpdatedV1Payload = {
+        markId, moduleRegistrationId: current.moduleRegistrationId, previousMark: current.rawMark, newMark: rawMark, reasonCode: input.reasonCode, actorId,
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MARK_UPDATED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
 
     await this.moduleResults?.recalculate(current.moduleRegistrationId, tenantId);
-
-    if (this.eventBus.isConnected()) {
-      const payload: AssessmentMarkUpdatedV1Payload = {
-        markId,
-        moduleRegistrationId: current.moduleRegistrationId,
-        previousMark: current.rawMark,
-        newMark: rawMark,
-        reasonCode: input.reasonCode,
-        actorId,
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ASSESSMENT_MARK_UPDATED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   /**

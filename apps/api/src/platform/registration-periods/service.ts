@@ -17,7 +17,7 @@ import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ValueSetService } from '../value-sets/service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -79,7 +79,8 @@ export class RegistrationPeriodService {
   constructor(
     private readonly db: Db,
     private readonly valueSets: ValueSetService,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly blockers: RegistrationBlockerProvider = noRegistrationBlockers,
   ) {}
 
@@ -228,6 +229,7 @@ export class RegistrationPeriodService {
     if (period.periodTypeCode === 'initial') await this.#activate?.(tenantId, current.enrolmentId, actorId);
 
     const now = clockNow();
+    const eventIds: string[] = [];
     const updated = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(reenrolmentConfirmations).set({ recordedUntil: now }).where(and(
         eq(reenrolmentConfirmations.versionId, current.versionId), isNull(reenrolmentConfirmations.recordedUntil),
@@ -244,17 +246,20 @@ export class RegistrationPeriodService {
           tenantId: tenantId as Uuid, enrolmentId: enrolment.id, personId: enrolment.personId, academicYear: period.academicYear,
           feeBandCode: enrolment.feeBandCode ?? null, fundingSourceCode: enrolment.fundingSourceCode ?? null, feeStatusCode: enrolment.feeStatusCode ?? null, statusCode: 'generated', generatedAt: now,
         }).onConflictDoNothing();
+        // The event commits with the confirmation (ADR-038), which lifts the
+        // BP-02-010 interim rule that no adapter may depend on it alone.
+        const payload: StudentReEnrolledV1Payload = {
+          personId: enrolment.personId, enrolmentId: current.enrolmentId, academicYear: period.academicYear,
+          periodType: period.periodTypeCode, channel: input.channel, confirmedAt: now.toISOString(),
+        };
+        eventIds.push(await this.events.enqueue(tx, {
+          tenantId, type: EVENT_TYPES.STUDENT_RE_ENROLLED, partitionKey: enrolment.personId, correlationId: actorId, dataClassification: 'personal',
+          payload: payload as unknown as Record<string, unknown>,
+        }));
       }
       return { row: row!, personId: enrolment?.personId ?? null };
     });
-
-    if (updated.personId && this.eventBus.isConnected()) {
-      const payload: StudentReEnrolledV1Payload = {
-        personId: updated.personId, enrolmentId: current.enrolmentId, academicYear: period.academicYear,
-        periodType: period.periodTypeCode, channel: input.channel, confirmedAt: now.toISOString(),
-      };
-      await this.eventBus.publish(EVENT_TYPES.STUDENT_RE_ENROLLED, '1.0.0', tenantId, actorId, 'personal', payload);
-    }
+    await this.events.publishNow(tenantId, eventIds);
     if (current.statusCode === 'lapsed') await this.#lapseHandler?.confirmedLate(tenantId, current.id, actorId);
     return updated.row;
   }

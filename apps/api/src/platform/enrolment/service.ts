@@ -20,7 +20,7 @@ import type {
   StudentStatusChangedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { TransitionValidator, type TransitionValidationResult } from '../workflow/transition-service.js';
 import { TriggerRuleEvaluator, type EnrolmentTriggerDecision } from '../workflow/trigger-rule-service.js';
@@ -166,7 +166,8 @@ export class EnrolmentService {
 
   constructor(
     private readonly db:       Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly valueSets: ValueSetService,
     triggerRules?: TriggerRuleEvaluator,
     /** Outbound flows that follow the enrolment (F-SIS-LIB-01, -CRM-01, -ACC-01). */
@@ -233,6 +234,7 @@ export class EnrolmentService {
     const now         = clockNow();
     const createdFeeLiabilityIds: string[] = [];
     const createdTriggers: Array<{ id: string; trigger: EnrolmentTriggerDecision }> = [];
+    const eventIds: string[] = [];
     const triggerDecisions = preRegistration ? [] : await this.triggerRules.evaluateEnrolmentCreation(tenantId, input);
 
     await withTenantContext(this.db, tenantId, async (tx) => {
@@ -294,7 +296,31 @@ export class EnrolmentService {
       }
 
       await this.#updatePersonStatusFromEnrolments(input.personId, tenantId, tx);
+
+      // Events commit with the enrolment (ADR-038), keyed by the person so their events stay in order; none for a pre-registration.
+      if (!preRegistration) {
+        const enrolled: StudentEnrolledV1Payload = {
+          personId: input.personId, enrolmentId, programmeId: input.programmeId, academicYear: input.academicYearOfEntry,
+          modeOfStudy: input.modeOfStudyCode, fundingSource: input.fundingSourceCode,
+        };
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.STUDENT_ENROLLED, partitionKey: input.personId, correlationId: actorId, dataClassification: 'personal', payload: enrolled as unknown as Record<string, unknown> }));
+        for (const feeLiabilityId of createdFeeLiabilityIds) {
+          const liability: EnrolmentFeeLiabilityGeneratedV1Payload = {
+            personId: input.personId, enrolmentId, feeLiabilityId, academicYear: input.academicYearOfEntry,
+            feeBandCode: input.feeBandCode, fundingSourceCode: input.fundingSourceCode,
+          };
+          eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ENROLMENT_FEE_LIABILITY_GENERATED, partitionKey: input.personId, correlationId: actorId, dataClassification: 'personal', payload: liability as unknown as Record<string, unknown> }));
+        }
+        for (const created of createdTriggers) {
+          const trigger: EnrolmentDownstreamTriggerCreatedV1Payload = {
+            personId: input.personId, enrolmentId, triggerId: created.id, triggerTypeCode: created.trigger.triggerTypeCode,
+            ...(created.trigger.sourceReference ? { sourceReference: created.trigger.sourceReference } : {}),
+          };
+          eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ENROLMENT_DOWNSTREAM_TRIGGER_CREATED, partitionKey: input.personId, correlationId: actorId, dataClassification: 'personal', payload: trigger as unknown as Record<string, unknown> }));
+        }
+      }
     });
+    await this.events.publishNow(tenantId, eventIds);
     if (preRegistration) {
       // A converted applicant gets a limited account (registration, profile, documents) and no study access (D-19).
       if (this.delivery) {
@@ -302,62 +328,6 @@ export class EnrolmentService {
           { library: false, crm: false, accommodation: false, iam: true });
       }
       return enrolmentId;
-    }
-
-    if (this.eventBus.isConnected()) {
-      const payload: StudentEnrolledV1Payload = {
-        personId:     input.personId,
-        enrolmentId,
-        programmeId:  input.programmeId,
-        academicYear: input.academicYearOfEntry,
-        modeOfStudy:  input.modeOfStudyCode,
-        fundingSource: input.fundingSourceCode,
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.STUDENT_ENROLLED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-
-      for (const feeLiabilityId of createdFeeLiabilityIds) {
-        const payload: EnrolmentFeeLiabilityGeneratedV1Payload = {
-          personId: input.personId,
-          enrolmentId,
-          feeLiabilityId,
-          academicYear: input.academicYearOfEntry,
-          feeBandCode: input.feeBandCode,
-          fundingSourceCode: input.fundingSourceCode,
-        };
-        await this.eventBus.publish(
-          EVENT_TYPES.ENROLMENT_FEE_LIABILITY_GENERATED,
-          '1.0.0',
-          tenantId,
-          actorId,
-          'personal',
-          payload,
-        );
-      }
-
-      for (const created of createdTriggers) {
-        const payload: EnrolmentDownstreamTriggerCreatedV1Payload = {
-          personId: input.personId,
-          enrolmentId,
-          triggerId: created.id,
-          triggerTypeCode: created.trigger.triggerTypeCode,
-          ...(created.trigger.sourceReference ? { sourceReference: created.trigger.sourceReference } : {}),
-        };
-        await this.eventBus.publish(
-          EVENT_TYPES.ENROLMENT_DOWNSTREAM_TRIGGER_CREATED,
-          '1.0.0',
-          tenantId,
-          actorId,
-          'personal',
-          payload,
-        );
-      }
     }
 
     if (this.delivery) {
@@ -595,6 +565,7 @@ export class EnrolmentService {
     ];
 
     const now = clockNow();
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       // Close current row (both record-time and valid-time axes)
@@ -671,15 +642,21 @@ export class EnrolmentService {
       }
 
       await this.#updatePersonStatusFromEnrolments(current.personId, tenantId, tx);
-    });
 
-    if (activating && this.eventBus.isConnected()) {
-      const payload: StudentEnrolledV1Payload = {
-        personId: current.personId, enrolmentId, programmeId: activationInput.programmeId, academicYear: current.academicYearOfEntry,
-        modeOfStudy: current.modeOfStudyCode, fundingSource: activationInput.fundingSourceCode,
+      // Events commit with the transition (ADR-038), in this order for the person.
+      if (activating) {
+        const enrolled: StudentEnrolledV1Payload = {
+          personId: current.personId, enrolmentId, programmeId: activationInput.programmeId, academicYear: current.academicYearOfEntry,
+          modeOfStudy: current.modeOfStudyCode, fundingSource: activationInput.fundingSourceCode,
+        };
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.STUDENT_ENROLLED, partitionKey: current.personId, correlationId: actorId, dataClassification: 'personal', payload: enrolled as unknown as Record<string, unknown> }));
+      }
+      const changed: StudentStatusChangedV1Payload = {
+        personId: current.personId, enrolmentId, previousStatus: from, newStatus, effectiveDate: validFrom.toISOString(), reasonCode: options.reasonCode,
       };
-      await this.eventBus.publish(EVENT_TYPES.STUDENT_ENROLLED, '1.0.0', tenantId, actorId, 'personal', payload);
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.STUDENT_STATUS_CHANGED, partitionKey: current.personId, correlationId: actorId, dataClassification: 'personal', payload: changed as unknown as Record<string, unknown> }));
+    });
+    await this.events.publishNow(tenantId, eventIds);
 
     // A student withdrawn before registering never had delivery flows to end.
     if (this.delivery && (from !== 'pre-registration' || activating)) {
@@ -694,25 +671,6 @@ export class EnrolmentService {
       for (const listener of this.#terminalListeners) {
         try { await listener(tenantId, enrolmentId); } catch { /* the worker sweep retries */ }
       }
-    }
-
-    if (this.eventBus.isConnected()) {
-      const payload: StudentStatusChangedV1Payload = {
-        personId:       current.personId,
-        enrolmentId,
-        previousStatus: from,
-        newStatus,
-        effectiveDate:  validFrom.toISOString(),
-        reasonCode: options.reasonCode,
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.STUDENT_STATUS_CHANGED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
     }
 
     return transitionDecision;

@@ -23,7 +23,7 @@ import type { GovernanceRecordAmendedPostRatificationV1Payload } from '@revelati
 import type { MarkService } from '../assessment/mark-service.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ProgressionService } from '../progression/progression-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { TransitionValidator, type TransitionValidationResult } from '../workflow/transition-service.js';
@@ -104,7 +104,8 @@ export class CorrectionService {
 
   constructor(
     private readonly db:          Db,
-    private readonly eventBus:    IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly markService: MarkService,
     private readonly moduleResultService: ModuleResultService,
     private readonly progressionService:  ProgressionService,
@@ -236,6 +237,8 @@ export class CorrectionService {
     const amendmentId = randomUUID();
     const now         = clockNow();
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       const { beforeValue, beforeVersionId, afterVersionId } = await this.#dispatchAmendment(tx, tenantId, currentCase.enrolmentId, input, actorId, now);
 
@@ -265,9 +268,9 @@ export class CorrectionService {
         beforeVersionRef: beforeVersionRef,
         afterVersionRef:  afterVersionRef,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: GovernanceRecordAmendedPostRatificationV1Payload = {
         amendmentId,
         caseId,
@@ -277,15 +280,11 @@ export class CorrectionService {
         amendedAt:  now.toISOString(),
         ...(currentCase.reference ? { appealReference: currentCase.reference } : {}),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.GOVERNANCE_RECORD_AMENDED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_RECORD_AMENDED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return amendmentId;
   }

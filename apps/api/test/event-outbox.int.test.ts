@@ -94,17 +94,32 @@ describe('the event outbox (ADR-038, BL-570)', () => {
     failFor = new Set(['a']);
     expect(await outbox.drain()).toBe(2);
     expect(sent.map((s) => s.options.eventId)).toEqual([b1, b2]);
-
-    // publishNow of a later 'a' event does not overtake the earlier one still waiting.
-    await outbox.publishNow(ctx.tenantId, [a2]);
+    // The broker is back, but a1 is backing off and a2 is due: the drain does not send a2 ahead of it.
+    failFor = new Set();
+    expect(await outbox.drain()).toBe(0);
     expect(sent.map((s) => s.options.eventId)).toEqual([b1, b2]);
 
-    failFor = new Set();
     await ctx.db.execute(sql`UPDATE event_outbox SET next_attempt_at = now() WHERE published_at IS NULL`);
     expect(await outbox.drain()).toBe(2);
     expect(sent.map((s) => s.options.eventId)).toEqual([b1, b2, a1, a2]);
     const seqs = sent.filter((s) => s.options.partitionKey === 'a').map((s) => s.options.sequence!);
     expect(seqs[0]).toBeLessThan(seqs[1]!);
+  });
+
+  it('publishNow of a later event first sends the earlier ones for its key, so nothing waits for the drain', async () => {
+    const write = (key: string) => withTenantContext(ctx.app.db, ctx.tenantId, (tx) => outbox.enqueue(tx, {
+      tenantId: ctx.tenantId, type: EVENT_TYPES.PERSON_MERGED, correlationId: randomUUID(), payload: merged(randomUUID()), partitionKey: key,
+    }));
+    connected = false;
+    const k1 = await write('k'); const other = await write('other');
+    await outbox.publishNow(ctx.tenantId, [k1, other]); // not connected: nothing sent
+    connected = true;
+    const k2 = await write('k');
+    await outbox.publishNow(ctx.tenantId, [k2]);
+    expect(sent.map((s) => s.options.eventId)).toEqual([k1, k2]);
+    // Another key's waiting event is not swept up.
+    const [row] = await ctx.db.execute(sql`SELECT published_at IS NULL AS waiting FROM event_outbox WHERE id = ${other}::uuid`) as unknown as Array<{ waiting: boolean }>;
+    expect(row!.waiting).toBe(true);
   });
 
   it('a failed publish records the error and backs off; the backlog counts it', async () => {

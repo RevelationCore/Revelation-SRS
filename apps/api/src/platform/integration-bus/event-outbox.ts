@@ -106,6 +106,20 @@ export class EventOutbox {
     return rows[0]!.id;
   }
 
+  /**
+   * For a change already committed across several transactions, where the
+   * event cannot join "the" change's transaction: saves it in its own, then
+   * publishes it. Durable and ordered like any other event, but not atomic
+   * with the change: a crash between the change and this loses the event.
+   * Prefer enqueue in the change's transaction; each use names why it
+   * cannot (ADR-038 decision 7).
+   */
+  async enqueueCommitted(input: EnqueueEventInput): Promise<string> {
+    const id = await withTenantContext(this.db, input.tenantId, (tx) => this.enqueue(tx, input));
+    await this.publishNow(input.tenantId, [id]);
+    return id;
+  }
+
   /** Publishes these events now, after their transaction committed. Never throws: what it cannot send, drain sends. */
   async publishNow(tenantId: string, eventIds: string[]): Promise<void> {
     if (eventIds.length === 0 || !this.eventBus.isConnected()) return;
@@ -161,26 +175,43 @@ export class EventOutbox {
   }
 
   /**
-   * Claims rows with SKIP LOCKED, in seq order, leaving out any row with an
-   * earlier unpublished row for the same partition key (it waits for that
-   * one), publishes each, and records the result. A failure backs that row
-   * off and holds back the rest of its partition key in this batch only.
+   * Claims rows with SKIP LOCKED, in seq order, and publishes them, keeping
+   * each partition key in order:
+   *   - publishNow(ids) also takes the earlier unpublished events of the same
+   *     keys, so a newer event never waits behind an older one for the drain;
+   *   - drain takes the due rows;
+   *   - for each key, only an unbroken run from the key's oldest unpublished
+   *     event is published. A row locked by another relay, or not yet due,
+   *     holds back the rows after it for this batch.
+   * A failure backs that row off and holds back the rest of its key.
    */
   async #publish(tenantId: string, scope: { ids: string[] } | { limit: number }): Promise<number> {
     return withTenantContext(this.db, tenantId, async (tx) => {
       const t = tenantId as Uuid;
-      const rows = await tx.select().from(eventOutbox).where(and(
+      const idList = 'ids' in scope ? sql.join(scope.ids.map((id) => sql`${id}::uuid`), sql`, `) : null;
+      const claimed = await tx.select().from(eventOutbox).where(and(
         eq(eventOutbox.tenantId, t),
         isNull(eventOutbox.publishedAt),
-        'ids' in scope ? inArray(eventOutbox.id, scope.ids as Uuid[]) : sql`${eventOutbox.nextAttemptAt} <= now()`,
-        sql`NOT EXISTS (
-          SELECT 1 FROM event_outbox earlier
-          WHERE earlier.tenant_id = ${eventOutbox.tenantId} AND earlier.partition_key = ${eventOutbox.partitionKey}
-            AND earlier.published_at IS NULL AND earlier.seq < ${eventOutbox.seq}
-            AND ${'ids' in scope
-              ? sql`earlier.id NOT IN (${sql.join(scope.ids.map((id) => sql`${id}::uuid`), sql`, `)})`
-              : sql`earlier.next_attempt_at > now()`})`,
-      )).orderBy(asc(eventOutbox.seq)).limit('ids' in scope ? scope.ids.length : scope.limit).for('update', { skipLocked: true });
+        idList
+          ? sql`${eventOutbox.seq} <= (SELECT max(named.seq) FROM event_outbox named
+                WHERE named.id IN (${idList}) AND named.tenant_id = ${eventOutbox.tenantId} AND named.partition_key = ${eventOutbox.partitionKey})`
+          : sql`${eventOutbox.nextAttemptAt} <= now()`,
+      )).orderBy(asc(eventOutbox.seq)).limit('ids' in scope ? 1000 : scope.limit).for('update', { skipLocked: true });
+      if (claimed.length === 0) return 0;
+
+      // Each key's unpublished seqs, locked or not: a key's claimed rows must be their prefix.
+      const keys = [...new Set(claimed.map((r) => r.partitionKey))];
+      const pending = await tx.select({ key: eventOutbox.partitionKey, seq: eventOutbox.seq }).from(eventOutbox).where(and(
+        eq(eventOutbox.tenantId, t), isNull(eventOutbox.publishedAt), inArray(eventOutbox.partitionKey, keys),
+      )).orderBy(asc(eventOutbox.seq));
+      const queue = new Map<string, number[]>();
+      for (const p of pending) queue.set(p.key, [...(queue.get(p.key) ?? []), p.seq]);
+      const rows = claimed.filter((r) => {
+        const q = queue.get(r.partitionKey)!;
+        if (q[0] !== r.seq) return false; // an earlier row is locked elsewhere or was not taken
+        q.shift();
+        return true;
+      });
 
       const blocked = new Set<string>();
       let published = 0;

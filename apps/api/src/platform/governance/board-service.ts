@@ -36,7 +36,7 @@ import type {
 } from '@revelation-srs/domain';
 
 import type { AwardService } from '../progression/award-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
@@ -158,7 +158,8 @@ interface CoveredModuleResult {
 export class BoardService {
   constructor(
     private readonly db:             Db,
-    private readonly eventBus:       IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly valueSets:      ValueSetService,
     private readonly awardService?:  AwardService,
     private readonly featureFlags?:  FeatureFlagService,
@@ -258,6 +259,8 @@ export class BoardService {
     const cited = [...citedInProfiles(candidates), ...await this.#progressionCitations(board, tenantId)];
     let packVersion = 1;
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}:${examBoardId}:data-pack`}))`);
 
@@ -319,9 +322,9 @@ export class BoardService {
           createdAt: sourceTransactionTime,
         })));
       }
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: GovernanceExamBoardDataPackReadyV1Payload = {
         examBoardId,
         dataPackId,
@@ -330,8 +333,11 @@ export class BoardService {
         candidateCount: candidates.length,
         packVersion,
       };
-      await this.eventBus.publish(EVENT_TYPES.GOVERNANCE_EXAM_BOARD_DATA_PACK_READY, '1.0.0', tenantId, actorId, 'standard', payload);
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_BOARD_DATA_PACK_READY, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return dataPackId;
   }
@@ -538,6 +544,7 @@ export class BoardService {
     const ratifiedAt = clockNow();
     let lockedMarkCount = 0;
     let lockedProgressionCount = 0;
+    const eventIds: string[] = [];
 
     // Inputs for the reassessment plans created at ratification (D-12).
     const registrations = await this.#getBoardRegistrations(board, tenantId);
@@ -597,6 +604,26 @@ export class BoardService {
           markCapFor: (enrolmentId) => markCaps.get(enrolmentId) ?? DEFAULT_RESIT_MARK_CAP, actorId,
         });
       }
+
+      // Events commit with the ratification (ADR-038).
+      const ratifiedPayload: GovernanceExamBoardRatifiedV1Payload = {
+        examBoardId, boardTypeCode: board.boardTypeCode, academicYear: board.academicYear, ratifiedAt: ratifiedAt.toISOString(),
+        externalExaminerConfirmedAt: externalExaminerConfirmedAt?.toISOString() ?? '', packHash: expectedPackHash, // equal to pack.packHash: checked above
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_BOARD_RATIFIED, correlationId: actorId, dataClassification: 'standard', payload: ratifiedPayload as unknown as Record<string, unknown> }));
+      const lockedPayload: GovernanceRecordLockedV1Payload = {
+        examBoardId,
+        lockedEntityTypes: progressionDecisionIds.length > 0 ? ['module_result', 'mark', 'progression_decision'] : ['module_result', 'mark'],
+        lockedCount: coveredResults.length + lockedMarkCount + lockedProgressionCount,
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.GOVERNANCE_RECORD_LOCKED, correlationId: actorId, dataClassification: 'standard', payload: lockedPayload as unknown as Record<string, unknown> }));
+      for (const result of coveredResults) {
+        const payload: AssessmentModuleResultRatifiedV1Payload = {
+          moduleResultId: result.moduleResultId, moduleRegistrationId: result.moduleRegistrationId, aggregateMark: result.aggregateMark,
+          resultCode: result.resultCode, examBoardId, ratifiedAt: ratifiedAt.toISOString(),
+        };
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MODULE_RESULT_RATIFIED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+      }
     });
 
     if (this.#onRatified) {
@@ -607,59 +634,7 @@ export class BoardService {
       }
     }
 
-    if (!this.eventBus.isConnected()) return;
-
-    const ratifiedPayload: GovernanceExamBoardRatifiedV1Payload = {
-      examBoardId,
-      boardTypeCode: board.boardTypeCode,
-      academicYear: board.academicYear,
-      ratifiedAt: ratifiedAt.toISOString(),
-      externalExaminerConfirmedAt: externalExaminerConfirmedAt?.toISOString() ?? '',
-      packHash: pack.packHash,
-    };
-    await this.eventBus.publish(
-      EVENT_TYPES.GOVERNANCE_EXAM_BOARD_RATIFIED,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'standard',
-      ratifiedPayload,
-    );
-
-    const lockedPayload: GovernanceRecordLockedV1Payload = {
-      examBoardId,
-      lockedEntityTypes: progressionDecisionIds.length > 0
-        ? ['module_result', 'mark', 'progression_decision']
-        : ['module_result', 'mark'],
-      lockedCount: coveredResults.length + lockedMarkCount + lockedProgressionCount,
-    };
-    await this.eventBus.publish(
-      EVENT_TYPES.GOVERNANCE_RECORD_LOCKED,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'standard',
-      lockedPayload,
-    );
-
-    for (const result of coveredResults) {
-      const payload: AssessmentModuleResultRatifiedV1Payload = {
-        moduleResultId: result.moduleResultId,
-        moduleRegistrationId: result.moduleRegistrationId,
-        aggregateMark: result.aggregateMark,
-        resultCode: result.resultCode,
-        examBoardId,
-        ratifiedAt: ratifiedAt.toISOString(),
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ASSESSMENT_MODULE_RESULT_RATIFIED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   // ── Private helpers ─────────────────────────────────────────────────────────
