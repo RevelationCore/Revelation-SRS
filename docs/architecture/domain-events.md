@@ -76,6 +76,18 @@ interface DomainEventEnvelope<T> {
 
 The partition key is the catalogue's ordering field for the event (usually `personId`). When the payload has no such field, it is the tenant.
 
+## Who may receive an event (ADR-040)
+
+Every event type has an audience in `EVENT_AUDIENCE` (`packages/domain/src/events/audience.ts`). A new event type that is not classified fails to compile.
+
+| Audience | Meaning | Who subscribes |
+|---|---|---|
+| `connector` | The payload carries no person data (no person, student, enrolment, registration, application or HESA identifier, and no personal attribute). Today these are the catalogue events | External connectors and SRS modules |
+| `target` | A per-target ledger instruction: `srs.adjustment.distribution-requested`, `srs.adjustment.distribution-withdrawal-requested` and `srs.delivery.requested` | Only the connector whose target or flow is the final subject token, for example `srs.delivery.requested.f-sis-vle-01` |
+| `internal` | Everything else | Only the SRS's own modules (wellbeing, attendance) |
+
+An external connector therefore receives a person's data only through its own ledger items, which core holds while the person's processing is restricted (Art. 18). `apps/api/test/architecture/connector-subscriptions.test.ts` checks every connector's subscription list.
+
 ---
 
 ## Published Events
@@ -170,6 +182,14 @@ Published by the attendance and engagement module (`modules/attendance`) and the
 | `srs.case.deadline-missed` | personal | `subjectId` | none yet: staff see the missed deadline on its row in the Deadlines queue (ADR-041); statutory misses alert through `StatutoryDeadlineMissed` (BL-584) |
 
 Published by the case-deadlines sweep through the event outbox when an open deadline passes (ADR-039). Ids and codes only, because the subject may be a person; its audience is `internal`.
+
+### Privacy (`srs.privacy.*`)
+
+| Subject | Data Class | Partition Key | Consumers |
+|---|---|---|---|
+| `srs.privacy.restriction-changed` | personal | `personId` | wellbeing-module, attendance-module |
+
+Enqueued in the transaction that applies or lifts a processing restriction, or releases a flow from one or withdraws the release (ADR-040 decision 1.6). Payload: `{ personId, restrictionId, restrictionTypeCode, state: 'applied' | 'lifted', releasedFlowCodes }`, with no reason. Audience `internal`: the modules keep a `person_restriction` projection and ask the shared rule `restrictionEffect` whether an automated outcome applies, goes to a person, or is held.
 
 ### Adjustments (`srs.adjustment.*`)
 

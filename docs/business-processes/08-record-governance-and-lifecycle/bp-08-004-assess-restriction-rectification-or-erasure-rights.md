@@ -3,7 +3,7 @@
 > Status: Draft
 > Domain: 08 — Record governance and lifecycle
 > Owner: TBC
-> Version: 0.1
+> Version: 0.2
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
 
@@ -113,9 +113,11 @@ A person requests rectification, restriction or erasure.
 |---|---|---|---|---|
 | BR-1 | SECTOR | Apply the current authoritative requirement and provider regulation for the person, level, mode and nation | UK/configured | SRC-070–SRC-072 |
 | BR-2 | INSTITUTION | Decision roles, deadlines, evidence and permitted discretion are policy-versioned | Provider | Provider regulations |
-| BR-3 | REVELATION | No rights decision, restriction marker or recipient-propagation workflow exists. | Revelation | SRC-015–SRC-019 |
+| BR-3 | REVELATION | A processing-paused restriction stops every outbound flow about the person by default; the DPO releases one flow at a time on an Art. 18(2) ground, including a disclosure an enactment requires. Delivery items, adjustment instructions and per-person regulator and partner lines (UKVI, CAS, SLC, UCAS, CRIS, exams) are stored and held, with a statutory case deadline for the DPO (restriction-statutory-release) where a regulator is waiting. Whole-population returns (HESA, regulatory collections) keep the person's record unchanged but are not submitted until they are released. Rosters leave the person out, and aggregates suppress small cells (v0.2, ADR-040) | Revelation | ADR-040; BL-285, BL-599–BL-603, BL-607 |
 | BR-4 | PROPOSED | Proposed, approved, rejected and superseded states remain distinguishable | Revelation target | Process control |
 | BR-5 | PROPOSED | Corrections append provenance and trigger impact/reconciliation; they do not silently overwrite | Revelation target | Data governance |
+| BR-6 | REVELATION | Every recipient sent the person's data is told when a restriction is applied, and again when it is lifted (Art. 19), by a notice on the flow the data went by; the DPO may close a notice as an accepted exception with a coded reason. The recipients are listed for the person's own Art. 19 request (v0.2) | Revelation | ADR-040 decision 3; BL-602 |
+| BR-7 | REVELATION | An outcome a rule, calculation or timer would set passes one gate: no-automated-decision refers it to a person with authority, and processing-paused holds it until it becomes a review on lift or release. It is never applied by itself. Today the gate covers module selection auto-confirmation and late penalties; calculation holds and other sites are BL-615 (v0.2) | Revelation | ADR-040 decision 4; BL-603 |
 
 ## National and institutional variations
 
@@ -152,6 +154,8 @@ Terminology, authority, deadlines, evidence, thresholds, communication, appeals/
 | From | To | Information/purpose | Contract/pattern | Failure and reconciliation |
 |---|---|---|---|---|
 | SRS | connected processors/recipients | rights action | Versioned/idempotent contract | Retry, quarantine, acknowledge and reconcile |
+| SRS | every recipient sent the person's data | Art. 19 restriction notice (applied, lifted) | Delivery item `processing-restriction-notice` on the flow the data went by; manual task for notice-only flows | Acknowledged by the recipient or the data protection team; overdue after the flow's alert hours; or closed as an accepted exception |
+| SRS | SRS modules (wellbeing, attendance) | the person's restrictions | Event `srs.privacy.restriction-changed` through the event outbox | Projection applied in each person's sequence order |
 
 ## Sequence diagram
 
@@ -205,3 +209,4 @@ sequenceDiagram
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-07-26 | Codex | Initial research draft |
+| 0.2 | 2026-11-30 | Claude (BL-606) | BR-3 describes restriction enforcement as built (ADR-040); BR-6 Art. 19 notices; BR-7 the automated-outcome gate; integration rows for notices and the restriction event |

@@ -147,7 +147,7 @@ What the code shows:
    - **Wellbeing, attendance and the VLE connector** each add a durable JetStream consumer, and apply the event idempotently by `mergeId`, in their own schema:
      - They re-key their own records with the same modes, recording each moved row in their own `person_merge_move` table.
      - They record that they applied the merge in their own audit log.
-     - The VLE connector updates its person-to-VLE-user mapping, and lets the next provisioning snapshot move memberships.
+     - The VLE connector updates its person-to-VLE-user mapping, and lets the next provisioning snapshot move memberships. *Amended by ADR-040 decision 1.3 (built by BL-595, 2026-11-29): the VLE connector no longer consumes `srs.person.merged` or `srs.person.unmerged`; an external connector gets person data only from its own ledger items, so it receives the merge and unmerge as `person-merged` and `person-unmerged` notices on delivery flow `F-SIS-VLE-01`. Wellbeing and attendance still consume the events.*
    - **Unmerge** reverses each service's recorded moves for that `mergeId`, and applies the `reallocatedToRestored` list.
    - **No reconciliation yet.** In the first release, core does not track whether the modules have applied a merge. Reconciliation is a follow-up.
 

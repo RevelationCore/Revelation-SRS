@@ -125,6 +125,25 @@ The item's subject is the merge (`subjectType: person-merge`), so it never super
 
 HESA, UCAS, SLC and UKVI are not ledger targets; a regulatory correction for a dropped identifier is BL-419.
 
+## The VLE: F-SIS-VLE-01 (ADR-040, BL-595)
+
+The VLE connector gets a student's data only through this flow, never from general domain events:
+
+- **Registration snapshots.** A module registration being created, withdrawn or completed, an enrolment status change (one snapshot for each of the person's open registrations), and a ratified result each send that registration's current snapshot (`kind: 'registration'`). The flow is state sync, so a later snapshot replaces an undelivered earlier one.
+- **Identity redirects.** A merge or unmerge sends a `person-merged` or `person-unmerged` notice (this amends ADR-031 item 7 for the VLE).
+- **Replies.** The connector applies each item idempotently and replies on the usual acknowledgement route with its own permission, `delivery:reply:vle`.
+
+## Restricted people (UK GDPR Art. 18 and 19; ADR-040)
+
+- **Held items.** While a person's processing is paused, an item about them is stored with status `held` and is not sent or acknowledged. When the restriction is lifted, or the DPO releases that flow on an Art. 18(2) ground, it goes out. For a state-sync flow it goes out as current state.
+- **Rosters and aggregates.** Extract flows hold no one:
+  - the survey roster (`F-SIS-SETS-01`) leaves a restricted person out and records `omittedForRestriction`;
+  - estates occupancy (`F-SIS-EST-01`) and curriculum counts (`F-SIS-CM-01`) suppress any count below `privacy.aggregate.minimumCellSize` (default 5).
+- **Notices.** When a restriction is applied, and again when it is lifted, every recipient that was sent the person's data gets a notice item (`subject_type: processing-restriction-notice`) on the flow the data went by. Its payload is `notice`, `personRef`, `restrictionId` and `effectiveAt`, with no reason.
+  - Notices are never held.
+  - Flows whose data goes by another mechanism (adjustment instructions, regulator and partner exchanges) are registered as notice-only, so their notices are manual tasks for the data protection team.
+  - The DPO may close a notice as an accepted exception, with a coded reason and a source record.
+
 ## Inbound: what other systems report back
 
 The reverse direction is a store of what adjacent systems report about a student (migration `0000_baseline` (section `0006_adjustments_integration_and_support` / `0030_external_records`)). A connector posts with `integration:manage`; where none exists, staff with `external-record:write` enter it on the student record (**Other systems** tab), and each entry is audited. Staff with `external-record:read` (registry administrators, tenant administrators, personal tutors) see current records and, on request, earlier ones.
