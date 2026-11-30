@@ -7,7 +7,7 @@ import YAML from 'yaml';
 import { httpServerMetrics, startTelemetry, type Telemetry } from '../src/index.js';
 import {
   recordDocumentScan, recordEventConsumed, recordEventPublished, recordOutboxBacklog, recordReconcileRun,
-  recordAuditChainsVerified, recordAuditChainVerification, recordVleInstruction, startDependencyProbes, subjectFamily,
+  recordAuditChainsVerified, recordAuditChainVerification, recordVleInstruction, startDependencyProbes, subjectFamily, type OutboxName,
 } from '../src/metrics.js';
 
 /** ADR-035 item 4 (BL-421): the SRS metrics, under the catalogue's Prometheus names and labels. */
@@ -55,12 +55,12 @@ describe('SRS metrics', () => {
   it('records reconcile runs, the last success, and outbox backlog per tenant', async () => {
     recordReconcileRun('ok', 1_700_000_000);
     recordReconcileRun('error', 1_700_000_015);
-    recordOutboxBacklog('workflow', '00000000-0000-0000-0000-000000000001', 3, 42);
+    recordOutboxBacklog('event', '00000000-0000-0000-0000-000000000001', 3, 42);
     const lines = await scrape();
     expect(line(lines, 'srs_worker_reconcile_runs_total', 'outcome="error"')).toMatch(/ 1$/);
     expect(line(lines, 'srs_worker_reconcile_last_success_timestamp_seconds')).toMatch(/ 1700000000$/);
-    expect(line(lines, 'srs_outbox_pending', 'outbox="workflow"', 'tenant_id="00000000-0000-0000-0000-000000000001"')).toMatch(/ 3$/);
-    expect(line(lines, 'srs_outbox_oldest_pending_age_seconds', 'outbox="workflow"')).toMatch(/ 42$/);
+    expect(line(lines, 'srs_outbox_pending', 'outbox="event"', 'tenant_id="00000000-0000-0000-0000-000000000001"')).toMatch(/ 3$/);
+    expect(line(lines, 'srs_outbox_oldest_pending_age_seconds', 'outbox="event"')).toMatch(/ 42$/);
   });
 
   it('counts VLE instructions by action and outcome', async () => {
@@ -133,5 +133,12 @@ describe('the metrics catalogue', () => {
       for (const l of labels) expect(allowed.has(l), `${name} carries label ${l}, which the catalogue does not list`).toBe(true);
     }
     for (const c of srs) expect(emitted.has(c.name), `${c.name} is catalogued but no helper emitted it`).toBe(true);
+  });
+
+  it('names the outboxes ADR-038 leaves: event (workflow retired into it), the two ledgers, and scheduled effects', () => {
+    const outboxes: OutboxName[] = ['event', 'adjustment_distribution', 'delivery', 'scheduled_effect'];
+    for (const name of ['srs_outbox_pending', 'srs_outbox_oldest_pending_age_seconds']) {
+      expect(srs.find((c) => c.name === name)?.labels?.['outbox'], name).toEqual(outboxes);
+    }
   });
 });

@@ -93,7 +93,7 @@ metrics:
     type: gauge
     source: srs
     labels:
-      outbox: [workflow, adjustment_distribution, delivery, event]
+      outbox: [event, adjustment_distribution, delivery, scheduled_effect]   # ADR-038: workflow retired into event; scheduled_effect is ADR-037's
       tenant_id: open              # a tenant UUID, bounded by the number of tenants
     emittedBy: [srs-worker]
 
@@ -102,7 +102,7 @@ metrics:
     unit: s
     source: srs
     labels:
-      outbox: [workflow, adjustment_distribution, delivery, event]
+      outbox: [event, adjustment_distribution, delivery, scheduled_effect]   # ADR-038: workflow retired into event; scheduled_effect is ADR-037's
       tenant_id: open
     emittedBy: [srs-worker]
 

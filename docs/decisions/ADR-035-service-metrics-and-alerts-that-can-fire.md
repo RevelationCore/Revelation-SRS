@@ -89,7 +89,7 @@ Principle §21 and NFR-OBS-002 and NFR-OBS-005 say services expose Prometheus me
    | `srs_documents_scan_duration_seconds` | histogram; buckets 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 | none | srs-api, srs-worker, srs-wellbeing |
    | `srs_worker_reconcile_runs_total` | counter | `outcome` = `ok` or `error` | srs-worker |
    | `srs_worker_reconcile_last_success_timestamp_seconds` | gauge | none | srs-worker |
-   | `srs_outbox_pending` | gauge, set by the reconcile loop, not queried on scrape | `outbox` = `workflow`, `adjustment_distribution` or `delivery` (and `event` with BL-009), `tenant_id` | srs-worker |
+   | `srs_outbox_pending` | gauge, set by the reconcile loop, not queried on scrape | `outbox` = `workflow`, `adjustment_distribution` or `delivery` (and `event` with BL-009), `tenant_id`. *Since 2026-11-30 (ADR-038, BL-574): `event`, `adjustment_distribution`, `delivery` and `scheduled_effect`; `workflow` is retired into `event`.* | srs-worker |
    | `srs_outbox_oldest_pending_age_seconds` | gauge, set by the reconcile loop | `outbox`, `tenant_id` | srs-worker |
    | `srs_vle_instructions_total` | counter | `action` = `apply` or `withdraw`, `outcome` = `ok`, `failed` or `retry` | srs-vle-adapter |
    | Temporal SDK metrics (`temporal_*`) | as the SDK exports them | `namespace`, `task_queue`, `workflow_type`, `activity_type` | srs-worker, port 9465 |

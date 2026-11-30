@@ -74,8 +74,9 @@ app.log.info({ namespace, taskQueue, identity, sdkMetricsPort }, 'Temporal worke
 const recordOutboxBacklogs = async (): Promise<void> => {
   try {
     for (const tenantId of await app.adjustmentDispatcher.tenantIds()) {
-      const workflow = await app.workflowReconciler.outboxBacklog(tenantId);
-      recordOutboxBacklog('workflow', tenantId, workflow.pending, workflow.oldestAgeSeconds);
+      // Every domain event, workflow events included (ADR-038).
+      const events = await app.eventOutbox.backlog(tenantId);
+      recordOutboxBacklog('event', tenantId, events.pending, events.oldestAgeSeconds);
       const adjustments = await app.adjustmentDispatcher.backlog(tenantId);
       recordOutboxBacklog('adjustment_distribution', tenantId, adjustments.pending, adjustments.oldestAgeSeconds);
       const delivery = await app.deliveryService.backlog(tenantId);

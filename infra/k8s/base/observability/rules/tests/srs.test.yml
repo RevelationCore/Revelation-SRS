@@ -231,7 +231,7 @@ tests:
     input_series:
       - series: 'srs_outbox_oldest_pending_age_seconds{outbox="delivery",tenant_id="t1"}'
         values: '1000x10'
-      - series: 'srs_outbox_oldest_pending_age_seconds{outbox="workflow",tenant_id="t1"}'
+      - series: 'srs_outbox_oldest_pending_age_seconds{outbox="event",tenant_id="t1"}'
         values: '30x10'
       - series: 'temporal_workflow_failed{workflow_type="GovernedReview",task_queue="srs-workflows"}'
         values: '0+1x20'

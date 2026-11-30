@@ -21,7 +21,12 @@ export type PublishOutcome = 'ok' | 'error';
 export type ConsumeOutcome = 'ok' | 'retry' | 'dead_letter';
 export type ScanOutcome = 'clean' | 'infected' | 'error';
 export type ReconcileOutcome = 'ok' | 'error';
-export type OutboxName = 'workflow' | 'adjustment_distribution' | 'delivery' | 'event';
+/**
+ * The outbox a srs_outbox_* gauge describes (ADR-035, amended by ADR-038):
+ * 'event' is the one domain-event outbox (workflow events included);
+ * 'scheduled_effect' is reserved for ADR-037's scheduled effects.
+ */
+export type OutboxName = 'event' | 'adjustment_distribution' | 'delivery' | 'scheduled_effect';
 export type VleAction = 'apply' | 'withdraw';
 export type VleOutcome = 'ok' | 'failed' | 'retry';
 

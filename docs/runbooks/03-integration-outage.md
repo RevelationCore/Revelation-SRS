@@ -30,6 +30,16 @@ to NATS will accumulate in the JetStream stream until the consumer catches up.
 
 Check the consumer lag in Grafana (`jetstream_consumer_num_pending`; the `NatsConsumerLag` alert fires above 1000 messages for 5 minutes). `EventsDeadLettered` fires when a consumer gives up on an event, and `OutboxBacklogOld` when an outbox row has waited over 15 minutes.
 
+`OutboxBacklogOld` names the outbox in its `outbox` label:
+
+| `outbox` | What waits | Where to look |
+|---|---|---|
+| `event` | Domain events, workflow events included (ADR-038) | `event_outbox`: rows with `published_at` null; `last_error` says why. Events for one partition key wait behind its oldest unpublished row, so one stuck student holds back only that student. Usually NATS is down: restore it and the reconcile loop sends them |
+| `adjustment_distribution` | Adjustment instructions to target systems | `adjustment_distribution` rows not yet published |
+| `delivery` | Delivery ledger items (ADR-034) | `delivery_item` rows due and not yet published |
+| `scheduled_effect` | Reserved for ADR-037's scheduled effects; not emitted yet | — |
+
+
 ```bash
 # NATS monitoring endpoint
 kubectl port-forward svc/srs-nats 8222:8222 -n revelation-srs
