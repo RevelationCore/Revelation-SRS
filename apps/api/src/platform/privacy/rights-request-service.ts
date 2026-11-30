@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
   individualRightsRequests,
   rightsRequestScopes,
@@ -16,9 +16,10 @@ import {
   type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type PrivacyRestrictionChangedV1Payload } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
 
 import { outboundFlowCodes } from './restriction-guard.js';
@@ -93,7 +94,36 @@ export class RightsRequestService {
     private readonly businessCases: BusinessCaseService,
     /** Each outbound ledger that holds items for restricted people (delivery, adjustment distribution). */
     private readonly enforcement: RestrictionEnforcement[] = [],
+    /** srs.privacy.restriction-changed, for the SRS's own modules (ADR-040 1.6, BL-597). */
+    private readonly events?: EventOutbox,
   ) {}
+
+  /**
+   * Tells the modules the restriction's state now, in the change's
+   * transaction (ADR-040 1.6): applied or lifted, and the flows released.
+   * Returns the event id to publish after the commit.
+   */
+  async #restrictionChanged(tx: TenantScopedDb, tenantId: string, restrictionId: string): Promise<string | null> {
+    if (!this.events) return null;
+    const [r] = await tx.select().from(processingRestrictions).where(and(
+      eq(processingRestrictions.id, restrictionId as Uuid), eq(processingRestrictions.tenantId, tenantId as Uuid),
+    ));
+    if (!r) return null;
+    const releases = await tx.select({ flowCode: processingRestrictionReleases.flowCode }).from(processingRestrictionReleases).where(and(
+      eq(processingRestrictionReleases.restrictionId, r.id), isNull(processingRestrictionReleases.withdrawnAt),
+    ));
+    const payload: PrivacyRestrictionChangedV1Payload = {
+      personId: r.personId, restrictionId: r.id, restrictionTypeCode: r.restrictionTypeCode,
+      state: r.liftedAt ? 'lifted' : 'applied', releasedFlowCodes: releases.map((x) => x.flowCode).sort(),
+    };
+    return this.events.enqueue(tx, {
+      tenantId, type: EVENT_TYPES.PRIVACY_RESTRICTION_CHANGED, correlationId: r.id, payload: payload as unknown as Record<string, unknown>,
+    });
+  }
+
+  async #publish(tenantId: string, eventId: string | null): Promise<void> {
+    if (eventId && this.events) await this.events.publishNow(tenantId, [eventId]);
+  }
 
   async #enforce(tx: TenantScopedDb, tenantId: string, personId: string): Promise<void> {
     for (const e of this.enforcement) await e.applyRestrictions(tx, tenantId, personId);
@@ -174,6 +204,7 @@ export class RightsRequestService {
 
   async applyRestriction(tenantId: string, personId: string, restrictionTypeCode: string, appliedBy: string, rightsDecisionId?: string): Promise<string> {
     const id = randomUUID();
+    let eventId: string | null = null;
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(processingRestrictions).values({
         id,
@@ -186,7 +217,9 @@ export class RightsRequestService {
         liftedAt:            null,
       });
       await this.#enforce(tx, tenantId, personId);
+      eventId = await this.#restrictionChanged(tx, tenantId, id);
     });
+    await this.#publish(tenantId, eventId);
     return id;
   }
 
@@ -199,6 +232,7 @@ export class RightsRequestService {
   async releaseFlow(tenantId: string, restrictionId: string, input: { flowCode: string; groundCode: string }, releasedBy: string): Promise<string> {
     if (!outboundFlowCodes().includes(input.flowCode)) throw new ValidationError(`'${input.flowCode}' is not an outbound flow a restriction stops`);
     const id = randomUUID();
+    let eventId: string | null = null;
     await withTenantContext(this.db, tenantId, async (tx) => {
       const [restriction] = await tx.select().from(processingRestrictions).where(and(
         eq(processingRestrictions.id, restrictionId as Uuid), eq(processingRestrictions.tenantId, tenantId as Uuid),
@@ -212,14 +246,17 @@ export class RightsRequestService {
       }).onConflictDoNothing().returning({ id: processingRestrictionReleases.id });
       if (inserted.length === 0) throw new ConflictError(`'${input.flowCode}' is already released for this restriction`);
       await this.#enforce(tx, tenantId, restriction.personId);
+      eventId = await this.#restrictionChanged(tx, tenantId, restrictionId);
     });
+    await this.#publish(tenantId, eventId);
     await this.#dispatch(tenantId);
     return id;
   }
 
   /** Withdraws a release: the flow is stopped again, and its waiting items are held. */
   async withdrawRelease(tenantId: string, releaseId: string, withdrawnBy: string): Promise<{ restrictionId: string; flowCode: string }> {
-    return withTenantContext(this.db, tenantId, async (tx) => {
+    let eventId: string | null = null;
+    const result = await withTenantContext(this.db, tenantId, async (tx) => {
       const [release] = await tx.select().from(processingRestrictionReleases).where(and(
         eq(processingRestrictionReleases.id, releaseId as Uuid), eq(processingRestrictionReleases.tenantId, tenantId as Uuid),
       )).limit(1).for('update');
@@ -229,8 +266,11 @@ export class RightsRequestService {
       const [restriction] = await tx.select({ personId: processingRestrictions.personId }).from(processingRestrictions)
         .where(eq(processingRestrictions.id, release.restrictionId));
       await this.#enforce(tx, tenantId, restriction!.personId);
+      eventId = await this.#restrictionChanged(tx, tenantId, release.restrictionId);
       return { restrictionId: release.restrictionId, flowCode: release.flowCode };
     });
+    await this.#publish(tenantId, eventId);
+    return result;
   }
 
   /**
@@ -244,6 +284,7 @@ export class RightsRequestService {
     restrictionId: string,
     lift: { liftedBy: string; liftReasonCode: string; subjectInformedAt: Date },
   ): Promise<{ personId: string; restrictionTypeCode: string }> {
+    let liftEventId: string | null = null;
     const result = await withTenantContext(this.db, tenantId, async (tx) => {
       const [existing] = await tx.select({
         personId: processingRestrictions.personId, restrictionTypeCode: processingRestrictions.restrictionTypeCode,
@@ -266,8 +307,10 @@ export class RightsRequestService {
         ));
       // Items it held go out, unless another restriction still holds them.
       await this.#enforce(tx, tenantId, existing.personId);
+      liftEventId = await this.#restrictionChanged(tx, tenantId, restrictionId);
       return { personId: existing.personId, restrictionTypeCode: existing.restrictionTypeCode };
     });
+    await this.#publish(tenantId, liftEventId);
     await this.#dispatch(tenantId);
     return result;
   }

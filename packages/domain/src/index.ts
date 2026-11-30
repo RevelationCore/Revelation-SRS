@@ -8,3 +8,4 @@ export * from './adjustment-amount.js';
 export * from './canonical-json.js';
 export * from './person-references.js';
 export * from './person-merge-apply.js';
+export * from './restriction-effect.js';

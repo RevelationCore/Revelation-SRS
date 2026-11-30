@@ -94,4 +94,5 @@ export const EVENT_AUDIENCE: Record<keyof typeof EVENT_TYPES, EventAudience> = {
   WORKFLOW_TASK_ESCALATED: 'internal',
   WORKFLOW_DECISION_RECORDED: 'internal',
   WORKFLOW_COMPLETED: 'internal',
+  PRIVACY_RESTRICTION_CHANGED: 'internal',
 };

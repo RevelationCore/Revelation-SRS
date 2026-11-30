@@ -281,7 +281,7 @@ export const PUBLISHED_EVENTS: EventDef[] = [
     schemaPath: 'person/merged',
     dataClass: 'personal',
     partitionKey: 'survivorPersonId',
-    consumers: ['wellbeing-module', 'attendance-module', 'vle-connector'],
+    consumers: ['wellbeing-module', 'attendance-module'],
   },
   {
     typeName: 'PersonUnmergedV1Payload',
@@ -290,7 +290,16 @@ export const PUBLISHED_EVENTS: EventDef[] = [
     schemaPath: 'person/unmerged',
     dataClass: 'personal',
     partitionKey: 'survivorPersonId',
-    consumers: ['wellbeing-module', 'attendance-module', 'vle-connector'],
+    consumers: ['wellbeing-module', 'attendance-module'],
+  },
+  {
+    typeName: 'PrivacyRestrictionChangedV1Payload',
+    file: 'privacy/restriction-changed.v1.ts',
+    subject: 'srs.privacy.restriction-changed',
+    schemaPath: 'privacy/restriction-changed',
+    dataClass: 'personal',
+    partitionKey: 'personId',
+    consumers: ['wellbeing-module', 'attendance-module'],
   },
   {
     typeName: 'AdjustmentDistributionRequestedV1Payload',

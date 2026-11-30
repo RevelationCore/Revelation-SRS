@@ -198,4 +198,33 @@ describe('processing restrictions stop outbound flows (BL-285)', () => {
       { kind: 'wellbeing-case', sourceCaseId, reasonCode: 'no-longer-needed' }, { actorId: 'test', actorType: 'system' });
     expect((await targets(waiting.adjustmentId))['vle']).toBe('superseded');
   });
+
+  it('tells the SRS modules each change, in the change\'s transaction (srs.privacy.restriction-changed, BL-597)', async () => {
+    const p = await person('Told');
+    const events = async () => (await ctx.db.execute(sql`
+      SELECT payload, partition_key FROM event_outbox WHERE event_type = 'srs.privacy.restriction-changed' AND payload->>'personId' = ${p} ORDER BY seq`)) as unknown as Array<{ payload: Record<string, unknown>; partition_key: string }>;
+    const restrictionId = await restrict(p);
+    const released = await call('POST', `/rights-restrictions/${restrictionId}/releases`, { flowCode: 'rules:engagement', groundCode: 'consent' });
+    const { releaseId } = released.json<{ releaseId: string }>();
+    expect((await call('POST', `/rights-restriction-releases/${releaseId}/withdraw`)).statusCode).toBe(204);
+    expect((await lift(restrictionId)).statusCode).toBe(204);
+
+    const seen = await events();
+    expect(seen.map((e) => e.payload)).toEqual([
+      { personId: p, restrictionId, restrictionTypeCode: 'processing-paused', state: 'applied', releasedFlowCodes: [] },
+      { personId: p, restrictionId, restrictionTypeCode: 'processing-paused', state: 'applied', releasedFlowCodes: ['rules:engagement'] },
+      { personId: p, restrictionId, restrictionTypeCode: 'processing-paused', state: 'applied', releasedFlowCodes: [] },
+      { personId: p, restrictionId, restrictionTypeCode: 'processing-paused', state: 'lifted', releasedFlowCodes: [] },
+    ]);
+    // Ordered with the person's other events.
+    expect(new Set(seen.map((e) => e.partition_key))).toEqual(new Set([p]));
+  });
+
+  it('a refused release tells nobody: the event rolls back with it', async () => {
+    const p = await person('Untold');
+    const restrictionId = await restrict(p);
+    expect((await call('POST', `/rights-restrictions/${restrictionId}/releases`, { flowCode: 'not-a-flow', groundCode: 'consent' })).statusCode).toBe(422);
+    const [n] = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM event_outbox WHERE event_type = 'srs.privacy.restriction-changed' AND payload->>'personId' = ${p}`) as unknown as Array<{ n: number }>;
+    expect(n!.n).toBe(1);
+  });
 });

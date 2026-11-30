@@ -24,4 +24,5 @@ export const WELLBEING_PERSON_REFERENCES: readonly PersonReference[] = [
   { table: 'srs_handoff_outbox',      column: 'person_id', mode: 'history-in-place', note: 'Messages already sent to core' },
   { table: 'person_merge_move', column: 'from_person_id', mode: 'identity-infra' },
   { table: 'person_merge_move', column: 'to_person_id', mode: 'identity-infra' },
+  { table: 'person_restriction', column: 'person_id', mode: 'history-in-place', note: 'Projection of core restrictions, which stay with the person; an active restriction refuses a merge' },
 ];

@@ -1199,6 +1199,55 @@ export const EVENT_CATALOGUE: Readonly<Record<string, EventCatalogueEntry>> = {
       "description": "Payload schema for srs.person.unmerged v1.0.0"
     }
   },
+  "srs.privacy.restriction-changed": {
+    "version": "1.0.0",
+    "partitionKey": "personId",
+    "dataClass": "personal",
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/PrivacyRestrictionChangedV1Payload",
+      "definitions": {
+        "PrivacyRestrictionChangedV1Payload": {
+          "type": "object",
+          "properties": {
+            "personId": {
+              "type": "string"
+            },
+            "restrictionId": {
+              "type": "string"
+            },
+            "restrictionTypeCode": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "applied",
+                "lifted"
+              ]
+            },
+            "releasedFlowCodes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "personId",
+            "restrictionId",
+            "restrictionTypeCode",
+            "state",
+            "releasedFlowCodes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "$id": "https://schemas.revelation-srs.io/events/privacy/restriction-changed/v1.json",
+      "title": "PrivacyRestrictionChangedV1Payload",
+      "description": "Payload schema for srs.privacy.restriction-changed v1.0.0"
+    }
+  },
   "srs.adjustment.distribution-requested": {
     "version": "1.0.0",
     "partitionKey": "distributionId",

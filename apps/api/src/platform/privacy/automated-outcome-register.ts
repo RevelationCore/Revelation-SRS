@@ -15,7 +15,9 @@
  * file does not call gate.decide, and when the not-yet-gated list grows.
  * `file` is relative to the repository root.
  */
-export type OutcomeFamily = 'selection' | 'assessment' | 'progression' | 'award' | 'adjustments' | 'engagement' | 'regulatory';
+import type { OutcomeFamily } from '@revelation-srs/domain';
+
+export type { OutcomeFamily };
 
 export type AutomatedOutcomeSite = { file: string; site: string } & (
   | { status: 'gated'; siteCode: string; family: OutcomeFamily; kind: 'outcome' | 'calculation'; decisionRoleCode: string }
