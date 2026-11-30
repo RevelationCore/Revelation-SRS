@@ -10,6 +10,7 @@ import {
   examBoards,
   examEntries,
   examTimetableReceipts,
+  integrationExchanges,
   moduleRegistrations,
   reasonableAdjustments,
   type Db,
@@ -30,6 +31,7 @@ import type { AdjustmentService } from '../adjustments/adjustment-service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
 import { clockNow } from '../clock.js';
+import { PARTNER_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import {
   NO_AMOUNT_REASON,
@@ -103,6 +105,13 @@ export class ExamEntryService {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
   }
 
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused candidate's entries out of the submission (ADR-040, BL-607). */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
+
   async generateExamEntries(
     examBoardId: string,
     tenantId: string,
@@ -115,8 +124,12 @@ export class ExamEntryService {
     // Same rule as the board pack: adjustments in force on the board's date.
     const contextDate = board.meetingDate ? new Date(`${board.meetingDate}T00:00:00.000Z`) : now;
     const created: ExamEntryDto[] = [];
+    // A processing-paused candidate's entries are made and stored, but held out of the submission (ADR-040, BL-607).
+    const heldByPerson = new Map<string, { restrictionId: string; entries: ExamEntryDto[] }>();
 
     for (const candidate of candidates) {
+      const personId = await this.#holds?.personOfEnrolment(tenantId, candidate.enrolmentId) ?? null;
+      const blocker = await this.#holds?.blocking(tenantId, personId, PARTNER_FLOWS.exams) ?? null;
       const registrations = extractModuleRegistrations(candidate.profileData);
       const inForce = await this.#loadInForceAdjustments(candidate.enrolmentId, tenantId, contextDate);
 
@@ -154,7 +167,7 @@ export class ExamEntryService {
           });
         });
 
-        created.push({
+        const entry: ExamEntryDto = {
           examEntryId: entryId,
           moduleRegistrationId: registration.moduleRegistrationId,
           examBoardId,
@@ -165,7 +178,40 @@ export class ExamEntryService {
           accommodations,
           validFrom: now,
           recordedAt: now,
-        });
+        };
+        if (blocker && personId) {
+          const held = heldByPerson.get(personId) ?? { restrictionId: blocker, entries: [] };
+          held.entries.push(entry);
+          heldByPerson.set(personId, held);
+        } else {
+          created.push(entry);
+        }
+      }
+    }
+
+    if (this.#holds) {
+      // One held line per person, with the DPO's deadline.
+      for (const [personId, held] of heldByPerson) {
+        const entryIds = held.entries.map((e) => e.examEntryId);
+        await this.exchanges.recordExchange(tenantId, 'exam-scheduling.v1', {
+          directionCode: 'outbound', exchangeTypeCode: 'exam-entry-person', idempotencyKey: `exam-entries:${examBoardId}:${personId}`,
+          payloadHash: hashPayload({ examBoardId, entryIds }), payloadSummary: { examBoardId, entryIds }, statusCode: 'held',
+        }, actorId, (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: PARTNER_FLOWS.exams, restrictionId: held.restrictionId, actorId }));
+      }
+      // Entries released since an earlier submission go in this one.
+      const released = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(integrationExchanges).where(and(
+        eq(integrationExchanges.tenantId, tenantId as Uuid), eq(integrationExchanges.contractId, 'exam-scheduling.v1'),
+        eq(integrationExchanges.exchangeTypeCode, 'exam-entry-person'), eq(integrationExchanges.statusCode, 'released'),
+        sql`${integrationExchanges.payloadSummary}->>'examBoardId' = ${examBoardId}`,
+      )));
+      for (const line of released) {
+        const ids = ((line.payloadSummary as { entryIds?: string[] }).entryIds ?? []) as Uuid[];
+        if (ids.length > 0) {
+          const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(examEntries)
+            .where(and(inArray(examEntries.id, ids), isNull(examEntries.recordedUntil))));
+          created.push(...rows.map(toDto));
+        }
+        await withTenantContext(this.db, tenantId, (tx) => this.#holds!.sent(tx, tenantId, line, actorId));
       }
     }
 

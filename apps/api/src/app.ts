@@ -567,6 +567,7 @@ export async function buildApp(
   const regulatoryCollectionService = new RegulatoryCollectionService(db);
   const foi = new FoiService(db, valueSets);
   const examEntries = new ExamEntryService(db, events, regulatoryExchanges, adjustments);
+  examEntries.useRestrictionHolds(regulatoryHolds);
   // ADR-033 (BL-378): case-less adjustments, approved by a second person.
   const adjustmentProposals = new AdjustmentProposalService(db, adjustments, valueSets, featureFlags, workflowBridge, examEntries, reviewExecution, fastify.log);
   adjustmentProposals.registerWorkflowEffects(reviewActivities);
@@ -581,6 +582,9 @@ export async function buildApp(
   const pgrProgressReview = new ProgressReviewService(db, businessCases, regulatoryExchanges, valueSets);
   const pgrExamination = new ExaminationService(db, businessCases, valueSets);
   const pgrCompletion = new CompletionService(db, businessCases, pgrExamination, pgrSupervision, awards, regulatoryExchanges);
+  // BL-607: CRIS lines are held like the regulator exchanges' and, once released, sent as stored.
+  for (const s of [pgrSupervision, pgrProgressReview, pgrCompletion]) s.useRestrictionHolds(regulatoryHolds);
+  for (const t of ['pgr-supervision-published', 'pgr-milestone-published', 'pgr-candidature-closed']) regulatoryHolds.sendAsStored(t);
 
   // Decorate the Fastify instance so plugins and routes can access shared services
   fastify.decorate('config',          config);

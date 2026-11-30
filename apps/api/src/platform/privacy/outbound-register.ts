@@ -88,11 +88,11 @@ export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
   },
   {
     flowCode: 'F-SIS-CRIS-01', name: 'PGR profile and milestones to the research information system',
-    files: ['pgr/supervision-service.ts', 'pgr/progress-review-service.ts', 'pgr/completion-service.ts'], status: 'not-yet-guarded', backlog: 'BL-607',
+    files: ['pgr/supervision-service.ts', 'pgr/progress-review-service.ts', 'pgr/completion-service.ts'], status: 'guarded', test: 'pgr-progress-review.int.test.ts',
   },
   {
     flowCode: 'F-SIS-EXAMS-01', name: 'Exam entries to the exam scheduling system',
-    files: ['assessment/exam-entry-service.ts'], status: 'not-yet-guarded', backlog: 'BL-607',
+    files: ['assessment/exam-entry-service.ts'], status: 'guarded', test: 'exam-entries.int.test.ts',
   },
   // A "rule run" (SME-33): automated outcomes and calculations, by family (ADR-040 item 4).
   ...RULE_FAMILIES.map((family): OutboundMechanism => ({

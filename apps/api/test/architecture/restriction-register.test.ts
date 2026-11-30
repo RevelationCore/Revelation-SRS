@@ -26,7 +26,6 @@ const PLATFORM = join(REPO, 'apps/api/src/platform');
 const NOT_YET_GUARDED_ALLOWED: Readonly<Record<string, string>> = {
   'F-SIS-SETS-01': 'BL-601', 'F-SIS-EST-01': 'BL-601', 'F-SIS-CM-01': 'BL-601', 'F-SIS-OFS-01': 'BL-601',
   'F-SIS-HESA-01': 'BL-600', 'F-SIS-REGCOL-01': 'BL-600',
-  'F-SIS-CRIS-01': 'BL-607', 'F-SIS-EXAMS-01': 'BL-607',
   'rules:selection': 'BL-603', 'rules:assessment': 'BL-603', 'rules:progression': 'BL-603', 'rules:award': 'BL-603',
   'rules:adjustments': 'BL-603', 'rules:engagement': 'BL-603', 'rules:regulatory': 'BL-603',
 };

@@ -12,6 +12,7 @@ import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 import type { AwardService } from '../progression/award-service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
+import { PARTNER_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 import type { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
 
 import type { ExaminationService } from './examination-service.js';
@@ -68,6 +69,13 @@ export interface FinalThesisDepositDto {
  * conferred.
  */
 export class CompletionService {
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused person's CRIS line (ADR-040, BL-607); a released one is sent as stored. */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
+
   constructor(
     private readonly db: Db,
     private readonly businessCases: BusinessCaseService,
@@ -180,7 +188,17 @@ export class CompletionService {
 
     await this.supervisionService.closeCurrentAssignments(tenantId, completionCase.enrolmentId);
 
-    await this.exchanges.recordExchange(
+    // A restricted person's line is held, with the DPO's deadline, and sent as stored when released (ADR-040, BL-607).
+    if (this.#holds) await this.#holds.recordOrHold(this.exchanges, {
+      tenantId, contractId: 'cris-pgr-profile.v1', flowCode: PARTNER_FLOWS.cris, personId: await this.#holds.personOfEnrolment(tenantId, completionCase.enrolmentId), actorId,
+      line: {
+        directionCode:    'outbound',
+        exchangeTypeCode: 'pgr-candidature-closed',
+        idempotencyKey:   `pgr-candidature-closed:${completionCaseId}`,
+        payloadSummary:   { enrolmentId: completionCase.enrolmentId, statusCode: 'closed' },
+      },
+    });
+    else await this.exchanges.recordExchange(
       tenantId,
       'cris-pgr-profile.v1',
       {

@@ -1,8 +1,9 @@
-import { integrationExchanges, withTenantContext, type Db, type IntegrationExchange, type TenantScopedDb } from '@revelation-srs/db';
-import { and, eq, inArray } from 'drizzle-orm';
+import { enrolments, integrationExchanges, withTenantContext, type Db, type IntegrationExchange, type TenantScopedDb } from '@revelation-srs/db';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { addWorkingDaysFor } from '../calendar/working-days.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
+import type { RegulatoryExchangeInput, RegulatoryExchangeService } from '../regulatory/exchange-service.js';
 import { clockNow } from '../clock.js';
 
 import type { RestrictionGuard } from './restriction-guard.js';
@@ -11,12 +12,17 @@ type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
 /** The per-person regulator flows (ADR-040 decision 2.1), by their reference-model codes. */
 export const REGULATOR_FLOWS = { ukvi: 'F-SIS-UKVI-01', slc: 'F-SIS-SLC-01', ucas: 'F-SIS-UCAS-01' } as const;
+/** Partner exchanges held the same way (BL-607): the research information system and exam scheduling. */
+export const PARTNER_FLOWS = { cris: 'F-SIS-CRIS-01', exams: 'F-SIS-EXAMS-01' } as const;
 
 /** Each exchange contract's flow, so a stored line can be re-checked. */
 const CONTRACT_FLOWS: Readonly<Record<string, string>> = {
   'ukvi-sponsor-compliance.v1':     REGULATOR_FLOWS.ukvi,
   'slc-enrolment-exchange.v1':      REGULATOR_FLOWS.slc,
   'ucas-admissions-exchange.{cycle}': REGULATOR_FLOWS.ucas,
+  'cris-pgr-profile.v1':            PARTNER_FLOWS.cris,
+  'cris-pgr-milestones.v1':         PARTNER_FLOWS.cris,
+  'exam-scheduling.v1':             PARTNER_FLOWS.exams,
 };
 
 /**
@@ -58,6 +64,44 @@ export class RegulatoryLineHolds {
   /** A single-call exchange type sends its released lines again through this. */
   onRelease(exchangeTypeCode: string, resend: HeldLineResender): void {
     this.#resenders.set(exchangeTypeCode, resend);
+  }
+
+  /**
+   * Records a single-call line, or stores it held when the person's
+   * processing is restricted (with the DPO's deadline). A line held before
+   * goes now. `inTransaction` runs only when the line is sent.
+   */
+  async recordOrHold(
+    exchanges: RegulatoryExchangeService,
+    input: { tenantId: string; contractId: string; flowCode: string; personId: string | null; line: RegulatoryExchangeInput; actorId: string;
+      inTransaction?: (tx: TenantScopedDb, exchange: IntegrationExchange) => Promise<void> },
+  ): Promise<{ held: boolean; exchange: IntegrationExchange }> {
+    const { tenantId, contractId, flowCode, personId, line, actorId } = input;
+    const blocker = await this.blocking(tenantId, personId, flowCode);
+    if (blocker && personId) {
+      const exchange = await exchanges.recordExchange(tenantId, contractId, { ...line, statusCode: 'held' }, actorId,
+        (tx, ex) => this.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode, restrictionId: blocker, actorId }));
+      return { held: true, exchange };
+    }
+    const exchange = await exchanges.recordExchange(tenantId, contractId, line, actorId, async (tx, ex) => {
+      await this.sent(tx, tenantId, ex, actorId);
+      await input.inTransaction?.(tx, ex);
+    });
+    return { held: false, exchange };
+  }
+
+  /** A released line of this type is sent as it was stored (its content does not depend on later state). */
+  sendAsStored(exchangeTypeCode: string): void {
+    this.onRelease(exchangeTypeCode, (tenantId, line) =>
+      withTenantContext(this.db, tenantId, (tx) => this.sent(tx, tenantId, line, RELEASED_BY)));
+  }
+
+  /** The person an enrolment belongs to, for a line keyed by enrolment. */
+  async personOfEnrolment(tenantId: string, enrolmentId: string | null | undefined): Promise<string | null> {
+    if (!enrolmentId) return null;
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
+      .where(and(eq(enrolments.id, enrolmentId as Uuid), isNull(enrolments.recordedUntil))).limit(1));
+    return row?.personId ?? null;
   }
 
   /** The restriction holding a person's line on a regulator flow, or null. A line about no person is never held. */

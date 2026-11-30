@@ -233,6 +233,32 @@ describe('Exam entry and scheduling exchange', () => {
   });
 });
 
+
+describe('a restricted candidate\'s exam entries (ADR-040, BL-607)', () => {
+  it('are made but held out of the submission, with a DPO deadline, and go in the next submission once released', async () => {
+    const dpoJwt = await ctx.makeJwt({ sub: 'exam-dpo', roles: ['dpo'] });
+    const fixture = await createBoardFixture('EE-HOLD');
+    const boardId = await createBoard(fixture.academicPeriodId);
+    await generateDataPack(boardId);
+    const restriction = (await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${dpoJwt}` }, payload: { personId: fixture.personId, restrictionTypeCode: 'processing-paused' } })).json<{ restrictionId: string }>();
+
+    const generate = () => ctx.app.inject({ method: 'POST', url: `/api/v1/exam-boards/${boardId}/exam-entries/generate`, headers: { authorization: `Bearer ${jwt}` } });
+    const first = (await generate()).json<{ entryCount: number; entries: Array<{ moduleRegistrationId: string }> }>();
+    expect(first.entryCount).toBe(0);
+    const [line] = (await ctx.db.execute(sql`SELECT id::text, status_code FROM integration_exchange WHERE person_id = ${fixture.personId}::uuid AND exchange_type_code = 'exam-entry-person'`)) as unknown as Array<{ id: string; status_code: string }>;
+    expect(line!.status_code).toBe('held');
+    const [deadline] = (await ctx.db.execute(sql`SELECT status_code FROM case_deadline WHERE subject_id = ${line!.id}::uuid`)) as unknown as Array<{ status_code: string }>;
+    expect(deadline!.status_code).toBe('open');
+
+    const released = await ctx.app.inject({ method: 'POST', url: `/api/v1/rights-restrictions/${restriction.restrictionId}/releases`, headers: { authorization: `Bearer ${dpoJwt}` }, payload: { flowCode: 'F-SIS-EXAMS-01', groundCode: 'legal-claims' } });
+    expect(released.statusCode).toBe(201);
+    const next = (await generate()).json<{ entryCount: number; entries: Array<{ moduleRegistrationId: string }> }>();
+    expect(next.entries.map((e) => e.moduleRegistrationId)).toEqual([fixture.moduleRegistrationId]);
+    const [sent] = (await ctx.db.execute(sql`SELECT status_code FROM integration_exchange WHERE id = ${line!.id}::uuid`)) as unknown as Array<{ status_code: string }>;
+    expect(sent!.status_code).toBe('sent');
+  });
+});
+
 async function createBoardFixture(code: string): Promise<BoardFixture> {
   const student = await ctx.app.inject({
     method: 'POST',
