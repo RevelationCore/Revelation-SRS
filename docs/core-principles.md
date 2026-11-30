@@ -69,7 +69,7 @@ Each workflow instance records its current state, history of transitions, actor 
 - Handles step failure with retry and compensating transaction support.
 - Writes all state transitions to the audit trail (§5).
 
-A governed case (`business_case` and its decisions) is the process engine for case-shaped processes; Temporal executes review tasks started through the workflow bridge, and a case that needs a review starts one rather than becoming a workflow. Every stored deadline is registered and swept, so something acts when it passes (ADR-039).
+A governed case (`business_case` and its decisions) is the process engine for case-shaped processes; Temporal executes review tasks started through the workflow bridge, and a case that needs a review starts one rather than becoming a workflow. Every stored deadline is registered and swept, so something acts when it passes (ADR-039). Staff are told about work through role-scoped queues over the record that needs action (the Task Inbox for review tasks, the Deadlines queue for case deadlines), not through per-person notification rows, which are for people with an SRS person record (ADR-041).
 
 Examples of workflow-managed processes include:
 

@@ -313,6 +313,7 @@ Full developer setup guide, including troubleshooting and monorepo commands: [do
 | [ADR-038](docs/decisions/ADR-038-one-transactional-outbox-for-domain-events.md) | One transactional outbox for domain events, relayed by the worker with per-partition order; per-target ledgers keep their own |
 | [ADR-039](docs/decisions/ADR-039-governed-cases-stay-off-temporal-and-every-deadline-is-swept.md) | Governed cases and wellbeing state machines stay off Temporal (Stage 6b closed); every stored deadline is registered and swept by the worker |
 | [ADR-040](docs/decisions/ADR-040-processing-restrictions-enforced-where-data-leaves-or-an-outcome-takes-effect.md) | Processing restrictions enforced where data leaves or an outcome takes effect: connectors get person data only through per-target ledgers; statutory lines held, returns blocked until the DPO releases; Art. 19 notices from the ledgers; one automated-outcome gate |
+| [ADR-041](docs/decisions/ADR-041-staff-hear-of-case-deadlines-through-a-role-scoped-deadlines-queue.md) | Staff hear of case deadlines through a role-scoped Deadlines queue on the `case_deadline` rows, with a navigation count; no staff notification table or reminder tasks; amends ADR-039 decision 3 |
 
 ---
 

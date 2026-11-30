@@ -1,6 +1,6 @@
 # ADR-039: Governed Cases and Wellbeing State Machines Stay Off Temporal; Every Stored Deadline Is Swept
 
-**Status**: Accepted
+**Status**: Accepted; decision 3 amended by [ADR-041](ADR-041-staff-hear-of-case-deadlines-through-a-role-scoped-deadlines-queue.md) (2026-11-30: staff are told through a role-scoped Deadlines queue on the deadline rows; adds `escalated_to_role_code`)
 **Date**: 2026-11-29
 **Follows**: [ADR-024](ADR-024-live-temporal-execution.md) (decision 5 left Stage 6b out of scope "unless a later ADR says otherwise"; this is that ADR, and it keeps 6b out); [ADR-016](ADR-016-authoritative-business-state-and-workflow-separation.md) (domain and case state are separate from workflow execution); [ADR-023](ADR-023-pgr-supervision-and-examination-authority.md) (PGR as governed cases on `business_case`); [ADR-027](ADR-027-shared-runtime-state-in-postgresql.md) (scheduled jobs run in the worker under one advisory lock each, with row claims); [ADR-037](ADR-037-effective-dated-changes-as-valid-time-split-versions.md) (`scheduled_effect`); [ADR-038](ADR-038-one-transactional-outbox-for-domain-events.md) (the event outbox)
 **Backlog**: BL-090 (Stage 6b of the [Temporal integration plan](../architecture/temporal-integration-plan.md))
