@@ -95,7 +95,7 @@ What the repository shows (read 2026-11-29):
    - Where the change and the publish are now in different transactions, the publish moves into the change's transaction; where there is no transaction, the change gets one.
    - The migration is done by area, enrolment and registration first, because of the BP-02-010 interim rule. It is finished when the guard's allow-list holds only the three relays.
 
-8. **BP-02-010 OQ-7 and the interim rule.** `srs.student.re-enrolled` is implemented and stays (pre-review F1: it is published by `confirm()`). The interim rule, "no adapter may depend on `srs.student.re-enrolled` alone", lifts when `registration-periods/service.ts` enqueues it through the outbox and the guard test passes for it.
+8. **BP-02-010 OQ-7 and the interim rule.** `srs.student.re-enrolled` is implemented and stays (pre-review F1: it is published by `confirm()`). The interim rule, "no adapter may depend on `srs.student.re-enrolled` alone", lifts when `registration-periods/service.ts` enqueues it through the outbox and the guard test passes for it. *Lifted 2026-11-30 (BL-572).*
 
 ## Rationale
 

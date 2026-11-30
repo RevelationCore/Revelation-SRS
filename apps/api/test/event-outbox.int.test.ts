@@ -24,12 +24,14 @@ interface Sent { type: string; payload: Record<string, unknown>; options: Publis
 const sent: Sent[] = [];
 let failFor = new Set<string>();
 let connected = true;
+/** A slow broker, so two relays' batches overlap. */
+let delayMs = 0;
 const bus = {
   isConnected: () => connected,
-  publish: (type: string, _v: string, _t: string, _c: string, _cls: string, payload: Record<string, unknown>, options: PublishOptions = {}) => {
-    if (options.partitionKey && failFor.has(options.partitionKey)) return Promise.reject(new Error('broker unavailable'));
+  publish: async (type: string, _v: string, _t: string, _c: string, _cls: string, payload: Record<string, unknown>, options: PublishOptions = {}) => {
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    if (options.partitionKey && failFor.has(options.partitionKey)) throw new Error('broker unavailable');
     sent.push({ type, payload, options });
-    return Promise.resolve();
   },
 } as unknown as IntegrationBusPublisher;
 
@@ -42,7 +44,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => { await ctx?.teardown(); });
 beforeEach(async () => {
-  sent.length = 0; failFor = new Set(); connected = true;
+  sent.length = 0; failFor = new Set(); connected = true; delayMs = 0;
   await ctx.db.execute(sql`DELETE FROM event_outbox`);
 });
 
@@ -120,6 +122,29 @@ describe('the event outbox (ADR-038, BL-570)', () => {
     // Another key's waiting event is not swept up.
     const [row] = await ctx.db.execute(sql`SELECT published_at IS NULL AS waiting FROM event_outbox WHERE id = ${other}::uuid`) as unknown as Array<{ waiting: boolean }>;
     expect(row!.waiting).toBe(true);
+  });
+
+  it('two relays at once publish each event once, each key in order (ADR-038 Guard 3, BL-572)', async () => {
+    const keys = ['p', 'q', 'r', 's'];
+    const ids: string[] = [];
+    for (let i = 0; i < 24; i++) {
+      ids.push(await withTenantContext(ctx.app.db, ctx.tenantId, (tx) => outbox.enqueue(tx, {
+        tenantId: ctx.tenantId, type: EVENT_TYPES.PERSON_MERGED, correlationId: randomUUID(), payload: merged(randomUUID()), partitionKey: keys[i % keys.length]!,
+      })));
+    }
+    // The API's publishNow and the worker's drain, from two processes.
+    const other = new EventOutbox(ctx.app.db, bus);
+    delayMs = 5;
+    const [x, y] = await Promise.all([outbox.drain(), other.drain()]);
+    while (await outbox.drain() > 0) { /* the rest */ }
+    const sentIds = sent.map((s) => s.options.eventId);
+    expect(new Set(sentIds).size).toBe(sentIds.length);
+    expect([...sentIds].sort()).toEqual([...ids].sort());
+    expect(x + y).toBeGreaterThan(0);
+    for (const key of keys) {
+      const order = sent.filter((s) => s.options.partitionKey === key).map((s) => s.options.eventId);
+      expect(order).toEqual(ids.filter((_, i) => keys[i % keys.length] === key));
+    }
   });
 
   it('a failed publish records the error and backs off; the backlog counts it', async () => {

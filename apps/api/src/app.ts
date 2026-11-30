@@ -386,7 +386,7 @@ export async function buildApp(
   const triggerRules = new TriggerRuleEvaluator(db, featureFlags);
   // The one outbox for domain events (ADR-038); services enqueue through it.
   const events = new EventOutbox(db, eventBus);
-  const workflowBridge = new WorkflowBridgeService(db, audit, eventBus, events);
+  const workflowBridge = new WorkflowBridgeService(db, audit, events);
 
   // Live Temporal execution (ADR-024). Off unless TEMPORAL_EXECUTION_ENABLED
   // is set; then the rollout flag picks which new reviews use it.

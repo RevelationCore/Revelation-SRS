@@ -801,7 +801,7 @@ Work may proceed on every decision before ratification. Each decision is recorde
 ## Not decided here
 
 - **BL-212, how future-dated and retrospective changes are stored and read** (BP-02-006 to 009 review Q8). This is an architectural position on the bitemporal model (ADR-013): refuse future dates and apply them on the day, or keep valid-time-split current rows and read as at today. It is for the enterprise solutions architect. SME-30 sets the limit on how far back, which does not depend on it.
-- **BL-009, a transactional outbox for domain events** (BP-02-010 OQ-7, F8). This is an architectural position on event delivery guarantees. It is for the enterprise solutions architect. Until it is decided, no adapter may depend on `srs.student.re-enrolled` alone (the review's interim rule).
+- **BL-009, a transactional outbox for domain events** (BP-02-010 OQ-7, F8). This is an architectural position on event delivery guarantees. It is for the enterprise solutions architect. Until it is decided, no adapter may depend on `srs.student.re-enrolled` alone (the review's interim rule). *Decided by ADR-038. The interim rule lifted on 2026-11-30 (BL-572): `srs.student.re-enrolled` is saved in the confirmation's transaction through the event outbox, and the outbox guards pass.*
 - Both are tracked in BL-557, a Decision row assigned to Architecture and awaiting the enterprise solutions architect. BL-507 is closed as Done.
 - **Each institution's facts:** in the adoption checklist (A-75 to A-87, and the amended A-16, A-25, A-34, A-47, A-61, A-64, A-65).
 - **No decision here needs a professional's judgement on an individual case.** An `ec-decision-maker` still decides each claim, a board each candidate, and the DPO each restriction's released flows (SME-33).
