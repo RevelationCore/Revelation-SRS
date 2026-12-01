@@ -1,11 +1,12 @@
 import { Type } from '@sinclair/typebox';
 import { requirePermission } from '@revelation-srs/auth';
-import { and, eq, isNotNull, lt, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
 import { DateText, idParams } from '../http/schemas.js';
 import { withWellbeingTenantContext } from '../db/client.js';
 import { wellbeingCases } from '../db/schema/wellbeing-case.js';
+import { processingPausedPersons } from '../projections/restriction.js';
 
 // ── Route plugin ──────────────────────────────────────────────────────────────
 
@@ -59,53 +60,51 @@ export async function adminRetentionRoutes(fastify: FastifyInstance): Promise<vo
 
   // ── POST /api/v1/admin/retention/apply ───────────────────────────────────
   //
-  // Closes all wellbeing cases whose retention_due_date has passed and that
-  // are still in an active state.  Idempotent — safe to run on a schedule.
-  // Returns the count of cases closed.
+  // Closes the active wellbeing cases whose retention_due_date has passed.
+  // A case whose person's processing is paused (a processing-paused
+  // restriction in the module's projection) is left open and counted as held
+  // (ADR-040 4.7, BL-626); it closes at the first run after the lift.
+  // Idempotent — safe to run on a schedule. Counts only, no ids.
 
   fastify.post('/api/v1/admin/retention/apply', {
-    schema: { tags: ['retention'], summary: 'Apply retention to cases past their date' },
+    schema: {
+      tags: ['retention'], summary: 'Apply retention to cases past their date',
+      response: { 200: Type.Object({
+        closedCases: Type.Integer({ description: 'Cases closed by this run' }),
+        heldCases:   Type.Integer({ description: 'Due cases left open because the person\'s processing is paused (ADR-040 4.7)' }),
+      }) },
+    },
     preHandler: [requirePermission('wellbeing-retention:write')],
   }, async (request, reply) => {
     const { tenantId } = request;
     const now          = new Date();
 
-    const closed = await withWellbeingTenantContext(
+    const result = await withWellbeingTenantContext(
       request.server.wellbeingDb,
       tenantId,
       async (tx) => {
-        const due = await tx
-          .select({ id: wellbeingCases.id })
-          .from(wellbeingCases)
-          .where(
-            and(
-              eq(wellbeingCases.tenantId, tenantId),
-              eq(wellbeingCases.statusCode, 'active'),
-              isNotNull(wellbeingCases.retentionDueDate),
-              lt(wellbeingCases.retentionDueDate, now),
-              isNull(wellbeingCases.closedAt),
-            ),
-          );
+        const isDue = and(
+          eq(wellbeingCases.tenantId, tenantId),
+          eq(wellbeingCases.statusCode, 'active'),
+          isNotNull(wellbeingCases.retentionDueDate),
+          lt(wellbeingCases.retentionDueDate, now),
+          isNull(wellbeingCases.closedAt),
+        );
+        const due = await tx.select({ id: wellbeingCases.id, personId: wellbeingCases.personId }).from(wellbeingCases).where(isDue);
+        const held = await processingPausedPersons(tx, tenantId, [...new Set(due.map((c) => c.personId))]);
+        const closable = due.filter((c) => !held.has(c.personId)).map((c) => c.id);
 
-        if (due.length === 0) return 0;
+        if (closable.length > 0) {
+          await tx
+            .update(wellbeingCases)
+            .set({ statusCode: 'closed', closedAt: now, updatedAt: now })
+            .where(and(isDue, inArray(wellbeingCases.id, closable)));
+        }
 
-        await tx
-          .update(wellbeingCases)
-          .set({ statusCode: 'closed', closedAt: now, updatedAt: now })
-          .where(
-            and(
-              eq(wellbeingCases.tenantId, tenantId),
-              eq(wellbeingCases.statusCode, 'active'),
-              isNotNull(wellbeingCases.retentionDueDate),
-              lt(wellbeingCases.retentionDueDate, now),
-              isNull(wellbeingCases.closedAt),
-            ),
-          );
-
-        return due.length;
+        return { closedCases: closable.length, heldCases: due.length - closable.length };
       },
     );
 
-    return reply.send({ closedCases: closed });
+    return reply.send(result);
   });
 }

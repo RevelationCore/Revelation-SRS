@@ -1,9 +1,10 @@
 import { Type } from '@sinclair/typebox';
 import { requirePermission } from '@revelation-srs/auth';
-import { ValidationError } from '@revelation-srs/domain';
+import { hasPermission, ValidationError } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import { outboundFlowCodes } from '../platform/privacy/restriction-guard.js';
+import type { DecideRightsRequestInput, IndividualRightsRequestDto } from '../platform/privacy/rights-request-service.js';
 
 const ErrorSchema = Type.Object({
   type:   Type.String(),
@@ -16,7 +17,7 @@ const OpenRequestBody = Type.Object({
   personId:              Type.String(),
   requestTypeCode:       Type.Union([
     Type.Literal('access'), Type.Literal('rectification'), Type.Literal('erasure'),
-    Type.Literal('restriction'), Type.Literal('portability'), Type.Literal('objection'),
+    Type.Literal('restriction'), Type.Literal('portability'), Type.Literal('objection'), Type.Literal('complaint'),
   ]),
   // Deprecated and ignored: the deadline is computed from receipt (BL-288).
   statutoryDeadlineDate: Type.Optional(Type.String()),
@@ -34,8 +35,25 @@ const RecordSearchBody = Type.Object({
 });
 
 const DecideBody = Type.Object({
-  decisionTypeCode: Type.Union([Type.Literal('granted'), Type.Literal('partially-granted'), Type.Literal('refused')]),
-  legalBasis:       Type.Optional(Type.String()),
+  decisionTypeCode: Type.Union([
+    Type.Literal('granted'), Type.Literal('partially-granted'), Type.Literal('refused'),
+    Type.Literal('upheld'), Type.Literal('partially-upheld'), Type.Literal('not-upheld'),
+  ], { description: 'A complaint is upheld, partially-upheld or not-upheld; any other request granted, partially-granted or refused' }),
+  legalBasis:         Type.Optional(Type.String()),
+  decisionReasonCode: Type.Optional(Type.String({ minLength: 1, description: 'A rights-decision-reason code valid for the request type; required when refused or partially granted (Art. 12(4))' })),
+  exemptionCodes:     Type.Optional(Type.Array(Type.String({ minLength: 1 }), { description: 'rights-exemption-code codes (DPA 2018 Sch. 2-4); required when the reason is exemption-applies', maxItems: 20 })),
+});
+
+const ComplaintRouteSchema = Type.Object({
+  controller: Type.String(),
+  supervisoryAuthority: Type.Object({ name: Type.String(), url: Type.String(), telephone: Type.String() }),
+  judicialRemedy: Type.String(),
+});
+
+const DecisionResultSchema = Type.Object({
+  decisionId:     Type.String(),
+  restrictionId:  Type.Union([Type.String(), Type.Null()], { description: 'The processing-paused restriction a granted restriction request applied' }),
+  complaintRoute: ComplaintRouteSchema,
 });
 
 const ApplyRestrictionBody = Type.Object({
@@ -89,8 +107,34 @@ const IndividualRightsRequestSchema = Type.Object({
   statusCode:                Type.String(),
   ownerId:                   Type.String(),
   receivedAt:                Type.String(),
-  statutoryDeadlineDate:     Type.String(),
+  statutoryDeadlineDate:     Type.String({ description: 'The statutory response date; for a complaint, the date to acknowledge it by' }),
+  processId:                 Type.String(),
+  clockPausedAt:             Type.Union([Type.String(), Type.Null()]),
+  clockPauseReasonCode:      Type.Union([Type.String(), Type.Null()]),
+  pausedDays:                Type.Integer(),
+  extensionMonths:           Type.Integer(),
+  extensionReasonCode:       Type.Union([Type.String(), Type.Null()]),
+  extensionPersonInformedAt: Type.Union([Type.String(), Type.Null()]),
+  acknowledgedAt:            Type.Union([Type.String(), Type.Null()]),
+  decided:                   Type.Boolean(),
 });
+
+const RightsRequestDetailSchema = Type.Intersect([IndividualRightsRequestSchema, Type.Object({
+  process: Type.Object({ processId: Type.String(), article: Type.String(), onDecision: Type.String() }),
+  decision: Type.Union([Type.Null(), Type.Object({
+    decisionId: Type.String(), decisionTypeCode: Type.String(), decisionReasonCode: Type.Union([Type.String(), Type.Null()]),
+    exemptionCodes: Type.Array(Type.String()), legalBasis: Type.Union([Type.String(), Type.Null()]), decidedBy: Type.String(), decidedAt: Type.String(),
+  })]),
+  complaintRoute: ComplaintRouteSchema,
+})]);
+
+const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+function serialiseRequest<T extends IndividualRightsRequestDto>(r: T) {
+  return {
+    ...r, receivedAt: r.receivedAt.toISOString(), clockPausedAt: iso(r.clockPausedAt),
+    extensionPersonInformedAt: iso(r.extensionPersonInformedAt), acknowledgedAt: iso(r.acknowledgedAt),
+  };
+}
 
 const RetentionScheduleSchema = Type.Object({
   retentionScheduleId:   Type.String(),
@@ -124,7 +168,42 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const { statusCode } = request.query as { statusCode?: string };
       const requests = await fastify.rightsRequestService.listRequests(request.tenantId, statusCode);
-      await reply.send(requests.map((r) => ({ ...r, receivedAt: r.receivedAt.toISOString() })));
+      await reply.send(requests.map(serialiseRequest));
+    },
+  );
+
+  fastify.get(
+    '/rights-requests/:requestId',
+    {
+      schema: {
+        summary: 'A rights request with its clock, process, decision and the complaint route (BL-623)',
+        params: Type.Object({ requestId: Type.String({ format: 'uuid' }) }),
+        response: { 200: RightsRequestDetailSchema, 404: ErrorSchema },
+      },
+      preHandler: [requirePermission('identity:manage')],
+    },
+    async (request, reply) => {
+      const { requestId } = request.params as { requestId: string };
+      const r = await fastify.rightsRequestService.getRequest(request.tenantId, requestId);
+      await reply.send({ ...serialiseRequest(r), decision: r.decision ? { ...r.decision, decidedAt: r.decision.decidedAt.toISOString() } : null });
+    },
+  );
+
+  // A data-protection complaint is acknowledged within 30 days (DPA 2018 s.164A; BL-623).
+  fastify.post(
+    '/rights-requests/:requestId/acknowledgement',
+    {
+      schema: { params: Type.Object({ requestId: Type.String() }), response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema } },
+      preHandler: [requirePermission('identity:manage')],
+    },
+    async (request, reply) => {
+      const { requestId } = request.params as { requestId: string };
+      await fastify.rightsRequestService.acknowledge(request.tenantId, requestId, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'individual_rights_request', entityId: requestId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, fieldName: 'acknowledged_at',
+      });
+      await reply.code(204).send();
     },
   );
 
@@ -294,15 +373,19 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
       schema: {
         params: Type.Object({ requestId: Type.String() }),
         body: DecideBody,
-        response: { 201: Type.Object({ decisionId: Type.String() }) },
+        response: { 201: DecisionResultSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('identity:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
-      const body = request.body as { decisionTypeCode: 'granted' | 'partially-granted' | 'refused'; legalBasis?: string };
-      const decisionId = await fastify.rightsRequestService.decide(request.tenantId, requestId, body, request.user.sub);
+      const body = request.body as DecideRightsRequestInput;
+      // Granting a restriction request applies a restriction: the data-protection team's call (BL-480).
+      const mayApplyRestriction = hasPermission(request.user.roles, 'rights-restriction:manage');
+      const result = await fastify.rightsRequestService.decide(request.tenantId, requestId, body, request.user.sub, { mayApplyRestriction });
+      const decisionId = result.decisionId;
 
+      // Codes and ids only: no free text in the audit record (BL-489).
       await fastify.audit.record({
         tenantId:         request.tenantId,
         entityType:       'rights_decision',
@@ -312,9 +395,18 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         actorId:          request.user.sub,
         actorDisplayName: request.user.displayName,
         correlationId:    request.id,
+        ...(body.decisionReasonCode ? { reasonCode: body.decisionReasonCode } : {}),
+        afterValue:       { requestId, decisionTypeCode: body.decisionTypeCode, decisionReasonCode: body.decisionReasonCode ?? null, exemptionCodes: body.exemptionCodes ?? [] },
       });
+      if (result.restrictionId) {
+        await fastify.audit.record({
+          tenantId: request.tenantId, entityType: 'processing_restriction', entityId: result.restrictionId, actionType: 'create', actorType: 'user',
+          actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+          reasonCode: 'processing-paused', afterValue: { rightsDecisionId: decisionId, restrictionTypeCode: 'processing-paused' },
+        });
+      }
 
-      await reply.code(201).send({ decisionId });
+      await reply.code(201).send(result);
     },
   );
 

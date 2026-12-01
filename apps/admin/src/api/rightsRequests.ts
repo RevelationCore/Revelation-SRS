@@ -1,7 +1,7 @@
 import { api } from './client.js';
 
 export type RightsRequestType =
-  | 'access' | 'rectification' | 'erasure' | 'restriction' | 'portability' | 'objection';
+  | 'access' | 'rectification' | 'erasure' | 'restriction' | 'portability' | 'objection' | 'complaint';
 
 export interface IndividualRightsRequest {
   individualRightsRequestId: string;
@@ -10,7 +10,55 @@ export interface IndividualRightsRequest {
   statusCode:                string;
   ownerId:                   string;
   receivedAt:                string;
+  /** The statutory response date; for a complaint, the date to acknowledge it by. */
   statutoryDeadlineDate:     string;
+  processId:                 string;
+  clockPausedAt:             string | null;
+  clockPauseReasonCode:      string | null;
+  pausedDays:                number;
+  extensionMonths:           number;
+  extensionReasonCode:       string | null;
+  extensionPersonInformedAt: string | null;
+  acknowledgedAt:            string | null;
+  decided:                   boolean;
+}
+
+export interface ComplaintRoute {
+  controller:           string;
+  supervisoryAuthority: { name: string; url: string; telephone: string };
+  judicialRemedy:       string;
+}
+
+export interface RightsRequestDetail extends IndividualRightsRequest {
+  process:  { processId: string; article: string; onDecision: string };
+  decision: {
+    decisionId: string; decisionTypeCode: string; decisionReasonCode: string | null; exemptionCodes: string[];
+    legalBasis: string | null; decidedBy: string; decidedAt: string;
+  } | null;
+  complaintRoute: ComplaintRoute;
+}
+
+export function getRequest(requestId: string): Promise<RightsRequestDetail> {
+  return api.get(`/api/v1/rights-requests/${requestId}`);
+}
+
+/** Stops the statutory clock while waiting for identity or clarification (rights-request-clock-pause-reason). */
+export function pauseClock(requestId: string, reasonCode: string): Promise<void> {
+  return api.post(`/api/v1/rights-requests/${requestId}/clock-pause`, { reasonCode });
+}
+
+export function resumeClock(requestId: string): Promise<{ statutoryDeadlineDate: string }> {
+  return api.post(`/api/v1/rights-requests/${requestId}/clock-resume`, {});
+}
+
+/** Extends by two months (Art. 12(3)); the person must have been told within the first month. */
+export function extendRequest(requestId: string, body: { reasonCode: string; personInformedAt: string }): Promise<{ statutoryDeadlineDate: string }> {
+  return api.post(`/api/v1/rights-requests/${requestId}/extension`, body);
+}
+
+/** Acknowledges a data protection complaint (DPA 2018 s.164A). */
+export function acknowledgeComplaint(requestId: string): Promise<void> {
+  return api.post(`/api/v1/rights-requests/${requestId}/acknowledgement`, {});
 }
 
 export function listRequests(statusCode?: string): Promise<IndividualRightsRequest[]> {
@@ -46,10 +94,10 @@ export function listAssignments(retentionScheduleId?: string): Promise<Retention
   return api.get(`/api/v1/retention-assignments${qs}`);
 }
 
+/** Opens a request; the service computes its statutory deadline from receipt. */
 export function openRequest(body: {
   personId:              string;
   requestTypeCode:       RightsRequestType;
-  statutoryDeadlineDate: string;
   ownerId:               string;
 }): Promise<{ requestId: string }> {
   return api.post('/api/v1/rights-requests', body);
@@ -69,12 +117,12 @@ export function recordSearch(
   return api.post(`/api/v1/rights-requests/${requestId}/search-manifest`, body);
 }
 
-export type RightsDecisionType = 'granted' | 'partially-granted' | 'refused';
+export type RightsDecisionType = 'granted' | 'partially-granted' | 'refused' | 'upheld' | 'partially-upheld' | 'not-upheld';
 
 export function decide(
   requestId: string,
-  body: { decisionTypeCode: RightsDecisionType; legalBasis?: string },
-): Promise<{ decisionId: string }> {
+  body: { decisionTypeCode: RightsDecisionType; legalBasis?: string; decisionReasonCode?: string; exemptionCodes?: string[] },
+): Promise<{ decisionId: string; restrictionId: string | null; complaintRoute: ComplaintRoute }> {
   return api.post(`/api/v1/rights-requests/${requestId}/decision`, body);
 }
 

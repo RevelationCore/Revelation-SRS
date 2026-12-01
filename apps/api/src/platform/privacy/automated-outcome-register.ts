@@ -71,6 +71,10 @@ export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
     status: 'not-a-decision', reason: 'an alert asks a practitioner to triage it (ADR-040 4.2)',
   },
   {
+    file: 'modules/wellbeing/src/routes/admin-retention.ts', site: 'closing wellbeing cases past their retention date',
+    status: 'not-a-decision', reason: 'a retention action on a date a person set; held under processing-paused by the module\'s projection (ADR-040 4.7, BL-626)',
+  },
+  {
     file: `${API}/module-selection/service.ts`, site: 'binding the programme default rule set',
     status: 'not-a-decision', reason: 'applies the programme default rule set to all students; nothing about one person is decided',
   },

@@ -46,19 +46,6 @@
         }
       }
     },
-    "/metrics": {
-      "get": {
-        "summary": "Prometheus metrics",
-        "tags": [
-          "health"
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          }
-        }
-      }
-    },
     "/api/v1/disability-cases": {
       "post": {
         "summary": "Open a disability support case",
@@ -2019,7 +2006,28 @@
         ],
         "responses": {
           "200": {
-            "description": "Default Response"
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "closedCases",
+                    "heldCases"
+                  ],
+                  "properties": {
+                    "closedCases": {
+                      "description": "Cases closed by this run",
+                      "type": "integer"
+                    },
+                    "heldCases": {
+                      "description": "Due cases left open because the person's processing is paused (ADR-040 4.7)",
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

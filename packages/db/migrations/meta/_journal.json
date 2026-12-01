@@ -232,6 +232,13 @@
       "when": 1785000080000,
       "tag": "0032_rights_request_clock",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1785000081000,
+      "tag": "0033_rights_request_decision",
+      "breakpoints": true
     }
   ]
 }

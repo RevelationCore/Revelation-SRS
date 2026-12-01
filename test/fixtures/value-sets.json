@@ -3131,6 +3131,15 @@
     "selectable": true
    },
    {
+    "code": "rights-complaint-acknowledgement",
+    "displayLabel": "Acknowledge a data protection complaint",
+    "description": null,
+    "sortOrder": 25,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
     "code": "foi-response",
     "displayLabel": "Respond to a freedom of information request",
     "description": null,
@@ -8404,6 +8413,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "complaint",
+    "displayLabel": "Data protection complaint (DPA 2018 s.164A)",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -13282,6 +13300,140 @@
    }
   ]
  },
+ "rights_decision/decision_reason_code": {
+  "setCode": "rights-decision-reason",
+  "displayName": "Rights Decision Reason",
+  "entityName": "rights_decision",
+  "fieldName": "decision_reason_code",
+  "members": [
+   {
+    "code": "exemption-applies",
+    "displayLabel": "An exemption applies (DPA 2018 Schedules 2 to 4)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "manifestly-unfounded",
+    "displayLabel": "The request is manifestly unfounded (Art. 12(5))",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "manifestly-excessive",
+    "displayLabel": "The request is manifestly excessive (Art. 12(5))",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-not-verified",
+    "displayLabel": "The requester's identity could not be confirmed (Art. 12(6))",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "data-accurate",
+    "displayLabel": "The data is accurate (Art. 16)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "erasure-ground-not-met",
+    "displayLabel": "None of the grounds for erasure applies (Art. 17(1))",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-obligation-to-retain",
+    "displayLabel": "The data must be kept to meet a legal obligation (Art. 17(3)(b))",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "archiving-research-statistics",
+    "displayLabel": "Kept for archiving, research or statistics (Art. 17(3)(d))",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-claims",
+    "displayLabel": "Needed for legal claims (Art. 17(3)(e), Art. 21(1))",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "restriction-ground-not-met",
+    "displayLabel": "None of the grounds for restriction applies (Art. 18(1))",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "portability-not-applicable",
+    "displayLabel": "The processing is not based on consent or contract, or is not automated (Art. 20(1))",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adverse-effect-on-others",
+    "displayLabel": "Providing the data would adversely affect others (Art. 20(4))",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "compelling-legitimate-grounds",
+    "displayLabel": "Compelling legitimate grounds override the objection (Art. 21(1))",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "objection-not-applicable",
+    "displayLabel": "The processing is not on public-task or legitimate-interest grounds (Art. 21(1))",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "rights_decision/decision_type_code": {
   "setCode": "rights-decision-type-code",
   "displayName": "Rights Decision Type",
@@ -13311,6 +13463,194 @@
     "displayLabel": "Refused",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "upheld",
+    "displayLabel": "Complaint upheld",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "partially-upheld",
+    "displayLabel": "Complaint partly upheld",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not-upheld",
+    "displayLabel": "Complaint not upheld",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "rights_decision/exemption_codes": {
+  "setCode": "rights-exemption-code",
+  "displayName": "Data Protection Exemption",
+  "entityName": "rights_decision",
+  "fieldName": "exemption_codes",
+  "members": [
+   {
+    "code": "sch2-para2-crime-taxation",
+    "displayLabel": "Crime and taxation (DPA 2018 Sch. 2 para 2)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para4-immigration",
+    "displayLabel": "Immigration (DPA 2018 Sch. 2 para 4)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para5-legal-disclosure",
+    "displayLabel": "Disclosure required by law or for legal proceedings (DPA 2018 Sch. 2 para 5)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para7-protection-of-public",
+    "displayLabel": "Functions designed to protect the public (DPA 2018 Sch. 2 para 7)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para16-third-party",
+    "displayLabel": "Protection of the rights of others: third-party data (DPA 2018 Sch. 2 para 16)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para19-legal-privilege",
+    "displayLabel": "Legal professional privilege (DPA 2018 Sch. 2 para 19)",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para20-self-incrimination",
+    "displayLabel": "Self-incrimination (DPA 2018 Sch. 2 para 20)",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para22-management-forecasts",
+    "displayLabel": "Management forecasts (DPA 2018 Sch. 2 para 22)",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para23-negotiations",
+    "displayLabel": "Negotiations with the requester (DPA 2018 Sch. 2 para 23)",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para24-confidential-references",
+    "displayLabel": "Confidential references (DPA 2018 Sch. 2 para 24)",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para25-exam-scripts-marks",
+    "displayLabel": "Exam scripts and exam marks (DPA 2018 Sch. 2 para 25)",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para27-research-statistics",
+    "displayLabel": "Research and statistics (DPA 2018 Sch. 2 para 27)",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para28-archiving",
+    "displayLabel": "Archiving in the public interest (DPA 2018 Sch. 2 para 28)",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch3-health-serious-harm",
+    "displayLabel": "Health data: serious harm (DPA 2018 Sch. 3 Part 2)",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch3-social-work-serious-harm",
+    "displayLabel": "Social work data: serious harm (DPA 2018 Sch. 3 Part 3)",
+    "description": null,
+    "sortOrder": 150,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch3-education-serious-harm",
+    "displayLabel": "Education data: serious harm (DPA 2018 Sch. 3 Part 4)",
+    "description": null,
+    "sortOrder": 160,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch4-enactment-prohibits",
+    "displayLabel": "Disclosure prohibited or restricted by an enactment (DPA 2018 Sch. 4)",
+    "description": null,
+    "sortOrder": 170,
     "active": true,
     "hidden": false,
     "selectable": true

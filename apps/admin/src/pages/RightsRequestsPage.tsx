@@ -26,8 +26,11 @@ import {
 import { useAuth } from '../auth/AuthContext.js';
 import { ApiError } from '../api/client.js';
 import { Spinner } from '../components/Spinner.js';
+import { useValueSet } from '../hooks/useValueSet.js';
 
 import { RestrictionsInForceCard } from './RestrictionsInForceCard.js';
+import { ComplaintRouteNotice, RightsRequestClockCard } from './RightsRequestClockCard.js';
+import type { ComplaintRoute } from '../api/rightsRequests.js';
 
 // The write-only flows below (request lifecycle, restriction apply/lift,
 // retention schedule → assignment → hold → disposition) each carry an ID
@@ -60,7 +63,7 @@ function RequestFlow() {
   const { user } = useAuth();
   const [personId, setPersonId]                         = useState('');
   const [requestTypeCode, setRequestTypeCode]           = useState<RightsRequestType>('access');
-  const [statutoryDeadlineDate, setStatutoryDeadlineDate] = useState('');
+  const [clockVersion, setClockVersion]                 = useState(0);
   const [submitting, setSubmitting]                     = useState(false);
   const [requestId, setRequestId]                       = useState<string | null>(null);
   const [error, setError]                               = useState('');
@@ -72,7 +75,6 @@ function RequestFlow() {
       const { requestId: id } = await openRequest({
         personId: personId.trim(),
         requestTypeCode,
-        statutoryDeadlineDate: statutoryDeadlineDate || new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10),
         ownerId: user?.sub ?? '',
       });
       setRequestId(id);
@@ -97,9 +99,9 @@ function RequestFlow() {
               <LabelledField label="Request type" htmlFor="rr-type">
                 <CodeSelect entity="individual_rights_request" field="request_type_code" id="rr-type" value={requestTypeCode} onChange={(v) => setRequestTypeCode(v as RightsRequestType)} />
               </LabelledField>
-              <LabelledField label="Statutory deadline" htmlFor="rr-deadline" hint="Defaults to +30 days">
-                <Input id="rr-deadline" type="date" value={statutoryDeadlineDate} onChange={(e) => setStatutoryDeadlineDate(e.target.value)} />
-              </LabelledField>
+              <p className="text-sm text-neutral-600 self-center">
+                The deadline is worked out from today: one month for a rights request, 30 days to acknowledge a complaint.
+              </p>
               <div className="col-span-3">
                 <Button type="submit" disabled={submitting}>{submitting ? 'Opening…' : 'Open request'}</Button>
               </div>
@@ -107,9 +109,10 @@ function RequestFlow() {
           )}
         </CardBody>
       </Card>
+      {requestId && <RightsRequestClockCard key={clockVersion} requestId={requestId} />}
       {requestId && <ScopeStep requestId={requestId} onError={setError} />}
       {requestId && <SearchStep requestId={requestId} onError={setError} />}
-      {requestId && <DecisionStep requestId={requestId} onError={setError} />}
+      {requestId && <DecisionStep requestId={requestId} requestTypeCode={requestTypeCode} onError={setError} onDecided={() => setClockVersion((v) => v + 1)} />}
     </div>
   );
 }
@@ -202,21 +205,39 @@ function SearchStep({ requestId, onError }: { requestId: string; onError: (msg: 
   );
 }
 
-function DecisionStep({ requestId, onError }: { requestId: string; onError: (msg: string) => void }) {
-  const [decisionTypeCode, setDecisionTypeCode] = useState<RightsDecisionType>('granted');
+const COMPLAINT_DECISIONS: RightsDecisionType[] = ['upheld', 'partially-upheld', 'not-upheld'];
+const REQUEST_DECISIONS: RightsDecisionType[] = ['granted', 'partially-granted', 'refused'];
+
+function DecisionStep({ requestId, requestTypeCode, onError, onDecided }: {
+  requestId: string; requestTypeCode: RightsRequestType; onError: (msg: string) => void; onDecided: () => void;
+}) {
+  const isComplaint = requestTypeCode === 'complaint';
+  const offered = isComplaint ? COMPLAINT_DECISIONS : REQUEST_DECISIONS;
+  const [decisionTypeCode, setDecisionTypeCode] = useState<RightsDecisionType>(offered[0]!);
+  const [reasonCode, setReasonCode]             = useState('');
+  const [exemptions, setExemptions]             = useState<string[]>([]);
   const [legalBasis, setLegalBasis]             = useState('');
   const [submitting, setSubmitting]             = useState(false);
   const [decisionId, setDecisionId]             = useState<string | null>(null);
+  const [route, setRoute]                       = useState<ComplaintRoute | null>(null);
+  const { members: exemptionOptions }           = useValueSet('rights_decision', 'exemption_codes');
+  const needsReason = decisionTypeCode === 'refused' || decisionTypeCode === 'partially-granted';
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (needsReason && !reasonCode) { onError('A refusal or partial grant must give its reason (UK GDPR Art. 12(4)).'); return; }
+    if (needsReason && reasonCode === 'exemption-applies' && exemptions.length === 0) { onError('Choose the exemptions relied on.'); return; }
     setSubmitting(true); onError('');
     try {
-      const { decisionId: id } = await decide(requestId, {
+      const result = await decide(requestId, {
         decisionTypeCode,
         ...(legalBasis.trim() ? { legalBasis: legalBasis.trim() } : {}),
+        ...(needsReason ? { decisionReasonCode: reasonCode } : {}),
+        ...(needsReason && reasonCode === 'exemption-applies' ? { exemptionCodes: exemptions } : {}),
       });
-      setDecisionId(id);
+      setDecisionId(result.decisionId);
+      setRoute(result.complaintRoute);
+      onDecided();
     } catch (err) {
       onError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to record decision');
     } finally { setSubmitting(false); }
@@ -227,12 +248,37 @@ function DecisionStep({ requestId, onError }: { requestId: string; onError: (msg
       <CardHeader title="4. Decide" />
       <CardBody>
         {decisionId ? (
-          <p className="text-sm text-success-700">Decision recorded: <span className="font-mono text-xs">{decisionId}</span></p>
+          <div className="space-y-3">
+            <p className="text-sm text-success-700">Decision recorded: <span className="font-mono text-xs">{decisionId}</span></p>
+            {route && <ComplaintRouteNotice route={route} />}
+          </div>
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-2 gap-3 items-end">
             <LabelledField label="Decision" htmlFor="rr-decision">
-              <CodeSelect entity="rights_decision" field="decision_type_code" id="rr-decision" value={decisionTypeCode} onChange={(v) => setDecisionTypeCode(v as RightsDecisionType)} />
+              <CodeSelect entity="rights_decision" field="decision_type_code" id="rr-decision" value={decisionTypeCode} only={offered} onChange={(v) => setDecisionTypeCode(v as RightsDecisionType)} />
             </LabelledField>
+            {needsReason && (
+              <LabelledField label="Reason" htmlFor="rr-reason" required hint="Told to the person (Art. 12(4))">
+                <CodeSelect entity="rights_decision" field="decision_reason_code" id="rr-reason" value={reasonCode} emptyLabel="Choose a reason" onChange={setReasonCode} />
+              </LabelledField>
+            )}
+            {needsReason && reasonCode === 'exemption-applies' && (
+              <fieldset className="col-span-2">
+                <legend className="text-sm font-medium text-neutral-700 mb-1">Exemptions relied on (DPA 2018 Schedules 2 to 4)</legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                  {exemptionOptions.map((m) => (
+                    <label key={m.code} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={exemptions.includes(m.code)}
+                        onChange={(e) => setExemptions((xs) => e.target.checked ? [...xs, m.code] : xs.filter((x) => x !== m.code))}
+                      />
+                      {m.displayLabel}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <LabelledField label="Legal basis" htmlFor="rr-basis" hint="Optional">
               <Input id="rr-basis" value={legalBasis} onChange={(e) => setLegalBasis(e.target.value)} />
             </LabelledField>
@@ -535,6 +581,7 @@ function BrowsePanel() {
   const [assignments, setAssignments] = useState<RetentionAssignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -567,6 +614,8 @@ function BrowsePanel() {
                   <TableHeaderCell>Type</TableHeaderCell>
                   <TableHeaderCell>Status</TableHeaderCell>
                   <TableHeaderCell>Deadline</TableHeaderCell>
+                  <TableHeaderCell>Clock</TableHeaderCell>
+                  <TableHeaderCell><span className="sr-only">Actions</span></TableHeaderCell>
                 </tr>
               </TableHead>
               <TableBody>
@@ -576,7 +625,13 @@ function BrowsePanel() {
                     <TableCell className="font-mono text-xs">{r.personId}</TableCell>
                     <TableCell className="text-xs"><CodeLabel entity="individual_rights_request" field="request_type_code" code={r.requestTypeCode} /></TableCell>
                     <TableCell><CodeBadge entity="business_case" field="status_code" code={r.statusCode} /></TableCell>
-                    <TableCell className="text-neutral-500">{r.statutoryDeadlineDate}</TableCell>
+                    <TableCell className="text-neutral-500">{r.clockPausedAt ? '—' : r.statutoryDeadlineDate}</TableCell>
+                    <TableCell className="text-xs">{clockState(r)}</TableCell>
+                    <TableCell>
+                      <Button size="sm" variant="secondary" onClick={() => setSelected(r.individualRightsRequestId)} aria-label={`Show the clock for request ${r.individualRightsRequestId}`}>
+                        Clock
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -584,6 +639,8 @@ function BrowsePanel() {
           </Card>
         )}
       </div>
+
+      {selected && <RightsRequestClockCard key={selected} requestId={selected} onChanged={() => void load()} />}
 
       <div>
         <h3 className="text-sm font-semibold text-neutral-700 mb-2">Retention schedules</h3>
@@ -644,4 +701,11 @@ function BrowsePanel() {
       </div>
     </div>
   );
+}
+
+function clockState(r: IndividualRightsRequest): string {
+  if (r.decided) return 'Decided';
+  if (r.requestTypeCode === 'complaint') return r.acknowledgedAt ? 'Acknowledged' : 'To acknowledge';
+  if (r.clockPausedAt) return 'Stopped';
+  return r.extensionMonths > 0 ? 'Running (extended)' : 'Running';
 }

@@ -7507,6 +7507,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rights-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A rights request with its clock, process, decision and the complaint route (BL-623) */
+        get: operations["getRightsRequestsByRequestId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-requests/{requestId}/acknowledgement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdAcknowledgement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retention-schedules": {
         parameters: {
             query?: never;
@@ -39530,7 +39563,17 @@ export interface operations {
                         statusCode: string;
                         ownerId: string;
                         receivedAt: string;
+                        /** @description The statutory response date; for a complaint, the date to acknowledge it by */
                         statutoryDeadlineDate: string;
+                        processId: string;
+                        clockPausedAt: string | null;
+                        clockPauseReasonCode: string | null;
+                        pausedDays: number;
+                        extensionMonths: number;
+                        extensionReasonCode: string | null;
+                        extensionPersonInformedAt: string | null;
+                        acknowledgedAt: string | null;
+                        decided: boolean;
                     }[];
                 };
             };
@@ -39547,7 +39590,7 @@ export interface operations {
             content: {
                 "application/json": {
                     personId: string;
-                    requestTypeCode: "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection";
+                    requestTypeCode: "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection" | "complaint";
                     statutoryDeadlineDate?: string;
                     ownerId: string;
                 };
@@ -39562,6 +39605,132 @@ export interface operations {
                 content: {
                     "application/json": {
                         requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    getRightsRequestsByRequestId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        individualRightsRequestId: string;
+                        personId: string;
+                        requestTypeCode: string;
+                        statusCode: string;
+                        ownerId: string;
+                        receivedAt: string;
+                        /** @description The statutory response date; for a complaint, the date to acknowledge it by */
+                        statutoryDeadlineDate: string;
+                        processId: string;
+                        clockPausedAt: string | null;
+                        clockPauseReasonCode: string | null;
+                        pausedDays: number;
+                        extensionMonths: number;
+                        extensionReasonCode: string | null;
+                        extensionPersonInformedAt: string | null;
+                        acknowledgedAt: string | null;
+                        decided: boolean;
+                    } & {
+                        process: {
+                            processId: string;
+                            article: string;
+                            onDecision: string;
+                        };
+                        decision: null | {
+                            decisionId: string;
+                            decisionTypeCode: string;
+                            decisionReasonCode: string | null;
+                            exemptionCodes: string[];
+                            legalBasis: string | null;
+                            decidedBy: string;
+                            decidedAt: string;
+                        };
+                        complaintRoute: {
+                            controller: string;
+                            supervisoryAuthority: {
+                                name: string;
+                                url: string;
+                                telephone: string;
+                            };
+                            judicialRemedy: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createRightsRequestsByRequestIdAcknowledgement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };
@@ -39816,8 +39985,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    decisionTypeCode: "granted" | "partially-granted" | "refused";
+                    /** @description A complaint is upheld, partially-upheld or not-upheld; any other request granted, partially-granted or refused */
+                    decisionTypeCode: "granted" | "partially-granted" | "refused" | "upheld" | "partially-upheld" | "not-upheld";
                     legalBasis?: string;
+                    /** @description A rights-decision-reason code valid for the request type; required when refused or partially granted (Art. 12(4)) */
+                    decisionReasonCode?: string;
+                    /** @description rights-exemption-code codes (DPA 2018 Sch. 2-4); required when the reason is exemption-applies */
+                    exemptionCodes?: string[];
                 };
             };
         };
@@ -39830,6 +40004,59 @@ export interface operations {
                 content: {
                     "application/json": {
                         decisionId: string;
+                        /** @description The processing-paused restriction a granted restriction request applied */
+                        restrictionId: string | null;
+                        complaintRoute: {
+                            controller: string;
+                            supervisoryAuthority: {
+                                name: string;
+                                url: string;
+                                telephone: string;
+                            };
+                            judicialRemedy: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };

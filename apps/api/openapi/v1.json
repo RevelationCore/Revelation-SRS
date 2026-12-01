@@ -84603,7 +84603,16 @@
                       "statusCode",
                       "ownerId",
                       "receivedAt",
-                      "statutoryDeadlineDate"
+                      "statutoryDeadlineDate",
+                      "processId",
+                      "clockPausedAt",
+                      "clockPauseReasonCode",
+                      "pausedDays",
+                      "extensionMonths",
+                      "extensionReasonCode",
+                      "extensionPersonInformedAt",
+                      "acknowledgedAt",
+                      "decided"
                     ],
                     "properties": {
                       "individualRightsRequestId": {
@@ -84625,7 +84634,70 @@
                         "type": "string"
                       },
                       "statutoryDeadlineDate": {
+                        "description": "The statutory response date; for a complaint, the date to acknowledge it by",
                         "type": "string"
+                      },
+                      "processId": {
+                        "type": "string"
+                      },
+                      "clockPausedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "clockPauseReasonCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "pausedDays": {
+                        "type": "integer"
+                      },
+                      "extensionMonths": {
+                        "type": "integer"
+                      },
+                      "extensionReasonCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "extensionPersonInformedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "acknowledgedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "decided": {
+                        "type": "boolean"
                       }
                     }
                   }
@@ -84692,6 +84764,12 @@
                         "enum": [
                           "objection"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "complaint"
+                        ]
                       }
                     ]
                   },
@@ -84719,6 +84797,382 @@
                   ],
                   "properties": {
                     "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rights-requests/{requestId}": {
+      "get": {
+        "operationId": "getRightsRequestsByRequestId",
+        "summary": "A rights request with its clock, process, decision and the complaint route (BL-623)",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "requestId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "individualRightsRequestId",
+                        "personId",
+                        "requestTypeCode",
+                        "statusCode",
+                        "ownerId",
+                        "receivedAt",
+                        "statutoryDeadlineDate",
+                        "processId",
+                        "clockPausedAt",
+                        "clockPauseReasonCode",
+                        "pausedDays",
+                        "extensionMonths",
+                        "extensionReasonCode",
+                        "extensionPersonInformedAt",
+                        "acknowledgedAt",
+                        "decided"
+                      ],
+                      "properties": {
+                        "individualRightsRequestId": {
+                          "type": "string"
+                        },
+                        "personId": {
+                          "type": "string"
+                        },
+                        "requestTypeCode": {
+                          "type": "string"
+                        },
+                        "statusCode": {
+                          "type": "string"
+                        },
+                        "ownerId": {
+                          "type": "string"
+                        },
+                        "receivedAt": {
+                          "type": "string"
+                        },
+                        "statutoryDeadlineDate": {
+                          "description": "The statutory response date; for a complaint, the date to acknowledge it by",
+                          "type": "string"
+                        },
+                        "processId": {
+                          "type": "string"
+                        },
+                        "clockPausedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "clockPauseReasonCode": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pausedDays": {
+                          "type": "integer"
+                        },
+                        "extensionMonths": {
+                          "type": "integer"
+                        },
+                        "extensionReasonCode": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "extensionPersonInformedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "acknowledgedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "decided": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "process",
+                        "decision",
+                        "complaintRoute"
+                      ],
+                      "properties": {
+                        "process": {
+                          "type": "object",
+                          "required": [
+                            "processId",
+                            "article",
+                            "onDecision"
+                          ],
+                          "properties": {
+                            "processId": {
+                              "type": "string"
+                            },
+                            "article": {
+                              "type": "string"
+                            },
+                            "onDecision": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "decision": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "decisionId",
+                                "decisionTypeCode",
+                                "decisionReasonCode",
+                                "exemptionCodes",
+                                "legalBasis",
+                                "decidedBy",
+                                "decidedAt"
+                              ],
+                              "properties": {
+                                "decisionId": {
+                                  "type": "string"
+                                },
+                                "decisionTypeCode": {
+                                  "type": "string"
+                                },
+                                "decisionReasonCode": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "exemptionCodes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "legalBasis": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "decidedBy": {
+                                  "type": "string"
+                                },
+                                "decidedAt": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "complaintRoute": {
+                          "type": "object",
+                          "required": [
+                            "controller",
+                            "supervisoryAuthority",
+                            "judicialRemedy"
+                          ],
+                          "properties": {
+                            "controller": {
+                              "type": "string"
+                            },
+                            "supervisoryAuthority": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "url",
+                                "telephone"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string"
+                                },
+                                "telephone": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "judicialRemedy": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rights-requests/{requestId}/acknowledgement": {
+      "post": {
+        "operationId": "createRightsRequestsByRequestIdAcknowledgement",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "requestId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "workflow",
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
                       "type": "string"
                     }
                   }
@@ -85206,6 +85660,7 @@
                 ],
                 "properties": {
                   "decisionTypeCode": {
+                    "description": "A complaint is upheld, partially-upheld or not-upheld; any other request granted, partially-granted or refused",
                     "anyOf": [
                       {
                         "type": "string",
@@ -85224,11 +85679,43 @@
                         "enum": [
                           "refused"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "upheld"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "partially-upheld"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-upheld"
+                        ]
                       }
                     ]
                   },
                   "legalBasis": {
                     "type": "string"
+                  },
+                  "decisionReasonCode": {
+                    "minLength": 1,
+                    "description": "A rights-decision-reason code valid for the request type; required when refused or partially granted (Art. 12(4))",
+                    "type": "string"
+                  },
+                  "exemptionCodes": {
+                    "description": "rights-exemption-code codes (DPA 2018 Sch. 2-4); required when the reason is exemption-applies",
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -85254,10 +85741,145 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "decisionId"
+                    "decisionId",
+                    "restrictionId",
+                    "complaintRoute"
                   ],
                   "properties": {
                     "decisionId": {
+                      "type": "string"
+                    },
+                    "restrictionId": {
+                      "description": "The processing-paused restriction a granted restriction request applied",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "complaintRoute": {
+                      "type": "object",
+                      "required": [
+                        "controller",
+                        "supervisoryAuthority",
+                        "judicialRemedy"
+                      ],
+                      "properties": {
+                        "controller": {
+                          "type": "string"
+                        },
+                        "supervisoryAuthority": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "url",
+                            "telephone"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "telephone": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "judicialRemedy": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
                       "type": "string"
                     }
                   }

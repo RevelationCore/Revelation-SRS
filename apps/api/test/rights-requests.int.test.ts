@@ -269,3 +269,120 @@ describe('the statutory clock on a rights request (BL-288, BL-583)', () => {
     expect((await post(`/rights-requests/${requestId}/extension`, { reasonCode: 'numerous', personInformedAt: new Date().toISOString() })).statusCode).toBe(409);
   });
 });
+
+describe('rights decisions: reasons, exemptions, per-type process and the complaint route (BL-623)', () => {
+  const post = (url: string, payload: Record<string, unknown> = {}, token = dpoJwt) => ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${token}` }, payload });
+  const get = (url: string) => ctx.app.inject({ method: 'GET', url: `/api/v1${url}`, headers: { authorization: `Bearer ${dpoJwt}` } });
+  const open = async (requestTypeCode: string, personId?: string) => {
+    const pid = personId ?? await createPerson('Typed', 'Subject');
+    const res = await post('/rights-requests', { personId: pid, requestTypeCode, ownerId: 'dpo-01' });
+    expect(res.statusCode, res.body).toBe(201);
+    return { personId: pid, requestId: res.json<{ requestId: string }>().requestId };
+  };
+  const caseProcess = async (requestId: string) => ((await ctx.db.execute(sql`
+    SELECT bc.process_id FROM individual_rights_request q JOIN business_case bc ON bc.id = q.business_case_id AND bc.recorded_until IS NULL
+    WHERE q.id = ${requestId}::uuid`)) as unknown as Array<{ process_id: string }>)[0]!.process_id;
+
+  it('routes each request type to its process, and lists it with its clock', async () => {
+    const access = await open('access');
+    const erasure = await open('erasure');
+    expect(await caseProcess(access.requestId)).toBe('BP-08-003');
+    expect(await caseProcess(erasure.requestId)).toBe('BP-08-004');
+    expect((await post(`/rights-requests/${erasure.requestId}/clock-pause`, { reasonCode: 'awaiting-identity' })).statusCode).toBe(204);
+
+    const list = (await get('/rights-requests')).json<Array<Record<string, unknown>>>();
+    const listed = list.find((r) => r['individualRightsRequestId'] === erasure.requestId);
+    expect(listed).toMatchObject({ processId: 'BP-08-004', clockPauseReasonCode: 'awaiting-identity', extensionMonths: 0, decided: false });
+    expect(listed?.['clockPausedAt']).toBeTruthy();
+    expect(list.some((r) => r['individualRightsRequestId'] === access.requestId)).toBe(true);
+
+    const detail = await get(`/rights-requests/${erasure.requestId}`);
+    expect(detail.statusCode, detail.body).toBe(200);
+    expect(detail.json()).toMatchObject({ process: { processId: 'BP-08-004', article: 'UK GDPR Art. 17' }, decision: null });
+  });
+
+  it('a refusal gives a reason valid for the type, and the exemptions when one applies; the response carries the complaint route', async () => {
+    const { requestId } = await open('access');
+    const decide = (body: Record<string, unknown>) => post(`/rights-requests/${requestId}/decision`, body);
+    expect((await decide({ decisionTypeCode: 'refused' })).statusCode).toBe(422);
+    expect((await decide({ decisionTypeCode: 'refused', decisionReasonCode: 'data-accurate' })).statusCode).toBe(422);
+    expect((await decide({ decisionTypeCode: 'refused', decisionReasonCode: 'because' })).statusCode).toBe(422);
+    expect((await decide({ decisionTypeCode: 'partially-granted', decisionReasonCode: 'exemption-applies' })).statusCode).toBe(422);
+    expect((await decide({ decisionTypeCode: 'partially-granted', decisionReasonCode: 'exemption-applies', exemptionCodes: ['not-an-exemption'] })).statusCode).toBe(422);
+    expect((await decide({ decisionTypeCode: 'refused', decisionReasonCode: 'manifestly-excessive', exemptionCodes: ['sch2-para16-third-party'] })).statusCode).toBe(422);
+    expect((await decide({ decisionTypeCode: 'granted', decisionReasonCode: 'manifestly-excessive' })).statusCode).toBe(422);
+    expect((await decide({ decisionTypeCode: 'not-upheld' })).statusCode).toBe(422);
+    expect((await get(`/rights-requests/${requestId}`)).json<{ decided: boolean }>().decided).toBe(false);
+
+    const ok = await decide({ decisionTypeCode: 'partially-granted', decisionReasonCode: 'exemption-applies', exemptionCodes: ['sch2-para16-third-party', 'sch2-para24-confidential-references'] });
+    expect(ok.statusCode, ok.body).toBe(201);
+    expect(ok.json()).toMatchObject({ restrictionId: null, complaintRoute: { supervisoryAuthority: { name: "Information Commissioner's Office", url: 'https://ico.org.uk/make-a-complaint/' } } });
+    expect((await decide({ decisionTypeCode: 'granted' })).statusCode).toBe(409);
+
+    const detail = (await get(`/rights-requests/${requestId}`)).json<Record<string, unknown>>();
+    expect(detail['decided']).toBe(true);
+    expect(detail['decision']).toMatchObject({
+      decisionTypeCode: 'partially-granted', decisionReasonCode: 'exemption-applies', exemptionCodes: ['sch2-para16-third-party', 'sch2-para24-confidential-references'],
+    });
+    const [audit] = await ctx.db.execute(sql`SELECT reason_code FROM audit_record WHERE entity_type = 'rights_decision' AND entity_id = ${ok.json<{ decisionId: string }>().decisionId}`) as unknown as Array<{ reason_code: string }>;
+    expect(audit?.reason_code).toBe('exemption-applies');
+  });
+
+  it('a type-specific reason is refused for another type', async () => {
+    const { requestId } = await open('erasure');
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'data-accurate' })).statusCode).toBe(422);
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'legal-obligation-to-retain' })).statusCode).toBe(201);
+  });
+
+  it('granting a restriction request applies a processing-paused restriction, and only the data-protection team may', async () => {
+    const { personId, requestId } = await open('restriction');
+    const registryJwt = await ctx.makeJwt({ roles: ['registry-administrator'] });
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' }, registryJwt)).statusCode).toBe(403);
+    const ok = await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' });
+    expect(ok.statusCode, ok.body).toBe(201);
+    const { decisionId, restrictionId } = ok.json<{ decisionId: string; restrictionId: string }>();
+    expect(restrictionId).toBeTruthy();
+    const [row] = await ctx.db.execute(sql`SELECT person_id, restriction_type_code, rights_decision_id, lifted_at FROM processing_restriction WHERE id = ${restrictionId}::uuid`) as unknown as Array<Record<string, unknown>>;
+    expect(row).toMatchObject({ person_id: personId, restriction_type_code: 'processing-paused', rights_decision_id: decisionId, lifted_at: null });
+
+    // Refusing one applies nothing.
+    const other = await open('restriction');
+    const refused = await post(`/rights-requests/${other.requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'restriction-ground-not-met' });
+    expect(refused.json<{ restrictionId: string | null }>().restrictionId).toBeNull();
+  });
+
+  it('a complaint is acknowledged within 30 days and decided upheld or not', async () => {
+    const { requestId } = await open('complaint');
+    const [d] = await ctx.db.execute(sql`
+      SELECT cd.status_code, cd.deadline_type_code, cd.due_at, q.received_at FROM case_deadline cd JOIN individual_rights_request q ON q.id = cd.subject_id
+      WHERE cd.subject_type = 'individual_rights_request' AND cd.subject_id = ${requestId}::uuid`) as unknown as Array<{ status_code: string; deadline_type_code: string; due_at: Date | string; received_at: Date | string }>;
+    expect(d).toMatchObject({ status_code: 'open', deadline_type_code: 'rights-complaint-acknowledgement' });
+    const received = new Date(d!.received_at);
+    const day30 = new Date(Date.UTC(received.getUTCFullYear(), received.getUTCMonth(), received.getUTCDate() + 29)).toISOString().slice(0, 10);
+    expect(new Date(d!.due_at).toISOString().slice(0, 10)).toBe(day30);
+
+    expect((await post(`/rights-requests/${requestId}/clock-pause`, { reasonCode: 'awaiting-identity' })).statusCode).toBe(409);
+    expect((await post(`/rights-requests/${requestId}/extension`, { reasonCode: 'complex', personInformedAt: new Date().toISOString() })).statusCode).toBe(409);
+    const access = await open('access');
+    expect((await post(`/rights-requests/${access.requestId}/acknowledgement`)).statusCode).toBe(409);
+
+    expect((await post(`/rights-requests/${requestId}/acknowledgement`)).statusCode).toBe(204);
+    expect((await post(`/rights-requests/${requestId}/acknowledgement`)).statusCode).toBe(409);
+    const [after] = await ctx.db.execute(sql`SELECT status_code FROM case_deadline WHERE subject_id = ${requestId}::uuid`) as unknown as Array<{ status_code: string }>;
+    expect(after?.status_code).toBe('met');
+
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' })).statusCode).toBe(422);
+    const decided = await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'not-upheld' });
+    expect(decided.statusCode, decided.body).toBe(201);
+    expect(decided.json<{ complaintRoute: { supervisoryAuthority: { telephone: string } } }>().complaintRoute.supervisoryAuthority.telephone).toBe('0303 123 1113');
+  });
+
+  it('deciding a complaint before acknowledging it acknowledges it', async () => {
+    const { requestId } = await open('complaint');
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'upheld' })).statusCode).toBe(201);
+    const detail = (await get(`/rights-requests/${requestId}`)).json<{ acknowledgedAt: string | null }>();
+    expect(detail.acknowledgedAt).toBeTruthy();
+    const [after] = await ctx.db.execute(sql`SELECT status_code FROM case_deadline WHERE subject_id = ${requestId}::uuid`) as unknown as Array<{ status_code: string }>;
+    expect(after?.status_code).toBe('met');
+  });
+});

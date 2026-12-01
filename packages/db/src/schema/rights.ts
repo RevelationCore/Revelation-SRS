@@ -18,7 +18,7 @@ export const individualRightsRequests = pgTable('individual_rights_request', {
   tenantId:               uuid('tenant_id').notNull().references(() => tenants.id),
   businessCaseId:         uuid('business_case_id').notNull(), // FK -> business_case.id (logical)
   personId:               uuid('person_id').notNull().references(() => persons.id),
-  requestTypeCode:        text('request_type_code').notNull(), // access | rectification | erasure | restriction | portability | objection
+  requestTypeCode:        text('request_type_code').notNull(), // access | rectification | erasure | restriction | portability | objection | complaint
   receivedAt:             timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
   statutoryDeadlineDate:  date('statutory_deadline_date').notNull(),
   /** Stop-the-clock and extension (BL-288, migration 0032). */
@@ -28,6 +28,8 @@ export const individualRightsRequests = pgTable('individual_rights_request', {
   extensionMonths:          integer('extension_months').notNull().default(0),
   extensionReasonCode:      text('extension_reason_code'),
   extensionPersonInformedAt: timestamp('extension_person_informed_at', { withTimezone: true }),
+  /** A complaint's acknowledgement, due within 30 days (DPA 2018 s.164A; BL-623, migration 0033). */
+  acknowledgedAt:           timestamp('acknowledged_at', { withTimezone: true }),
 });
 
 export type IndividualRightsRequest    = typeof individualRightsRequests.$inferSelect;
@@ -60,8 +62,12 @@ export const rightsDecisions = pgTable('rights_decision', {
   id:                     uuid('id').primaryKey().defaultRandom(),
   tenantId:               uuid('tenant_id').notNull().references(() => tenants.id),
   individualRightsRequestId: uuid('individual_rights_request_id').notNull().references(() => individualRightsRequests.id),
-  decisionTypeCode:       text('decision_type_code').notNull(), // granted | partially-granted | refused
+  decisionTypeCode:       text('decision_type_code').notNull(), // granted | partially-granted | refused; a complaint: upheld | partially-upheld | not-upheld
   legalBasis:             text('legal_basis'),
+  /** Why it was refused or partly granted (rights-decision-reason; Art. 12(4)); null when granted. BL-623. */
+  decisionReasonCode:     text('decision_reason_code'),
+  /** The DPA 2018 Sch. 2-4 exemptions relied on (rights-exemption-code), when the reason is exemption-applies. */
+  exemptionCodes:         text('exemption_codes').array().notNull().default([]),
   decidedBy:              text('decided_by').notNull(),
   decidedAt:              timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
 });

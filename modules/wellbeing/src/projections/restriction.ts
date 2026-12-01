@@ -1,5 +1,5 @@
 import { restrictionEffect, type DomainEventEnvelope, type OutcomeFamily, type PrivacyRestrictionChangedV1Payload, type RestrictionEffect } from '@revelation-srs/domain';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { WellbeingTx } from '../db/client.js';
 import { personRestriction } from '../db/schema/person-restriction.js';
@@ -32,4 +32,19 @@ export async function outcomeRestriction(tx: WellbeingTx, tenantId: string, pers
     .from(personRestriction)
     .where(and(eq(personRestriction.tenantId, tenantId), eq(personRestriction.personId, personId), eq(personRestriction.state, 'applied')));
   return restrictionEffect(rows, family);
+}
+
+/**
+ * Of these people, those whose processing is paused here (ADR-040 4.7,
+ * BL-626): a processing-paused restriction holds the retention closure of
+ * their cases. Releases are ignored: a rules:<family> release is for rule
+ * runs, and closure is not one.
+ */
+export async function processingPausedPersons(tx: WellbeingTx, tenantId: string, personIds: readonly string[]): Promise<Set<string>> {
+  if (personIds.length === 0) return new Set();
+  const rows = await tx.selectDistinct({ personId: personRestriction.personId }).from(personRestriction).where(and(
+    eq(personRestriction.tenantId, tenantId), eq(personRestriction.state, 'applied'),
+    eq(personRestriction.restrictionTypeCode, 'processing-paused'), inArray(personRestriction.personId, [...personIds]),
+  ));
+  return new Set(rows.map((r) => r.personId));
 }

@@ -16,7 +16,7 @@ import {
   type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type PrivacyRestrictionChangedV1Payload } from '@revelation-srs/domain';
+import { ConflictError, EVENT_TYPES, ForbiddenError, NotFoundError, ValidationError, type PrivacyRestrictionChangedV1Payload } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
@@ -70,8 +70,89 @@ export function statutoryResponseDate(receivedAt: Date, extensionMonths: number,
 }
 
 const RIGHTS_DEADLINE_TYPE = 'rights-request-response';
+const COMPLAINT_DEADLINE_TYPE = 'rights-complaint-acknowledgement';
 const RIGHTS_SUBJECT = 'individual_rights_request';
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type RightsRequestTypeCode = 'access' | 'rectification' | 'erasure' | 'restriction' | 'portability' | 'objection' | 'complaint';
+export type RightsDecisionTypeCode = 'granted' | 'partially-granted' | 'refused' | 'upheld' | 'partially-upheld' | 'not-upheld';
+
+export interface RightsRequestProcess {
+  /** The business process the request's case runs under. */
+  processId: string;
+  /** What UK GDPR or the DPA 2018 gives the person. */
+  article: string;
+  /** What the DPO must do once it is granted (or the complaint decided). */
+  onDecision: string;
+}
+
+/**
+ * Each request type's process (BL-623; pre-review BP-08 R08-5): access and
+ * portability are fulfilled under BP-08-003; rectification, erasure,
+ * restriction and objection are assessed under BP-08-004; a data-protection
+ * complaint (DPA 2018 s.164A) is handled with the access requests it is
+ * usually about, under BP-08-003.
+ */
+export const RIGHTS_REQUEST_PROCESS: Record<RightsRequestTypeCode, RightsRequestProcess> = {
+  access:        { processId: 'BP-08-003', article: 'UK GDPR Art. 15', onDecision: 'Send the person a copy of their data, with the Art. 15(1) information, leaving out what an exemption covers.' },
+  portability:   { processId: 'BP-08-003', article: 'UK GDPR Art. 20', onDecision: 'Give the person the data they provided in a structured, machine-readable form, or send it to the controller they name.' },
+  rectification: { processId: 'BP-08-004', article: 'UK GDPR Art. 16', onDecision: 'Correct the data through a data-correction case (BP-08-002), and tell each recipient of it (Art. 19).' },
+  erasure:       { processId: 'BP-08-004', article: 'UK GDPR Art. 17', onDecision: 'Erase the data at each source through its retention assignment and disposition (BP-08-005), and tell each recipient of it (Art. 19).' },
+  restriction:   { processId: 'BP-08-004', article: 'UK GDPR Art. 18', onDecision: 'A granted request applies a processing-paused restriction; release flows only on an Art. 18(2) ground, and tell the person before it is lifted (Art. 18(3)).' },
+  objection:     { processId: 'BP-08-004', article: 'UK GDPR Art. 21', onDecision: 'Stop the processing objected to: a no-marketing restriction for direct marketing (Art. 21(3)), otherwise a processing-paused restriction or the change at its source.' },
+  complaint:     { processId: 'BP-08-003', article: 'DPA 2018 s.164A',  onDecision: 'Tell the person the outcome without undue delay, with their right to complain to the ICO.' },
+};
+
+const COMPLAINT_DECISIONS: readonly RightsDecisionTypeCode[] = ['upheld', 'partially-upheld', 'not-upheld'];
+const RIGHTS_DECISIONS: readonly RightsDecisionTypeCode[] = ['granted', 'partially-granted', 'refused'];
+const DECISIONS_WITH_REASON: readonly RightsDecisionTypeCode[] = ['refused', 'partially-granted'];
+
+/**
+ * The person's routes to complain, given with every decision (Art. 12(4) for
+ * a refusal; DPA 2018 s.164A for the controller's own complaints route).
+ */
+export const COMPLAINT_ROUTE = {
+  controller: 'You can complain to us about how we handled your request: contact our data protection officer, who will acknowledge your complaint within 30 days (Data Protection Act 2018 s.164A).',
+  supervisoryAuthority: {
+    name:      "Information Commissioner's Office",
+    url:       'https://ico.org.uk/make-a-complaint/',
+    telephone: '0303 123 1113',
+  },
+  judicialRemedy: 'You can also apply to a court to enforce your rights (Data Protection Act 2018 s.167).',
+} as const;
+
+export type ComplaintRoute = typeof COMPLAINT_ROUTE;
+
+function deadlineTypeFor(requestTypeCode: string): string {
+  return requestTypeCode === 'complaint' ? COMPLAINT_DEADLINE_TYPE : RIGHTS_DEADLINE_TYPE;
+}
+
+function toDto(row: typeof individualRightsRequests.$inferSelect, bc: { statusCode: string; ownerId: string; processId: string }, decided: boolean): IndividualRightsRequestDto {
+  return {
+    individualRightsRequestId: row.id,
+    personId:                  row.personId,
+    requestTypeCode:           row.requestTypeCode,
+    statusCode:                bc.statusCode,
+    ownerId:                   bc.ownerId,
+    receivedAt:                row.receivedAt,
+    statutoryDeadlineDate:     row.statutoryDeadlineDate,
+    processId:                 bc.processId,
+    clockPausedAt:             row.clockPausedAt,
+    clockPauseReasonCode:      row.clockPauseReasonCode,
+    pausedDays:                row.pausedDays,
+    extensionMonths:           row.extensionMonths,
+    extensionReasonCode:       row.extensionReasonCode,
+    extensionPersonInformedAt: row.extensionPersonInformedAt,
+    acknowledgedAt:            row.acknowledgedAt,
+    decided,
+  };
+}
+
+function processFor(requestTypeCode: string): RightsRequestProcess {
+  const process = RIGHTS_REQUEST_PROCESS[requestTypeCode as RightsRequestTypeCode];
+  if (!process) throw new ValidationError(`'${requestTypeCode}' is not a rights-request type`, [{ field: 'requestTypeCode', message: 'Not a request type' }]);
+  return process;
+}
 
 export interface RecordSearchInput {
   searchedSystem: string;
@@ -79,8 +160,35 @@ export interface RecordSearchInput {
 }
 
 export interface DecideRightsRequestInput {
-  decisionTypeCode: 'granted' | 'partially-granted' | 'refused';
-  legalBasis?:       string;
+  decisionTypeCode:    RightsDecisionTypeCode;
+  legalBasis?:         string;
+  /** rights-decision-reason, valid for the request type: required when refused or partly granted, otherwise absent. */
+  decisionReasonCode?: string;
+  /** rights-exemption-code: required, and only allowed, when the reason is exemption-applies. */
+  exemptionCodes?:     string[];
+}
+
+export interface RightsDecisionResult {
+  decisionId:     string;
+  /** The processing-paused restriction a granted restriction request applied. */
+  restrictionId:  string | null;
+  complaintRoute: ComplaintRoute;
+}
+
+export interface RightsDecisionDto {
+  decisionId:         string;
+  decisionTypeCode:   string;
+  decisionReasonCode: string | null;
+  exemptionCodes:     string[];
+  legalBasis:         string | null;
+  decidedBy:          string;
+  decidedAt:          Date;
+}
+
+export interface RightsRequestDetailDto extends IndividualRightsRequestDto {
+  process:        RightsRequestProcess;
+  decision:       RightsDecisionDto | null;
+  complaintRoute: ComplaintRoute;
 }
 
 export interface IndividualRightsRequestDto {
@@ -90,7 +198,17 @@ export interface IndividualRightsRequestDto {
   statusCode:                string;
   ownerId:                   string;
   receivedAt:                Date;
+  /** For a complaint, the date it must be acknowledged by. */
   statutoryDeadlineDate:     string;
+  processId:                 string;
+  clockPausedAt:             Date | null;
+  clockPauseReasonCode:      string | null;
+  pausedDays:                number;
+  extensionMonths:           number;
+  extensionReasonCode:       string | null;
+  extensionPersonInformedAt: Date | null;
+  acknowledgedAt:            Date | null;
+  decided:                   boolean;
 }
 
 export interface RetentionScheduleDto {
@@ -172,15 +290,15 @@ export class RightsRequestService {
     return addWorkingDaysFor(this.db, tenantId, new Date(date.getTime() - DAY_MS), 1, 'statutory');
   }
 
-  async #setDeadline(tx: TenantScopedDb, tenantId: string, request: { id: string; businessCaseId: string }, due: Date, actorId: string): Promise<void> {
+  async #setDeadline(tx: TenantScopedDb, tenantId: string, request: { id: string; businessCaseId: string; requestTypeCode: string }, due: Date, actorId: string): Promise<void> {
     await this.#deadlines?.set(tx, {
-      tenantId, subjectType: RIGHTS_SUBJECT, subjectId: request.id, businessCaseId: request.businessCaseId, processId: 'BP-08-003',
-      deadlineTypeCode: RIGHTS_DEADLINE_TYPE, dueAt: new Date(due.getTime() + DAY_MS - 1000), ownerRoleCode: 'dpo', actorId,
+      tenantId, subjectType: RIGHTS_SUBJECT, subjectId: request.id, businessCaseId: request.businessCaseId, processId: processFor(request.requestTypeCode).processId,
+      deadlineTypeCode: deadlineTypeFor(request.requestTypeCode), dueAt: new Date(due.getTime() + DAY_MS - 1000), ownerRoleCode: 'dpo', actorId,
     });
   }
 
-  async #closeDeadline(tx: TenantScopedDb, tenantId: string, requestId: string, statusCode: 'met' | 'cancelled', actorId: string): Promise<void> {
-    const open = await this.#deadlines?.findOpen(tx, tenantId, RIGHTS_SUBJECT, requestId, RIGHTS_DEADLINE_TYPE);
+  async #closeDeadline(tx: TenantScopedDb, tenantId: string, request: { id: string; requestTypeCode: string }, statusCode: 'met' | 'cancelled', actorId: string): Promise<void> {
+    const open = await this.#deadlines?.findOpen(tx, tenantId, RIGHTS_SUBJECT, request.id, deadlineTypeFor(request.requestTypeCode));
     if (open) await this.#deadlines!.close(tx, tenantId, open.id, statusCode, actorId);
   }
 
@@ -208,10 +326,11 @@ export class RightsRequestService {
     }
     await withTenantContext(this.db, tenantId, async (tx) => {
       const r = await this.#request(tx, tenantId, requestId);
+      if (r.requestTypeCode === 'complaint') throw new ConflictError('A complaint\'s acknowledgement clock cannot be stopped (DPA 2018 s.164A)');
       if (r.clockPausedAt) throw new ConflictError('The clock is already stopped');
       if (await this.#decided(tx, requestId)) throw new ConflictError('The request has been decided');
       await tx.update(individualRightsRequests).set({ clockPausedAt: clockNow(), clockPauseReasonCode: reasonCode }).where(eq(individualRightsRequests.id, r.id));
-      await this.#closeDeadline(tx, tenantId, requestId, 'cancelled', actorId);
+      await this.#closeDeadline(tx, tenantId, r, 'cancelled', actorId);
     });
   }
 
@@ -228,7 +347,7 @@ export class RightsRequestService {
       if (!current.clockPausedAt) throw new ConflictError('The clock is not stopped');
       await tx.update(individualRightsRequests).set({ clockPausedAt: null, clockPauseReasonCode: null, pausedDays, statutoryDeadlineDate: iso })
         .where(eq(individualRightsRequests.id, current.id));
-      await this.#setDeadline(tx, tenantId, { id: current.id, businessCaseId: current.businessCaseId }, due, actorId);
+      await this.#setDeadline(tx, tenantId, current, due, actorId);
     });
     return { statutoryDeadlineDate: iso };
   }
@@ -242,6 +361,8 @@ export class RightsRequestService {
       throw new ValidationError(`'${input.reasonCode}' is not a rights-request-extension-reason`, [{ field: 'reasonCode', message: 'Not in the value set' }]);
     }
     const r = await withTenantContext(this.db, tenantId, (tx) => this.#request(tx, tenantId, requestId));
+    if (r.requestTypeCode === 'complaint') throw new ConflictError('A complaint cannot be extended (DPA 2018 s.164A)');
+    if (await withTenantContext(this.db, tenantId, (tx) => this.#decided(tx, requestId))) throw new ConflictError('The request has been decided');
     if (r.extensionMonths > 0) throw new ConflictError('The request has already been extended');
     if (r.clockPausedAt) throw new ConflictError('Restart the clock before extending');
     const firstMonth = await this.#dueDate(tenantId, r.receivedAt, 0, r.pausedDays);
@@ -264,17 +385,22 @@ export class RightsRequestService {
   }
 
   async openRequest(tenantId: string, input: OpenRightsRequestInput, actorId: string): Promise<string> {
+    const process = processFor(input.requestTypeCode);
     const businessCaseId = await this.businessCases.openCase(tenantId, {
       subjectType: 'person',
       subjectId:   input.personId,
-      processId:   'BP-08-003',
+      processId:   process.processId,
       statusCode:  'open',
       ownerId:     input.ownerId,
     }, actorId);
 
     const id = randomUUID();
     const receivedAt = clockNow();
-    const due = await this.#dueDate(tenantId, receivedAt, 0, 0);
+    // A complaint is acknowledged within 30 days beginning with the day it was
+    // received (s.164A(3)): day 30, not rolled on.
+    const due = input.requestTypeCode === 'complaint'
+      ? new Date(Date.UTC(receivedAt.getUTCFullYear(), receivedAt.getUTCMonth(), receivedAt.getUTCDate() + 29))
+      : await this.#dueDate(tenantId, receivedAt, 0, 0);
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(individualRightsRequests).values({
         id,
@@ -285,9 +411,20 @@ export class RightsRequestService {
         receivedAt,
         statutoryDeadlineDate: due.toISOString().slice(0, 10),
       });
-      await this.#setDeadline(tx, tenantId, { id, businessCaseId }, due, actorId);
+      await this.#setDeadline(tx, tenantId, { id, businessCaseId, requestTypeCode: input.requestTypeCode }, due, actorId);
     });
     return id;
+  }
+
+  /** Acknowledges a data-protection complaint (s.164A(3)): its deadline is met. */
+  async acknowledge(tenantId: string, requestId: string, actorId: string): Promise<void> {
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      const r = await this.#request(tx, tenantId, requestId);
+      if (r.requestTypeCode !== 'complaint') throw new ConflictError('Only a complaint is acknowledged');
+      if (r.acknowledgedAt) throw new ConflictError('The complaint has already been acknowledged');
+      await tx.update(individualRightsRequests).set({ acknowledgedAt: clockNow() }).where(eq(individualRightsRequests.id, r.id));
+      await this.#closeDeadline(tx, tenantId, r, 'met', actorId);
+    });
   }
 
   async addScope(tenantId: string, requestId: string, scopeEntityType: string, scopeDescription?: string): Promise<string> {
@@ -319,22 +456,112 @@ export class RightsRequestService {
     return id;
   }
 
-  async decide(tenantId: string, requestId: string, input: DecideRightsRequestInput, decidedBy: string): Promise<string> {
+  /**
+   * Checks a decision against its request's type (BL-623): a complaint is
+   * upheld, partly upheld or not upheld; any other request is granted, partly
+   * granted or refused, and a refusal or partial grant gives a reason valid
+   * for the type (Art. 12(4)), with the exemptions relied on when the reason
+   * is an exemption.
+   */
+  async #checkDecision(tenantId: string, requestTypeCode: string, input: DecideRightsRequestInput): Promise<{ reason: string | null; exemptions: string[] }> {
+    const allowed = requestTypeCode === 'complaint' ? COMPLAINT_DECISIONS : RIGHTS_DECISIONS;
+    if (!allowed.includes(input.decisionTypeCode)) {
+      throw new ValidationError(`A ${requestTypeCode} request is decided ${allowed.join(', ')}`, [{ field: 'decisionTypeCode', message: 'Not a decision for this request type' }]);
+    }
+    const reason = input.decisionReasonCode ?? null;
+    const exemptions = [...new Set(input.exemptionCodes ?? [])];
+    if (!DECISIONS_WITH_REASON.includes(input.decisionTypeCode)) {
+      if (reason || exemptions.length > 0) throw new ValidationError('Only a refusal or partial grant gives a reason or exemptions', [{ field: 'decisionReasonCode', message: 'Not allowed for this decision' }]);
+      return { reason: null, exemptions: [] };
+    }
+    if (!reason) throw new ValidationError('A refusal or partial grant must give its reason (Art. 12(4))', [{ field: 'decisionReasonCode', message: 'Required' }]);
+    if (this.#valueSets) {
+      const set = await this.#valueSets.getValueSet('rights-decision-reason', tenantId, { include: 'active' });
+      const member = set?.members.find((m) => m.code === reason);
+      if (!member) throw new ValidationError(`'${reason}' is not a rights-decision-reason`, [{ field: 'decisionReasonCode', message: 'Not in the value set' }]);
+      const types = (member.sourceMetadata?.['requestTypes'] as string[] | undefined) ?? [];
+      if (!types.includes(requestTypeCode)) throw new ValidationError(`'${reason}' is not a reason to refuse a ${requestTypeCode} request`, [{ field: 'decisionReasonCode', message: 'Not a reason for this request type' }]);
+    }
+    if (reason === 'exemption-applies') {
+      if (exemptions.length === 0) throw new ValidationError('Name the DPA 2018 exemptions relied on', [{ field: 'exemptionCodes', message: 'Required when an exemption applies' }]);
+      for (const code of exemptions) {
+        if (await this.#valueSets?.validateFieldValue('rights_decision', 'exemption_codes', code, tenantId) === false) {
+          throw new ValidationError(`'${code}' is not a rights-exemption-code`, [{ field: 'exemptionCodes', message: 'Not in the value set' }]);
+        }
+      }
+    } else if (exemptions.length > 0) {
+      throw new ValidationError('Exemptions are given only when the reason is exemption-applies', [{ field: 'exemptionCodes', message: 'Not allowed for this reason' }]);
+    }
+    return { reason, exemptions };
+  }
+
+  /**
+   * Decides the request, once. The decision meets its statutory deadline; a
+   * complaint decided before it was acknowledged is acknowledged by it. A
+   * granted restriction request applies a processing-paused restriction in
+   * the same transaction (Art. 18; BL-623).
+   */
+  async decide(tenantId: string, requestId: string, input: DecideRightsRequestInput, decidedBy: string, options: { mayApplyRestriction?: boolean } = {}): Promise<RightsDecisionResult> {
     const id = randomUUID();
+    const pre = await withTenantContext(this.db, tenantId, (tx) => this.#request(tx, tenantId, requestId));
+    const { reason, exemptions } = await this.#checkDecision(tenantId, pre.requestTypeCode, input);
+    if (pre.requestTypeCode === 'restriction' && input.decisionTypeCode === 'granted' && options.mayApplyRestriction === false) {
+      throw new ForbiddenError('Granting a restriction request applies a restriction: only the data protection team may grant it');
+    }
+    let restrictionId: string | null = null;
+    let eventId: string | null = null;
     await withTenantContext(this.db, tenantId, async (tx) => {
+      const r = await this.#request(tx, tenantId, requestId);
+      if (await this.#decided(tx, requestId)) throw new ConflictError('The request has already been decided');
       await tx.insert(rightsDecisions).values({
         id,
         tenantId:                  tenantId as Uuid,
         individualRightsRequestId: requestId as Uuid,
         decisionTypeCode:          input.decisionTypeCode,
         legalBasis:                input.legalBasis ?? null,
+        decisionReasonCode:        reason,
+        exemptionCodes:            exemptions,
         decidedBy,
         decidedAt:                 clockNow(),
       });
+      if (r.requestTypeCode === 'complaint' && !r.acknowledgedAt) {
+        await tx.update(individualRightsRequests).set({ acknowledgedAt: clockNow() }).where(eq(individualRightsRequests.id, r.id));
+      }
       // The decision answers the request: its statutory deadline is met (BL-583).
-      await this.#closeDeadline(tx, tenantId, requestId, 'met', decidedBy);
+      await this.#closeDeadline(tx, tenantId, r, 'met', decidedBy);
+      if (r.requestTypeCode === 'restriction' && input.decisionTypeCode === 'granted') {
+        ({ id: restrictionId, eventId } = await this.#applyIn(tx, tenantId, r.personId, 'processing-paused', decidedBy, id));
+      }
     });
-    return id;
+    if (restrictionId) {
+      await this.#publish(tenantId, eventId);
+      await this.#dispatch(tenantId);
+    }
+    return { decisionId: id, restrictionId, complaintRoute: COMPLAINT_ROUTE };
+  }
+
+  /** One request with its clock, process, decision and the complaint route (BL-623). */
+  async getRequest(tenantId: string, requestId: string): Promise<RightsRequestDetailDto> {
+    const { row, d } = await withTenantContext(this.db, tenantId, async (tx) => {
+      const [row] = await tx.select().from(individualRightsRequests).where(and(
+        eq(individualRightsRequests.id, requestId as Uuid), eq(individualRightsRequests.tenantId, tenantId as Uuid),
+      )).limit(1);
+      if (!row) throw new NotFoundError('IndividualRightsRequest', requestId);
+      const [d] = await tx.select().from(rightsDecisions).where(eq(rightsDecisions.individualRightsRequestId, row.id)).limit(1);
+      return { row, d };
+    });
+    const bc = await this.businessCases.getCurrentCase(row.businessCaseId, tenantId);
+    {
+      return {
+        ...toDto(row, bc ?? { statusCode: 'open', ownerId: '', processId: processFor(row.requestTypeCode).processId }, Boolean(d)),
+        process: processFor(row.requestTypeCode),
+        decision: d ? {
+          decisionId: d.id, decisionTypeCode: d.decisionTypeCode, decisionReasonCode: d.decisionReasonCode, exemptionCodes: d.exemptionCodes,
+          legalBasis: d.legalBasis, decidedBy: d.decidedBy, decidedAt: d.decidedAt,
+        } : null,
+        complaintRoute: COMPLAINT_ROUTE,
+      };
+    }
   }
 
   #notices: RestrictionNotices | null = null;
@@ -344,24 +571,26 @@ export class RightsRequestService {
     this.#notices = notices;
   }
 
-  async applyRestriction(tenantId: string, personId: string, restrictionTypeCode: string, appliedBy: string, rightsDecisionId?: string): Promise<string> {
+  /** Applies a restriction in the caller's transaction; returns the event to publish after the commit. */
+  async #applyIn(tx: TenantScopedDb, tenantId: string, personId: string, restrictionTypeCode: string, appliedBy: string, rightsDecisionId?: string): Promise<{ id: string; eventId: string | null }> {
     const id = randomUUID();
-    let eventId: string | null = null;
-    await withTenantContext(this.db, tenantId, async (tx) => {
-      await tx.insert(processingRestrictions).values({
-        id,
-        tenantId:            tenantId as Uuid,
-        personId:            personId as Uuid,
-        rightsDecisionId:    rightsDecisionId ? (rightsDecisionId as Uuid) : null,
-        restrictionTypeCode,
-        appliedBy,
-        appliedAt:           clockNow(),
-        liftedAt:            null,
-      });
-      await this.#enforce(tx, tenantId, personId);
-      await this.#notices?.applied(tx, tenantId, id, personId);
-      eventId = await this.#restrictionChanged(tx, tenantId, id);
+    await tx.insert(processingRestrictions).values({
+      id,
+      tenantId:            tenantId as Uuid,
+      personId:            personId as Uuid,
+      rightsDecisionId:    rightsDecisionId ? (rightsDecisionId as Uuid) : null,
+      restrictionTypeCode,
+      appliedBy,
+      appliedAt:           clockNow(),
+      liftedAt:            null,
     });
+    await this.#enforce(tx, tenantId, personId);
+    await this.#notices?.applied(tx, tenantId, id, personId);
+    return { id, eventId: await this.#restrictionChanged(tx, tenantId, id) };
+  }
+
+  async applyRestriction(tenantId: string, personId: string, restrictionTypeCode: string, appliedBy: string, rightsDecisionId?: string): Promise<string> {
+    const { id, eventId } = await withTenantContext(this.db, tenantId, (tx) => this.#applyIn(tx, tenantId, personId, restrictionTypeCode, appliedBy, rightsDecisionId));
     await this.#publish(tenantId, eventId);
     // Connected notices go now; the reconcile loop sends any it cannot.
     await this.#dispatch(tenantId);
@@ -540,31 +769,27 @@ export class RightsRequestService {
 
   /** Lists individual rights requests, optionally filtered by business-case status. */
   async listRequests(tenantId: string, statusCode?: string): Promise<IndividualRightsRequestDto[]> {
-    const businessCaseRows = await this.businessCases.listCasesByProcess(tenantId, 'BP-08-003', statusCode);
+    const processIds = [...new Set(Object.values(RIGHTS_REQUEST_PROCESS).map((p) => p.processId))];
+    const businessCaseRows = (await Promise.all(processIds.map((p) => this.businessCases.listCasesByProcess(tenantId, p, statusCode)))).flat();
     if (businessCaseRows.length === 0) return [];
 
-    const requestRows = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx.select().from(individualRightsRequests).where(and(
+    const { requestRows, decidedIds } = await withTenantContext(this.db, tenantId, async (tx) => {
+      const requestRows = await tx.select().from(individualRightsRequests).where(and(
         eq(individualRightsRequests.tenantId, tenantId as Uuid),
         inArray(individualRightsRequests.businessCaseId, businessCaseRows.map((r) => r.caseId as Uuid)),
-      )),
-    );
+      ));
+      const decided = requestRows.length === 0 ? [] : await tx.select({ requestId: rightsDecisions.individualRightsRequestId }).from(rightsDecisions)
+        .where(inArray(rightsDecisions.individualRightsRequestId, requestRows.map((r) => r.id)));
+      return { requestRows, decidedIds: new Set(decided.map((d) => d.requestId)) };
+    });
     const businessCaseById = new Map(businessCaseRows.map((r) => [r.caseId, r]));
     return requestRows
       .map((row) => {
         const bc = businessCaseById.get(row.businessCaseId);
-        if (!bc) return null;
-        return {
-          individualRightsRequestId: row.id,
-          personId:                  row.personId,
-          requestTypeCode:           row.requestTypeCode,
-          statusCode:                bc.statusCode,
-          ownerId:                   bc.ownerId,
-          receivedAt:                row.receivedAt,
-          statutoryDeadlineDate:     row.statutoryDeadlineDate,
-        };
+        return bc ? toDto(row, bc, decidedIds.has(row.id)) : null;
       })
-      .filter((r): r is IndividualRightsRequestDto => r !== null);
+      .filter((r): r is IndividualRightsRequestDto => r !== null)
+      .sort((a, b) => a.statutoryDeadlineDate.localeCompare(b.statutoryDeadlineDate));
   }
 
   /** Lists configured retention schedules (reference data, not per-request). */
