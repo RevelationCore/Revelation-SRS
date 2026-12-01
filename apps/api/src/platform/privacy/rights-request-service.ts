@@ -19,6 +19,9 @@ import {
 import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type PrivacyRestrictionChangedV1Payload } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
+import { addWorkingDaysFor } from '../calendar/working-days.js';
+import type { ValueSetService } from '../value-sets/service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
 
@@ -46,9 +49,29 @@ type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 export interface OpenRightsRequestInput {
   personId:              string;
   requestTypeCode:       string;
-  statutoryDeadlineDate: string; // ISO date
+  /** Ignored: the service computes the statutory date (BL-288). Kept so older callers still validate. */
+  statutoryDeadlineDate?: string;
   ownerId:               string;
 }
+
+/**
+ * The statutory response date (UK GDPR Art. 12(3); ICO guidance): the same
+ * date in the month after receipt, or that month's last day when it has no
+ * such date, plus any extension months, plus the days the clock was stopped.
+ * The caller rolls it on to the next working day.
+ */
+export function statutoryResponseDate(receivedAt: Date, extensionMonths: number, pausedDays: number): Date {
+  const year = receivedAt.getUTCFullYear();
+  const month = receivedAt.getUTCMonth() + 1 + extensionMonths;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const due = new Date(Date.UTC(year, month, Math.min(receivedAt.getUTCDate(), lastDay)));
+  due.setUTCDate(due.getUTCDate() + pausedDays);
+  return due;
+}
+
+const RIGHTS_DEADLINE_TYPE = 'rights-request-response';
+const RIGHTS_SUBJECT = 'individual_rights_request';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface RecordSearchInput {
   searchedSystem: string;
@@ -134,6 +157,112 @@ export class RightsRequestService {
     for (const e of this.enforcement) await e.dispatchTenant(tenantId);
   }
 
+  #deadlines: CaseDeadlineService | null = null;
+  #valueSets: ValueSetService | null = null;
+
+  /** The DPO's statutory deadline for each request, swept (ADR-039, BL-583), and the reason codes' value sets. */
+  useCaseDeadlines(deadlines: CaseDeadlineService, valueSets: ValueSetService): void {
+    this.#deadlines = deadlines;
+    this.#valueSets = valueSets;
+  }
+
+  /** The statutory date, on the next working day (statutory calendar). */
+  async #dueDate(tenantId: string, receivedAt: Date, extensionMonths: number, pausedDays: number): Promise<Date> {
+    const date = statutoryResponseDate(receivedAt, extensionMonths, pausedDays);
+    return addWorkingDaysFor(this.db, tenantId, new Date(date.getTime() - DAY_MS), 1, 'statutory');
+  }
+
+  async #setDeadline(tx: TenantScopedDb, tenantId: string, request: { id: string; businessCaseId: string }, due: Date, actorId: string): Promise<void> {
+    await this.#deadlines?.set(tx, {
+      tenantId, subjectType: RIGHTS_SUBJECT, subjectId: request.id, businessCaseId: request.businessCaseId, processId: 'BP-08-003',
+      deadlineTypeCode: RIGHTS_DEADLINE_TYPE, dueAt: new Date(due.getTime() + DAY_MS - 1000), ownerRoleCode: 'dpo', actorId,
+    });
+  }
+
+  async #closeDeadline(tx: TenantScopedDb, tenantId: string, requestId: string, statusCode: 'met' | 'cancelled', actorId: string): Promise<void> {
+    const open = await this.#deadlines?.findOpen(tx, tenantId, RIGHTS_SUBJECT, requestId, RIGHTS_DEADLINE_TYPE);
+    if (open) await this.#deadlines!.close(tx, tenantId, open.id, statusCode, actorId);
+  }
+
+  async #request(tx: TenantScopedDb, tenantId: string, requestId: string) {
+    const [row] = await tx.select().from(individualRightsRequests).where(and(
+      eq(individualRightsRequests.id, requestId as Uuid), eq(individualRightsRequests.tenantId, tenantId as Uuid),
+    )).limit(1).for('update');
+    if (!row) throw new NotFoundError('IndividualRightsRequest', requestId);
+    return row;
+  }
+
+  async #decided(tx: TenantScopedDb, requestId: string): Promise<boolean> {
+    const [d] = await tx.select({ id: rightsDecisions.id }).from(rightsDecisions).where(eq(rightsDecisions.individualRightsRequestId, requestId as Uuid)).limit(1);
+    return Boolean(d);
+  }
+
+  /**
+   * Stops the clock while the DPO waits for proof of identity or for a large
+   * request to be clarified (ICO guidance). The deadline is set aside until
+   * the clock restarts.
+   */
+  async pauseClock(tenantId: string, requestId: string, reasonCode: string, actorId: string): Promise<void> {
+    if (await this.#valueSets?.validateFieldValue('individual_rights_request', 'clock_pause_reason_code', reasonCode, tenantId) === false) {
+      throw new ValidationError(`'${reasonCode}' is not a rights-request-clock-pause-reason`, [{ field: 'reasonCode', message: 'Not in the value set' }]);
+    }
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      const r = await this.#request(tx, tenantId, requestId);
+      if (r.clockPausedAt) throw new ConflictError('The clock is already stopped');
+      if (await this.#decided(tx, requestId)) throw new ConflictError('The request has been decided');
+      await tx.update(individualRightsRequests).set({ clockPausedAt: clockNow(), clockPauseReasonCode: reasonCode }).where(eq(individualRightsRequests.id, r.id));
+      await this.#closeDeadline(tx, tenantId, requestId, 'cancelled', actorId);
+    });
+  }
+
+  /** Restarts the clock: the days it was stopped are added to the deadline. */
+  async resumeClock(tenantId: string, requestId: string, actorId: string): Promise<{ statutoryDeadlineDate: string }> {
+    const now = clockNow();
+    const r = await withTenantContext(this.db, tenantId, (tx) => this.#request(tx, tenantId, requestId));
+    if (!r.clockPausedAt) throw new ConflictError('The clock is not stopped');
+    const pausedDays = r.pausedDays + Math.ceil((now.getTime() - r.clockPausedAt.getTime()) / DAY_MS);
+    const due = await this.#dueDate(tenantId, r.receivedAt, r.extensionMonths, pausedDays);
+    const iso = due.toISOString().slice(0, 10);
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      const current = await this.#request(tx, tenantId, requestId);
+      if (!current.clockPausedAt) throw new ConflictError('The clock is not stopped');
+      await tx.update(individualRightsRequests).set({ clockPausedAt: null, clockPauseReasonCode: null, pausedDays, statutoryDeadlineDate: iso })
+        .where(eq(individualRightsRequests.id, current.id));
+      await this.#setDeadline(tx, tenantId, { id: current.id, businessCaseId: current.businessCaseId }, due, actorId);
+    });
+    return { statutoryDeadlineDate: iso };
+  }
+
+  /**
+   * Extends a complex or numerous request by two months (Art. 12(3)). The
+   * person must have been told within the first month; once only.
+   */
+  async extend(tenantId: string, requestId: string, input: { reasonCode: string; personInformedAt: Date }, actorId: string): Promise<{ statutoryDeadlineDate: string }> {
+    if (await this.#valueSets?.validateFieldValue('individual_rights_request', 'extension_reason_code', input.reasonCode, tenantId) === false) {
+      throw new ValidationError(`'${input.reasonCode}' is not a rights-request-extension-reason`, [{ field: 'reasonCode', message: 'Not in the value set' }]);
+    }
+    const r = await withTenantContext(this.db, tenantId, (tx) => this.#request(tx, tenantId, requestId));
+    if (r.extensionMonths > 0) throw new ConflictError('The request has already been extended');
+    if (r.clockPausedAt) throw new ConflictError('Restart the clock before extending');
+    const firstMonth = await this.#dueDate(tenantId, r.receivedAt, 0, r.pausedDays);
+    if (input.personInformedAt > clockNow()) throw new ValidationError('personInformedAt is in the future');
+    if (input.personInformedAt.getTime() > firstMonth.getTime() + DAY_MS) {
+      throw new ValidationError('The person must be told of an extension within the first month (Art. 12(3))', [{ field: 'personInformedAt', message: 'After the first month' }]);
+    }
+    const due = await this.#dueDate(tenantId, r.receivedAt, 2, r.pausedDays);
+    const iso = due.toISOString().slice(0, 10);
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      const current = await this.#request(tx, tenantId, requestId);
+      if (current.extensionMonths > 0) throw new ConflictError('The request has already been extended');
+      await tx.update(individualRightsRequests).set({
+        extensionMonths: 2, extensionReasonCode: input.reasonCode, extensionPersonInformedAt: input.personInformedAt, statutoryDeadlineDate: iso,
+      }).where(eq(individualRightsRequests.id, current.id));
+      const open = await this.#deadlines?.findOpen(tx, tenantId, RIGHTS_SUBJECT, requestId, RIGHTS_DEADLINE_TYPE);
+      if (open) await this.#deadlines!.move(tx, tenantId, open.id, new Date(due.getTime() + DAY_MS - 1000), actorId);
+    });
+    return { statutoryDeadlineDate: iso };
+  }
+
   async openRequest(tenantId: string, input: OpenRightsRequestInput, actorId: string): Promise<string> {
     const businessCaseId = await this.businessCases.openCase(tenantId, {
       subjectType: 'person',
@@ -144,6 +273,8 @@ export class RightsRequestService {
     }, actorId);
 
     const id = randomUUID();
+    const receivedAt = clockNow();
+    const due = await this.#dueDate(tenantId, receivedAt, 0, 0);
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(individualRightsRequests).values({
         id,
@@ -151,9 +282,10 @@ export class RightsRequestService {
         businessCaseId:        businessCaseId as Uuid,
         personId:              input.personId as Uuid,
         requestTypeCode:       input.requestTypeCode,
-        receivedAt:            clockNow(),
-        statutoryDeadlineDate: input.statutoryDeadlineDate,
+        receivedAt,
+        statutoryDeadlineDate: due.toISOString().slice(0, 10),
       });
+      await this.#setDeadline(tx, tenantId, { id, businessCaseId }, due, actorId);
     });
     return id;
   }
@@ -199,6 +331,8 @@ export class RightsRequestService {
         decidedBy,
         decidedAt:                 clockNow(),
       });
+      // The decision answers the request: its statutory deadline is met (BL-583).
+      await this.#closeDeadline(tx, tenantId, requestId, 'met', decidedBy);
     });
     return id;
   }

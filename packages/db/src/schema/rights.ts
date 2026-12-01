@@ -21,6 +21,13 @@ export const individualRightsRequests = pgTable('individual_rights_request', {
   requestTypeCode:        text('request_type_code').notNull(), // access | rectification | erasure | restriction | portability | objection
   receivedAt:             timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
   statutoryDeadlineDate:  date('statutory_deadline_date').notNull(),
+  /** Stop-the-clock and extension (BL-288, migration 0032). */
+  clockPausedAt:            timestamp('clock_paused_at', { withTimezone: true }),
+  clockPauseReasonCode:     text('clock_pause_reason_code'),
+  pausedDays:               integer('paused_days').notNull().default(0),
+  extensionMonths:          integer('extension_months').notNull().default(0),
+  extensionReasonCode:      text('extension_reason_code'),
+  extensionPersonInformedAt: timestamp('extension_person_informed_at', { withTimezone: true }),
 });
 
 export type IndividualRightsRequest    = typeof individualRightsRequests.$inferSelect;

@@ -26,7 +26,7 @@ export const DEADLINE_REGISTER: readonly DeadlineEntry[] = [
   { column: 'module_selection_window.closes_at', kind: 'checked-on-request', check: 'SelectionWindowService.check at submission (D-29)' },
   { column: 'module_selection_window.resubmission_closes_at', kind: 'checked-on-request', check: 'SelectionWindowService.check with resubmission (D-29)' },
   { column: 'support_instalment.due_date', kind: 'display-only', reason: 'the payments system pays on this date from the F-SIS-PAY-01 instruction', noActionInSrs: true },
-  { column: 'individual_rights_request.statutory_deadline_date', kind: 'display-only', reason: 'DSAR and other rights-request statutory deadline', backlog: 'BL-583' },
+  { column: 'individual_rights_request.statutory_deadline_date', kind: 'swept', by: 'case-deadline-type-code rights-request-response (BL-288, BL-583)' },
   { column: 'foi_request.statutory_deadline_date', kind: 'display-only', reason: 'FOI 20-working-day deadline', backlog: 'BL-583' },
   { column: 'reenrolment_period.reminder_at', kind: 'display-only', reason: 're-registration reminder (BP-02-010 N1)', backlog: 'BL-583' },
   { column: 'reenrolment_period.closes_at', kind: 'display-only', reason: 're-registration close (BP-02-010 N2)', backlog: 'BL-583' },

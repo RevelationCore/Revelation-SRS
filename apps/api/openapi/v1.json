@@ -84649,7 +84649,6 @@
                 "required": [
                   "personId",
                   "requestTypeCode",
-                  "statutoryDeadlineDate",
                   "ownerId"
                 ],
                 "properties": {
@@ -84909,6 +84908,156 @@
                       "disposed": {
                         "type": "boolean"
                       }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rights-requests/{requestId}/clock-pause": {
+      "post": {
+        "operationId": "createRightsRequestsByRequestIdClockPause",
+        "tags": [
+          "governance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "reasonCode"
+                ],
+                "properties": {
+                  "reasonCode": {
+                    "minLength": 1,
+                    "description": "A rights-request-clock-pause-reason code",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "requestId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "workflow",
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/rights-requests/{requestId}/clock-resume": {
+      "post": {
+        "operationId": "createRightsRequestsByRequestIdClockResume",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "requestId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "workflow",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statutoryDeadlineDate"
+                  ],
+                  "properties": {
+                    "statutoryDeadlineDate": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rights-requests/{requestId}/extension": {
+      "post": {
+        "operationId": "createRightsRequestsByRequestIdExtension",
+        "tags": [
+          "governance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "reasonCode",
+                  "personInformedAt"
+                ],
+                "properties": {
+                  "reasonCode": {
+                    "minLength": 1,
+                    "description": "A rights-request-extension-reason code",
+                    "type": "string"
+                  },
+                  "personInformedAt": {
+                    "format": "date-time",
+                    "description": "When the person was told of the extension (within the first month)",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "requestId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "workflow",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statutoryDeadlineDate"
+                  ],
+                  "properties": {
+                    "statutoryDeadlineDate": {
+                      "type": "string"
                     }
                   }
                 }

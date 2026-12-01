@@ -7539,6 +7539,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rights-requests/{requestId}/clock-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdClockPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-requests/{requestId}/clock-resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdClockResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-requests/{requestId}/extension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rights-requests/{requestId}/scope": {
         parameters: {
             query?: never;
@@ -39500,7 +39548,7 @@ export interface operations {
                 "application/json": {
                     personId: string;
                     requestTypeCode: "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection";
-                    statutoryDeadlineDate: string;
+                    statutoryDeadlineDate?: string;
                     ownerId: string;
                 };
             };
@@ -39603,6 +39651,93 @@ export interface operations {
                         hasActiveHold: boolean;
                         disposed: boolean;
                     }[];
+                };
+            };
+        };
+    };
+    createRightsRequestsByRequestIdClockPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A rights-request-clock-pause-reason code */
+                    reasonCode: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createRightsRequestsByRequestIdClockResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statutoryDeadlineDate: string;
+                    };
+                };
+            };
+        };
+    };
+    createRightsRequestsByRequestIdExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A rights-request-extension-reason code */
+                    reasonCode: string;
+                    /**
+                     * Format: date-time
+                     * @description When the person was told of the extension (within the first month)
+                     */
+                    personInformedAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statutoryDeadlineDate: string;
+                    };
                 };
             };
         };

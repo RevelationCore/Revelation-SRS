@@ -210,3 +210,62 @@ describe('Individual rights, retention & disposal (BPR-D18)', () => {
     expect(assignments).toContainEqual(expect.objectContaining({ retentionAssignmentId: assignmentId2, hasActiveHold: false, disposed: true }));
   });
 });
+
+describe('the statutory clock on a rights request (BL-288, BL-583)', () => {
+  const open = async () => {
+    const personId = await createPerson('Clock', 'Subject');
+    const res = await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-requests', headers: { authorization: `Bearer ${dpoJwt}` }, payload: { personId, requestTypeCode: 'access', ownerId: 'dpo-01' } });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json<{ requestId: string }>().requestId;
+  };
+  const post = (url: string, payload: Record<string, unknown> = {}) => ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${dpoJwt}` }, payload });
+  const deadlines = async (requestId: string) => (await ctx.db.execute(sql`
+    SELECT status_code, due_at, owner_role_code, deadline_type_code FROM case_deadline WHERE subject_type = 'individual_rights_request' AND subject_id = ${requestId}::uuid ORDER BY created_at`)) as unknown as Array<{ status_code: string; due_at: Date | string; owner_role_code: string; deadline_type_code: string }>;
+  const stored = async (requestId: string) => ((await ctx.db.execute(sql`SELECT statutory_deadline_date::text AS d, received_at FROM individual_rights_request WHERE id = ${requestId}::uuid`)) as unknown as Array<{ d: string; received_at: Date | string }>)[0]!;
+
+  it('computes the deadline a month from receipt and sets the DPO\'s statutory case deadline; the decision meets it', async () => {
+    const requestId = await open();
+    const r = await stored(requestId);
+    const received = new Date(r.received_at);
+    const monthOn = new Date(Date.UTC(received.getUTCFullYear(), received.getUTCMonth() + 1, Math.min(received.getUTCDate(), new Date(Date.UTC(received.getUTCFullYear(), received.getUTCMonth() + 2, 0)).getUTCDate())));
+    // The same date next month, or the next working day after it.
+    expect(r.d >= monthOn.toISOString().slice(0, 10)).toBe(true);
+    expect(new Date(r.d).getTime() - monthOn.getTime()).toBeLessThan(5 * 24 * 3600 * 1000);
+    const [d] = await deadlines(requestId);
+    expect(d).toMatchObject({ status_code: 'open', owner_role_code: 'dpo', deadline_type_code: 'rights-request-response' });
+    expect(new Date(d!.due_at).toISOString().slice(0, 10)).toBe(r.d);
+
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' })).statusCode).toBe(201);
+    expect((await deadlines(requestId))[0]!.status_code).toBe('met');
+  });
+
+  it('stopping the clock sets the deadline aside; restarting it adds the days stopped', async () => {
+    const requestId = await open();
+    const before = (await stored(requestId)).d;
+    expect((await post(`/rights-requests/${requestId}/clock-pause`, { reasonCode: 'because' })).statusCode).toBe(422);
+    expect((await post(`/rights-requests/${requestId}/clock-pause`, { reasonCode: 'awaiting-identity' })).statusCode).toBe(204);
+    expect((await post(`/rights-requests/${requestId}/clock-pause`, { reasonCode: 'awaiting-identity' })).statusCode).toBe(409);
+    expect((await deadlines(requestId)).map((d) => d.status_code)).toEqual(['cancelled']);
+    // Three days later.
+    await ctx.db.execute(sql`UPDATE individual_rights_request SET clock_paused_at = clock_paused_at - interval '3 days' WHERE id = ${requestId}::uuid`);
+    const resumed = await post(`/rights-requests/${requestId}/clock-resume`);
+    expect(resumed.statusCode, resumed.body).toBe(200);
+    const after = resumed.json<{ statutoryDeadlineDate: string }>().statutoryDeadlineDate;
+    expect(new Date(after).getTime()).toBeGreaterThanOrEqual(new Date(before).getTime() + 3 * 24 * 3600 * 1000);
+    const ds = await deadlines(requestId);
+    expect(ds.map((d) => d.status_code)).toEqual(['cancelled', 'open']);
+    expect(new Date(ds[1]!.due_at).toISOString().slice(0, 10)).toBe(after);
+  });
+
+  it('extends once by two months when the person was told within the first month', async () => {
+    const requestId = await open();
+    const later = new Date(Date.now() + 60 * 24 * 3600 * 1000).toISOString();
+    expect((await post(`/rights-requests/${requestId}/extension`, { reasonCode: 'complex', personInformedAt: later })).statusCode).toBe(422);
+    const extended = await post(`/rights-requests/${requestId}/extension`, { reasonCode: 'complex', personInformedAt: new Date().toISOString() });
+    expect(extended.statusCode, extended.body).toBe(200);
+    const due = extended.json<{ statutoryDeadlineDate: string }>().statutoryDeadlineDate;
+    expect(new Date(due).getTime()).toBeGreaterThan(Date.now() + 85 * 24 * 3600 * 1000);
+    expect(new Date((await deadlines(requestId))[0]!.due_at).toISOString().slice(0, 10)).toBe(due);
+    expect((await post(`/rights-requests/${requestId}/extension`, { reasonCode: 'numerous', personInformedAt: new Date().toISOString() })).statusCode).toBe(409);
+  });
+});

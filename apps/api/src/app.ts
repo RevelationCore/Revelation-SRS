@@ -731,6 +731,7 @@ export async function buildApp(
   const retentionService = new RetentionEnforcementService(db, audit);
   const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments, regulatoryHolds, automatedOutcomeGate], events);
   const restrictionNotices = new RestrictionNotices(db, deliveries);
+  rightsRequestService.useCaseDeadlines(caseDeadlines, valueSets);
   rightsRequestService.useRecipientNotices(restrictionNotices);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);

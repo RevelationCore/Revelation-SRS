@@ -18,7 +18,8 @@ const OpenRequestBody = Type.Object({
     Type.Literal('access'), Type.Literal('rectification'), Type.Literal('erasure'),
     Type.Literal('restriction'), Type.Literal('portability'), Type.Literal('objection'),
   ]),
-  statutoryDeadlineDate: Type.String(),
+  // Deprecated and ignored: the deadline is computed from receipt (BL-288).
+  statutoryDeadlineDate: Type.Optional(Type.String()),
   ownerId:               Type.String(),
 });
 
@@ -165,7 +166,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
       preHandler: [requirePermission('identity:manage')],
     },
     async (request, reply) => {
-      const body = request.body as { personId: string; requestTypeCode: string; statutoryDeadlineDate: string; ownerId: string };
+      const body = request.body as { personId: string; requestTypeCode: string; statutoryDeadlineDate?: string; ownerId: string };
       const requestId = await fastify.rightsRequestService.openRequest(request.tenantId, body, request.user.sub);
 
       await fastify.audit.record({
@@ -180,6 +181,74 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
       });
 
       await reply.code(201).send({ requestId });
+    },
+  );
+
+  // ── The statutory clock (BL-288): stop it while waiting, restart it, extend once. ──
+
+  const DeadlineResponse = Type.Object({ statutoryDeadlineDate: Type.String() });
+
+  fastify.post(
+    '/rights-requests/:requestId/clock-pause',
+    {
+      schema: {
+        params: Type.Object({ requestId: Type.String() }),
+        body: Type.Object({ reasonCode: Type.String({ minLength: 1, description: 'A rights-request-clock-pause-reason code' }) }, { additionalProperties: false }),
+        response: { 204: Type.Null() },
+      },
+      preHandler: [requirePermission('identity:manage')],
+    },
+    async (request, reply) => {
+      const { requestId } = request.params as { requestId: string };
+      const { reasonCode } = request.body as { reasonCode: string };
+      await fastify.rightsRequestService.pauseClock(request.tenantId, requestId, reasonCode, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'individual_rights_request', entityId: requestId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, fieldName: 'clock_paused_at', reasonCode,
+      });
+      await reply.code(204).send();
+    },
+  );
+
+  fastify.post(
+    '/rights-requests/:requestId/clock-resume',
+    {
+      schema: { params: Type.Object({ requestId: Type.String() }), response: { 200: DeadlineResponse } },
+      preHandler: [requirePermission('identity:manage')],
+    },
+    async (request, reply) => {
+      const { requestId } = request.params as { requestId: string };
+      const result = await fastify.rightsRequestService.resumeClock(request.tenantId, requestId, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'individual_rights_request', entityId: requestId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, fieldName: 'statutory_deadline_date', afterValue: result,
+      });
+      await reply.send(result);
+    },
+  );
+
+  fastify.post(
+    '/rights-requests/:requestId/extension',
+    {
+      schema: {
+        params: Type.Object({ requestId: Type.String() }),
+        body: Type.Object({
+          reasonCode: Type.String({ minLength: 1, description: 'A rights-request-extension-reason code' }),
+          personInformedAt: Type.String({ format: 'date-time', description: 'When the person was told of the extension (within the first month)' }),
+        }, { additionalProperties: false }),
+        response: { 200: DeadlineResponse },
+      },
+      preHandler: [requirePermission('identity:manage')],
+    },
+    async (request, reply) => {
+      const { requestId } = request.params as { requestId: string };
+      const body = request.body as { reasonCode: string; personInformedAt: string };
+      const result = await fastify.rightsRequestService.extend(request.tenantId, requestId, { reasonCode: body.reasonCode, personInformedAt: new Date(body.personInformedAt) }, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'individual_rights_request', entityId: requestId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, fieldName: 'extension_months', reasonCode: body.reasonCode, afterValue: result,
+      });
+      await reply.send(result);
     },
   );
 

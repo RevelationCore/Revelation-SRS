@@ -3120,6 +3120,69 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "rights-request-response",
+    "displayLabel": "Respond to an individual-rights request",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "foi-response",
+    "displayLabel": "Respond to a freedom of information request",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "re-registration-reminder",
+    "displayLabel": "Remind continuing students to re-register",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "re-registration-close",
+    "displayLabel": "Close the re-registration period",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "thesis-corrections",
+    "displayLabel": "Thesis corrections due",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "status-case-condition",
+    "displayLabel": "A return condition is due",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "reassessment-due",
+    "displayLabel": "A reassessment is due",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -8224,6 +8287,58 @@
     "displayLabel": "Flagged for fraud",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "individual_rights_request/clock_pause_reason_code": {
+  "setCode": "rights-request-clock-pause-reason",
+  "displayName": "Rights Request Clock Pause Reason",
+  "entityName": "individual_rights_request",
+  "fieldName": "clock_pause_reason_code",
+  "members": [
+   {
+    "code": "awaiting-identity",
+    "displayLabel": "Waiting for proof of the requester's identity",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "awaiting-clarification",
+    "displayLabel": "Waiting for the requester to clarify a large request",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "individual_rights_request/extension_reason_code": {
+  "setCode": "rights-request-extension-reason",
+  "displayName": "Rights Request Extension Reason",
+  "entityName": "individual_rights_request",
+  "fieldName": "extension_reason_code",
+  "members": [
+   {
+    "code": "complex",
+    "displayLabel": "The request is complex",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "numerous",
+    "displayLabel": "The person has made a number of requests",
+    "description": null,
+    "sortOrder": 20,
     "active": true,
     "hidden": false,
     "selectable": true
