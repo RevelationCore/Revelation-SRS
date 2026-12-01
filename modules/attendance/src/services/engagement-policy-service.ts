@@ -5,13 +5,24 @@ import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { AttendanceDb } from '../db/client.js';
 import { withAttendanceTenantContext } from '../db/client.js';
 import { engagementAlerts, engagementObservations, engagementPolicyVersions, expectedEngagementEvents } from '../db/schema/index.js';
+import { outcomeRestriction } from '../projections/restriction.js';
 import { findPersonIdByEnrolmentId } from '../repositories/projection-repository.js';
 import type { SrsEngagementOutcomeClient } from '../srs/srs-engagement-outcome-client.js';
 
-import { NotFoundError, ValidationError } from './engagement-service.js';
+import { CalculationHeldError, NotFoundError, ValidationError } from './engagement-service.js';
 import type { LocalEventSink } from './engagement-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
+
+/**
+ * ADR-040 4 (BL-625): the at-risk engagement outcome that a matched policy
+ * records in core without anyone deciding it. A processing-paused student's
+ * evaluation is held (no rule run); under no-automated-decision the alert is
+ * raised but at-risk is recorded only when a person opens an intervention.
+ */
+export const AT_RISK_SITE = 'engagement.at-risk';
+/** On an alert's explanation: at-risk waits for the person who triages the alert. */
+export const AT_RISK_REFERRED = 'referred-to-triage';
 
 export interface CreateEngagementPolicyInput {
   policyCode: string; versionNumber: number; displayName: string;
@@ -107,6 +118,9 @@ export class EngagementPolicyService {
       throw new ValidationError('Evidence window exceeds the approved policy duration');
     }
     await this.#ensureEnrolment(input.enrolmentId, input.personId, tenantId);
+    // The person's restrictions, from this module's projection (ADR-040 1.6), at site 'engagement.at-risk'.
+    const restriction = await withAttendanceTenantContext(this.db, tenantId, (tx) => outcomeRestriction(tx, tenantId, input.personId, 'engagement'));
+    if (restriction === 'hold') throw new CalculationHeldError('The engagement evaluation');
     const rules = this.#rules(policy.alertRules);
     const evidence = await withAttendanceTenantContext(this.db, tenantId, async (tx) => {
       const events = await tx.select().from(expectedEngagementEvents).where(and(
@@ -149,6 +163,7 @@ export class EngagementPolicyService {
       facts: { expectedEventCount: items.length, absenceCount, absenceRate, unsafeEvidenceCount },
       decision: unsafeEvidenceCount > 0 ? 'reconciliation-required' : 'human-review-required',
       automatedAdverseActionPermitted: false,
+      ...(restriction === 'refer' ? { atRiskOutcome: AT_RISK_REFERRED } : {}),
     };
     const existing = await withAttendanceTenantContext(this.db, tenantId, (tx) =>
       tx.select().from(engagementAlerts).where(and(
@@ -182,7 +197,7 @@ export class EngagementPolicyService {
     // Hand off the recorded outcome to core SRS — core is the system of
     // record for the operational effect; this module owns only the evidence
     // and evaluation that produced it.
-    if (statusCode !== 'suspended-reconciliation') {
+    if (statusCode !== 'suspended-reconciliation' && restriction === 'apply') {
       await this.srsOutcomeClient.submitOutcome({
         idempotencyKey: alert.alertId,
         personId: alert.personId,

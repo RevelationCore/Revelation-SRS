@@ -14,6 +14,7 @@ import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { EnrolmentService } from '../enrolment/service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import type { RegistrationBlocker, RegistrationBlockerProvider } from '../registration-periods/service.js';
@@ -23,6 +24,8 @@ type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
 export const FINANCE_LIABILITY_FLOW = 'F-SIS-FIN-01';
 export const FEE_STATUS_PROCESS_ID = 'BP-02-004';
+/** ADR-040 4 (BL-625): an SLC confirmation arranging the year's financial registration, by the tenant's rule. */
+export const SLC_ARRANGED_SITE = 'registration.slc-tuition-loan';
 export type FinancialStatus = 'pending' | 'arranged' | 'hold' | 'not-required';
 export type StatusSource = 'finance' | 'slc' | 'manual';
 
@@ -135,7 +138,34 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
       eq(feeLiabilities.tenantId, tenantId as Uuid), eq(feeLiabilities.enrolmentId, enrolmentId as Uuid), eq(feeLiabilities.academicYear, academicYear),
     )).limit(1));
     if (!row || row.financialStatusCode === 'arranged') return row ? toDto(row) : null;
+    // Arranged by the tenant's rule, with no one deciding: a restriction on the
+    // student leaves it to a finance administrator (ADR-040 4, BL-625).
+    if (this.#gate) {
+      const gate = this.#gate;
+      const decision = await withTenantContext(this.db, tenantId, (tx) => gate.decide(tx, {
+        tenantId, personId: row.personId, siteCode: SLC_ARRANGED_SITE, family: 'regulatory', decisionRoleCode: 'finance-administrator',
+        subject: { type: 'fee_liability', id: row.id },
+        proposed: { liabilityId: row.id, financialStatusCode: 'arranged', payerArrangementCode: 'slc-tuition-loan', rule: 'D-18: an SLC tuition-fee-loan confirmation counts as arranged (slcCountsAsArranged)' },
+      }));
+      if (decision.kind !== 'apply') {
+        await gate.startReviews(tenantId);
+        return toDto(row);
+      }
+    }
     return this.updateStatus(tenantId, row.id, { financialStatusCode: 'arranged', payerArrangementCode: 'slc-tuition-loan' }, actorId, 'slc');
+  }
+
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /** ADR-040 4 (BL-625): the SLC arrangement passes the automated-outcome gate; a reviewer's approval arranges it, as the reviewer. */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+    gate.registerSite(SLC_ARRANGED_SITE, async ({ tenantId, outcome, actorId }) => {
+      const liabilityId = String(outcome.proposed['liabilityId']);
+      const current = await this.#liability(tenantId, liabilityId);
+      if (current.financialStatusCode === 'arranged') return;
+      await this.updateStatus(tenantId, liabilityId, { financialStatusCode: 'arranged', payerArrangementCode: 'slc-tuition-loan' }, actorId, 'manual');
+    });
   }
 
   // ── Fee-status reassessment (a governed change of the SRS's own determination) ──

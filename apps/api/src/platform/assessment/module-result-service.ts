@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   assessmentComponents,
   enrolments,
@@ -21,6 +21,7 @@ import type { AssessmentModuleResultCalculatedV1Payload } from '@revelation-srs/
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RuleTrace, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 
 import { assertNotLocked } from './lock.js';
 
@@ -41,6 +42,7 @@ export interface ModuleResultDto {
 
 interface RegistrationContext {
   moduleRegistrationId: string;
+  personId: string;
   moduleOfferingId: string;
   programmeId: string | null;
 }
@@ -60,8 +62,22 @@ export class ModuleResultService {
     private readonly rules: RulesEngine,
   ) {}
 
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /**
+   * ADR-040 4.4 (BL-625): a module result is a calculation, so it is not
+   * recalculated for a student whose processing is paused (site
+   * 'assessment.module-result'). The marks are still recorded; the next
+   * board pack after the restriction is lifted or rules:assessment released
+   * recalculates the result (recalculateHeld).
+   */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+  }
+
   async recalculate(moduleRegistrationId: string, tenantId: string): Promise<string | null> {
     const registration = await this.#getRegistrationContext(moduleRegistrationId, tenantId);
+    if (await this.#gate?.calculationHeld(tenantId, registration.personId, 'assessment')) return null;
     const components = await this.#getComponentMarks(registration.moduleOfferingId, moduleRegistrationId, tenantId);
 
     if (components.every((component) => component.adjustedMark === null)) {
@@ -139,6 +155,34 @@ export class ModuleResultService {
     await this.events.publishNow(tenantId, eventIds);
 
     return moduleResultId;
+  }
+
+  /**
+   * The next natural run of a held module result (ADR-040 4.4, BL-625):
+   * recalculates each of these registrations whose current marks are newer
+   * than its result (or that has marks and no result), unless the result is
+   * locked or the student's processing is still paused. Returns how many
+   * were recalculated.
+   */
+  async recalculateHeld(tenantId: string, moduleRegistrationIds: string[]): Promise<number> {
+    if (moduleRegistrationIds.length === 0) return 0;
+    const ids = sql.join(moduleRegistrationIds.map((id) => sql`${id}::uuid`), sql`, `);
+    const stale = await withTenantContext(this.db, tenantId, (tx) => tx.execute(sql`
+      SELECT mr.id::text AS id
+      FROM module_registration mr
+      LEFT JOIN module_result r ON r.module_registration_id = mr.id AND r.tenant_id = mr.tenant_id AND r.recorded_until IS NULL
+      WHERE mr.tenant_id = ${tenantId}::uuid AND mr.id IN (${ids}) AND mr.recorded_until IS NULL
+        AND COALESCE(r.locked, false) = false
+        AND EXISTS (
+          SELECT 1 FROM mark m
+          WHERE m.tenant_id = mr.tenant_id AND m.module_registration_id = mr.id AND m.recorded_until IS NULL
+            AND (r.id IS NULL OR m.recorded_at > r.calculated_at)
+        )`)) as unknown as Array<{ id: string }>;
+    let recalculated = 0;
+    for (const { id } of stale) {
+      if (await this.recalculate(id, tenantId)) recalculated += 1;
+    }
+    return recalculated;
   }
 
   /**
@@ -227,6 +271,7 @@ export class ModuleResultService {
       tx
         .select({
           moduleRegistrationId: moduleRegistrations.id,
+          personId: enrolments.personId,
           moduleOfferingId: moduleRegistrations.moduleOfferingId,
           programmeId: enrolments.programmeId,
         })

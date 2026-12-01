@@ -43,6 +43,7 @@ import type { RulesEngine } from '../rules-engine/engine.js';
 import { DEFAULT_RESIT_MARK_CAP, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
 import { clockNow } from '../clock.js';
 import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
+import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { RuleVersionCitation } from '../rules-engine/engine.js';
 
 import { BoardAuthorityService } from './board-authority-service.js';
@@ -169,6 +170,12 @@ export class BoardService {
   ) {}
 
   #gate: AutomatedOutcomeGate | null = null;
+  #moduleResults: ModuleResultService | null = null;
+
+  /** The pack recalculates module results held while a student's processing was paused (ADR-040 4.4, BL-625). */
+  useModuleResults(moduleResults: ModuleResultService): void {
+    this.#moduleResults = moduleResults;
+  }
 
   /** ADR-040 4.4 (BL-615): a paused student's figures are held out of the board pack (site assessment.board-pack). */
   useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
@@ -259,6 +266,11 @@ export class BoardService {
       );
     }
 
+    // The next natural run of a module result held while the student's processing
+    // was paused: recalculated before the pack's snapshot, so the pack shows it.
+    if (this.#moduleResults) {
+      await this.#moduleResults.recalculateHeld(tenantId, (await this.#getBoardRegistrations(board, tenantId)).map((r) => r.moduleRegistrationId));
+    }
     const sourceTransactionTime = clockNow();
     const dataPackId = randomUUID();
     const candidates = await this.#buildCandidateProfiles(board, tenantId, sourceTransactionTime);
@@ -544,10 +556,17 @@ export class BoardService {
     await authority.assertQuorumMet(tenantId, examBoardId);
     await authority.assertConflictsResolved(tenantId, examBoardId, actorId);
 
-    const coveredResults = await this.#getCoveredModuleResults(board, tenantId);
+    // A board ratifies only what was put before it: a candidate held in the pack
+    // (processing paused, ADR-040 4.4) has nothing ratified or locked, and goes to
+    // the next board that considers them with figures (BL-625).
+    const heldEnrolments = await this.#heldInPack(tenantId, pack.dataPackId);
+    const registrationEnrolment = new Map((await this.#getBoardRegistrations(board, tenantId)).map((r) => [r.moduleRegistrationId, r.enrolmentId]));
+    const coveredResults = (await this.#getCoveredModuleResults(board, tenantId))
+      .filter((r) => !heldEnrolments.has(registrationEnrolment.get(r.moduleRegistrationId) ?? ''));
     const moduleResultIds = coveredResults.map((result) => result.moduleResultId);
     const moduleRegistrationIds = coveredResults.map((result) => result.moduleRegistrationId);
-    const coveredProgressionDecisions = await this.#getCoveredProgressionDecisions(board, tenantId);
+    const coveredProgressionDecisions = (await this.#getCoveredProgressionDecisions(board, tenantId))
+      .filter((d) => !heldEnrolments.has(d.enrolmentId));
     const progressionDecisionIds = coveredProgressionDecisions.map((decision) => decision.progressionDecisionId);
     const ratifiedAt = clockNow();
     let lockedMarkCount = 0;
@@ -555,10 +574,8 @@ export class BoardService {
     const eventIds: string[] = [];
 
     // Inputs for the reassessment plans created at ratification (D-12).
-    const registrations = await this.#getBoardRegistrations(board, tenantId);
-    const enrolmentOf = new Map(registrations.map((r) => [r.moduleRegistrationId, r.enrolmentId]));
     const ratifiedResults = coveredResults.flatMap((r) => {
-      const enrolmentId = enrolmentOf.get(r.moduleRegistrationId);
+      const enrolmentId = registrationEnrolment.get(r.moduleRegistrationId);
       return enrolmentId ? [{ moduleRegistrationId: r.moduleRegistrationId, enrolmentId, resultCode: r.resultCode }] : [];
     });
     const markCaps = await this.#resitMarkCaps(tenantId, coveredProgressionDecisions.map((d) => d.enrolmentId));
@@ -646,6 +663,17 @@ export class BoardService {
   }
 
   // ── Private helpers ─────────────────────────────────────────────────────────
+
+  /** The enrolments a pack held (processing paused when it was generated). */
+  async #heldInPack(tenantId: string, dataPackId: string): Promise<Set<string>> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ enrolmentId: examBoardCandidateProfiles.enrolmentId })
+      .from(examBoardCandidateProfiles).where(and(
+        eq(examBoardCandidateProfiles.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(examBoardCandidateProfiles.dataPackId, dataPackId as `${string}-${string}-${string}-${string}-${string}`),
+        sql`(${examBoardCandidateProfiles.profileData} -> 'held') IS NOT NULL`,
+      )));
+    return new Set(rows.map((r) => r.enrolmentId));
+  }
 
   async #buildCandidateProfiles(
     board: BoardRow,

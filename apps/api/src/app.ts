@@ -448,6 +448,7 @@ export async function buildApp(
   automatedOutcomeGate.registerWorkflowEffects(reviewActivities);
   const marks = new MarkService(db, events, rules, moduleResults, featureFlags);
   marks.useAutomatedOutcomeGate(automatedOutcomeGate);
+  moduleResults.useAutomatedOutcomeGate(automatedOutcomeGate);
   const moderation = new ModerationService(db);
   const adjustmentDispatcher = new AdjustmentDistributionDispatcher(db, eventBus, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Adjustment instruction not yet published; it stays due for the reconcile loop');
@@ -500,6 +501,8 @@ export async function buildApp(
   const boards = new BoardService(db, events, valueSets, awards, featureFlags, rules);
   // ADR-040 4.4 (BL-615): calculations about a paused student are held.
   for (const s of [progression, awards, boards]) s.useAutomatedOutcomeGate(automatedOutcomeGate);
+  // A module result held while processing was paused is recalculated by the next pack (BL-625).
+  boards.useModuleResults(moduleResults);
   // The VLE learns of ratified results from its own ledger flow (ADR-040, BL-595).
   boards.useRatificationHook(async (tenantId, ids) => {
     for (const id of ids) await requestVleRegistration(deliveries, db, tenantId, id);
@@ -528,6 +531,8 @@ export async function buildApp(
   // Registration is blocked by right to study and, if the tenant chooses, a tuition hold (Phase 3 D-17, D-18).
   const rightToStudy = new RightToStudyService(db, valueSets, notificationService);
   const financialRegistration = new FinancialRegistrationService(db, valueSets, enrolments, businessCases, deliveries);
+  // ADR-040 4 (BL-625): an SLC confirmation arranging financial registration is an automated outcome.
+  financialRegistration.useAutomatedOutcomeGate(automatedOutcomeGate);
   const registrationPeriods = new RegistrationPeriodService(db, valueSets, events, composeBlockers(rightToStudy, financialRegistration));
   registrationPeriods.useCaseDeadlines(caseDeadlines);
   fastify.decorate('rightToStudyService', rightToStudy);

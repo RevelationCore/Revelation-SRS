@@ -49,7 +49,13 @@ const DELIVERY_EXTRACT_TESTS: Readonly<Record<string, string>> = {
 };
 
 const RULE_FAMILIES = ['selection', 'assessment', 'progression', 'award', 'adjustments', 'engagement', 'regulatory'] as const;
-const GATED_FAMILIES: readonly string[] = ['selection', 'assessment', 'progression', 'award'];
+const GATED_FAMILIES: readonly string[] = ['selection', 'assessment', 'progression', 'award', 'engagement', 'regulatory'];
+/** The integration test that shows each gated family held or referred. */
+const FAMILY_TESTS: Readonly<Record<string, string>> = {
+  selection: 'automated-outcome-gate.int.test.ts', assessment: 'automated-outcome-gate.int.test.ts',
+  progression: 'calculation-holds.int.test.ts', award: 'calculation-holds.int.test.ts',
+  engagement: 'modules/attendance/test/automated-outcomes.int.test.ts', regulatory: 'automated-outcome-sites.int.test.ts',
+};
 
 export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
   ...DELIVERY_FLOWS.map((f): OutboundMechanism => {
@@ -101,10 +107,11 @@ export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
     files: ['assessment/exam-entry-service.ts'], status: 'guarded', test: 'exam-entries.int.test.ts',
   },
   // A "rule run" (SME-33): automated outcomes and calculations, by family (ADR-040 item 4).
-  // selection and assessment have gated outcomes (BL-603); assessment, progression and award gated calculations (BL-615); the other families' sites are BL-625.
+  // selection and assessment have gated outcomes (BL-603); assessment, progression and award gated calculations (BL-615);
+  // engagement and regulatory gated outcomes (BL-625). adjustments has no automated outcome until SME-43 deemed acceptance (BL-241).
   ...RULE_FAMILIES.map((family): OutboundMechanism => (GATED_FAMILIES.includes(family)
-    ? { flowCode: `rules:${family}`, name: `Automated ${family} outcomes and calculations`, files: [], status: 'guarded', test: family === 'progression' || family === 'award' ? 'calculation-holds.int.test.ts' : 'automated-outcome-gate.int.test.ts' }
-    : { flowCode: `rules:${family}`, name: `Automated ${family} outcomes and calculations`, files: [], status: 'not-yet-guarded', backlog: 'BL-625' })),
+    ? { flowCode: `rules:${family}`, name: `Automated ${family} outcomes and calculations`, files: [], status: 'guarded', test: FAMILY_TESTS[family]! }
+    : { flowCode: `rules:${family}`, name: `Automated ${family} outcomes and calculations`, files: [], status: 'not-yet-guarded', backlog: 'BL-241' })),
 ];
 
 /** Every flow code the DPO may release from a processing-paused restriction (ADR-040). */

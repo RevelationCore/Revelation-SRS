@@ -217,7 +217,7 @@ export const PERMISSION_ROLES = {
   'case-deadline:read:all':             ['tenant-administrator', 'registry-administrator', 'dpo'] as Role[],
   // ADR-040 4 (BL-603): deciding an automated outcome a restriction stopped. The service also
   // checks the caller holds the site's decision role (automated-outcome-register.ts).
-  'automated-outcome:decide':           ['registry-administrator', 'module-tutor'] as Role[],
+  'automated-outcome:decide':           ['registry-administrator', 'module-tutor', 'finance-administrator'] as Role[],
   'workflow:write':                     ['tenant-administrator'] as Role[],
   'workflow-task:complete':             ['registry-administrator', 'module-tutor', 'personal-tutor', 'wellbeing-advisor', 'exam-board-member', 'exam-board-chair', 'regulatory-officer', 'finance-administrator', 'tenant-administrator'] as Role[],
   'feature-flag:read':                  ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],

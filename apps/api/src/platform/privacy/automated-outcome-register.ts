@@ -46,6 +46,31 @@ export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
     status: 'gated', siteCode: 'award.classification', family: 'award', kind: 'calculation', decisionRoleCode: 'exam-board-chair',
   },
   {
+    file: `${API}/assessment/module-result-service.ts`, site: 'module result recalculated when a mark is entered or corrected',
+    status: 'gated', siteCode: 'assessment.module-result', family: 'assessment', kind: 'calculation', decisionRoleCode: 'exam-board-chair',
+  },
+  // BL-625: the engagement and regulatory families.
+  {
+    file: `${API}/registration/financial-registration-service.ts`, site: 'financial registration arranged by an SLC tuition-fee-loan confirmation',
+    status: 'gated', siteCode: 'registration.slc-tuition-loan', family: 'regulatory', kind: 'outcome', decisionRoleCode: 'finance-administrator',
+  },
+  {
+    file: 'modules/attendance/src/services/engagement-policy-service.ts', site: 'at-risk engagement outcome recorded in core when a policy matches',
+    status: 'gated', siteCode: 'engagement.at-risk', family: 'engagement', kind: 'outcome', decisionRoleCode: 'engagement-officer',
+  },
+  {
+    file: `${API}/regulatory/ukvi-service.ts`, site: 'UKVI compliance alerts on an attendance threshold or a curtailed or refused visa',
+    status: 'not-a-decision', reason: 'an alert asks a person to act (ADR-040 4.2); sponsor reports are a person\'s decision, independently authorised',
+  },
+  {
+    file: `${API}/registration/right-to-study-service.ts`, site: 'right to study marked recheck-required on a visa status change',
+    status: 'not-a-decision', reason: 'puts the check on a worklist for a person to make again (D-17); blocks nothing',
+  },
+  {
+    file: 'modules/wellbeing/src/projections/context-projection.ts', site: 'early-warning alert from a UKVI compliance alert',
+    status: 'not-a-decision', reason: 'an alert asks a practitioner to triage it (ADR-040 4.2)',
+  },
+  {
     file: `${API}/module-selection/service.ts`, site: 'binding the programme default rule set',
     status: 'not-a-decision', reason: 'applies the programme default rule set to all students; nothing about one person is decided',
   },

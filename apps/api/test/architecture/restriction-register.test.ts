@@ -24,7 +24,7 @@ const PLATFORM = join(REPO, 'apps/api/src/platform');
  * remove its codes here and mark them guarded in the register.
  */
 const NOT_YET_GUARDED_ALLOWED: Readonly<Record<string, string>> = {
-  'rules:adjustments': 'BL-625', 'rules:engagement': 'BL-625', 'rules:regulatory': 'BL-625',
+  'rules:adjustments': 'BL-241',
 };
 const NOT_YET_GATED_ALLOWED: ReadonlyArray<string> = [];
 
@@ -91,7 +91,8 @@ describe('the outbound register (ADR-040 Guard 2, BL-604)', () => {
   it('names a real test for each guarded mechanism, and real files for each', async () => {
     for (const m of OUTBOUND_REGISTER) {
       for (const f of m.files) await expect(access(join(PLATFORM, f)), `${m.flowCode}: ${f}`).resolves.toBeUndefined();
-      if (m.status === 'guarded') await expect(access(join(REPO, 'apps/api/test', m.test)), `${m.flowCode}: ${m.test}`).resolves.toBeUndefined();
+      // A test in a module is named from the repository root (modules/<name>/test/...).
+      if (m.status === 'guarded') await expect(access(m.test.startsWith('modules/') ? join(REPO, m.test) : join(REPO, 'apps/api/test', m.test)), `${m.flowCode}: ${m.test}`).resolves.toBeUndefined();
     }
   });
 
@@ -136,10 +137,12 @@ describe('the automated-outcome register (ADR-040 Guard 3, BL-604)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('names real files; a gated site\'s file calls gate.decide', async () => {
+  it('names real files; a gated site\'s file calls gate.decide (in a module, outcomeRestriction)', async () => {
     for (const s of AUTOMATED_OUTCOME_REGISTER) {
       const text = await readFile(join(REPO, s.file), 'utf8');
-      if (s.status === 'gated' && s.kind === 'outcome') expect(text, `${s.file} is gated but does not call gate.decide`).toMatch(/\bgate\.decide\(/);
+      // A module checks its own projection of the person's restrictions (ADR-040 1.6, P-20).
+      if (s.status === 'gated' && s.kind === 'outcome' && s.file.startsWith('modules/')) expect(text, `${s.file} is gated but does not call outcomeRestriction`).toMatch(/\boutcomeRestriction\(/);
+      else if (s.status === 'gated' && s.kind === 'outcome') expect(text, `${s.file} is gated but does not call gate.decide`).toMatch(/\bgate\.decide\(/);
       if (s.status === 'gated' && s.kind === 'calculation') expect(text, `${s.file} is a gated calculation but does not call gate.calculationHeld`).toMatch(/\bgate\??\.calculationHeld\(/);
       if (s.status === 'gated') expect(text, `${s.file} does not name its site code ${s.siteCode}`).toContain(`'${s.siteCode}'`);
     }
