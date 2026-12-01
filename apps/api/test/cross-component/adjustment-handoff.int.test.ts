@@ -27,7 +27,10 @@
  * projection is fed by its own event consumer, which is not part of this
  * hand-off.
  */
+import { readFileSync } from 'node:fs';
+
 import { vleConnectorClientId, wellbeingServiceClientId } from '@revelation-srs/auth';
+import { connect } from 'nats';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { pino } from 'pino';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -69,6 +72,14 @@ beforeAll(async () => {
   // SRS with a real JetStream publisher (creates the SRS_EVENTS stream).
   srsBus = new IntegrationBusPublisher(natsUrl);
   await srsBus.connect();
+  // The VLE connector reads VLE_EVENTS, sourced from SRS_EVENTS with only its
+  // subjects (ADR-042), declared from the same file as the streams Job.
+  {
+    const nc = await connect({ servers: natsUrl });
+    const vleEvents = JSON.parse(readFileSync(new URL('../../../../infra/k8s/base/nats/vle-events.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    await (await nc.jetstreamManager()).streams.add(vleEvents as never);
+    await nc.close();
+  }
   srs = await startTestApp({ eventBus: srsBus });
   await srs.app.listen({ port: 0, host: '127.0.0.1' });
   const { port } = srs.app.server.address() as { port: number };
