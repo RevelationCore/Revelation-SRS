@@ -22,12 +22,13 @@ interface Case { statusCaseId: string; transferKinds: string[]; warnings: string
 
 const openTransfer = async (enrolmentId: string, body: Record<string, unknown>) => {
   const res = await f.inject('POST', `/api/v1/enrolments/${enrolmentId}/status-cases`, {
-    caseTypeCode: 'transfer', initiatedByCode: 'student', requestedEffectiveDate: '2026-12-01', ...body,
+    caseTypeCode: 'transfer', initiatedByCode: 'student', requestedEffectiveDate: '2027-01-10', ...body,
   }, proposer);
   expect(res.statusCode, res.body).toBe(201);
   return res.json<Case>();
 };
-const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: '2026-12-01' }, decider);
+// After today, and before the spring period the tests register in (it was 2026-12-01 until that date passed).
+const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: '2027-01-10' }, decider);
 
 describe('Reduced-intensity study as a transfer', () => {
   it('refuses while later registrations exceed the pro-rated maximum, then applies mode and intensity', async () => {
