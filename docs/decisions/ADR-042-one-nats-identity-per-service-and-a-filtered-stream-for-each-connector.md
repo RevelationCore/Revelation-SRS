@@ -99,6 +99,7 @@ What the repository shows, and what was measured against `nats:2.10-alpine` (ser
    trace: false
    ```
 
+   - *Amended 2026-12-01 (BL-617): the config ends with `include ./cluster.conf`, which is empty in the base and holds `server_name: $POD_NAME` and the routes to each replica in the production overlay (`nats-cluster-patch.yaml`), so the three production nodes are one cluster.*
    - The consumer-create grants are the legacy `DURABLE.CREATE` form because that is what `nats@2.29.3` sends for `filter_subjects`, for both create and update. Nobody is granted the new-API `CONSUMER.CREATE` form, which nothing uses.
    - The VLE user's consumer name is `*`, because one connector deployment per tenant names its durable `vle-connector-<tenantId>` and the server configuration is not per tenant (see decision 9).
    - The core users keep create and update on `SRS_EVENTS` only, because `ensureStream` runs on connect (ADR-038); they cannot delete or purge it, read from it, or touch `VLE_EVENTS`.

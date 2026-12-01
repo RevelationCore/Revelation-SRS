@@ -53,7 +53,10 @@ const refused = /permission|authorization|violation|timeout|503|denied/i;
 beforeAll(async () => {
   expect(image).toBe('nats:2.10-alpine');
   nats = await new GenericContainer(image)
-    .withCopyContentToContainer([{ content: conf.replace('store_dir: /data/jetstream', 'store_dir: /tmp/js'), target: '/etc/nats/nats.conf' }])
+    .withCopyContentToContainer([
+      { content: conf.replace('store_dir: /data/jetstream', 'store_dir: /tmp/js'), target: '/etc/nats/nats.conf' },
+      { content: manifests.find((d) => d.kind === 'ConfigMap')!.data!['cluster.conf']!, target: '/etc/nats/cluster.conf' },
+    ])
     .withEnvironment(Object.fromEntries(SERVICES.map((s) => [`SRS_NATS_${s.toUpperCase()}_PUBLIC`, users[s].getPublicKey()])))
     .withCommand(['-c', '/etc/nats/nats.conf'])
     .withExposedPorts(4222)

@@ -84,7 +84,8 @@ patches:
         replicas: 3
     target: { kind: Deployment, name: srs-worker }
 
-  # NATS: 3-node cluster for production HA
+  # NATS: 3-node cluster for production HA; the cluster block is nats-cluster-patch.yaml (BL-617)
+  - path: nats-cluster-patch.yaml
   - patch: |
       apiVersion: apps/v1
       kind: StatefulSet

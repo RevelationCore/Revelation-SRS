@@ -527,6 +527,25 @@ for (const target of targets) {
       if (!/stream (add|edit) VLE_EVENTS --config \/tmp\/vle-events\.json/.test(script) || !mounted) errors.push(`${target}: srs-nats-streams must declare VLE_EVENTS from the mounted srs-nats-streams ConfigMap (ADR-042)`);
     }
   }
+  // BL-617: a multi-replica NATS is one cluster: each node names itself and
+  // routes to every replica, so JetStream can place replicated streams.
+  {
+    const natsCm = docs.find((x) => x.kind === 'ConfigMap' && x.metadata.name === 'srs-nats-config');
+    const natsSts = docs.find((x) => x.kind === 'StatefulSet' && x.metadata.name === 'srs-nats');
+    if (natsCm && natsSts) {
+      const clusterConf = natsCm.data?.['cluster.conf'];
+      if (!/include \.\/cluster\.conf/.test(natsCm.data?.['nats.conf'] ?? '') || clusterConf === undefined) errors.push(`${target}: nats.conf must include ./cluster.conf, and srs-nats-config must hold it (BL-617)`);
+      const replicas = natsSts.spec.replicas ?? 1;
+      if (replicas > 1) {
+        const env = natsSts.spec.template.spec.containers.find((c) => c.name === 'nats')?.env ?? [];
+        if (!/cluster\s*\{/.test(clusterConf ?? '')) errors.push(`${target}: srs-nats runs ${replicas} replicas but cluster.conf has no cluster block, so they are separate servers (BL-617)`);
+        if (!/server_name:\s*\$POD_NAME/.test(clusterConf ?? '') || !env.some((e) => e.name === 'POD_NAME')) errors.push(`${target}: clustered NATS needs server_name: $POD_NAME and the POD_NAME env (BL-617)`);
+        for (let i = 0; i < replicas; i++) {
+          if (!new RegExp(`nats-route://srs-nats-${i}\\.srs-nats-headless`).test(clusterConf ?? '')) errors.push(`${target}: cluster.conf has no route to srs-nats-${i} (BL-617)`);
+        }
+      }
+    }
+  }
   // ADR-038 decision 6 (BL-573): the stream job and the app agree on SRS_EVENTS.
   // The duplicate window outlasts the relay's 5-minute backoff cap; the maximum
   // age is the app's EVENT_STREAM_MAX_AGE_DAYS (default 30), or the two would

@@ -1,9 +1,9 @@
 ---
 # ── NATS — ConfigMap ──────────────────────────────────────────────────────────
 # Production NATS JetStream configuration.
-# For a clustered deployment, set cluster.routes to list peer pod addresses.
-# This single-node config is suitable for staging; production should use
-# a 3-node cluster (see overlays/production/nats-cluster-patch.yaml).
+# This single-node config is suitable for development and staging. Production
+# runs three nodes as one cluster: overlays/production/nats-cluster-patch.yaml
+# replaces cluster.conf with server_name and the routes (BL-617).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -73,6 +73,12 @@ data:
     logtime: true
     debug: false
     trace: false
+
+    # BL-617: the cluster block, empty for a single node; the production
+    # overlay (nats-cluster-patch.yaml) supplies server_name and the routes.
+    include ./cluster.conf
+  cluster.conf: |
+    # One node: no cluster.
 
 ---
 # ── NATS — Headless Service (for StatefulSet DNS) ─────────────────────────────
@@ -168,6 +174,11 @@ spec:
             - /etc/nats/nats.conf
           # ADR-042: one nkey user per service; infra/scripts/provision-nats-identities.mjs makes them.
           env:
+            # Each node's server_name in a cluster (BL-617).
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: SRS_NATS_API_PUBLIC
               valueFrom:
                 secretKeyRef:
