@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -182,6 +183,9 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
     expect(requirements.statusCode).toBe(200);
     const [requirement] = requirements.json<Array<{ requirementId: string; completedAt: string | null }>>();
     expect(requirement).toMatchObject({ completedAt: null });
+    // The corrections deadline is the PGR office's, swept (BL-583).
+    const deadline = async () => ((await ctx.db.execute(sql`SELECT status_code, owner_role_code, due_at::date::text AS due FROM case_deadline WHERE subject_id = ${requirement!.requirementId}::uuid`)) as unknown as Array<{ status_code: string; owner_role_code: string; due: string }>)[0];
+    expect(await deadline()).toEqual({ status_code: 'open', owner_role_code: 'pgr-administrator', due: '2029-04-01' });
 
     const complete = await ctx.app.inject({
       method: 'POST',
@@ -189,6 +193,7 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(complete.statusCode).toBe(204);
+    expect((await deadline())!.status_code).toBe('met');
   });
 
   it('rejects approving the panel when independence has not been checked', async () => {

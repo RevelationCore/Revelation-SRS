@@ -493,6 +493,7 @@ export async function buildApp(
   const progression = new ProgressionService(db, events, rules, deliveries);
   const awards      = new AwardService(db, events, rules, enrolments);
   const conferment = new ConfermentService(db, valueSets, enrolments, awards);
+  conferment.useCaseDeadlines(caseDeadlines);
   // Rendered with pdfmake and signed by the configured signer (Phase 3 D-20).
   const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, signerFromEnv(), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
   const graduation = new GraduationService(db);
@@ -526,6 +527,7 @@ export async function buildApp(
   const rightToStudy = new RightToStudyService(db, valueSets, notificationService);
   const financialRegistration = new FinancialRegistrationService(db, valueSets, enrolments, businessCases, deliveries);
   const registrationPeriods = new RegistrationPeriodService(db, valueSets, events, composeBlockers(rightToStudy, financialRegistration));
+  registrationPeriods.useCaseDeadlines(caseDeadlines);
   fastify.decorate('rightToStudyService', rightToStudy);
   fastify.decorate('financialRegistrationService', financialRegistration);
   moduleSelection.registerWorkflowEffects(reviewActivities);
@@ -578,6 +580,7 @@ export async function buildApp(
   const regulatoryCollectionService = new RegulatoryCollectionService(db);
   regulatoryCollectionService.useRestrictionHolds(regulatoryHolds);
   const foi = new FoiService(db, valueSets);
+  foi.useCaseDeadlines(caseDeadlines);
   const examEntries = new ExamEntryService(db, events, regulatoryExchanges, adjustments);
   examEntries.useRestrictionHolds(regulatoryHolds);
   // ADR-033 (BL-378): case-less adjustments, approved by a second person.
@@ -593,6 +596,7 @@ export async function buildApp(
   const pgrSupervision = new SupervisionService(db, businessCases, regulatoryExchanges, deliveries);
   const pgrProgressReview = new ProgressReviewService(db, businessCases, regulatoryExchanges, valueSets);
   const pgrExamination = new ExaminationService(db, businessCases, valueSets);
+  pgrExamination.useCaseDeadlines(caseDeadlines);
   const pgrCompletion = new CompletionService(db, businessCases, pgrExamination, pgrSupervision, awards, regulatoryExchanges);
   // BL-607: CRIS lines are held like the regulator exchanges' and, once released, sent as stored.
   for (const s of [pgrSupervision, pgrProgressReview, pgrCompletion]) s.useRestrictionHolds(regulatoryHolds);
@@ -635,6 +639,7 @@ export async function buildApp(
   const inboundRecords = new InboundRecordService(db, valueSets);
   const support = new SupportService(db, valueSets, deliveries);
   const statusCases = new StatusCaseService(db, valueSets, enrolments, businessCases, rules);
+  statusCases.useCaseDeadlines(caseDeadlines);
   // An approved leaver closure ends the institutional account after the grace period (D-19).
   statusCases.onLeaverClosure(async (tenantId, closure) => {
     const enrolment = await enrolments.getEnrolment(closure.enrolmentId, tenantId);

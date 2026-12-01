@@ -77,7 +77,7 @@ beforeAll(async () => {
   {
     const nc = await connect({ servers: natsUrl });
     const vleEvents = JSON.parse(readFileSync(new URL('../../../../infra/k8s/base/nats/vle-events.json', import.meta.url), 'utf8')) as Record<string, unknown>;
-    await (await nc.jetstreamManager()).streams.add(vleEvents as never);
+    await (await nc.jetstreamManager()).streams.add(vleEvents);
     await nc.close();
   }
   srs = await startTestApp({ eventBus: srsBus });

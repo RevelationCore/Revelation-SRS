@@ -24,6 +24,7 @@ import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import type { EnrolmentService } from '../enrolment/service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import { deterministicUuid } from '../platform-controls/governed-review.js';
@@ -185,6 +186,13 @@ export class StatusCaseService {
     private readonly rules?: RulesEngine,
   ) {}
 
+  #deadlines: CaseDeadlineService | null = null;
+
+  /** Dated return conditions are registry deadlines, swept (ADR-039, BL-583). */
+  useCaseDeadlines(deadlines: CaseDeadlineService): void {
+    this.#deadlines = deadlines;
+  }
+
   async openCase(tenantId: string, enrolmentId: string, input: OpenStatusCaseInput, actorId: string): Promise<StatusCaseDto> {
     await this.#code(tenantId, 'student_status_case', 'case_type_code', input.caseTypeCode);
     await this.#code(tenantId, 'student_status_case', 'initiated_by_code', input.initiatedByCode);
@@ -336,10 +344,20 @@ export class StatusCaseService {
       throw new ConflictError(`Conditions cannot be added to a ${row.statusCode} case`);
     }
     await this.#code(tenantId, 'status_case_condition', 'condition_type_code', input.conditionTypeCode);
-    await withTenantContext(this.db, tenantId, (tx) => tx.insert(statusCaseConditions).values({
-      tenantId: tenantId as Uuid, statusCaseId: row.id, conditionTypeCode: input.conditionTypeCode,
-      description: input.description, dueDate: input.dueDate ?? null, createdBy: actorId,
-    }));
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      const [condition] = await tx.insert(statusCaseConditions).values({
+        tenantId: tenantId as Uuid, statusCaseId: row.id, conditionTypeCode: input.conditionTypeCode,
+        description: input.description, dueDate: input.dueDate ?? null, createdBy: actorId,
+      }).returning({ id: statusCaseConditions.id });
+      // A dated condition is a deadline for the registry (ADR-039, BL-583).
+      if (input.dueDate) {
+        await this.#deadlines?.set(tx, {
+          tenantId, subjectType: 'status_case_condition', subjectId: condition!.id, businessCaseId: row.businessCaseId,
+          processId: PROCESS_ID[row.caseTypeCode as keyof typeof PROCESS_ID] ?? 'BP-02-008', deadlineTypeCode: 'status-case-condition',
+          dueAt: new Date(`${input.dueDate}T23:59:59Z`), ownerRoleCode: 'registry-administrator', actorId,
+        });
+      }
+    });
     return this.getCase(tenantId, statusCaseId);
   }
 
@@ -349,10 +367,16 @@ export class StatusCaseService {
     if (!condition) throw new NotFoundError('StatusCaseCondition', conditionId);
     if (condition.statusCode !== 'open') throw new ConflictError(`This condition is already ${condition.statusCode}`);
     if (input.statusCode === 'waived' && !input.note) throw new ValidationError('Waiving a condition needs a reason');
-    const [updated] = await withTenantContext(this.db, tenantId, (tx) => tx.update(statusCaseConditions).set({
-      statusCode: input.statusCode, resolvedBy: actorId, resolvedAt: clockNow(),
-      resolutionNote: input.note ?? null, evidenceRef: input.evidenceRef ?? condition.evidenceRef,
-    }).where(eq(statusCaseConditions.id, condition.id)).returning());
+    const [updated] = await withTenantContext(this.db, tenantId, async (tx) => {
+      const rows = await tx.update(statusCaseConditions).set({
+        statusCode: input.statusCode, resolvedBy: actorId, resolvedAt: clockNow(),
+        resolutionNote: input.note ?? null, evidenceRef: input.evidenceRef ?? condition.evidenceRef,
+      }).where(eq(statusCaseConditions.id, condition.id)).returning();
+      // Met, the deadline is met; waived, it no longer applies.
+      const open = await this.#deadlines?.findOpen(tx, tenantId, 'status_case_condition', condition.id, 'status-case-condition');
+      if (open) await this.#deadlines!.close(tx, tenantId, open.id, input.statusCode === 'met' ? 'met' : 'cancelled', actorId);
+      return rows;
+    });
     return conditionDto(updated!);
   }
 

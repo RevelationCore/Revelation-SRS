@@ -158,7 +158,11 @@ describe('reassessment plans', () => {
     const second = (await call('POST', `/progression-decisions/${resit}/reassessment-plans`, jwt, { planTypeCode: 'additional-attempt', moduleRegistrationId })).json<{ attemptNumber: number }>();
     expect(second.attemptNumber).toBe(3);
 
+    // A dated plan is the registry's deadline (BL-583); completing it meets it.
+    const planDeadline = async () => ((await ctx.db.execute(sql`SELECT status_code, deadline_type_code FROM case_deadline WHERE subject_id = ${first.reassessmentPlanId}::uuid`)) as unknown as Array<{ status_code: string; deadline_type_code: string }>)[0];
+    expect(await planDeadline()).toEqual({ status_code: 'open', deadline_type_code: 'reassessment-due' });
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'completed', note: 'Passed at 45, capped 40' })).json<{ statusCode: string }>().statusCode).toBe('completed');
+    expect((await planDeadline())!.status_code).toBe('met');
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'expired' })).statusCode).toBe(409);
     expect((await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<unknown[]>()).toHaveLength(3);
   });

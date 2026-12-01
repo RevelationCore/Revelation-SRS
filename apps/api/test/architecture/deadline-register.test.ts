@@ -15,10 +15,7 @@ const DEADLINE_NAME = /deadline|due_at|due_date|due_by|reminder_at|closes_at|rev
 
 /** The display-only columns waiting for a backlog row. Shrink only: remove a column when its row wires it. */
 const DISPLAY_ONLY_ALLOWED = [
-  'foi_request.statutory_deadline_date',
-  'reenrolment_period.reminder_at', 'reenrolment_period.closes_at',
-  'thesis_correction_requirement.deadline_date', 'thesis_submission.restriction_review_date',
-  'status_case_condition.due_date', 'reassessment_plan.due_date',
+  'thesis_submission.restriction_review_date',
   'engagement_intervention_case.due_at', 'engagement_action.due_at',
   'ec_claim.evidence_deadline', 'intervention_plan.review_date', 'wellbeing_case.retention_due_date',
 ];
