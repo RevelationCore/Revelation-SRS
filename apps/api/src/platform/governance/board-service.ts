@@ -42,6 +42,7 @@ import type { ValueSetService } from '../value-sets/service.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
 import { DEFAULT_RESIT_MARK_CAP, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { RuleVersionCitation } from '../rules-engine/engine.js';
 
 import { BoardAuthorityService } from './board-authority-service.js';
@@ -166,6 +167,13 @@ export class BoardService {
     /** For the resit mark cap applied to reassessment plans created at ratification (D-12). */
     private readonly rules?:         RulesEngine,
   ) {}
+
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /** ADR-040 4.4 (BL-615): a paused student's figures are held out of the board pack (site assessment.board-pack). */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+  }
 
   #onRatified?: (tenantId: string, moduleRegistrationIds: string[]) => Promise<void>;
 
@@ -656,6 +664,31 @@ export class BoardService {
     const profiles: Array<{ enrolmentId: string; personId: string; profileData: Record<string, unknown> }> = [];
     for (const [enrolmentId, rows] of byEnrolment.entries()) {
       const candidate = rows[0]!;
+      // A paused student's results, marks and recommendation are held, with no figure; the
+      // next pack after the restriction is lifted or released calculates them (site 'assessment.board-pack').
+      if (await this.#gate?.calculationHeld(tenantId, candidate.personId, 'assessment')) {
+        profiles.push({
+          enrolmentId,
+          personId: candidate.personId,
+          profileData: {
+            board: {
+              examBoardId: board.id, boardTypeCode: board.boardTypeCode, academicYear: board.academicYear,
+              academicPeriodId: board.academicPeriodId, sourceTransactionTime: sourceTransactionTime.toISOString(),
+            },
+            candidate: {
+              enrolmentId, personId: candidate.personId, studentNumber: candidate.studentNumber,
+              legalFirstName: candidate.legalFirstName, legalFamilyName: candidate.legalFamilyName,
+            },
+            held: { reasonCode: 'processing-restricted' },
+            moduleRegistrations: rows.map((row) => ({
+              moduleRegistrationId: row.moduleRegistrationId, moduleOfferingId: row.moduleOfferingId,
+              academicPeriodId: row.academicPeriodId, statusCode: row.registrationStatusCode, held: true,
+            })),
+            preBoardRecommendation: { type: 'held', reason: 'Held: processing of this student\'s data is restricted' },
+          },
+        });
+        continue;
+      }
       const registrationIds = rows.map((row) => row.moduleRegistrationId);
       const moduleOfferingIds = rows.map((row) => row.moduleOfferingId);
       const [results, markRows, adjustments, ecs, misconduct, recommendation] = await Promise.all([

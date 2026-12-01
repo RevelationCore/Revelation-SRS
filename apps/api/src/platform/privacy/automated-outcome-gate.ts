@@ -82,6 +82,17 @@ export class AutomatedOutcomeGate {
     return effect === 'hold' ? { kind: 'hold', outcomeId: row!.id } : { kind: 'refer', outcomeId: row!.id };
   }
 
+  /**
+   * Whether a calculation about the person is held (ADR-040 4.4): only a
+   * processing-paused restriction not released for the family holds one. A
+   * no-automated-decision restriction does not, because a person already
+   * decides what the calculation informs.
+   */
+  async calculationHeld(tenantId: string, personId: string, family: OutcomeFamily): Promise<boolean> {
+    const restrictions = await withTenantContext(this.db, tenantId, (tx) => this.#restrictionsIn(tx, tenantId, personId));
+    return restrictionEffect(restrictions.map((r) => r.inForce), family) === 'hold';
+  }
+
   /** After the commit: starts the review of each referred outcome. Never throws; the reconcile loop retries. */
   async startReviews(tenantId: string): Promise<number> {
     const waiting = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(automatedOutcomes).where(and(

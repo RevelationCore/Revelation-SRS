@@ -259,6 +259,26 @@ describe('a restricted candidate\'s exam entries (ADR-040, BL-607)', () => {
   });
 });
 
+describe('a restricted candidate in the board pack (ADR-040 4.4, BL-615)', () => {
+  it('is in the pack with no figures, held; entries are still made from their registrations', async () => {
+    const dpoJwt = await ctx.makeJwt({ sub: 'pack-dpo', roles: ['dpo'] });
+    const fixture = await createBoardFixture('EE-PACKHOLD');
+    await createAdjustment(fixture);
+    const boardId = await createBoard(fixture.academicPeriodId);
+    expect((await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${dpoJwt}` }, payload: { personId: fixture.personId, restrictionTypeCode: 'processing-paused' } })).statusCode).toBe(201);
+    await generateDataPack(boardId);
+    const profile = await ctx.app.inject({ method: 'GET', url: `/api/v1/exam-boards/${boardId}/candidates/${fixture.enrolmentId}`, headers: { authorization: `Bearer ${jwt}` } });
+    expect(profile.statusCode, profile.body).toBe(200);
+    const data = profile.json<{ profileData: Record<string, unknown> }>().profileData;
+    expect(data['held']).toEqual({ reasonCode: 'processing-restricted' });
+    expect(data['preBoardRecommendation']).toMatchObject({ type: 'held' });
+    const regs = data['moduleRegistrations'] as Array<Record<string, unknown>>;
+    expect(regs).toEqual([expect.objectContaining({ moduleRegistrationId: fixture.moduleRegistrationId, held: true })]);
+    expect(regs[0]).not.toHaveProperty('moduleResult');
+    expect(regs[0]).not.toHaveProperty('marks');
+  });
+});
+
 async function createBoardFixture(code: string): Promise<BoardFixture> {
   const student = await ctx.app.inject({
     method: 'POST',

@@ -145,10 +145,11 @@ export function packHash(input: PackHashInput): string {
 export function citedInProfiles(profiles: Array<{ profileData: Record<string, unknown> }>): RuleVersionCitation[] {
   const out: RuleVersionCitation[] = [];
   for (const p of profiles) {
-    const regs = (p.profileData['moduleRegistrations'] ?? []) as Array<{ moduleResult: { ruleVersions?: RuleVersionCitation[] } | null; marks: Array<{ ruleVersions?: RuleVersionCitation[] }> }>;
+    // A held candidate (ADR-040 4.4) has no results or marks, so cites nothing.
+    const regs = (p.profileData['moduleRegistrations'] ?? []) as Array<{ moduleResult?: { ruleVersions?: RuleVersionCitation[] } | null; marks?: Array<{ ruleVersions?: RuleVersionCitation[] }> }>;
     for (const r of regs) {
       out.push(...(r.moduleResult?.ruleVersions ?? []));
-      for (const m of r.marks) out.push(...(m.ruleVersions ?? []));
+      for (const m of r.marks ?? []) out.push(...(m.ruleVersions ?? []));
     }
     const rec = p.profileData['preBoardRecommendation'] as { ruleVersions?: RuleVersionCitation[] } | undefined;
     out.push(...(rec?.ruleVersions ?? []));

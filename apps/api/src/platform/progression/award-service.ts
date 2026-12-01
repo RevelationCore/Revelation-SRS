@@ -13,7 +13,7 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { EVENT_TYPES, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { EVENT_TYPES, NotFoundError, ValidationError, CalculationHeldError } from '@revelation-srs/domain';
 import type { AwardConferredV1Payload } from '@revelation-srs/domain';
 
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
@@ -21,6 +21,7 @@ import type { EnrolmentService } from '../enrolment/service.js';
 import { approvedCreditFor } from '../curriculum/academic-exception-service.js';
 import { RuleTrace, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 
@@ -85,6 +86,13 @@ export class AwardService {
     private readonly enrolmentService: EnrolmentService,
   ) {}
 
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /** ADR-040 4.4 (BL-615): no classification for a student whose processing is paused (site award.classification). */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+  }
+
   /**
    * Calculates a degree classification recommendation for an enrolment.
    *
@@ -100,6 +108,8 @@ export class AwardService {
     qualificationCode?: string,
   ): Promise<ClassificationRecommendation> {
     const enrolment = await this.#getEnrolment(enrolmentId, tenantId);
+    // A paused student's classification is held, not calculated (site 'award.classification').
+    if (await this.#gate?.calculationHeld(tenantId, enrolment.personId, 'award')) throw new CalculationHeldError('The classification');
     const outcomes = await this.#getRatifiedOutcomes(enrolmentId, tenantId);
 
     const trace = new RuleTrace();

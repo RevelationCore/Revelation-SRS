@@ -43,6 +43,18 @@ export class RestrictionHeldError extends DomainError {
   }
 }
 
+/**
+ * A calculation about a person whose processing is paused is held (ADR-040
+ * 4.4): no figure is produced until the restriction is lifted or its family
+ * released, and it is recalculated at its next natural run.
+ */
+export class CalculationHeldError extends DomainError {
+  constructor(what: string) {
+    super(`${what} is held: processing of this student's data is restricted`, 'calculation-held', 409);
+    this.name = 'CalculationHeldError';
+  }
+}
+
 export class RecordLockedError extends DomainError {
   constructor(resource: string, id: string) {
     super(`${resource} '${id}' is locked and cannot be modified outside a correction workflow`, 'record-locked', 409);

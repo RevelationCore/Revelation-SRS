@@ -498,6 +498,8 @@ export async function buildApp(
   const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, signerFromEnv(), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
   const graduation = new GraduationService(db);
   const boards = new BoardService(db, events, valueSets, awards, featureFlags, rules);
+  // ADR-040 4.4 (BL-615): calculations about a paused student are held.
+  for (const s of [progression, awards, boards]) s.useAutomatedOutcomeGate(automatedOutcomeGate);
   // The VLE learns of ratified results from its own ledger flow (ADR-040, BL-595).
   boards.useRatificationHook(async (tenantId, ids) => {
     for (const id of ids) await requestVleRegistration(deliveries, db, tenantId, id);

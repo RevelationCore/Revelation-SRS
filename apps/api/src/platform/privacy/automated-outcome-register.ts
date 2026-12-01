@@ -32,6 +32,19 @@ export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
     file: `${API}/module-selection/service.ts`, site: 'auto-confirmation of a valid module selection proposal',
     status: 'gated', siteCode: 'selection.auto-confirmation', family: 'selection', kind: 'outcome', decisionRoleCode: 'registry-administrator',
   },
+  // Calculations held while processing is paused (ADR-040 4.4, BL-615): the site calls gate.calculationHeld.
+  {
+    file: `${API}/governance/board-service.ts`, site: 'module results, marks and recommendation in the board pack',
+    status: 'gated', siteCode: 'assessment.board-pack', family: 'assessment', kind: 'calculation', decisionRoleCode: 'exam-board-chair',
+  },
+  {
+    file: `${API}/progression/progression-service.ts`, site: 'progression calculation',
+    status: 'gated', siteCode: 'progression.evaluation', family: 'progression', kind: 'calculation', decisionRoleCode: 'exam-board-chair',
+  },
+  {
+    file: `${API}/progression/award-service.ts`, site: 'classification calculation',
+    status: 'gated', siteCode: 'award.classification', family: 'award', kind: 'calculation', decisionRoleCode: 'exam-board-chair',
+  },
   {
     file: `${API}/module-selection/service.ts`, site: 'binding the programme default rule set',
     status: 'not-a-decision', reason: 'applies the programme default rule set to all students; nothing about one person is decided',

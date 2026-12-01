@@ -12,7 +12,7 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { EVENT_TYPES, NotFoundError, RuleNotConfiguredError } from '@revelation-srs/domain';
+import { EVENT_TYPES, NotFoundError, RuleNotConfiguredError, CalculationHeldError } from '@revelation-srs/domain';
 import type { ProgressionDecidedV1Payload } from '@revelation-srs/domain';
 
 import { assertNotLocked } from '../assessment/lock.js';
@@ -20,6 +20,7 @@ import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { approvedCreditForYearFor } from '../curriculum/academic-exception-service.js';
 import { RuleTrace, type AppliedRuleException, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
 import { onEnrolmentChanged } from '../delivery/producers/enrolment-flows.js';
 
@@ -109,6 +110,13 @@ export class ProgressionService {
     private readonly delivery?: DeliveryService,
   ) {}
 
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /** ADR-040 4.4 (BL-615): no progression calculation for a student whose processing is paused (site progression.evaluation). */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+  }
+
   async evaluateProgression(
     enrolmentId: string,
     tenantId: string,
@@ -116,6 +124,8 @@ export class ProgressionService {
     actorId: string,
   ): Promise<string> {
     const enrolment = await this.#getEnrolment(enrolmentId, tenantId);
+    // A paused student's progression is held, not calculated (site 'progression.evaluation').
+    if (await this.#gate?.calculationHeld(tenantId, enrolment.personId, 'progression')) throw new CalculationHeldError('The progression calculation');
     const outcomes = await this.#getModuleOutcomes(enrolmentId, tenantId, academicYear);
     const rules = await this.#getProgressionRules(tenantId, enrolmentId, enrolment.programmeId, academicYear, outcomes);
     const missingResults = await this.#countMissingResults(enrolmentId, tenantId, academicYear);
