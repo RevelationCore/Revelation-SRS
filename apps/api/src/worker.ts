@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { verifyAuditChains } from './platform/audit/chain-verifier.js';
+import { TemporalWorkerSupervisor } from './platform/platform-controls/temporal-worker-supervisor.js';
 import { clockNow } from './platform/clock.js';
 
 /**
@@ -33,6 +34,9 @@ import { clockNow } from './platform/clock.js';
  *   AUDIT_VERIFY_INTERVAL_MS  (default 86400000, daily; 0 disables audit chain
  *                              verification, BL-286. The first run is a minute after start)
  *   METRICS_PORT              (default 9464: the SRS metrics, ADR-035)
+ *   TEMPORAL_ADDRESS          when set (or TEMPORAL_EXECUTION_ENABLED=true), the Temporal worker runs beside
+ *                             the reconcile loop, connecting in the background (BL-613); /ready needs it
+ *                             running only when TEMPORAL_EXECUTION_ENABLED=true
  *   SDK_METRICS_PORT          (default 9465: the Temporal SDK's metrics; 0 turns them off)
  */
 
@@ -57,17 +61,27 @@ try {
   app.log.warn({ err }, 'NATS connection failed - workflow events stay in the outbox until resolved');
 }
 
+// BL-613: the reconcile loop below runs in every deployment; the Temporal
+// worker beside it only where Temporal is configured, connecting in the
+// background and retrying while Temporal is unreachable. Runs already on
+// Temporal (after a flag rollback) still need the worker, so a configured
+// address is enough to start it.
+const temporalExecutionEnabled = config.temporalExecutionEnabled ?? false;
+const temporalWanted = temporalExecutionEnabled || Boolean(process.env['TEMPORAL_ADDRESS']);
 // Before the first connection: the Temporal runtime is a process-wide singleton.
-const sdkMetricsPort = installWorkerRuntime();
-const connection = await connectWorker(config.temporalAddress);
-const worker = await createSrsWorker({
-  connection,
-  namespace,
-  taskQueue,
-  identity,
-  activities: app.reviewActivitiesService.activities(),
+const sdkMetricsPort = temporalWanted ? installWorkerRuntime() : null;
+const temporal = new TemporalWorkerSupervisor({
+  wanted: temporalWanted,
+  connect: async () => {
+    const connection = await connectWorker(config.temporalAddress);
+    const worker = await createSrsWorker({ connection, namespace, taskQueue, identity, activities: app.reviewActivitiesService.activities() });
+    app.log.info({ namespace, taskQueue, identity, sdkMetricsPort }, 'Temporal worker created');
+    return { worker, close: () => connection.close() };
+  },
+  log: app.log,
 });
-app.log.info({ namespace, taskQueue, identity, sdkMetricsPort }, 'Temporal worker created');
+temporal.start();
+if (!temporalWanted) app.log.info('No Temporal configured: running the reconcile loop only');
 
 
 /** Sets the srs_outbox_* gauges for every tenant. A failure here is logged, not a failed reconcile. */
@@ -171,43 +185,35 @@ const auditVerifyTimers = auditVerifyIntervalMs > 0
 
 // Readiness means the worker is polling its queue, not just that a port is open.
 const health: Server = createServer((req, res) => {
-  const state = worker.getState();
-  const ready = state === 'RUNNING';
+  const ready = temporal.ready(temporalExecutionEnabled);
   res.writeHead(req.url === '/ready' && !ready ? 503 : 200, { 'content-type': 'application/json' });
-  res.end(JSON.stringify({ state, namespace, taskQueue, identity, lastReconcile }));
+  res.end(JSON.stringify({ temporal: temporal.state, temporalExecutionEnabled, namespace, taskQueue, identity, lastReconcile }));
 });
 health.listen(healthPort, '0.0.0.0');
 
+// srs_dependency_up for the worker (ADR-035): Temporal is up while its worker runs.
+const probes = startDependencyProbes({
+  database: async () => { await app.db.execute(sql`SELECT 1`); return true; },
+  nats: () => Promise.resolve(app.eventBus.isConnected()),
+  ...(temporalWanted ? { temporal: () => Promise.resolve(temporal.state === 'running') } : {}),
+});
+
 let shuttingDown = false;
-function shutdown(signal: NodeJS.Signals): void {
+async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
-  app.log.info({ signal }, 'Draining Temporal worker');
+  app.log.info({ signal }, 'Stopping the worker');
   if (reconcileTimer) clearInterval(reconcileTimer);
   for (const t of auditVerifyTimers) clearTimeout(t);
   clearInterval(purgeTimer);
   // Stops polling and waits for in-flight activities, up to the SDK's grace time.
-  worker.shutdown();
-}
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(signal, () => shutdown(signal));
-}
-
-const running = worker.run();
-// srs_dependency_up for the worker (ADR-035), once it is polling: Temporal is
-// up while the worker runs, as /ready says.
-const probes = startDependencyProbes({
-  database: async () => { await app.db.execute(sql`SELECT 1`); return true; },
-  nats: () => Promise.resolve(app.eventBus.isConnected()),
-  temporal: () => Promise.resolve(worker.getState() === 'RUNNING'),
-});
-try {
-  await running;
-} finally {
+  await temporal.shutdown();
   probes.stop();
   health.close();
-  await connection.close();
   await app.close();
   await app.eventBus.close();
-  app.log.info('Temporal worker stopped');
+  app.log.info('Worker stopped');
+}
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => void shutdown(signal));
 }
