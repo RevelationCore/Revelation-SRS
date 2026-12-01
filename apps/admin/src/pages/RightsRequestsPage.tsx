@@ -245,7 +245,7 @@ function DecisionStep({ requestId, requestTypeCode, onError, onDecided }: {
 
   return (
     <Card>
-      <CardHeader title="4. Decide" />
+      <CardHeader title="4. Decide" description="A refusal, a partial grant, or granting an erasure or restriction must be decided by someone other than the person who opened the request." />
       <CardBody>
         {decisionId ? (
           <div className="space-y-3">

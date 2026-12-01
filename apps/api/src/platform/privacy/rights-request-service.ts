@@ -123,6 +123,12 @@ export const COMPLAINT_ROUTE = {
 
 export type ComplaintRoute = typeof COMPLAINT_ROUTE;
 
+/** A refusal or partial grant, or granting an erasure or restriction, needs a second person (BL-481, review N-3). */
+function needsSecondPerson(requestTypeCode: string, decisionTypeCode: RightsDecisionTypeCode): boolean {
+  if (decisionTypeCode === 'refused' || decisionTypeCode === 'partially-granted') return true;
+  return decisionTypeCode === 'granted' && (requestTypeCode === 'erasure' || requestTypeCode === 'restriction');
+}
+
 function deadlineTypeFor(requestTypeCode: string): string {
   return requestTypeCode === 'complaint' ? COMPLAINT_DEADLINE_TYPE : RIGHTS_DEADLINE_TYPE;
 }
@@ -410,6 +416,7 @@ export class RightsRequestService {
         requestTypeCode:       input.requestTypeCode,
         receivedAt,
         statutoryDeadlineDate: due.toISOString().slice(0, 10),
+        openedBy:              actorId,
       });
       await this.#setDeadline(tx, tenantId, { id, businessCaseId, requestTypeCode: input.requestTypeCode }, due, actorId);
     });
@@ -507,6 +514,9 @@ export class RightsRequestService {
     const { reason, exemptions } = await this.#checkDecision(tenantId, pre.requestTypeCode, input);
     if (pre.requestTypeCode === 'restriction' && input.decisionTypeCode === 'granted' && options.mayApplyRestriction === false) {
       throw new ForbiddenError('Granting a restriction request applies a restriction: only the data protection team may grant it');
+    }
+    if (pre.openedBy && pre.openedBy === decidedBy && needsSecondPerson(pre.requestTypeCode, input.decisionTypeCode)) {
+      throw new ForbiddenError('A refusal, partial grant, erasure or restriction is decided by someone other than the person who opened the request (BL-481)');
     }
     let restrictionId: string | null = null;
     let eventId: string | null = null;

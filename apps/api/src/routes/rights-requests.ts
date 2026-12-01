@@ -163,7 +163,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         querystring: Type.Object({ statusCode: Type.Optional(Type.String()) }),
         response: { 200: Type.Array(IndividualRightsRequestSchema) },
       },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { statusCode } = request.query as { statusCode?: string };
@@ -180,7 +180,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         params: Type.Object({ requestId: Type.String({ format: 'uuid' }) }),
         response: { 200: RightsRequestDetailSchema, 404: ErrorSchema },
       },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
@@ -194,7 +194,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
     '/rights-requests/:requestId/acknowledgement',
     {
       schema: { params: Type.Object({ requestId: Type.String() }), response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema } },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
@@ -242,7 +242,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
     '/rights-requests',
     {
       schema: { body: OpenRequestBody, response: { 201: Type.Object({ requestId: Type.String() }) } },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const body = request.body as { personId: string; requestTypeCode: string; statutoryDeadlineDate?: string; ownerId: string };
@@ -275,7 +275,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         body: Type.Object({ reasonCode: Type.String({ minLength: 1, description: 'A rights-request-clock-pause-reason code' }) }, { additionalProperties: false }),
         response: { 204: Type.Null() },
       },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
@@ -293,7 +293,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
     '/rights-requests/:requestId/clock-resume',
     {
       schema: { params: Type.Object({ requestId: Type.String() }), response: { 200: DeadlineResponse } },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
@@ -317,7 +317,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         }, { additionalProperties: false }),
         response: { 200: DeadlineResponse },
       },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
@@ -339,7 +339,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         body: AddScopeBody,
         response: { 201: Type.Object({ scopeId: Type.String() }) },
       },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
@@ -357,7 +357,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
         body: RecordSearchBody,
         response: { 201: Type.Object({ manifestId: Type.String() }) },
       },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:manage')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };
@@ -373,9 +373,9 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
       schema: {
         params: Type.Object({ requestId: Type.String() }),
         body: DecideBody,
-        response: { 201: DecisionResultSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+        response: { 201: DecisionResultSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
-      preHandler: [requirePermission('identity:manage')],
+      preHandler: [requirePermission('rights-request:decide')],
     },
     async (request, reply) => {
       const { requestId } = request.params as { requestId: string };

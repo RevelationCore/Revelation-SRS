@@ -6,11 +6,14 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 let ctx: TestApp;
 let jwt: string;
 let dpoJwt: string;
+/** A second member of the data-protection team: refusals, erasures and restrictions are decided by someone other than the opener (BL-481). */
+let deciderJwt: string;
 
 beforeAll(async () => {
   ctx    = await startTestApp();
   jwt    = await ctx.makeJwt();
   dpoJwt = await ctx.makeJwt({ roles: ['dpo'] });
+  deciderJwt = await ctx.makeJwt({ roles: ['dpo'], sub: 'dpo-decider-02' });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -303,7 +306,7 @@ describe('rights decisions: reasons, exemptions, per-type process and the compla
 
   it('a refusal gives a reason valid for the type, and the exemptions when one applies; the response carries the complaint route', async () => {
     const { requestId } = await open('access');
-    const decide = (body: Record<string, unknown>) => post(`/rights-requests/${requestId}/decision`, body);
+    const decide = (body: Record<string, unknown>) => post(`/rights-requests/${requestId}/decision`, body, deciderJwt);
     expect((await decide({ decisionTypeCode: 'refused' })).statusCode).toBe(422);
     expect((await decide({ decisionTypeCode: 'refused', decisionReasonCode: 'data-accurate' })).statusCode).toBe(422);
     expect((await decide({ decisionTypeCode: 'refused', decisionReasonCode: 'because' })).statusCode).toBe(422);
@@ -330,15 +333,15 @@ describe('rights decisions: reasons, exemptions, per-type process and the compla
 
   it('a type-specific reason is refused for another type', async () => {
     const { requestId } = await open('erasure');
-    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'data-accurate' })).statusCode).toBe(422);
-    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'legal-obligation-to-retain' })).statusCode).toBe(201);
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'data-accurate' }, deciderJwt)).statusCode).toBe(422);
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'legal-obligation-to-retain' }, deciderJwt)).statusCode).toBe(201);
   });
 
   it('granting a restriction request applies a processing-paused restriction, and only the data-protection team may', async () => {
     const { personId, requestId } = await open('restriction');
     const registryJwt = await ctx.makeJwt({ roles: ['registry-administrator'] });
     expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' }, registryJwt)).statusCode).toBe(403);
-    const ok = await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' });
+    const ok = await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' }, deciderJwt);
     expect(ok.statusCode, ok.body).toBe(201);
     const { decisionId, restrictionId } = ok.json<{ decisionId: string; restrictionId: string }>();
     expect(restrictionId).toBeTruthy();
@@ -347,7 +350,7 @@ describe('rights decisions: reasons, exemptions, per-type process and the compla
 
     // Refusing one applies nothing.
     const other = await open('restriction');
-    const refused = await post(`/rights-requests/${other.requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'restriction-ground-not-met' });
+    const refused = await post(`/rights-requests/${other.requestId}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'restriction-ground-not-met' }, deciderJwt);
     expect(refused.json<{ restrictionId: string | null }>().restrictionId).toBeNull();
   });
 
@@ -384,5 +387,42 @@ describe('rights decisions: reasons, exemptions, per-type process and the compla
     expect(detail.acknowledgedAt).toBeTruthy();
     const [after] = await ctx.db.execute(sql`SELECT status_code FROM case_deadline WHERE subject_id = ${requestId}::uuid`) as unknown as Array<{ status_code: string }>;
     expect(after?.status_code).toBe('met');
+  });
+});
+
+describe('rights requests are the data-protection team\'s, and a second person decides a refusal, erasure or restriction (BL-481)', () => {
+  const post = (url: string, payload: Record<string, unknown>, token: string) => ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${token}` }, payload });
+  const open = async (requestTypeCode: string) => {
+    const personId = await createPerson('Second', 'Person');
+    const res = await post('/rights-requests', { personId, requestTypeCode, ownerId: 'dpo-01' }, dpoJwt);
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json<{ requestId: string }>().requestId;
+  };
+
+  it('registry staff can no longer open, list or decide a rights request', async () => {
+    const registryJwt = await ctx.makeJwt({ roles: ['registry-administrator'] });
+    const personId = await createPerson('Registry', 'Blocked');
+    expect((await post('/rights-requests', { personId, requestTypeCode: 'access', ownerId: 'r-01' }, registryJwt)).statusCode).toBe(403);
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/rights-requests', headers: { authorization: `Bearer ${registryJwt}` } })).statusCode).toBe(403);
+    const requestId = await open('access');
+    expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' }, registryJwt)).statusCode).toBe(403);
+    const [row] = await ctx.db.execute(sql`SELECT opened_by FROM individual_rights_request WHERE id = ${requestId}::uuid`) as unknown as Array<{ opened_by: string }>;
+    expect(row?.opened_by).toBeTruthy();
+  });
+
+  it('the opener may grant access, but not refuse, partly grant, or grant an erasure or restriction', async () => {
+    const access = await open('access');
+    expect((await post(`/rights-requests/${access}/decision`, { decisionTypeCode: 'granted' }, dpoJwt)).statusCode).toBe(201);
+
+    const refusal = await open('access');
+    expect((await post(`/rights-requests/${refusal}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'manifestly-excessive' }, dpoJwt)).statusCode).toBe(403);
+    expect((await post(`/rights-requests/${refusal}/decision`, { decisionTypeCode: 'partially-granted', decisionReasonCode: 'manifestly-excessive' }, dpoJwt)).statusCode).toBe(403);
+    expect((await post(`/rights-requests/${refusal}/decision`, { decisionTypeCode: 'refused', decisionReasonCode: 'manifestly-excessive' }, deciderJwt)).statusCode).toBe(201);
+
+    for (const type of ['erasure', 'restriction']) {
+      const requestId = await open(type);
+      expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' }, dpoJwt)).statusCode, type).toBe(403);
+      expect((await post(`/rights-requests/${requestId}/decision`, { decisionTypeCode: 'granted' }, deciderJwt)).statusCode, type).toBe(201);
+    }
   });
 });

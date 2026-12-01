@@ -265,6 +265,12 @@ export const PERMISSION_ROLES = {
   // Applying and lifting a processing restriction (Art. 18) is the data-protection
   // team's: a lift re-enables disposal, merges and outbound flows (BL-480).
   'rights-restriction:manage':          ['dpo'] as Role[],
+  // Individual-rights requests are the data-protection team's, not registry's
+  // (BL-481, review N-3): opening and handling one, and deciding it. A refusal,
+  // partial grant, erasure or restriction is decided by someone other than
+  // its opener.
+  'rights-request:manage':              ['dpo'] as Role[],
+  'rights-request:decide':              ['dpo'] as Role[],
   // ADR-031: identity resolution cases. Deciding a merge is the officer's alone, and never the preparer's.
   'identity-resolution:read':           ['identity-resolution-officer', 'registry-administrator', 'dpo'] as Role[],
   'identity-resolution:prepare':        ['identity-resolution-officer', 'registry-administrator'] as Role[],

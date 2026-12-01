@@ -30,6 +30,8 @@ export const individualRightsRequests = pgTable('individual_rights_request', {
   extensionPersonInformedAt: timestamp('extension_person_informed_at', { withTimezone: true }),
   /** A complaint's acknowledgement, due within 30 days (DPA 2018 s.164A; BL-623, migration 0033). */
   acknowledgedAt:           timestamp('acknowledged_at', { withTimezone: true }),
+  /** Who opened it: a refusal, partial grant, erasure or restriction is decided by someone else (BL-481, migration 0034). */
+  openedBy:                 text('opened_by'),
 });
 
 export type IndividualRightsRequest    = typeof individualRightsRequests.$inferSelect;
