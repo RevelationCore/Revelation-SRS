@@ -35,3 +35,17 @@ it.each(['1989-08-20', clockNow().toISOString().slice(0, 10)])('allows a past or
     payload: { dateOfBirth } });
   expect(updated.statusCode).toBe(204);
 });
+
+it('refuses a future birth date when a student is created, by any path', async () => {
+  const headers = { authorization: `Bearer ${await ctx.makeJwt()}` };
+  const tomorrow = clockNow();
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 2);
+  const dateOfBirth = tomorrow.toISOString().slice(0, 10);
+  const rejected = await ctx.app.inject({ method: 'POST', url: '/api/v1/students', headers,
+    payload: { legalFirstName: 'Future', legalFamilyName: 'Born', dateOfBirth } });
+  expect(rejected.statusCode).toBe(422);
+  expect(rejected.json()).toMatchObject({ errors: [{ field: 'dateOfBirth', message: 'Date of birth cannot be in the future.' }] });
+  // The service refuses it too, so admissions conversion and UCAS intake cannot store one.
+  await expect(ctx.app.studentService.createPerson(ctx.tenantId, { legalFirstName: 'Future', legalFamilyName: 'Born', dateOfBirth }))
+    .rejects.toMatchObject({ name: 'ValidationError' });
+});

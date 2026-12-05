@@ -1,6 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requirePermission, requireSelfOrPermission } from '@revelation-srs/auth';
-import { hasPermission, ValidationError } from '@revelation-srs/domain';
+import { hasPermission } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import { clockNow } from '../platform/clock.js';
@@ -46,6 +46,12 @@ const ErrorSchema = Type.Object({
   title:  Type.String(),
   status: Type.Number(),
   detail: Type.Optional(Type.String()),
+});
+
+/** A 422 that names the fields at fault (ValidationError.fields). */
+const FieldErrorSchema = Type.Object({
+  ...ErrorSchema.properties,
+  errors: Type.Optional(Type.Array(Type.Object({ field: Type.String(), message: Type.String() }))),
 });
 
 const IdentityVerificationCheckSchema = Type.Object({
@@ -219,7 +225,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         }),
         response: {
           201: Type.Object({ personId: Type.String(), studentNumber: Type.String() }),
-          422: ErrorSchema,
+          422: FieldErrorSchema,
         },
       },
       preHandler: [requirePermission('student:write')],
@@ -445,10 +451,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
           204: Type.Null(),
           403: ErrorSchema,
           404: ErrorSchema,
-          422: Type.Object({
-            ...ErrorSchema.properties,
-            errors: Type.Optional(Type.Array(Type.Object({ field: Type.String(), message: Type.String() }))),
-          }),
+          422: FieldErrorSchema,
         },
       },
       preHandler: [requireSelfOrPermission('student:read:own', 'student:write')],
@@ -470,11 +473,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
           detail: 'Gender and nationality changes require an approval request — use POST /students/:personId/identity-change-requests',
           instance: request.url,
         });
-      }
-
-      if (patch.dateOfBirth && new Date(patch.dateOfBirth).getTime() > new Date(clockNow().toISOString().slice(0, 10)).getTime()) {
-        const message = 'Date of birth cannot be in the future.';
-        throw new ValidationError(message, [{ field: 'dateOfBirth', message }]);
       }
 
       await fastify.studentService.updatePersonIdentity(
