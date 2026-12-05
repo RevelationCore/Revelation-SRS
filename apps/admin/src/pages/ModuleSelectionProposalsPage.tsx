@@ -106,7 +106,9 @@ export function ModuleSelectionProposalsPage() {
                           <span className="font-mono text-neutral-500 mr-1">{item.moduleCode}</span>
                           {item.moduleTitle}
                           {item.validationMessages.some(m => m.severity === 'warning') && (
-                            <span className="ml-1 text-warning-600">⚠</span>
+                            <span className="ml-1 text-warning-700">
+                              Has warnings: {item.validationMessages.filter(m => m.severity === 'warning').map(m => m.message).join(' ')}
+                            </span>
                           )}
                         </li>
                       ))}

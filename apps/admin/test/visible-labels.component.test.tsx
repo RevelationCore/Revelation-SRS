@@ -24,4 +24,5 @@ it('labels the revealed decision reason visibly and marks it required', async ()
   await userEvent.click(await screen.findByRole('button', { name: 'Decide' }));
   expect(screen.getByRole('textbox', { name: 'Decision reason' })).toBeRequired();
   expect(screen.getByText('Decision reason', { selector: 'label' })).toBeVisible();
+  expect(screen.getByText('Has warnings: Check the timetable.')).toBeVisible();
 });
