@@ -62,12 +62,14 @@ export function StudentsPage() {
 
       {/* Search / filter bar */}
       <form onSubmit={handleSearch} className="mb-4 flex items-center gap-3 flex-wrap">
+        <LabelledField label="Search students" htmlFor="student-search">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Name or student number…"
           className="flex-1 min-w-48"
         />
+        </LabelledField>
         <Select
           aria-label="Filter by status"
           value={statusFilter}

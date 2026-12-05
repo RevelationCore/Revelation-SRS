@@ -62,7 +62,7 @@ describe('data table/list pattern — students table', () => {
     renderWithProviders(<StudentsPage />, { roles: ['registry-administrator'] });
     await screen.findByText('S000001');
 
-    await userEvent.type(screen.getByPlaceholderText('Name or student number…'), 'Alice');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search students' }), 'Alice');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
 
     await waitFor(() => expect(lastQuery?.get('search')).toBe('Alice'));

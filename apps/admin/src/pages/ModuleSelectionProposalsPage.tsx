@@ -124,7 +124,10 @@ export function ModuleSelectionProposalsPage() {
                     {proposal.statusCode === 'waitlisted' || proposal.statusCode === 'submitted' ? (
                       deciding === proposal.moduleSelectionProposalId ? (
                         <div className="inline-flex flex-col items-end gap-2">
+                          <label htmlFor={`decision-reason-${proposal.moduleSelectionProposalId}`} className="text-xs font-medium text-neutral-700">Decision reason</label>
                           <input
+                            id={`decision-reason-${proposal.moduleSelectionProposalId}`}
+                            required
                             type="text"
                             placeholder="Decision reason"
                             className="rounded border border-neutral-300 px-2 py-1 text-xs w-56"

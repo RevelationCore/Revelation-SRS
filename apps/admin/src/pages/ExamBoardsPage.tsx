@@ -50,12 +50,14 @@ export function ExamBoardsPage() {
       <PageHeader title="Exam boards" actions={<Button onClick={() => setShowCreate(true)}>New board</Button>} />
 
       <form onSubmit={handleFilter} className="mb-4 flex items-center gap-3">
+        <LabelledField label="Academic year" htmlFor="board-year">
         <Input
           value={yearFilter}
           onChange={(e) => setYearFilter(e.target.value)}
           placeholder="Academic year (e.g. 2025/26)"
           className="min-w-52 w-auto"
         />
+        </LabelledField>
         <Button type="submit">Filter</Button>
         {yearFilter && (
           <Button type="button" variant="secondary" onClick={() => { setYearFilter(''); void load(); }}>
