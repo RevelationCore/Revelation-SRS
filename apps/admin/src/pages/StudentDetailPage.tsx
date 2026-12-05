@@ -83,7 +83,7 @@ import { FinancialRegistrationSection } from './FinancialRegistrationSection.js'
 import { RightToStudySection } from './RightToStudySection.js';
 import { EntitlementsSection } from './EntitlementsSection.js';
 import {
-  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, LabelledField, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Dialog, DialogClose, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, useCodes,
+  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, LabelledField, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Dialog, DialogClose, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, useCodes, formatDate,
 } from '@revelation-srs/ui';
 
 type Tab = 'identity' | 'enrolments' | 'status' | 'misconduct' | 'credit' | 'awards' | 'registrations' | 'assessment' | 'history' | 'wellbeing' | 'corrections' | 'cas' | 'communications' | 'other-systems' | 'support';
@@ -103,7 +103,10 @@ export function StudentDetailPage() {
     try {
       setStudent(await getStudent(personId));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Failed to load student');
+      // BL-519: say what happened, not "Person '<uuid>' not found".
+      setError(e instanceof ApiError && e.status === 404
+        ? 'This student record could not be found. It may have been merged into another record, or the link may be wrong. Search for the student again.'
+        : e instanceof ApiError ? (e.detail ?? e.message) : 'The student record could not be loaded. Try again.');
     } finally {
       setLoading(false);
     }
@@ -112,7 +115,7 @@ export function StudentDetailPage() {
   useEffect(() => { void reload(); }, [reload]);
 
   if (loading) return <div className="flex justify-center py-16"><Spinner /></div>;
-  if (error)   return <p className="text-danger-600">{error}</p>;
+  if (error)   return <p className="text-danger-600" role="alert">{error}</p>;
   if (!student) return null;
 
   const displayName = student.identity
@@ -364,7 +367,7 @@ function IdentityTab({
         )}
         {!editing && id && (
           <p className="text-xs text-neutral-600 pt-1">
-            Updated {new Date(id.recordedAt).toLocaleDateString()}
+            Updated {formatDate(id.recordedAt)}
           </p>
         )}
         </CardBody>
