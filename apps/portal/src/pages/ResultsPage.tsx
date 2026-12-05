@@ -41,9 +41,14 @@ export function ResultsPage() {
   const [xError,   setXError]   = useState<string | null>(null);
 
   useEffect(() => {
-    if (!registrations || registrations.length === 0) return;
-    setXLoading(true);
+    let cancelled = false;
+    setResults([]);
     setXError(null);
+    if (!registrations || registrations.length === 0) {
+      setXLoading(false);
+      return;
+    }
+    setXLoading(true);
     Promise.all(
       registrations.map(async r => {
         try {
@@ -54,13 +59,15 @@ export function ResultsPage() {
         } catch (e) {
           // 404 = no result yet — treat as unpublished, not an error
           if (e instanceof ApiError && e.status === 404) return null;
-          return null;
+          throw e;
         }
       }),
     ).then(all => {
-      setResults(all.filter((r): r is ResultWithModule => r !== null));
-      setXLoading(false);
-    });
+      if (!cancelled) setResults(all.filter((r): r is ResultWithModule => r !== null));
+    }).catch((e: unknown) => {
+      if (!cancelled) setXError(e instanceof ApiError ? (e.detail ?? e.message) : 'Failed to load results. Please try again.');
+    }).finally(() => { if (!cancelled) setXLoading(false); });
+    return () => { cancelled = true; };
   }, [registrations]);
 
   const loading = eLoading || rLoading || xLoading;
@@ -77,7 +84,7 @@ export function ResultsPage() {
       {error && <Problem title={t('status.error')} detail={error} />}
 
       {!error && results.length === 0 && (
-        <EmptyState title={t('portal.results.noResults')} />
+        <EmptyState title={currentEnrolment ? t('portal.results.noResults') : 'You do not have an enrolment yet.'} />
       )}
 
       {results.length > 0 && (

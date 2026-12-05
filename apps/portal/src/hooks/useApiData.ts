@@ -19,13 +19,19 @@ export function useApiData<T>(
   fetch: (() => Promise<T>) | null,
 ): ApiDataState<T> {
   const [data,    setData]    = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(fetch !== null);
   const [error,   setError]   = useState<string | null>(null);
 
   useEffect(() => {
-    if (!fetch) return;
+    if (!fetch) {
+      setData(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
 
+    setData(null);
     setLoading(true);
     setError(null);
 
