@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { type CreateStudentInput, type StudentSummary, createStudent, listStudents } from '../api/students.js';
 import { Spinner } from '../components/Spinner.js';
 import { ApiError } from '../api/client.js';
@@ -15,13 +15,15 @@ const PAGE_SIZE = 20;
 
 export function StudentsPage() {
   const { roles } = useAuth();
+  const [params] = useSearchParams();
+  const initialSearch = params.get('search') ?? '';
   const canCreateStudent = userHasAnyPermission(roles, ['student:write']);
   const [students, setStudents]   = useState<StudentSummary[]>([]);
   const [loading, setLoading]     = useState(true);
   const [offset, setOffset]       = useState(0);
   const [error, setError]         = useState('');
   const [showCreate, setShowCreate] = useState(false);
-  const [search, setSearch]       = useState('');
+  const [search, setSearch]       = useState(initialSearch);
   const [statusFilter, setStatusFilter] = useState('');
   const { members: personStatuses } = useValueSet('person', 'person_status_code');
 
@@ -39,7 +41,7 @@ export function StudentsPage() {
     }
   }
 
-  useEffect(() => { void load(0); }, []);
+  useEffect(() => { setSearch(initialSearch); void load(0, initialSearch || undefined); }, [initialSearch]);
 
   function handleCreated() {
     setShowCreate(false);
