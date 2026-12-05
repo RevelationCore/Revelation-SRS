@@ -88,3 +88,21 @@ describe('data table/list pattern — students table', () => {
     await waitFor(() => expect(lastQuery?.get('offset')).toBe('20'));
   });
 });
+
+
+describe('New student form semantics', () => {
+  it('names every field and links required-field errors', async () => {
+    server.use(...baseHandlers());
+    renderWithProviders(<StudentsPage />, { roles: ['registry-administrator'] });
+    await userEvent.click(await screen.findByRole('button', { name: 'New student' }));
+    for (const label of ['Legal first name', 'Legal family name', 'Preferred name', 'Personal email']) {
+      expect(screen.getByRole('textbox', { name: label })).toBeVisible();
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Create', exact: true }));
+    const first = screen.getByRole('textbox', { name: 'Legal first name' });
+    expect(first).toBeRequired();
+    expect(first).toBeInvalid();
+    expect(first).toHaveAccessibleDescription('Enter the legal first name.');
+    expect(screen.getByRole('textbox', { name: 'Legal family name' })).toHaveAccessibleDescription('Enter the legal family name.');
+  });
+});

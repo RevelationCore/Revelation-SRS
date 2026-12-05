@@ -5,7 +5,7 @@ import { Spinner } from '../components/Spinner.js';
 import { ApiError } from '../api/client.js';
 import {
   Dialog, DialogClose, PageHeader, Card, Table, TableHead, TableHeaderCell,
-  TableBody, TableRow, TableCell, TableEmptyRow, Button, Input, Select,
+  TableBody, TableRow, TableCell, TableEmptyRow, Button, Input, Select, LabelledField,
 } from '@revelation-srs/ui';
 import { useValueSet } from '../hooks/useValueSet.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -174,6 +174,7 @@ function CreateStudentForm({
   onCreated: () => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError]           = useState('');
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -188,10 +189,13 @@ function CreateStudentForm({
     if (pref)  input.preferredName  = pref;
     if (email) input.emailPersonal  = email;
 
-    if (!input.legalFirstName || !input.legalFamilyName) {
-      setError('First and family name are required.');
-      return;
-    }
+    const missing: Record<string, string> = {};
+    if (!input.legalFirstName) missing.legalFirstName = 'Enter the legal first name.';
+    if (!input.legalFamilyName) missing.legalFamilyName = 'Enter the legal family name.';
+    const emailField = e.currentTarget.elements.namedItem('emailPersonal');
+    if (emailField instanceof HTMLInputElement && emailField.validity.typeMismatch) missing.emailPersonal = 'Enter a valid email address.';
+    setFieldErrors(missing);
+    if (Object.keys(missing).length > 0) return;
     setSubmitting(true);
     setError('');
     try {
@@ -205,13 +209,21 @@ function CreateStudentForm({
   }
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-      <Field name="legalFirstName"  label="Legal first name *" />
-      <Field name="legalFamilyName" label="Legal family name *" />
-      <Field name="preferredName"   label="Preferred name" />
-      <Field name="emailPersonal"   label="Personal email" type="email" />
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+      <LabelledField label="Legal first name" htmlFor="new-student-legalFirstName" required error={fieldErrors.legalFirstName}>
+        <Input name="legalFirstName" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
+      </LabelledField>
+      <LabelledField label="Legal family name" htmlFor="new-student-legalFamilyName" required error={fieldErrors.legalFamilyName}>
+        <Input name="legalFamilyName" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
+      </LabelledField>
+      <LabelledField label="Preferred name" htmlFor="new-student-preferredName" error={fieldErrors.preferredName}>
+        <Input name="preferredName" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
+      </LabelledField>
+      <LabelledField label="Personal email" htmlFor="new-student-emailPersonal" error={fieldErrors.emailPersonal}>
+        <Input name="emailPersonal" type="email" aria-describedby={error ? 'create-student-error' : undefined} />
+      </LabelledField>
 
-      {error && <p className="text-sm text-danger-600" role="alert">{error}</p>}
+      {error && <p id="create-student-error" className="text-sm text-danger-600" role="alert">{error}</p>}
 
       <div className="flex justify-end gap-3 pt-2">
         <DialogClose asChild>
@@ -222,18 +234,5 @@ function CreateStudentForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-function Field({ name, label, type = 'text' }: { name: string; label: string; type?: string }) {
-  return (
-    <div>
-      <label className="block text-sm font-medium text-neutral-700 mb-1">{label}</label>
-      <input
-        name={name}
-        type={type}
-        className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-      />
-    </div>
   );
 }
