@@ -24,6 +24,7 @@ describe('data table/list pattern — students table', () => {
     renderWithProviders(<StudentsPage />, { roles: ['registry-administrator'] });
     expect(screen.getByRole('status', { name: 'Loading…' })).toBeVisible();
     await screen.findByText('S000001');
+    expect(screen.getByRole('link', { name: 'View Alice Demo →' })).toBeVisible();
   });
 
   it('empty: shows an accessible empty-state row rather than a blank table', async () => {

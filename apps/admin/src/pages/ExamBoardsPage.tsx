@@ -104,7 +104,7 @@ export function ExamBoardsPage() {
                       to={`/exam-boards/${b.examBoardId}`}
                       className="text-sm text-primary-600 hover:text-primary-800"
                     >
-                      Open →
+                      Open<span className="sr-only"> <CodeLabel entity="exam_board" field="board_type_code" code={b.boardTypeCode} /> board, {b.academicYear}{b.meetingDate ? `, ${new Date(b.meetingDate).toLocaleDateString('en-GB')}` : ''}</span> →
                     </Link>
                   </TableCell>
                 </TableRow>

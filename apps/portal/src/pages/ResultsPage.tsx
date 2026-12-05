@@ -94,7 +94,7 @@ export function ResultsPage() {
               {results.map(({ moduleCode, moduleTitle, moduleRegistrationId, result }) => (
                 <TableRow key={moduleRegistrationId}>
                   <TableCell className="text-neutral-900">
-                    <span className="font-mono text-xs text-neutral-500 mr-1">{moduleCode}</span>
+                    <span className="font-mono text-xs text-neutral-500 mr-1">{moduleCode}</span>{' '}
                     {moduleTitle}
                   </TableCell>
                   <TableCell className="text-neutral-900 tabular-nums">{result.aggregateMark}</TableCell>

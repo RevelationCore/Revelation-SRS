@@ -122,7 +122,7 @@ export function StudentsPage() {
                       to={`/students/${s.personId}`}
                       className="text-sm text-primary-600 hover:text-primary-800"
                     >
-                      View →
+                      View<span className="sr-only"> {s.legalFirstName} {s.legalFamilyName}</span> →
                     </Link>
                   </TableCell>
                 </TableRow>

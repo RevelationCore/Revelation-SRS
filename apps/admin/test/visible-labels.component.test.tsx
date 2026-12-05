@@ -25,4 +25,5 @@ it('labels the revealed decision reason visibly and marks it required', async ()
   expect(screen.getByRole('textbox', { name: 'Decision reason' })).toBeRequired();
   expect(screen.getByText('Decision reason', { selector: 'label' })).toBeVisible();
   expect(screen.getByText('Has warnings: Check the timetable.')).toBeVisible();
+  expect(screen.getByText('CS101').closest('li')).toHaveTextContent('CS101 Programming');
 });
