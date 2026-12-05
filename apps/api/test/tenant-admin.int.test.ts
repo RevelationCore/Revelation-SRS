@@ -150,15 +150,29 @@ describe('Tenant configuration (BL-632: the settings catalogue)', () => {
     await call('PATCH', '/tenant/configuration', { statusCase: { retrospectiveLimitDays: 45 } });
     const res = await call('GET', '/tenant/configuration/catalogue');
     expect(res.statusCode).toBe(200);
-    type Entry = { key: string; value: unknown; source: string; purpose: string; effect: string; consequence: string; owner: string };
+    type Entry = { key: string; value: unknown; source: string; purpose: string; effect: string; consequence: string; owner: string; lastChange: { changedBy: string } | null; type: { kind: string; options?: unknown[] } };
     const body = res.json<{ sections: Array<{ code: string }>; settings: Entry[]; unrecognised: string[] }>();
     const byKey = new Map(body.settings.map((s) => [s.key, s]));
     expect(byKey.get('statusCase.retrospectiveLimitDays')).toMatchObject({ value: 45, source: 'institution', checklistItem: 'A-81' });
+    expect(byKey.get('statusCase.retrospectiveLimitDays')?.lastChange?.changedBy).toEqual(expect.any(String) as string);
+    expect(byKey.get('statusCase.futureLimitDays')).toMatchObject({ lastChange: null });
+    expect(byKey.get('clearing.programmeIds')).toMatchObject({ type: { kind: 'id-list' } });
+    expect(Array.isArray(byKey.get('clearing.programmeIds')?.type.options)).toBe(true);
     expect(byKey.get('statusCase.futureLimitDays')).toMatchObject({ value: 366, source: 'product-default' });
     expect(byKey.get('ukprn')).toMatchObject({ value: null, source: 'not-set' });
     expect(body.settings.every((s) => s.purpose && s.effect && s.consequence && s.owner)).toBe(true);
     expect(body.unrecognised).toContain('legacyKey');
     await call('PATCH', '/tenant/configuration', { statusCase: null });
+  });
+
+  it('refuses values the BL-650 review ruled out: CAS check off, UCAS simulator on a live site, no notice', async () => {
+    const cas = await call('PATCH', '/tenant/configuration', { cas: { approverMustDiffer: false } });
+    expect(cas.statusCode).toBe(422);
+    expect(cas.json()).toMatchObject({ errors: [{ field: 'cas.approverMustDiffer' }] });
+    expect((await call('PATCH', '/tenant/configuration', { cas: { approverMustDiffer: true } })).statusCode).toBe(200);
+    expect((await call('PATCH', '/tenant/configuration', { ucas: { outbound: { transport: 'simulator' } } })).statusCode).toBe(422);
+    expect((await call('PATCH', '/tenant/configuration', { nonRegistrationMinContactAttempts: 0 })).statusCode).toBe(422);
+    await call('PATCH', '/tenant/configuration', { cas: null });
   });
 
   it('only a tenant administrator may change settings', async () => {

@@ -76386,7 +76386,8 @@
                           "checklistItem",
                           "reference",
                           "value",
-                          "source"
+                          "source",
+                          "lastChange"
                         ],
                         "properties": {
                           "key": {
@@ -76551,6 +76552,29 @@
                                 "enum": [
                                   "not-set"
                                 ]
+                              }
+                            ]
+                          },
+                          "lastChange": {
+                            "description": "Who last changed it through the API, and when",
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "changedBy",
+                                  "changedAt"
+                                ],
+                                "properties": {
+                                  "changedBy": {
+                                    "type": "string"
+                                  },
+                                  "changedAt": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
                               }
                             ]
                           }

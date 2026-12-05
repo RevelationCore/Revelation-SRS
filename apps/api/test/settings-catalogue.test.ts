@@ -31,6 +31,28 @@ describe('the settings catalogue', () => {
     for (const section of sections) expect(SETTINGS_CATALOGUE.some((s) => s.section === section), section).toBe(true);
   });
 
+  it('keeps decision and backlog codes out of the text people read first (BL-650)', () => {
+    for (const s of SETTINGS_CATALOGUE) {
+      for (const text of [s.label, s.purpose, s.defaultRationale, s.effect, s.consequence]) {
+        expect(text, s.key).not.toMatch(/\b(SME|BL|ADR|D|F)-\d+/);
+        expect(text, s.key).not.toMatch(/\btenant\b/i);
+      }
+    }
+  });
+
+  it('carries the checklist items and floors the BL-650 review set', () => {
+    const def = (key: string) => settingDefinition(key)!;
+    expect(def('ucas.reconciliation.workingDays').checklistItem).toBeNull();
+    expect(def('timetabling.staleAfterHours').checklistItem).toBe('A-65');
+    expect(def('admissions.applicantPortal.enabled').checklistItem).toBe('A-71');
+    expect(def('ucas.outbound.transport').checklistItem).toBe('A-56');
+    expect(def('curriculum.masteredBy.module').checklistItem).toBe('A-64');
+    expect(def('documents.publicVerification.enabled').checklistItem).toBe('A-63');
+    expect(def('moduleSelection.windowEnforcement').checklistItem).toBe('A-67');
+    expect(def('nonRegistrationMinContactAttempts').type).toMatchObject({ min: 1 });
+    expect(def('nonRegistrationNoticeDays').type).toMatchObject({ min: 1 });
+  });
+
   it('never makes a setting both a value and a group', () => {
     for (const s of SETTINGS_CATALOGUE) {
       expect(SETTINGS_CATALOGUE.some((o) => o.key.startsWith(`${s.key}.`)), s.key).toBe(false);

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   academicRules,
+  auditRecords,
   programmes,
   tenants,
   type Db,
@@ -162,11 +163,67 @@ export class TenantAdminService {
       }
     }
 
+    // BL-650 C3: the UCAS simulator marks decisions as matched with UCAS, so a
+    // live institution would see decisions confirmed that UCAS never received.
+    const ucas = patch['ucas'] as Record<string, unknown> | undefined;
+    const outbound = ucas?.['outbound'] as Record<string, unknown> | undefined;
+    if (outbound?.['transport'] === 'simulator') {
+      const [row] = await this.db.select({ demoMode: tenants.demoMode }).from(tenants)
+        .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
+      if (row?.demoMode !== true) {
+        throw new ValidationError('The UCAS simulator is only for test and demonstration sites: decisions would show as confirmed by UCAS when UCAS has not received them', [
+          { field: 'ucas.outbound.transport', message: "Must be 'manual-file' on a site that is not a demonstration site" },
+        ]);
+      }
+    }
+    // BL-650 C2 (SME-26, ADR-043 §3): the CAS second-person check cannot be
+    // switched off until the system records the Authorising Officer's reason
+    // and lists the CAS assigned while it is off (BL-454).
+    const cas = patch['cas'] as Record<string, unknown> | undefined;
+    if (cas?.['approverMustDiffer'] === false) {
+      throw new ValidationError('A second person must assign each CAS: switching this off needs the Authorising Officer’s recorded reason, which the system cannot record yet (BL-454)', [
+        { field: 'cas.approverMustDiffer', message: 'Cannot be switched off yet' },
+      ]);
+    }
+
     const configuration = mergeConfigurationPatch(current.configuration, patch);
     assertConsistent(configuration);
     const changes = changedSettings(current.configuration, configuration);
     if (changes.length > 0) await this.#write(tenantId, { configuration });
     return { configuration, changes };
+  }
+
+  /**
+   * BL-633: the programmes a setting that lists programmes (Clearing) can
+   * name, as code and title, so the settings screen needs no curriculum
+   * permission to show them.
+   */
+  async programmeOptions(tenantId: string): Promise<Array<{ code: string; label: string }>> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx
+      .select({ id: programmes.id, code: programmes.code, title: programmes.title })
+      .from(programmes)
+      .where(and(eq(programmes.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`), isNull(programmes.recordedUntil)))
+      .orderBy(programmes.code));
+    return rows.map((r) => ({ code: r.id, label: `${r.code} ${r.title}` }));
+  }
+
+  /**
+   * BL-633: who last changed each setting and when, from the per-setting
+   * audit rows (BL-632). Settings never changed through the API are absent.
+   */
+  async lastSettingChanges(tenantId: string): Promise<Map<string, { changedBy: string; changedAt: Date }>> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx
+      .selectDistinctOn([auditRecords.fieldName], {
+        key: auditRecords.fieldName, actorId: auditRecords.actorId, actorDisplayName: auditRecords.actorDisplayName, at: auditRecords.occurredAt,
+      })
+      .from(auditRecords)
+      .where(and(
+        eq(auditRecords.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(auditRecords.entityType, 'tenant_configuration'),
+        isNotNull(auditRecords.fieldName),
+      ))
+      .orderBy(auditRecords.fieldName, desc(auditRecords.occurredAt)));
+    return new Map(rows.map((r) => [r.key!, { changedBy: r.actorDisplayName ?? r.actorId, changedAt: r.at }]));
   }
 
   /**

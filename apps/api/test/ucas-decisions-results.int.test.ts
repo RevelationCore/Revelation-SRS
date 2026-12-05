@@ -82,7 +82,9 @@ describe('UCAS outbound decisions (D-15)', () => {
     await call('POST', `/applications/${direct.id}/decision`, selectorJwt, { decisionCode: 'reject' });
     expect((await items()).some((i) => i.applicationId === direct.id)).toBe(false);
 
-    await call('PATCH', '/tenant/configuration', adminJwt, { ucas: { outbound: { transport: 'simulator' } } });
+    // BL-650 C3: refused through the settings on a site that is not a demonstration site; the test stores it directly.
+    expect((await call('PATCH', '/tenant/configuration', adminJwt, { ucas: { outbound: { transport: 'simulator' } } })).statusCode).toBe(422);
+    await ctx.db.execute(sql`UPDATE tenant SET configuration = jsonb_set(configuration, '{ucas}', '{"outbound":{"transport":"simulator"}}') WHERE id = ${ctx.tenantId}::uuid`);
     const simulated = await recommended('7200000002');
     await call('POST', `/applications/${simulated}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' } });
     expect((await call('POST', '/regulatory/ucas/decisions/dispatch', registryJwt)).json<{ transport: string }>().transport).toBe('simulator');

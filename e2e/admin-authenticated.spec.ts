@@ -39,7 +39,7 @@ const PAGES: [string, string | RegExp][] = [
   ['/regulatory/ukvi',             'UKVI'],
   ['/regulatory/ofs',              'OfS'],
   ['/tenant-admin',                'Administration'],
-  ['/tenant-admin/config',         'Tenant configuration'],
+  ['/tenant-admin/config',         'Institution settings'],
   ['/tenant-admin/value-sets',     'Value sets'],
   ['/tenant-admin/globalisation',  'Globalisation'],
   ['/tenant-admin/rules',          'Academic rules'],

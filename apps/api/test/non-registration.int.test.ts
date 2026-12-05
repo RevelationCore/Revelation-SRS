@@ -130,8 +130,13 @@ describe('failure to register', () => {
     expect((await call('GET', `/non-registration-cases/${caseId}`, tutorJwt)).statusCode).toBe(200);
     expect((await call('POST', `/non-registration-cases/${caseId}/contact-attempts`, tutorJwt, { channelCode: 'phone', reference: 'x' })).statusCode).toBe(403);
 
-    await call('PATCH', '/tenant/configuration', adminJwt, { nonRegistrationNoticeDays: 0, nonRegistrationMinContactAttempts: 1 });
+    // SME-32 (BL-650 C5): at least one day's notice and one attempt; 0 is refused.
+    expect((await call('PATCH', '/tenant/configuration', adminJwt, { nonRegistrationNoticeDays: 0 })).statusCode).toBe(422);
+    await call('PATCH', '/tenant/configuration', adminJwt, { nonRegistrationNoticeDays: 1, nonRegistrationMinContactAttempts: 1 });
     await call('POST', `/non-registration-cases/${caseId}/contact-attempts`, registryJwt, { channelCode: 'email', reference: 'msg-123' });
+    expect((await call('POST', `/non-registration-cases/${caseId}/decision`, registryJwt, { reason: 'No response', policyVersion: 'GR-2032' })).statusCode).toBe(409);
+    // The contact was made two days ago, so the day's notice has passed.
+    await ctx.fixture(sql`UPDATE case_evidence_reference SET received_at = received_at - interval '2 days' WHERE business_case_id = ${caseId}::uuid`);
     const decided = await call('POST', `/non-registration-cases/${caseId}/decision`, registryJwt, { reason: 'No response', policyVersion: 'GR-2032' });
     expect(decided.statusCode).toBe(200);
     await call('PATCH', '/tenant/configuration', adminJwt, { nonRegistrationNoticeDays: 14, nonRegistrationMinContactAttempts: 2 });

@@ -222,7 +222,8 @@ export class NonRegistrationService implements RegistrationLapseHandler {
   async policy(tenantId: string): Promise<NonRegistrationPolicy> {
     const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
     const c = row?.configuration ?? {};
-    const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : d);
+    // SME-32 / BL-650 C5: at least one contact attempt and one day's notice, whatever is stored.
+    const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : d);
     return { minContactAttempts: num(c['nonRegistrationMinContactAttempts'], 2), noticeDays: num(c['nonRegistrationNoticeDays'], 14) };
   }
 

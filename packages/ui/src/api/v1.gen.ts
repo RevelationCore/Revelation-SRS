@@ -36161,6 +36161,11 @@ export interface operations {
                             /** @description The value in force: the institution’s, or the product default */
                             value: unknown;
                             source: "institution" | "product-default" | "not-set";
+                            /** @description Who last changed it through the API, and when */
+                            lastChange: {
+                                changedBy: string;
+                                changedAt: string;
+                            } | null;
                         }[];
                         /** @description Stored keys the catalogue does not know; they have no effect */
                         unrecognised: string[];

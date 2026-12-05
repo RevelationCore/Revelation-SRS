@@ -88,6 +88,7 @@ const SettingsCatalogueSchema = Type.Object({
     reference:        Type.String(),
     value:            Type.Unknown({ description: 'The value in force: the institution’s, or the product default' }),
     source:           Type.Union([Type.Literal('institution'), Type.Literal('product-default'), Type.Literal('not-set')]),
+    lastChange:       Type.Union([Type.Object({ changedBy: Type.String(), changedAt: Type.String() }), Type.Null()], { description: 'Who last changed it through the API, and when' }),
   })),
   unrecognised: Type.Array(Type.String(), { description: 'Stored keys the catalogue does not know; they have no effect' }),
 });
@@ -294,15 +295,20 @@ export function tenantAdminRoutes(fastify: FastifyInstance): void {
     },
     async (request, reply) => {
       const configuration = (await fastify.tenantAdminService.getTenant(request.tenantId))?.configuration ?? {};
+      const changes = await fastify.tenantAdminService.lastSettingChanges(request.tenantId);
+      // Settings that list programmes are offered the tenant's programmes by name (BL-633).
+      const programmeOptions = SETTINGS_CATALOGUE.some((s) => s.type.kind === 'id-list')
+        ? await fastify.tenantAdminService.programmeOptions(request.tenantId) : [];
       await reply.send({
         sections: SETTING_SECTIONS,
         settings: SETTINGS_CATALOGUE.map((s) => {
           const stored = storedSettingValue(configuration, s.key);
           return {
             ...s,
-            type: { ...s.type },
+            type: s.type.kind === 'id-list' ? { ...s.type, options: programmeOptions } : { ...s.type },
             value: stored !== undefined ? stored : s.default,
             source: stored !== undefined ? 'institution' : s.default !== null ? 'product-default' : 'not-set',
+            lastChange: changes.has(s.key) ? { changedBy: changes.get(s.key)!.changedBy, changedAt: changes.get(s.key)!.changedAt.toISOString() } : null,
           };
         }),
         unrecognised: unrecognisedSettings(configuration),

@@ -3,6 +3,8 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly detail?: string,
+    /** A 422's per-field problems (`errors` in the problem body), when the API names them. */
+    public readonly fieldErrors: ReadonlyArray<{ field: string; message: string }> = [],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -28,10 +30,14 @@ export async function bffFetch(input: string, init: RequestInit = {}, onUnauthor
   return res;
 }
 
-async function parseError(res: Response): Promise<{ message: string; detail?: string }> {
+async function parseError(res: Response): Promise<{ message: string; detail?: string; fieldErrors?: Array<{ field: string; message: string }> }> {
   try {
-    const body = (await res.json()) as { title?: string; detail?: string };
-    return { message: body.title ?? `Request failed (${res.status})`, detail: body.detail };
+    const body = (await res.json()) as { title?: string; detail?: string; errors?: unknown };
+    const fieldErrors = Array.isArray(body.errors)
+      ? (body.errors as unknown[]).filter((e): e is { field: string; message: string } =>
+        typeof e === 'object' && e !== null && typeof (e as { field?: unknown }).field === 'string' && typeof (e as { message?: unknown }).message === 'string')
+      : undefined;
+    return { message: body.title ?? `Request failed (${res.status})`, detail: body.detail, ...(fieldErrors ? { fieldErrors } : {}) };
   } catch {
     return { message: `Request failed (${res.status})` };
   }
@@ -52,8 +58,8 @@ export function createApiClient({ baseUrl, onUnauthorized }: ApiClientConfig) {
     }
 
     if (!res.ok) {
-      const { message, detail } = await parseError(res);
-      throw new ApiError(res.status, message, detail);
+      const { message, detail, fieldErrors } = await parseError(res);
+      throw new ApiError(res.status, message, detail, fieldErrors);
     }
 
     if (res.status === 204) return undefined as T;
