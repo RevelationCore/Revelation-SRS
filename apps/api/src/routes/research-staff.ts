@@ -1,3 +1,4 @@
+import { attachmentDisposition } from '@revelation-srs/documents';
 import { Type } from '@sinclair/typebox';
 import { requireSelfOrPermission } from '@revelation-srs/auth';
 import { ForbiddenError, hasPermission, type Permission } from '@revelation-srs/domain';
@@ -71,7 +72,7 @@ export function researchStaffRoutes(fastify: FastifyInstance): void {
     const { personId, reviewId, evidenceId } = request.params as { personId: string; reviewId: string; evidenceId: string };
     const doc = await svc().downloadReviewEvidence(request.tenantId, personId, reviewId, evidenceId, request.user.sub);
     await audit(fastify, request, 'case_evidence_reference', evidenceId, 'read', 'Progress review evidence downloaded by panel member');
-    await reply.header('content-type', doc.mimeType).header('content-disposition', `attachment; filename="${doc.filename}"`).send(doc.content);
+    await reply.header('content-type', doc.mimeType).header('content-disposition', attachmentDisposition(doc.filename)).send(doc.content);
   });
 
   fastify.post('/research-staff/:personId/pgr/review-members/:memberId/conflict', {
@@ -99,7 +100,7 @@ export function researchStaffRoutes(fastify: FastifyInstance): void {
     const { personId, caseId } = request.params as { personId: string; caseId: string };
     const doc = await svc().downloadThesis(request.tenantId, personId, caseId, request.user.sub);
     await audit(fastify, request, 'pgr_examination_case', caseId, 'read', 'Thesis downloaded by examiner');
-    await reply.header('content-type', doc.mimeType).header('content-disposition', `attachment; filename="${doc.filename}"`).send(doc.content);
+    await reply.header('content-type', doc.mimeType).header('content-disposition', attachmentDisposition(doc.filename)).send(doc.content);
   });
 
   fastify.post('/research-staff/:personId/pgr/examinations/:caseId/report', {

@@ -1,3 +1,4 @@
+import { attachmentDisposition } from '@revelation-srs/documents';
 import { Type } from '@sinclair/typebox';
 import { requirePermission } from '@revelation-srs/auth';
 import { DocumentNotFoundError, type RetrievedDocument } from '@revelation-srs/documents';
@@ -839,7 +840,7 @@ export async function adjustmentCaseRoutes(
 
     return reply
       .header('content-type', doc.mimeType)
-      .header('content-disposition', `attachment; filename="${doc.filename}"`)
+      .header('content-disposition', attachmentDisposition(doc.filename))
       .send(doc.content);
   });
 
