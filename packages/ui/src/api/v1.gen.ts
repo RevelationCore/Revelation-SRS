@@ -21026,6 +21026,38 @@ export interface operations {
                     };
                 };
             };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
         };
     };
     updateBoardConflictsByConflictIdRecuse: {
@@ -29582,6 +29614,10 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
                     };
                 };
             };
@@ -33358,6 +33394,12 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         startedAt: string;
+                        subject?: {
+                            studentName: string | null;
+                            studentNumber: string | null;
+                            moduleCode: string | null;
+                            moduleTitle: string | null;
+                        };
                     };
                 };
             };
@@ -33436,6 +33478,12 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         startedAt: string;
+                        subject?: {
+                            studentName: string | null;
+                            studentNumber: string | null;
+                            moduleCode: string | null;
+                            moduleTitle: string | null;
+                        };
                     };
                 };
             };
@@ -33506,6 +33554,12 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         startedAt: string;
+                        subject?: {
+                            studentName: string | null;
+                            studentNumber: string | null;
+                            moduleCode: string | null;
+                            moduleTitle: string | null;
+                        };
                     }[];
                 };
             };
