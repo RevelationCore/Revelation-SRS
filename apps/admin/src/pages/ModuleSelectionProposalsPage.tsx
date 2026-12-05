@@ -103,10 +103,12 @@ export function ModuleSelectionProposalsPage() {
                     <ul className="space-y-0.5">
                       {proposal.items.map(item => (
                         <li key={item.proposalItemId} className="text-xs">
-                          <span className="font-mono text-neutral-500 mr-1">{item.moduleCode}</span>
+                          <span className="font-mono text-neutral-500 mr-1">{item.moduleCode}</span>{' '}
                           {item.moduleTitle}
                           {item.validationMessages.some(m => m.severity === 'warning') && (
-                            <span className="ml-1 text-warning-600">⚠</span>
+                            <span className="ml-1 text-warning-700">
+                              Has warnings: {item.validationMessages.filter(m => m.severity === 'warning').map(m => m.message).join(' ')}
+                            </span>
                           )}
                         </li>
                       ))}
@@ -124,7 +126,10 @@ export function ModuleSelectionProposalsPage() {
                     {proposal.statusCode === 'waitlisted' || proposal.statusCode === 'submitted' ? (
                       deciding === proposal.moduleSelectionProposalId ? (
                         <div className="inline-flex flex-col items-end gap-2">
+                          <label htmlFor={`decision-reason-${proposal.moduleSelectionProposalId}`} className="text-xs font-medium text-neutral-700">Decision reason</label>
                           <input
+                            id={`decision-reason-${proposal.moduleSelectionProposalId}`}
+                            required
                             type="text"
                             placeholder="Decision reason"
                             className="rounded border border-neutral-300 px-2 py-1 text-xs w-56"

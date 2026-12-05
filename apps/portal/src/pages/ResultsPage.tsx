@@ -36,14 +36,15 @@ export function ResultsPage() {
     currentEnrolment ? fetchRegs : null,
   );
 
-  const [results,  setResults]  = useState<ResultWithModule[]>([]);
-  const [xLoading, setXLoading] = useState(false);
-  const [xError,   setXError]   = useState<string | null>(null);
+  // Results record the registrations they were loaded for, so the render in
+  // which registrations arrive is already loading (no "no results" flash).
+  const [loaded, setLoaded] = useState<{ for: typeof registrations; results: ResultWithModule[]; error: string | null }>(
+    { for: null, results: [], error: null },
+  );
 
   useEffect(() => {
+    let cancelled = false;
     if (!registrations || registrations.length === 0) return;
-    setXLoading(true);
-    setXError(null);
     Promise.all(
       registrations.map(async r => {
         try {
@@ -54,15 +55,22 @@ export function ResultsPage() {
         } catch (e) {
           // 404 = no result yet — treat as unpublished, not an error
           if (e instanceof ApiError && e.status === 404) return null;
-          return null;
+          throw e;
         }
       }),
     ).then(all => {
-      setResults(all.filter((r): r is ResultWithModule => r !== null));
-      setXLoading(false);
+      if (!cancelled) setLoaded({ for: registrations, results: all.filter((r): r is ResultWithModule => r !== null), error: null });
+    }).catch((e: unknown) => {
+      if (!cancelled) setLoaded({ for: registrations, results: [], error: e instanceof ApiError ? (e.detail ?? e.message) : 'Failed to load results. Please try again.' });
     });
+    return () => { cancelled = true; };
   }, [registrations]);
 
+  const hasRegistrations = !!registrations && registrations.length > 0;
+  const current = hasRegistrations && loaded.for === registrations ? loaded : null;
+  const xLoading = hasRegistrations && current === null;
+  const xError = current?.error ?? null;
+  const results = current?.results ?? [];
   const loading = eLoading || rLoading || xLoading;
   const error   = eError ?? rError ?? xError;
 
@@ -77,7 +85,7 @@ export function ResultsPage() {
       {error && <Problem title={t('status.error')} detail={error} />}
 
       {!error && results.length === 0 && (
-        <EmptyState title={t('portal.results.noResults')} />
+        <EmptyState title={currentEnrolment ? t('portal.results.noResults') : 'You do not have an enrolment yet.'} />
       )}
 
       {results.length > 0 && (
@@ -94,7 +102,7 @@ export function ResultsPage() {
               {results.map(({ moduleCode, moduleTitle, moduleRegistrationId, result }) => (
                 <TableRow key={moduleRegistrationId}>
                   <TableCell className="text-neutral-900">
-                    <span className="font-mono text-xs text-neutral-500 mr-1">{moduleCode}</span>
+                    <span className="font-mono text-xs text-neutral-500 mr-1">{moduleCode}</span>{' '}
                     {moduleTitle}
                   </TableCell>
                   <TableCell className="text-neutral-900 tabular-nums">{result.aggregateMark}</TableCell>

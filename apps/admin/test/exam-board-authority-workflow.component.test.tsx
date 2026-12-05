@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router-dom';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -35,6 +35,33 @@ const pack = {
 };
 /** The board's current pack (D-36): decisions are made on it and cite its hash. */
 const currentPack = () => http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/data-pack`, () => HttpResponse.json(pack));
+
+describe('board ratification prerequisites', () => {
+  it.each(['missing-pack', 'missing-decision', 'old-decision'])('disables ratification for %s', async state => {
+    server.use(...baseHandlers());
+    if (state !== 'missing-pack') server.use(currentPack());
+    server.use(http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/data-packs/:id/verification`, () => HttpResponse.json({ status: 'verified', superseded: false, decisions: state === 'old-decision' ? [{ decisionTypeCode: 'ratify', matches: false }] : [] })));
+    renderWithProviders(<Routes><Route path="/exam-boards/:boardId" element={<ExamBoardDetailPage />} /></Routes>, { roles: ['exam-board-chair'], route: ROUTE });
+    await screen.findByRole('heading', { name: /progression/i });
+    await userEvent.click(screen.getByRole('tab', { name: 'Sign-off & ratify' }));
+    await screen.findByText(/Generate a data pack and record a Ratify decision/);
+    expect(screen.getByRole('button', { name: 'Ratify board' })).toBeDisabled();
+  });
+
+  it('enables a matching decision and translates a missing-pack failure', async () => {
+    server.use(...baseHandlers(), currentPack());
+    server.use(currentPack(), http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/data-packs/:id/verification`, () => HttpResponse.json({ status: 'verified', superseded: false, decisions: [{ decisionTypeCode: 'ratify', matches: true }] })));
+    renderWithProviders(<Routes><Route path="/exam-boards/:boardId" element={<ExamBoardDetailPage />} /></Routes>, { roles: ['exam-board-chair'], route: ROUTE });
+    await screen.findByRole('heading', { name: /progression/i });
+    await userEvent.click(screen.getByRole('tab', { name: 'Sign-off & ratify' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ratify board' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Ratify board' }));
+    server.use(http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/data-pack`, () => HttpResponse.json({ detail: "ExamBoardDataPack 'private-id' not found" }, { status: 404 })));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm ratify' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Generate a data pack and record a Ratify decision');
+    expect(screen.queryByText(/private-id/)).not.toBeInTheDocument();
+  });
+});
 
 async function openAuthorityTab() {
   await screen.findByRole('heading', { name: /progression/i });

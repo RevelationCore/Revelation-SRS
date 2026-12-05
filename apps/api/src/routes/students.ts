@@ -48,6 +48,12 @@ const ErrorSchema = Type.Object({
   detail: Type.Optional(Type.String()),
 });
 
+/** A 422 that names the fields at fault (ValidationError.fields). */
+const FieldErrorSchema = Type.Object({
+  ...ErrorSchema.properties,
+  errors: Type.Optional(Type.Array(Type.Object({ field: Type.String(), message: Type.String() }))),
+});
+
 const IdentityVerificationCheckSchema = Type.Object({
   verificationCheckId: Type.String(),
   statusCode:          Type.String(),
@@ -219,7 +225,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         }),
         response: {
           201: Type.Object({ personId: Type.String(), studentNumber: Type.String() }),
-          422: ErrorSchema,
+          422: FieldErrorSchema,
         },
       },
       preHandler: [requirePermission('student:write')],
@@ -445,7 +451,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
           204: Type.Null(),
           403: ErrorSchema,
           404: ErrorSchema,
-          422: ErrorSchema,
+          422: FieldErrorSchema,
         },
       },
       preHandler: [requireSelfOrPermission('student:read:own', 'student:write')],

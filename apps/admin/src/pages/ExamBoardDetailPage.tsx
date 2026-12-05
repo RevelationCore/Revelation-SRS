@@ -447,7 +447,7 @@ function OverviewTab({
 
   return (
     <div className="space-y-6">
-      {actionError && <p className="text-sm text-danger-600">{actionError}</p>}
+      {actionError && <p role="alert" className="text-sm text-danger-600">{actionError}</p>}
 
       <Card>
         <CardHeader title="Board details" />
@@ -731,6 +731,35 @@ function SignoffTab({
   const [successMsg,       setSuccessMsg]       = useState('');
 
   const canRatify = roles.includes('exam-board-chair') || roles.includes('registry-administrator');
+  const [readyPack, setReadyPack] = useState<ExamBoardDataPack | null>(null);
+  const [checking, setChecking] = useState(true);
+  const prerequisites = 'Generate a data pack and record a Ratify decision on that pack before ratifying the board.';
+
+  async function loadRatifiablePack() {
+    const pack = await getDataPack(boardId);
+    if (!pack.packHash) return null;
+    const verification = await verifyDataPack(boardId, pack.dataPackId);
+    return !verification.superseded && verification.status === 'verified'
+      && verification.decisions.some(d => d.decisionTypeCode === 'ratify' && d.matches)
+      ? pack : null;
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setChecking(true);
+    setReadyPack(null);
+    void loadRatifiablePack().then(pack => {
+      if (!cancelled) setReadyPack(pack);
+    }).catch((err: unknown) => {
+      if (!cancelled && !(err instanceof ApiError && err.status === 404)) {
+        setActionError('The board prerequisites could not be checked. Reopen this tab to try again.');
+      }
+    }).finally(() => { if (!cancelled) setChecking(false); });
+    return () => { cancelled = true; };
+  // The check belongs to the board shown on this tab.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardId]);
+
 
   async function handleSignOff(e: FormEvent) {
     e.preventDefault();
@@ -753,14 +782,14 @@ function SignoffTab({
     setActionError('');
     setSuccessMsg('');
     try {
-      const pack = await getDataPack(boardId);
-      if (!pack.packHash) throw new Error('Generate the data pack and record the board\'s decision first');
+      const pack = await loadRatifiablePack();
+      if (!pack?.packHash) { setReadyPack(null); setActionError(prerequisites); return; }
       await ratifyExamBoard(boardId, pack.packHash);
       setConfirmRatify(false);
       setSuccessMsg('Board ratified successfully.');
       onRefresh();
     } catch (err) {
-      setActionError(err instanceof ApiError ? (err.detail ?? err.message) : err instanceof Error ? err.message : 'Ratification failed');
+      setActionError(err instanceof ApiError && err.status === 404 ? prerequisites : err instanceof ApiError ? (err.detail ?? err.message) : 'Ratification failed. Please try again.');
     } finally {
       setRatifying(false);
     }
@@ -768,11 +797,11 @@ function SignoffTab({
 
   return (
     <div className="space-y-6">
-      {actionError && <p className="text-sm text-danger-600">{actionError}</p>}
+      {actionError && <p role="alert" className="text-sm text-danger-600">{actionError}</p>}
       {successMsg  && <p className="text-sm text-success-600">{successMsg}</p>}
 
       <Card>
-        <CardHeader title="External examiner sign-off" />
+        <CardHeader title="External examiner sign-off" description="Registry staff record the external examiner’s sign-off on this page." />
         <CardBody>
         {userHasAnyPermission(roles, ['exam-board:write']) ? (
         <form onSubmit={(e) => void handleSignOff(e)} className="space-y-3">
@@ -813,19 +842,20 @@ function SignoffTab({
                   size="sm"
                   className="bg-success-600 hover:bg-success-700"
                   onClick={() => void handleRatify()}
-                  disabled={ratifying}
+                  disabled={ratifying || checking || !readyPack}
                 >
                   {ratifying ? 'Ratifying…' : 'Confirm ratify'}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setConfirmRatify(false)}>Cancel</Button>
               </span>
             ) : (
-              <Button size="sm" className="bg-success-600 hover:bg-success-700" onClick={() => setConfirmRatify(true)}>
+              <Button size="sm" disabled={checking || !readyPack} aria-describedby="ratify-prerequisites" className="bg-success-600 hover:bg-success-700" onClick={() => setConfirmRatify(true)}>
                 Ratify board
               </Button>
             )
           )}
         </div>
+        {!board.ratifiedAt && <p id="ratify-prerequisites" className="mt-2 text-sm text-neutral-600">{checking ? 'Checking the current pack and decision…' : !readyPack ? prerequisites : 'A Ratify decision is recorded on the current data pack.'}</p>}
         {board.ratifiedAt && (
           <p className="mt-2 text-xs text-neutral-500">
             Ratified {new Date(board.ratifiedAt).toLocaleString('en-GB')}

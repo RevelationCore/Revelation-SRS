@@ -19,7 +19,7 @@ import {
 export function ModuleAddPage() {
   const { t }    = useTranslation();
   const navigate = useNavigate();
-  const { personId } = useAuth();
+  const { personId, isReady } = useAuth();
 
   // Track which offering is pending confirmation
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -71,7 +71,7 @@ export function ModuleAddPage() {
     if (result !== undefined) navigate('/modules', { state: { notice: 'Registration request submitted. It is awaiting staff approval before it takes effect.' } });
   };
 
-  const loading = eLoading || rLoading || oLoading;
+  const loading = !isReady || (personId !== null && enrolments === null && !eError) || eLoading || rLoading || oLoading;
   const error   = eError ?? rError ?? oError;
 
   // Filter out offerings the student is already registered for

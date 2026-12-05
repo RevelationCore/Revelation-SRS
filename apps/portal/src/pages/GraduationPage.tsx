@@ -14,6 +14,8 @@ export function GraduationPage() {
   const { t } = useTranslation();
   const { personId } = useAuth();
   const [version, setVersion] = useState(0);
+  // Held here, not in the card: saving reloads the list, which remounts the card.
+  const [savedId, setSavedId] = useState<string | null>(null);
   const fetch = useCallback(() => (personId ? listMyGraduationInvitations(personId) : Promise.reject(new Error(''))), [personId, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data, loading, error } = useApiData(personId ? fetch : null);
 
@@ -24,30 +26,28 @@ export function GraduationPage() {
         {loading ? <div className="flex justify-center py-16"><Spinner /></div>
           : error ? <Problem title="We could not load your invitations" detail={error} />
             : !data || data.length === 0 ? <p className="text-sm text-neutral-600">You have no graduation invitations.</p>
-              : data.map((i) => <InvitationCard key={i.invitationId} invitation={i} onSaved={() => setVersion((v) => v + 1)} />)}
+              : data.map((i) => <InvitationCard key={i.invitationId} invitation={i} saved={savedId === i.invitationId} onSaving={() => setSavedId(null)} onSaved={() => { setSavedId(i.invitationId); setVersion((v) => v + 1); }} />)}
       </div>
     </div>
   );
 }
 
-function InvitationCard({ invitation, onSaved }: { invitation: MyGraduationInvitation; onSaved: () => void }) {
+function InvitationCard({ invitation, saved, onSaving, onSaved }: { invitation: MyGraduationInvitation; saved: boolean; onSaving: () => void; onSaved: () => void }) {
   const responses = useCodes('graduation_invitation', 'response_code');
   const [response, setResponse] = useState(invitation.responseCode === 'invited' ? 'attending' : invitation.responseCode);
   const [guests, setGuests] = useState(String(invitation.guestCount));
   const [accessibility, setAccessibility] = useState(invitation.accessibilityRequired);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
   const id = invitation.invitationId;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError(''); setSaved(false);
+    setError(''); onSaving();
     try {
       await respondToGraduationInvitation(id, {
         responseCode: response,
         ...(response === 'attending' ? { guestCount: Number(guests), accessibilityRequired: accessibility } : {}),
       });
-      setSaved(true);
       onSaved();
     } catch (err) { setError(err instanceof ApiError ? (err.detail ?? err.message) : 'We could not save your reply.'); }
   }

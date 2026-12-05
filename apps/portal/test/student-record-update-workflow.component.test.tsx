@@ -46,6 +46,9 @@ describe('student record update workflow — portal address edit', () => {
     const { container } = renderWithProviders(routes(), { route: `/profile/addresses/${ADDRESS_ID}/edit` });
     expect(await screen.findByDisplayValue('1 Old Road')).toBeVisible();
     expect(screen.getByDisplayValue('OX1 1AA')).toBeVisible();
+    for (const [name, token] of [['line1', 'address-line1'], ['line2', 'address-line2'], ['city', 'address-level2'], ['postcode', 'postal-code'], ['countryCode', 'country']]) {
+      expect(container.querySelector(`[name="${name}"]`)).toHaveAttribute('autocomplete', token);
+    }
     await expectNoA11yViolations(container);
   });
 

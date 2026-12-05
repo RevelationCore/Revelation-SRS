@@ -19,10 +19,12 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@
 
 import { canonicalHash } from '../canonical-hash.js';
 import { clockNow } from '../clock.js';
+import type { ValueSetService } from '../value-sets/service.js';
 
 import { packHash, type RuleManifestContent } from './pack-evidence.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Board authority & ratification (BPR-D11). Additive to the existing
@@ -66,11 +68,22 @@ export interface PackVerification {
 }
 
 export class BoardAuthorityService {
-  constructor(private readonly db: Db) {}
+  constructor(private readonly db: Db, private readonly valueSets?: ValueSetService) {}
 
   async declareConflict(tenantId: string, examBoardId: string, input: DeclareConflictInput, actorId: string): Promise<string> {
+    // BL-517: refuse bad input plainly (422/404) rather than failing in the database (500).
+    if (this.valueSets && (await this.valueSets.validateFieldValue('board_member_conflict', 'conflict_type_code', input.conflictTypeCode, tenantId)) === false) {
+      throw new ValidationError('Choose a conflict type from the list.', [{ field: 'conflictTypeCode', message: 'Choose a conflict type from the list.' }]);
+    }
+    if (input.enrolmentId !== undefined && !UUID_RE.test(input.enrolmentId)) {
+      throw new ValidationError('The candidate was not recognised. Choose the candidate again.', [{ field: 'enrolmentId', message: 'The candidate was not recognised.' }]);
+    }
+    if (!UUID_RE.test(examBoardId)) throw new NotFoundError('ExamBoard', examBoardId);
     const conflictId = randomUUID();
     await withTenantContext(this.db, tenantId, async (tx) => {
+      const board = await tx.select({ id: examBoards.id }).from(examBoards)
+        .where(and(eq(examBoards.tenantId, tenantId as Uuid), eq(examBoards.id, examBoardId as Uuid))).limit(1);
+      if (!board[0]) throw new NotFoundError('ExamBoard', examBoardId);
       await tx.insert(boardMemberConflicts).values({
         id:                conflictId,
         tenantId:          tenantId as Uuid,

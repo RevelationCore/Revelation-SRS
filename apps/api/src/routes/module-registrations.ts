@@ -313,6 +313,12 @@ export function moduleRegistrationsRoutes(fastify: FastifyInstance): void {
     statusCode:          Type.String(),
     context:             Type.Record(Type.String(), Type.Unknown()),
     startedAt:           Type.String(),
+    subject: Type.Optional(Type.Object({
+      studentName:   Type.Union([Type.String(), Type.Null()]),
+      studentNumber: Type.Union([Type.String(), Type.Null()]),
+      moduleCode:    Type.Union([Type.String(), Type.Null()]),
+      moduleTitle:   Type.Union([Type.String(), Type.Null()]),
+    })),
   });
 
   const DecisionBody = Type.Object({

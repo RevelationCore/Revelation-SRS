@@ -24,6 +24,7 @@ describe('data table/list pattern — students table', () => {
     renderWithProviders(<StudentsPage />, { roles: ['registry-administrator'] });
     expect(screen.getByRole('status', { name: 'Loading…' })).toBeVisible();
     await screen.findByText('S000001');
+    expect(screen.getByRole('link', { name: 'View Alice Demo →' })).toBeVisible();
   });
 
   it('empty: shows an accessible empty-state row rather than a blank table', async () => {
@@ -62,7 +63,7 @@ describe('data table/list pattern — students table', () => {
     renderWithProviders(<StudentsPage />, { roles: ['registry-administrator'] });
     await screen.findByText('S000001');
 
-    await userEvent.type(screen.getByPlaceholderText('Name or student number…'), 'Alice');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search students' }), 'Alice');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
 
     await waitFor(() => expect(lastQuery?.get('search')).toBe('Alice'));
@@ -86,5 +87,26 @@ describe('data table/list pattern — students table', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
 
     await waitFor(() => expect(lastQuery?.get('offset')).toBe('20'));
+  });
+});
+
+
+describe('New student form semantics', () => {
+  it('names every field and links required-field errors', async () => {
+    server.use(...baseHandlers());
+    renderWithProviders(<StudentsPage />, { roles: ['registry-administrator'] });
+    await userEvent.click(await screen.findByRole('button', { name: 'New student' }));
+    for (const label of ['Legal first name', 'Legal family name', 'Preferred name', 'Personal email']) {
+      expect(screen.getByRole('textbox', { name: label })).toBeVisible();
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Create', exact: true }));
+    for (const [label, token] of [['Legal first name', 'given-name'], ['Legal family name', 'family-name'], ['Preferred name', 'nickname'], ['Personal email', 'email']]) {
+      expect(screen.getByRole('textbox', { name: label })).toHaveAttribute('autocomplete', token);
+    }
+    const first = screen.getByRole('textbox', { name: 'Legal first name' });
+    expect(first).toBeRequired();
+    expect(first).toBeInvalid();
+    expect(first).toHaveAccessibleDescription('Enter the legal first name.');
+    expect(screen.getByRole('textbox', { name: 'Legal family name' })).toHaveAccessibleDescription('Enter the legal family name.');
   });
 });

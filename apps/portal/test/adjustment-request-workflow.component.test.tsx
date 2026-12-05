@@ -39,7 +39,7 @@ describe('adjustment request workflow — student portal', () => {
         recommendedAdjustment: null,
         rationale: 'I need extra time due to my condition.',
         validFrom: '2026-06-01T00:00:00Z',
-        evidence: [],
+        evidence: [{ id: 'e1', evidenceTypeCode: 'medical-letter', uploadedAt: '2026-12-05T00:00:00Z' }],
       })),
     );
 
@@ -49,6 +49,8 @@ describe('adjustment request workflow — student portal', () => {
     await userEvent.click(screen.getByRole('button', { name: /submit request/i }));
 
     await screen.findByRole('heading', { name: /your adjustment request/i });
+    expect(await screen.findByRole('button', { name: /Download .+/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Remove .+/ })).toBeVisible();
     expect(screen.getByText(/being reviewed/i)).toBeInTheDocument();
     expect(screen.getByText('I need extra time due to my condition.')).toBeInTheDocument();
 

@@ -156,6 +156,7 @@ export function ProfileEditPage() {
             <CardBody className="space-y-4">
               <Field
                 label={t('portal.profile.preferredName')}
+                autoComplete="nickname"
                 registration={register('preferredName')}
                 error={errors.preferredName}
               />
@@ -173,12 +174,14 @@ export function ProfileEditPage() {
             <CardBody className="space-y-4">
               <Field
                 label={t('portal.profile.emailPersonal')}
+                autoComplete="email"
                 registration={register('emailPersonal', EMAIL_RULES)}
                 error={errors.emailPersonal}
                 type="email"
               />
               <Field
                 label={t('portal.profile.phoneMobile')}
+                autoComplete="tel"
                 registration={register('phoneMobile')}
                 error={errors.phoneMobile}
                 type="tel"

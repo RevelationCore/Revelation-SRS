@@ -8,6 +8,8 @@ import {
   moduleRegistrations,
   moduleRelationships,
   modules,
+  personIdentities,
+  persons,
   workflowDefinitions,
   workflowDefinitionVersions,
   workflowInstances,
@@ -123,6 +125,16 @@ export interface ChangeRequestDto {
   statusCode:          string;
   context:             Record<string, unknown>;
   startedAt:           Date;
+  /**
+   * BL-525: who and what the request is about, so the decider sees names, not
+   * ids. Only on the staff queue; null where a record cannot be found.
+   */
+  subject?: {
+    studentName:   string | null;
+    studentNumber: string | null;
+    moduleCode:    string | null;
+    moduleTitle:   string | null;
+  };
 }
 
 type RegistrationStatusCode = 'registered' | 'withdrawn' | 'completed';
@@ -445,7 +457,55 @@ export class ModuleRegistrationService {
         ))
         .orderBy(desc(workflowInstances.startedAt)),
     );
-    return rows.map((r) => changeRequestToDto(r.instance, r.task));
+    const dtos = rows.map((r) => changeRequestToDto(r.instance, r.task));
+    return this.#withSubjects(tenantId, dtos);
+  }
+
+  /** BL-525: resolve the student and module each queued request is about, in four reads. */
+  async #withSubjects(tenantId: string, dtos: ChangeRequestDto[]): Promise<ChangeRequestDto[]> {
+    if (dtos.length === 0) return dtos;
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const ids = (key: string) => [...new Set(dtos.map((d) => d.context[key]).filter((v): v is string => typeof v === 'string' && UUID.test(v)))] as Uuid[];
+    const enrolmentIds = ids('enrolmentId');
+    const registrationIds = ids('moduleRegistrationId');
+    const t = tenantId as Uuid;
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const enrolmentRows = enrolmentIds.length === 0 ? [] : await tx
+        .select({ enrolmentId: enrolments.id, studentNumber: persons.studentNumber, first: personIdentities.legalFirstName, family: personIdentities.legalFamilyName })
+        .from(enrolments)
+        .innerJoin(persons, and(eq(persons.id, enrolments.personId), eq(persons.tenantId, t)))
+        .leftJoin(personIdentities, and(eq(personIdentities.personId, persons.id), eq(personIdentities.tenantId, t), isNull(personIdentities.recordedUntil)))
+        .where(and(eq(enrolments.tenantId, t), inArray(enrolments.id, enrolmentIds), enrolmentCurrent()));
+      const registrationRows = registrationIds.length === 0 ? [] : await tx
+        .select({ id: moduleRegistrations.id, moduleOfferingId: moduleRegistrations.moduleOfferingId })
+        .from(moduleRegistrations)
+        .where(and(eq(moduleRegistrations.tenantId, t), inArray(moduleRegistrations.id, registrationIds), isNull(moduleRegistrations.recordedUntil)));
+      const offeringOf = (d: ChangeRequestDto): string | undefined => {
+        const direct = d.context['moduleOfferingId'];
+        if (typeof direct === 'string' && UUID.test(direct)) return direct;
+        return registrationRows.find((r) => r.id === d.context['moduleRegistrationId'])?.moduleOfferingId;
+      };
+      const offeringIds = [...new Set(dtos.map(offeringOf).filter((v): v is string => !!v))] as Uuid[];
+      const offeringRows = offeringIds.length === 0 ? [] : await tx
+        .select({ offeringId: moduleOfferings.id, code: modules.code, title: modules.title })
+        .from(moduleOfferings)
+        .innerJoin(modules, and(eq(modules.id, moduleOfferings.moduleId), eq(modules.tenantId, t), isNull(modules.recordedUntil)))
+        .where(and(eq(moduleOfferings.tenantId, t), inArray(moduleOfferings.id, offeringIds)));
+      return dtos.map((d) => {
+        const student = enrolmentRows.find((e) => e.enrolmentId === d.context['enrolmentId']);
+        const offeringId = offeringOf(d);
+        const module = offeringId ? offeringRows.find((o) => o.offeringId === offeringId) : undefined;
+        return {
+          ...d,
+          subject: {
+            studentName:   student?.first ? `${student.first} ${student.family ?? ''}`.trim() : null,
+            studentNumber: student?.studentNumber ?? null,
+            moduleCode:    module?.code ?? null,
+            moduleTitle:   module?.title ?? null,
+          },
+        };
+      });
+    });
   }
 
   /**

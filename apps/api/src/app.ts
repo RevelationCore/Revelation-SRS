@@ -508,7 +508,7 @@ export async function buildApp(
   boards.useRatificationHook(async (tenantId, ids) => {
     for (const id of ids) await requestVleRegistration(deliveries, db, tenantId, id);
   });
-  const boardAuthority = new BoardAuthorityService(db);
+  const boardAuthority = new BoardAuthorityService(db, valueSets);
   const hear        = new HearService(db);
   const corrections = new CorrectionService(db, events, marks, moduleResults, progression, valueSets, businessCases);
   const runtimeDeployment = {

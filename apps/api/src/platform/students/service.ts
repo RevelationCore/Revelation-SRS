@@ -24,6 +24,7 @@ import type { ReviewExecutionService } from '../platform-controls/review-executi
 import type { ValueSetService } from '../value-sets/service.js';
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
+import { dateInZone, tenantTimeZone } from '../calendar/day-boundary.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { OIV_FLOW, requestIdentityVerification, requestItsmSnapshot } from '../delivery/producers/person-flows.js';
@@ -266,6 +267,20 @@ export class StudentService {
   }
 
   /**
+   * BL-520: a date of birth cannot be later than today in the institution's
+   * time zone. Every create and identity update path goes through here
+   * (staff entry, self-service, admissions conversion, UCAS intake).
+   */
+  async #assertBirthDateNotFuture(tenantId: string, dateOfBirth: string | undefined): Promise<void> {
+    if (!dateOfBirth) return;
+    const today = dateInZone(clockNow(), await tenantTimeZone(this.db, tenantId));
+    if (dateOfBirth.slice(0, 10) > today) {
+      const message = 'Date of birth cannot be in the future.';
+      throw new ValidationError(message, [{ field: 'dateOfBirth', message }]);
+    }
+  }
+
+  /**
    * Create a new person record with an initial person_identity version.
    * Uses the platform student_number_seq for institution-assigned number.
    */
@@ -274,6 +289,7 @@ export class StudentService {
     input: CreatePersonInput,
     raise?: RaiseEvent,
   ): Promise<{ personId: string; studentNumber: string }> {
+    await this.#assertBirthDateNotFuture(tenantId, input.dateOfBirth);
     await this.#validateFieldValue(tenantId, 'person_identity', 'gender_code', input.genderCode);
     await this.#validateFieldValue(tenantId, 'person_identity', 'nationality_code', input.nationalityCode);
     await this.#validateFieldValue(tenantId, 'person_identity', 'domicile_code', input.domicileCode);
@@ -473,6 +489,7 @@ export class StudentService {
     validFrom: Date = clockNow(),
     raise?: RaiseEvent & { effectiveDate: string },
   ): Promise<void> {
+    await this.#assertBirthDateNotFuture(tenantId, patch.dateOfBirth);
     await this.#validateFieldValue(tenantId, 'person_identity', 'gender_code', patch.genderCode);
     await this.#validateFieldValue(tenantId, 'person_identity', 'nationality_code', patch.nationalityCode);
     await this.#validateFieldValue(tenantId, 'person_identity', 'domicile_code', patch.domicileCode);

@@ -37,7 +37,14 @@ export function boardAuthorityRoutes(fastify: FastifyInstance): void {
       schema: {
         params:   Type.Object({ examBoardId: Type.String() }),
         body:     DeclareConflictBody,
-        response: { 201: Type.Object({ conflictId: Type.String() }) },
+        response: {
+          201: Type.Object({ conflictId: Type.String() }),
+          404: ErrorSchema,
+          422: Type.Object({
+            ...ErrorSchema.properties,
+            errors: Type.Optional(Type.Array(Type.Object({ field: Type.String(), message: Type.String() }))),
+          }),
+        },
       },
       preHandler: [requirePermission('exam-board:ratify')],
     },

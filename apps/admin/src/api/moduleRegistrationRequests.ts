@@ -6,6 +6,13 @@ export interface ModuleRegistrationChangeRequest {
   statusCode:          string;
   context:             Record<string, unknown>;
   startedAt:           string;
+  /** Who and what the request is about (BL-525); null where not found. */
+  subject?: {
+    studentName:   string | null;
+    studentNumber: string | null;
+    moduleCode:    string | null;
+    moduleTitle:   string | null;
+  };
 }
 
 export function listModuleRegistrationRequests(): Promise<ModuleRegistrationChangeRequest[]> {

@@ -170,7 +170,7 @@ export function Layout() {
 
         <DemoBanner />
 
-        <main id="main-content" className="flex-1 px-6 py-8 max-w-4xl w-full">
+        <main id="main-content" tabIndex={-1} className="flex-1 px-6 py-8 max-w-4xl w-full">
           <Outlet />
         </main>
       </div>

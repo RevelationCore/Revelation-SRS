@@ -1,3 +1,4 @@
+import { attachmentDisposition } from '@revelation-srs/documents';
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission, requireSelfOrPermission } from '@revelation-srs/auth';
 import { ConflictError, hasPermission, NotFoundError } from '@revelation-srs/domain';
@@ -601,7 +602,7 @@ export function adjustmentRoutes(fastify: FastifyInstance): void {
       );
       await reply
         .header('content-type', doc.mimeType)
-        .header('content-disposition', `attachment; filename="${doc.filename}"`)
+        .header('content-disposition', attachmentDisposition(doc.filename))
         .send(doc.content);
     },
   );
