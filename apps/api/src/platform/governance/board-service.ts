@@ -42,12 +42,13 @@ import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
-import { DEFAULT_RESIT_MARK_CAP, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
+import { DEFAULT_RESIT_MARK_CAP, type ModulePlanType, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
 import { clockNow } from '../clock.js';
 import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { RuleVersionCitation } from '../rules-engine/engine.js';
 import { flagEnabled } from '../platform-controls/flag-evaluation.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import { BoardAuthorityService } from './board-authority-service.js';
 import { buildRuleManifest, citedInProfiles, packHash, storeRuleManifest } from './pack-evidence.js';
@@ -628,6 +629,7 @@ export class BoardService {
         await planReassessmentsAtRatification(tx, tenantId, {
           decisions: coveredProgressionDecisions, results: ratifiedResults,
           markCapFor: (enrolmentId) => markCaps.get(enrolmentId) ?? DEFAULT_RESIT_MARK_CAP, actorId,
+          modulePlanType: (await readTenantSettings(tx, tenantId)).value<ModulePlanType>('progression.reassessment.modulePlanType'),
         });
       }
 

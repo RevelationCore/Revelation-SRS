@@ -208,6 +208,23 @@ describe('what a student may request', () => {
     const other = await student('Oth');
     expect((await call('GET', `/enrolments/${other.enrolmentId}/status-case-options`, s.jwt)).statusCode).toBe(403);
   });
+
+  it("offers only the changes the institution allows, and always withdrawal (statusCase.studentRequestTypes, SME-67)", async () => {
+    const admin = await ctx.makeJwt({ sub: 'sc-settings-admin', roles: ['tenant-administrator'] });
+    const setTypes = (types: string[] | null) => ctx.app.inject({ method: 'PATCH', url: '/api/v1/tenant/configuration', headers: { authorization: `Bearer ${admin}` }, payload: { statusCase: { studentRequestTypes: types } } });
+    expect((await setTypes(['interruption'])).statusCode).toBe(200);
+    try {
+      const s = await student('Lim');
+      const opts = (await call('GET', `/enrolments/${s.enrolmentId}/status-case-options`, s.jwt)).json<{ requestableTypes: string[] }>();
+      expect(opts.requestableTypes).toEqual(['interruption', 'withdrawal']);
+      const refused = await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'transfer', requestedEffectiveDate: `${Y}-03-01`, reasonCategoryCode: 'academic' });
+      expect(refused.statusCode).toBe(403);
+      // Staff can still start any change for the student.
+      expect((await call('GET', `/enrolments/${s.enrolmentId}/status-case-options`, registryJwt)).json<{ requestableTypes: string[] }>().requestableTypes).toContain('transfer');
+    } finally {
+      await setTypes(null);
+    }
+  });
 });
 
 describe('sponsored students', () => {

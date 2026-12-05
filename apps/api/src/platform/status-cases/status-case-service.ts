@@ -68,7 +68,8 @@ const TARGET_STATUS: Partial<Record<StatusCaseType, 'intermitting' | 'suspended'
 };
 
 /** Case types a student may request for themselves; the others are institutional. */
-export const STUDENT_REQUESTABLE: StatusCaseType[] = ['interruption', 'return', 'withdrawal', 'transfer'];
+/** Changes a student may ever ask for, in display order; which besides withdrawal is the institution's setting (SME-67, BL-187). */
+const STUDENT_REQUEST_ORDER: StatusCaseType[] = ['interruption', 'return', 'withdrawal', 'transfer'];
 
 export interface OpenStatusCaseInput {
   caseTypeCode: StatusCaseType;
@@ -312,6 +313,15 @@ export class StatusCaseService {
    * conditions), and whether the student is sponsored. The portal shows only
    * these, so the rules live here rather than in each client.
    */
+  /**
+   * The changes a student may ask for themselves: always withdrawal, and the
+   * others the institution allows (statusCase.studentRequestTypes, SME-67).
+   */
+  async studentRequestableTypes(tenantId: string): Promise<StatusCaseType[]> {
+    const allowed = (await readTenantSettings(this.db, tenantId)).value<StatusCaseType[]>('statusCase.studentRequestTypes');
+    return STUDENT_REQUEST_ORDER.filter((t) => t === 'withdrawal' || allowed.includes(t));
+  }
+
   async requestOptions(tenantId: string, enrolmentId: string, forStudent: boolean): Promise<StatusCaseRequestOptions> {
     const enrolment = await this.enrolments.getEnrolment(enrolmentId, tenantId);
     if (!enrolment) throw new NotFoundError('Enrolment', enrolmentId);
@@ -319,7 +329,7 @@ export class StatusCaseService {
     const open = cases.find((c) => c.statusCode === 'requested') ?? null;
     const lastBreak = await this.#latestApprovedBreak(tenantId, enrolmentId);
     const returnable = lastBreak && (!forStudent || lastBreak.caseTypeCode === 'interruption') ? lastBreak : null;
-    const candidates = (forStudent ? STUDENT_REQUESTABLE : (Object.keys(STARTS_FROM) as StatusCaseType[]))
+    const candidates = (forStudent ? await this.studentRequestableTypes(tenantId) : (Object.keys(STARTS_FROM) as StatusCaseType[]))
       .filter((t) => STARTS_FROM[t].includes(enrolment.statusCode))
       .filter((t) => t !== 'return' || returnable !== null);
     return {

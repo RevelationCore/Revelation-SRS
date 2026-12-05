@@ -4,7 +4,6 @@ import { ForbiddenError, hasPermission, NotFoundError } from '@revelation-srs/do
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import {
-  STUDENT_REQUESTABLE,
   type OpenStatusCaseInput,
   type StatusCaseConditionDto,
   type StatusCaseDto,
@@ -152,8 +151,8 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const body = request.body as Omit<OpenStatusCaseInput, 'initiatedByCode'> & { initiatedByCode?: 'student' | 'institution' };
     const staff = hasPermission(request.user.roles, 'status-case:write');
     await assertEnrolmentAccess(fastify, request, enrolmentId, 'status-case:write');
-    if (!staff && !STUDENT_REQUESTABLE.includes(body.caseTypeCode)) {
-      throw new ForbiddenError(`A student cannot open a ${body.caseTypeCode} case`);
+    if (!staff && !(await fastify.statusCaseService.studentRequestableTypes(request.tenantId)).includes(body.caseTypeCode)) {
+      throw new ForbiddenError(`A student cannot ask for a ${body.caseTypeCode} here: ask the registry`);
     }
     const input: OpenStatusCaseInput = { ...body, initiatedByCode: staff ? (body.initiatedByCode ?? 'institution') : 'student' };
     const created = await fastify.statusCaseService.openCase(request.tenantId, enrolmentId, input, request.user.sub);

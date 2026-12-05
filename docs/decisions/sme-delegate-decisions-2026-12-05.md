@@ -3,8 +3,9 @@
 > Status: Decided (2026-12-05); open to ratification
 > Date: 2026-12-05
 > Context: BL-641, from the configuration and process visibility review of 2026-12-05: which UK nations the product supports, when, and what an institution's jurisdiction selects. Gates BL-642, BL-643 and BL-647 to BL-649.
+> Context (second batch, SME-59 to SME-68): BL-635, from the same review: for each institutional policy value fixed in code, whether it becomes a catalogued setting, stays in its existing per-institution mechanism, or stays fixed as a recorded product decision. Gates the build of BL-635.
 > Made by: the AI SME delegate (`~/.claude/agents/sme-decision-maker.md`), under the product owner's delegation. No named person has approved, signed off or confirmed anything in this record. Each decision names the role that may ratify or overturn it.
-> Numbering: SME-54 to SME-58, continuing [SME-53](sme-delegate-decisions-2026-12-01.md).
+> Numbering: SME-54 to SME-58 (first batch) and SME-59 to SME-68 ([second batch](#second-batch-values-fixed-in-code-bl-635)), continuing [SME-53](sme-delegate-decisions-2026-12-01.md).
 
 Roles taken: UK HE regulatory adviser for the four nations (OfS, Medr, SFC, DfE-NI); academic registrar; student finance manager; complaints and appeals lead; data protection and information governance officer.
 
@@ -218,3 +219,295 @@ Added to or refined in the [backlog](../product/backlog.csv):
 
 - **BL-555** (the interim provisioning guard, not yet built) should take the A-93 declaration and drop the product-owner override for nation (SME-57). Its row was not edited here.
 - **BL-303** overlaps BL-642. BL-642 now delivers it, so BL-303 can be closed as a duplicate when BL-642 is planned.
+
+---
+
+# Second batch: values fixed in code (BL-635)
+
+Roles taken: academic registrar (assessment, progression and module selection); head of disability services (adjustment delivery); information security lead (document uploads); data protection officer (retention and restriction deadlines); head of UKVI compliance, with the head of the doctoral college (work limits).
+
+BL-635 asked, for each institutional policy value fixed in code, which of three things it becomes:
+- **A, a catalogued setting:** a tenant-wide entry in the settings catalogue (BL-632), with this value as the product default;
+- **B, its existing per-institution mechanism:** academic rules per programme, retention schedules, adjustment and delivery target configuration, or work limits, with the product default recorded and any required change stated;
+- **C, a fixed product decision:** not configurable, with the reason.
+
+Work may proceed on every decision before ratification. New checklist items are A-98 to A-100; A-2, A-33 and A-65 are amended.
+
+## Sources consulted (second batch)
+
+| Source | Version read | Used for |
+|---|---|---|
+| Code | Branch `phase-1-security-isolation` at `c77eccb`, clean working tree, read 2026-12-05. `apps/api/src/platform/progression/reassessment-at-ratification.ts` (lines 8 and 10); `governance/board-service.ts` (`#resitMarkCaps`, lines 883 to 900, and line 630); `assessment/mark-service.ts` (lines 620 to 640: the resit cap through `builtInDefault`, 40); `rules-engine/engine.ts` (`builtInDefault`, `#refusesBuiltInDefaults`, `getOptionalRule`, and `getTimetableClashPolicy` at line 463, which nothing calls); `timetabling/clash-detector.ts` (line 10); `module-selection/service.ts` (lines 1229 to 1235, 1518 to 1521, 1571 to 1576); `module-selection/repeat-requirements.ts` (lines 26 to 38); `progression/conferment-service.ts` (`PLANS_FOR_DECISION`); the `reassessment-plan-type-code` value set in `packages/db/migrations/0000_baseline.sql`; `adjustments/target-config.ts` (lines 24 to 30); `adjustments/adjustment-service.ts` line 642 and `delivery/delivery-service.ts` lines 280, 411 and 568 (the literal 72); `packages/documents/src/document-store.ts` (lines 57 to 66); `apps/api/src/app.ts` line 792 and `modules/wellbeing/src/app.ts` line 81 (multipart limit 20 MB); `routes/public-verification.ts` line 37 (15 MB); `infra/k8s/base/clamav.yaml` (`StreamMaxLength 20M`, `MaxFileSize 20M`, `AlertExceedsMax yes`, `AlertOLE2Macros yes`); `privacy/record-classes.ts`; `privacy/regulatory-holds.ts` (lines 35 to 39, 269 and 298); `support/employment-service.ts` (lines 35 to 38, 214 to 218); `status-cases/status-case-service.ts` (`STUDENT_REQUESTABLE`, line 71); `admissions/clearing-service.ts` line 163; `regulatory/ukvi-service.ts` lines 752 to 759; `packages/domain/src/settings-catalogue.ts`; `apps/api/test/settings-catalogue.test.ts` (lines 66 to 71) | All |
+| Decision records | Phase 5 D-12, D-25, D-28, D-33, D-43 ([pre-review](../business-processes/pre-reviews/pre-review-institution-confirmations.md), F-3, F-4, F-10); [SME-1, SME-9, SME-10](sme-delegate-decisions-2026-11-23.md); [SME-21, SME-35](sme-delegate-decisions-2026-11-28.md); [ADR-030](ADR-030-malware-scanning-of-uploaded-documents.md); [ADR-040](ADR-040-processing-restrictions-enforced-where-data-leaves-or-an-outcome-takes-effect.md) decision 2; [ADR-043](ADR-043-process-variation-classes-and-pinned-process-versions.md) §2 and §3 (F1, F5); SME-58 (this record) | All |
+| [BL-650 content review](../business-processes/delegate-reviews/review-bl-650-settings-text.md) | 2026-12-05 | Style of the catalogue text; UKVI Document 2 version 10/2026 para 7.5 (10 working days to report), as read there |
+| Student-route work conditions: university and UKCISA guidance ([Manchester](https://www.studentsupport.manchester.ac.uk/immigration-and-visas/visas-and-applications/student-visa/working/working-during-your-studies/), [Edinburgh](https://registryservices.ed.ac.uk/immigration/working-in-the-uk/working-on-a-student-visa), [UKCISA](https://ukcisa.org.uk/information--advice/working/student-work)) | Search summaries read 2026-12-05. Term time: 20 hours a week at degree level or above, 10 hours below degree level; a week runs from Monday. The Immigration Rules text (Appendix Student) was not re-read | SME-66 |
+| Studentship paid-work guidance: [UKRI training grant terms](https://www.ukri.org/publications/terms-and-conditions-for-training-funding/ukri-training-grants-standard-terms-and-conditions-of-training-grant) (October 2025 version named), and university pages applying them ([Sheffield](https://sheffield.ac.uk/rpi/pgr/scholarships/award-holders/information-ukri-scholarship-holders), [UCL](https://www.ucl.ac.uk/study/doctoral-school/funding/key-information-ukri-funded-students-ucl), [Warwick](https://warwick.ac.uk/services/dc/schols_fund/policy/annual/)) | Search summaries read 2026-12-05. About 6 hours a week is common for UKRI-funded students; Warwick recommends an annual average of no more than 12; others are stricter. UKRI's own text on hours was not retrieved | SME-66 |
+| CMA182 (consumer protection law advice for HE providers, 31 May 2023); UK government open standards for sharing documents (ODF) | From knowledge, not re-read | SME-63, SME-67 |
+
+## Summary (second batch)
+
+| ID | Value | Decision | Kind |
+|---|---|---|---|
+| SME-59 | Resit mark cap 40 when no rule is set | **B.** Stays a programme academic rule. No silent 40: in production a missing cap gives no plan, and the student is listed for the board. In demo and test the built-in value is the programme's pass mark, never 40. A repeated stage has its own cap rule. A cap below the pass mark is refused | Product decision |
+| SME-60 | Reassessment kind for a failed module (`referral`) | **A.** New setting `progression.reassessment.modulePlanType`, default Referral | Product decision |
+| SME-61 | Clash policy and repeat-module rule defaults | **B.** Stay programme rules. These two selection rules keep their product default in every tenant, but the default is recorded and shown as the product default, never silent | Product decision |
+| SME-62 | Overdue alert after 72 hours | **B.** Stays per target and per delivery flow; 72 hours is the product default in one place, shown on screen | Product decision; organisation fact (A-98) |
+| SME-63 | Upload size 15 MB and file types | **C.** Fixed product values, tied to the malware scanner's limits and macro checks | Product decision |
+| SME-64 | Rights-request retention 72 months | **B.** Stays in the retention schedule (SME-35); the screen shows each class's period and where it comes from | Product decision |
+| SME-65 | DPO deadlines for held regulatory lines | **C.** Fixed; never later than the exchange's own statutory date; no fallback for an unlisted flow | Product decision |
+| SME-66 | Work limits 20 and 6 hours a week | **B.** Stay in work limits. The Student-route limit may be lowered, never raised above 20 | Product decision; organisation fact (A-99) |
+| SME-67 | Changes students may request (`STUDENT_REQUESTABLE`) | **A.** New setting `statusCase.studentRequestTypes`; withdrawal is always requestable | Product decision |
+| SME-68 | Already catalogued, and other values found | Minimum cell size and leaver periods confirmed. Clearing next-day review fixed (C). Statutory clocks fixed (C). Others need no change | Product decision |
+
+## SME-59: The resit mark cap when a programme has none
+
+Decided by the AI SME delegate (role: academic registrar) on 2026-12-05, under the product owner's delegation. Ratifiable by: the academic standards committee.
+
+- **Question.** BL-635 (`DEFAULT_RESIT_MARK_CAP = 40`); BL-180; pre-review F-3 and D-43.
+- **Kind.** Product decision. The cap values are the institution's (A-2, A-33).
+- **Decision (B: the `resit-mark-cap` academic rule, per programme, effective-dated).**
+  1. **No silent fallback.** `#resitMarkCaps` in `board-service.ts` resolves the cap through `rules.builtInDefault`, as `mark-service.ts` already does. `DEFAULT_RESIT_MARK_CAP` is deleted.
+  2. **Production, no rule.** Ratification still goes ahead: marks and decisions are locked. But no reassessment plan is created for that student's failed modules. Each is listed in the ratification result and on the board screen as "Resit mark cap not set for <programme>". This is the same exception list SME-21 set for the attempt limit (BL-181). Registry creates the plans once the rule is set.
+  3. **Demo, development and test.** The built-in cap is the programme's resolved pass mark (`getPassMark`), not 40. That makes 40 for undergraduate and 50 for postgraduate taught, as in the starter set (SME-10). `mark-service.ts` line 633 changes the same way.
+  4. **Never below the pass mark.** Approving a `resit-mark-cap` rule version below the programme's pass mark in force on its valid-from date is refused (422), with the reason. Such a cap makes the reassessment impossible to pass.
+  5. **Repeated stage.** A new rule type `repeat-stage-mark-cap` (assessment domain) has the value `{ cap: number | null }`, where `null` means uncapped by decision. `repeat-stage` plans take their cap from it, not from the resit cap. With no rule:
+     - in production, no repeat-stage plan is created and the student is listed, as in point 2;
+     - in demo and test, the built-in value is `null` (uncapped), the SME-21 starter value.
+- **Rationale and evidence.**
+  - Today a missing rule caps every reassessment at 40 in production too (`board-service.ts` lines 896 and 897, and line 630 `?? DEFAULT_RESIT_MARK_CAP`). That is the silent product guess SME-9 forbids. It also makes a level 7 resit impossible to pass when the pass mark is 50 (F-3).
+  - Listing rather than refusing ratification keeps every other student's results on time.
+  - D-12 leaves the repeat-stage cap to the regulations, and SME-21's starter value is uncapped. One shared value cannot express both.
+- **Options rejected.**
+  - *A tenant setting for the cap:* caps differ by level and programme. The rules engine already holds them, effective-dated.
+  - *Keep 40 as a production fallback with a warning:* contrary to SME-9, and wrong for level 7.
+  - *Refuse the whole ratification:* holds every student's results for one configuration gap.
+  - *Create the plan uncapped and flag it:* gives an outcome the regulations may not allow.
+- **Configuration point.** The `resit-mark-cap` and new `repeat-stage-mark-cap` rules, per programme or tenant-wide. Both are in the starter rule set (BL-392): the resit cap at the pass mark, and the repeat-stage cap `null`.
+- **What the institution confirms.** A-2 and A-33, amended: the repeat-stage cap is named, and a resit cap may not be below the pass mark.
+- **Consequences.** BL-180 refined: it carries points 1 to 5. BL-181 shares the board exception list. BL-392 adds the repeat-stage cap to the starter set.
+
+## SME-60: The kind of reassessment a failed module gets
+
+Decided by the AI SME delegate (role: academic registrar) on 2026-12-05, under the product owner's delegation. Ratifiable by: the Academic Registrar.
+
+- **Question.** BL-635 (`DEFAULT_MODULE_PLAN_TYPE = 'referral'`; its own comment says an institution may prefer resit without attendance); D-12.
+- **Kind.** Product decision.
+- **Decision (A).** Add the catalogued setting `progression.reassessment.modulePlanType`, a choice of `referral` or `resit-without-attendance`. The default is `referral`; the class is `institutional` (SME-58). `planReassessmentsAtRatification` reads it in place of the constant.
+  - The other plan kinds are not offered. Repeat with attendance has fee and timetable consequences, so it must be a decision about the individual student. Deferral and repeat-stage are set by the board's decision.
+- **Rationale and evidence.**
+  - Both kinds are taken without attending the module again. The code treats them identically: they differ only in name (`conferment-service.ts` `PLANS_FOR_DECISION`; nothing else reads the code). The cap and the attempt limit come from academic rules (SME-59, SME-21).
+  - So this is the institution's terminology, decided once for the whole institution. That makes it a tenant setting, not a programme rule.
+  - D-12 recommends "referral" for undergraduate regulations in England.
+- **Options rejected.**
+  - *A programme rule:* it would fall under SME-9's refusal in production for what is only a name. It also adds a rule type for no difference in behaviour.
+  - *Fixed `referral`:* some institutions' regulations call the same thing a resit.
+- **Catalogue entry.** Section `assessment`. Text as in the implementation brief (BL-635):
+  - label: "Kind of reassessment for a failed module";
+  - setup decision: yes;
+  - checklist item: A-33;
+  - reference: "Phase 5 D-12; SME-60".
+- **What the institution confirms.** A-33, amended to name the setting.
+- **Consequences.** A new catalogue entry, read at ratification, with the catalogue test updated (BL-635).
+
+## SME-61: Timetable clash policy and repeat-module rule when a programme sets none
+
+Decided by the AI SME delegate (role: academic registrar, with the head of timetabling's view from D-25) on 2026-12-05, under the product owner's delegation. Ratifiable by: the Academic Registrar.
+
+- **Question.** BL-635 (`DEFAULT_CLASH_POLICY`, `DEFAULT_REPEAT_RULE`). Both are used through `getOptionalRule(...) ?? default`, in production too, and the trace does not record that the default was used.
+- **Kind.** Product decision.
+- **Decision (B: the `timetable-clash-policy` and `repeat-module-requirement` programme rules).**
+  - **The product defaults stay, in every tenant:**
+    - clash policy: advisory, tolerance 0 minutes, online-asynchronous and drop-in activities not counted;
+    - repeat rule: no cap on repeat credits, only failed optional modules may be replaced, repeat credits count towards the credit load, and a repeat year covers the failed modules.
+  - **Not silent.** They are an exception to SME-9's refusal, limited to these two rule types.
+    - The engine gains `productDefault(ctx, ruleType, ruleKey, value, trace)`. It records the source `product-default` in the trace and is never refused. A list in `engine.ts` permits only these two rule types, and a guard test fails if any other rule type calls it.
+    - The selection proposal's validation messages and the programme rules screen say "Product default: not set in your regulations".
+  - **Dead code goes.** `RulesEngine.getTimetableClashPolicy` (unused; a second default) is removed.
+  - **Activity types are checked.** `excludeActivityTypes` is validated against the activity-type value set when a rule is written.
+  - **Starter rule set.** The starter set (BL-392) gains both rules with these values. Applying it records them as the institution's own versioned rules.
+- **Rationale and evidence.**
+  - SME-9 exists because a guessed pass mark or boundary silently decides a result. These two decide no result.
+    - An advisory clash only warns.
+    - The repeat rule only adds to a proposal the modules the board already required (`service.ts` line 1572: "the board's decision is the authority"), and staff approve the proposal.
+  - Refusing in production would stop repeating students from choosing modules at all.
+  - D-25 recommends exactly these clash values. The repeat defaults are the narrowest reading of a board's repeat decision: passed credit carries, and compulsory modules are repeated.
+- **Options rejected.**
+  - *Refuse in production as SME-9:* blocks module selection for repeating students over a non-outcome rule.
+  - *Tenant settings:* both vary by programme (D-25: blocking for programmes with fixed timetables), and the rules engine already gives programme-over-tenant resolution.
+  - *Keep the silent default:* staff cannot tell an institution's rule from the product's.
+- **What the institution confirms.** A-65 (clash), amended. A-100 (repeat rule), new.
+- **Consequences.** A new backlog line (selection rules' product defaults made visible). BL-392 refined.
+
+## SME-62: When an unfulfilled adjustment or delivery instruction is overdue
+
+Decided by the AI SME delegate (role: head of disability services) on 2026-12-05, under the product owner's delegation. Ratifiable by: the head of disability services, for adjustments; each flow's owner, for delivery flows.
+
+- **Question.** BL-635 (`DEFAULT_ALERT_AFTER_HOURS = 72`).
+- **Kind.** Product decision. Who fulfils each target and how fast is an organisation fact (A-98).
+- **Decision (B: per adjustment target in `adjustment_target_config`, per delivery flow in delivery configuration).**
+  - **The default stays 72 hours,** with the existing range of 1 to 8760.
+  - **One constant.** The literal `72` in `adjustment-service.ts` line 642 and `delivery-service.ts` lines 280, 411 and 568 is replaced by one shared constant, so the two cannot drift apart.
+  - **Shown on screen.** Where a target or flow has no institution value (`isDefault`), the Adjustment tasks and Delivery tasks screens say "Product default: 72 hours", with this rationale. The default fulfilment modes (VLE connected, attendance manual, exams by file) are shown the same way.
+- **Rationale and evidence.**
+  - Three calendar days lets a weekday instruction be done within about one to two working days, even across a weekend.
+  - An adjustment that misses an assessment harms the student (Equality Act 2010 s.20 duty), so the alert must come well before most assessment dates.
+  - Per-target configuration already exists and is audited (`routes/adjustments.ts` line 484). A tenant-wide setting would duplicate it.
+- **Options rejected.**
+  - *A catalogued tenant setting:* duplicates the per-target value.
+  - *A working-day count:* better in principle, but a mechanism change with no evidence it is needed yet.
+  - *A fixed value:* exam teams and VLE teams work to different service levels.
+- **What the institution confirms.** A-98 (new).
+- **Consequences.** A new backlog line (one constant; the default shown on both screens).
+
+## SME-63: Document upload size and file types
+
+Decided by the AI SME delegate (role: information security lead) on 2026-12-05, under the product owner's delegation. Ratifiable by: the information security lead.
+
+- **Question.** BL-635 (`DEFAULT_MAX_BYTES` 15 MB, `DEFAULT_ALLOWED_MIME_TYPES`: PDF, PNG, JPEG, DOC, DOCX).
+- **Kind.** Product decision.
+- **Decision (C: fixed product values, the same for core and wellbeing stores; not a tenant setting).**
+  - **The limits change only in a product release.** The release must change the scanner configuration and the request limits together.
+  - **A guard test asserts the ordering of the limits:**
+    - `DEFAULT_MAX_BYTES` is no more than the multipart `fileSize` limit in `apps/api/src/app.ts` and `modules/wellbeing/src/app.ts`;
+    - that limit is no more than ClamAV's `StreamMaxLength` and `MaxFileSize` in `infra/k8s/base/clamav.yaml`;
+    - the public-verification PDF limit (`routes/public-verification.ts` line 37) imports `DEFAULT_MAX_BYTES` rather than repeating it.
+  - **Students are told before they upload.** Every upload field in the portal and admin states the size limit and the accepted types before the file is chosen, tied to the field with `aria-describedby`. Today none does.
+- **Rationale and evidence.**
+  - The type list is the set the scanner can judge. ClamAV flags macros only in OLE2 (`AlertOLE2Macros yes`), and the DOCX case is checked by BL-394. Allowing another type (for example ODT, which can carry macros the scanner does not flag, or archives) would bypass SME-1 and ADR-030.
+  - The size limit sits below the scanner's 20 MB stream limit, so every accepted file is scanned whole (`AlertExceedsMax yes` would otherwise refuse it).
+  - Both values are security controls (ADR-043 §3). An institution's need for another format is met by A-5's alternative route.
+- **Options rejected.**
+  - *A tenant setting:* lets one tenant switch off a platform security control.
+  - *A setting that may only narrow the list:* no institution has asked for it, and it adds a test surface.
+  - *Accept ODT under open-standards policy:* not until the scanner can detect ODF macros. Students can save as PDF.
+- **What the institution confirms.** Nothing new. A-4 (risk acceptance) and A-5 (alternative route) stand.
+- **Consequences.** A new backlog line (the guard test and upload-field instructions), alongside BL-348 and BL-394.
+
+## SME-64: How long a rights-request case is kept when no schedule is set
+
+Decided by the AI SME delegate (role: data protection officer) on 2026-12-05, under the product owner's delegation. Ratifiable by: the DPO.
+
+- **Question.** BL-635 (the 72-month fallback for the `rights-request` record class).
+- **Kind.** Product decision. The institution's own period is A-40.
+- **Decision (B: the institution's retention schedule for the class).**
+  - **SME-35 stands:** a closed case is kept 72 months, and a schedule overrides it.
+  - **The other classes keep no product default:** student, finance, research and award records are kept until a schedule exists (A-38).
+  - **Shown on screen.** The Retention tab (Rights requests page) shows each record class with its period in force and its source: "Your schedule", "Product default (6 years after closure)" or "Not set: kept until a schedule is created". Today the source is in the sweep's API response only (`routes/admin-retention.ts` line 31).
+- **Rationale and evidence.**
+  - 6 years covers the limitation period for a claim (SME-35).
+  - The rights-request class is the only one where a product period is safe. The case evidences the institution's own compliance and holds little personal data beyond it.
+  - The retention schedule already gives each class its own audited period. A tenant setting would be a second place for the same fact.
+- **Options rejected.**
+  - *A catalogued setting:* duplicates the schedule.
+  - *No default:* rights-request cases would be kept for ever, against storage limitation.
+- **What the institution confirms.** A-40 (unchanged).
+- **Consequences.** A new backlog line (each class's period and source shown on the Retention tab).
+
+## SME-65: The DPO's deadline to release a held regulatory line
+
+Decided by the AI SME delegate (role: data protection officer, with the head of UKVI compliance) on 2026-12-05, under the product owner's delegation. Ratifiable by: the DPO.
+
+- **Question.** BL-635 scan (`HELD_LINE_DUE_WORKING_DAYS`: UKVI 10, SLC 5, UCAS 5, HESA 10, collections 10 working days; ADR-040 2.1).
+- **Kind.** Product decision.
+- **Decision (C: fixed, not configurable).**
+  - **The values stay.**
+  - **Never later than the statutory date.** Where the held exchange records its own statutory due date (for example a UKVI report's due-by date), the DPO deadline is the earlier of that date and the table value. ADR-040 2.1 says the deadline is "the exchange's own statutory due date". Counting from the moment of holding can fall after the real UKVI date.
+  - **No fallback for an unlisted flow.** The fallbacks `?? 10` and `?? 5` (lines 269 and 298) are removed. A test asserts that every releasable regulator and return flow has an entry, so a new flow cannot silently get one.
+  - **Returns.** These take the collection's submission deadline once BL-614 is built.
+- **Rationale and evidence.**
+  - UKVI's 10 working days is statutory (Document 2, para 7.5). ADR-043 §3 F5 forbids lengthening a statutory clock.
+  - SLC and UCAS set no statutory date, so 5 working days is "the next batch". Shortening it helps nobody: the deadline only puts the item in the DPO's queue, and the DPO may act sooner.
+  - These are restriction safeguards, not institutional policy.
+- **Options rejected.**
+  - *A setting that may only shorten:* no benefit, and it adds a test surface.
+  - *A setting that may lengthen:* breaks F5.
+- **What the institution confirms.** Nothing new.
+- **Consequences.** A new backlog line (earlier-of rule and no fallback). BL-614 is unchanged.
+
+## SME-66: Working-hour limits for Student-route students and funded research students
+
+Decided by the AI SME delegate (role: head of UKVI compliance, with the head of the doctoral college) on 2026-12-05, under the product owner's delegation. Ratifiable by: the head of UKVI compliance (Student route); the head of the doctoral college (studentship).
+
+- **Question.** BL-635 scan (`WORK_LIMIT_DEFAULTS`: 20 and 6 hours a week; per-tenant override in `work_limit_rules`, range 0 to 168).
+- **Kind.** Product decision. The institution's own policy is A-99.
+- **Decision (B: `work_limit_rules`).**
+  - **Student-route term-time limit.** Default 20 hours a week. The allowed range becomes 0 to 20.
+    - An institution may set a lower limit as employer policy for its own posts. It may not set a higher one: the limit is the visa condition.
+    - The warning applies 10 hours to a student whose CAS records a course below degree level, whatever the setting.
+  - **Studentship limit.** Default 6 hours a week, range 0 to 168. The screen keeps "starting value: confirm against your policy" and adds the rationale.
+  - **No catalogue entries.** Both stay in `work_limit_rules`, which already has its screen and audit.
+- **Rationale and evidence.**
+  - Student-route students may work up to 20 hours a week in term time at degree level and 10 below it (university and UKCISA guidance, read 2026-12-05). A higher institution value would tell staff that a breach of a visa condition is acceptable, which puts the sponsor licence at risk.
+  - Studentship limits differ by funder and institution: about 6 hours for UKRI-funded students, an annual average of 12 at Warwick, and stricter elsewhere. So 6 is a starting value only, and the check only warns.
+- **Options rejected.**
+  - *A fixed 20 with no lower value:* institutions may legitimately be stricter for their own posts.
+  - *A catalogued setting:* duplicates `work_limit_rules`.
+  - *Keep 0 to 168 for the visa limit:* allows a value that contradicts the visa condition.
+- **What the institution confirms.** A-99 (new).
+- **Consequences.** A new backlog line (the ceiling of 20 and the below-degree limit of 10).
+
+## SME-67: Which status changes a student may request
+
+Decided by the AI SME delegate (role: academic registrar, with a consumer-law view of CMA182) on 2026-12-05, under the product owner's delegation. Ratifiable by: the Academic Registrar.
+
+- **Question.** BL-635 scan; pre-review F-10; BL-187 (`STUDENT_REQUESTABLE`: interruption, return, withdrawal, transfer).
+- **Kind.** Product decision.
+- **Decision (A).** Add the catalogued setting `statusCase.studentRequestTypes`, a choice-list of `interruption`, `return` and `transfer` (minimum 0 items). The default is all three; the class is `institutional`.
+  - **Withdrawal is always requestable.** It is not in the list and cannot be switched off.
+  - **Enforcement.** The status-case service refuses a student request for a type not in the list. The portal offers only the listed types. Staff may still start any type.
+- **Rationale and evidence.**
+  - Some institutions route interruption or transfer through a tutor first (D-2), so the list varies.
+  - A student can always end their contract. Refusing a self-service withdrawal only delays the recorded date, which drives fee liability, SLC and UKVI reporting (CMA182 on fair terms and the student's right to leave; from knowledge).
+- **Options rejected.**
+  - *A list including withdrawal:* lets an institution remove the student's route to leave.
+  - *Fixed list:* F-10 found a real institutional difference.
+- **Catalogue entry.** Section `status-changes`. Text in the implementation brief:
+  - checklist item: none;
+  - reference: "Phase 2 D-2; SME-67".
+- **What the institution confirms.** Nothing new; part of the status-case setup (A-49).
+- **Consequences.** BL-187 is decided and refined.
+
+## SME-68: Values already catalogued, and other values found in code
+
+Decided by the AI SME delegate (role: academic registrar and data protection officer) on 2026-12-05, under the product owner's delegation. Ratifiable by: the product owner.
+
+- **Question.** BL-635's remaining examples, and a scan of `apps/api/src`, `modules/*/src` and `packages/domain/src` for other institutional values fixed in code. Infrastructure values (event stream age, back-off, time-outs, page sizes) are excluded.
+- **Kind.** Product decision.
+- **Decision.**
+  - **Confirmed as catalogued, no change:**
+    - `privacy.aggregate.minimumCellSize` (5; A-92);
+    - `access.graceDays.withdrawn` and `access.graceDays.graduated` (90; A-61);
+    - `access.afterCaseClosedDays` (30; A-61).
+    - All are read through the catalogue (`aggregates.ts` line 16, `access.ts` lines 224 and 233). `settings-catalogue.test.ts` lines 66 to 71 holds the code constants equal to the catalogue defaults.
+  - **Clearing next-day review, due 1 working day after a fast-path offer** (`clearing-service.ts` line 163). **C, fixed.** It is the safeguard that replaces the separation of duties on the Clearing fast path (Phase 2 D-13). Under ADR-043 §3 a separation-of-duties safeguard is never configurable.
+  - **Statutory clocks.** **C, fixed;** already decided:
+    - FOI 20 working days (`foi-service.ts` line 84; `pack-fixed`, SME-58);
+    - the rights-request extension of 2 months (`rights-request-service.ts` line 386; UK GDPR Art. 12(3));
+    - the UKVI non-enrolment report of 10 working days (`non-registration-service.ts` line 327).
+  - **Already conformant, no change:**
+    - the UKVI attendance threshold of 10 goes through `getRuleOrDefault`, so it is refused in production (`ukvi-service.ts` lines 752 to 759);
+    - with no late-penalty rule there is no penalty (`mark-service.ts` lines 562 to 566). That applies no sanction, rather than guessing one.
+  - **Not policy:** the graduation ceremony guest limit (`guestLimit ?? 2`, `graduation-service.ts` line 69) is a default for a field staff fill in when creating each ceremony.
+- **Rationale and evidence.** As cited. No other tenant-wide policy value fixed in code was found.
+- **Consequences.** None beyond SME-67.
+
+## Adoption checklist (second batch)
+
+Added to the [institution adoption checklist](../product/institution-adoption-checklist.md) as A-98 to A-100. A-2, A-33 and A-65 are amended.
+
+| ID | Institution supplies | Safe default until then |
+|---|---|---|
+| A-98 | For each adjustment target and delivery flow: who fulfils it, the mode, and after how many hours an unfulfilled instruction is overdue; the team mailbox | VLE connected, attendance manual, exams by file; overdue after 72 hours; queue only, no mailbox |
+| A-99 | Its own working-hour limits: any Student-route limit stricter than the visa condition, and its studentship paid-work limit from funders' terms and its own policy | 20 hours a week (10 below degree level), never higher; studentship 6 hours a week; warnings only |
+| A-100 | For each programme's regulations: what a repeat year covers, whether failed optional modules may be replaced, any cap on repeat credits, and whether repeat credits count towards the load | The product default, shown as such: failed modules only; optional replaceable; no cap; counted |
+| A-2, A-33 (amended) | The repeat-stage cap, and the setting for the reassessment kind; a resit cap may not be below the pass mark | Production: no plan, student listed for the board |
+| A-65 (amended) | The clash tolerance and the activity types not counted | Advisory, 0 minutes, online-asynchronous and drop-in not counted, shown as the product default |
+
+## Engineering consequences (second batch)
+
+Backlog-ready lines are in the hand-back to the caller; the backlog was not edited. In summary:
+- BL-180 is refined (SME-59).
+- BL-187 is decided (SME-67).
+- BL-392 is refined (SME-59, SME-61).
+- BL-635 is decided. It builds the two catalogue entries (SME-60, SME-67), and is done when they and the lines below are built or raised.
+- Six new lines: selection-rule product defaults made visible; one overdue constant shown on screen; upload limits guard and field instructions; retention source shown; held-line deadline earlier-of rule; and the work-limit ceiling.

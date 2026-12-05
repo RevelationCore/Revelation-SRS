@@ -293,6 +293,20 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     owner: OWNERS.registrar, setupDecision: false, checklistItem: 'A-88', reference: 'ADR-037; BL-562',
   },
 
+  {
+    key: 'statusCase.studentRequestTypes', section: 'status-changes', label: 'Changes students may ask for themselves',
+    type: { kind: 'choice-list', minItems: 0, options: [
+      { code: 'interruption', label: 'Interruption of study' }, { code: 'return', label: 'Return from interruption' },
+      { code: 'transfer', label: 'Transfer to another programme or mode of study' },
+    ] },
+    default: ['interruption', 'return', 'transfer'],
+    defaultRationale: 'Students who can ask for a change themselves tell registry early, and the request is recorded. Withdrawal is not in the list because a student can always ask to withdraw.',
+    purpose: 'Which changes to their studies a student may ask for in the portal, besides withdrawing.',
+    effect: 'The portal offers a student only the changes chosen here, and a student’s request for any other is refused. A student can always ask to withdraw. Staff can still start any change for a student.',
+    consequence: 'Takes effect at once for new requests. Requests already made carry on.',
+    owner: OWNERS.registrar, setupDecision: false, checklistItem: null, reference: 'Phase 2 D-2; SME-67',
+  },
+
   // ── Access ────────────────────────────────────────────────────────────────
   {
     key: 'access.graceDays.withdrawn', section: 'access', label: 'Account access after withdrawal',
@@ -379,6 +393,16 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     effect: 'If set to ‘No’, a calculation for a programme with a missing rule stops and says which rule is missing. ‘Yes’ is accepted only on a demonstration site.',
     consequence: 'Applies to calculations from the change; results already calculated stay.',
     owner: OWNERS.registrar, setupDecision: true, checklistItem: 'A-2', reference: 'SME-9; BL-391',
+  },
+  {
+    key: 'progression.reassessment.modulePlanType', section: 'assessment', label: 'Kind of reassessment for a failed module',
+    type: { kind: 'choice', options: [{ code: 'referral', label: 'Referral' }, { code: 'resit-without-attendance', label: 'Resit without attendance' }] },
+    default: 'referral',
+    defaultRationale: 'Most undergraduate regulations in England call a second attempt at a failed module, taken without attending the module again, a referral.',
+    purpose: 'What your regulations call the reassessment a student is given for a failed module.',
+    effect: 'When an exam board’s resit decisions are ratified, each failed module gets a reassessment of this kind. Both kinds are taken without attending the module again; the choice changes only the name staff and students see. A deferred module always gets a deferral, treated as a first attempt, and a repeat year always gets a repeat of the stage. The mark cap and the number of attempts come from each programme’s academic rules, not from this setting.',
+    consequence: 'Applies to reassessments created at ratifications after the change. Reassessments already created keep their kind; staff change one by cancelling it and creating another.',
+    owner: OWNERS.registrar, setupDecision: true, checklistItem: 'A-33', reference: 'Phase 5 D-12; SME-60',
   },
   {
     key: 'examBoard.pack.blockOnRuleDrift', section: 'assessment', label: 'Stop a board deciding if the rules changed after its pack was made',

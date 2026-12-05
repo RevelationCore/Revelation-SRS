@@ -193,6 +193,31 @@ describe('reassessment plans', () => {
     })]);
   });
 
+  it("names a failed module's reassessment as the institution's regulations do (progression.reassessment.modulePlanType, SME-60)", async () => {
+    const admin = await ctx.makeJwt({ sub: 'rea-settings-admin', roles: ['tenant-administrator'] });
+    const setKind = (kind: string | null) => ctx.app.inject({ method: 'PATCH', url: '/api/v1/tenant/configuration', headers: { authorization: `Bearer ${admin}` }, payload: { progression: { reassessment: { modulePlanType: kind } } } });
+    expect((await setKind('resit-without-attendance')).statusCode).toBe(200);
+    try {
+      const f = await createAwardFixture('REA4');
+      const moduleId = (await call('POST', '/modules', jwt, { code: 'REA4F', title: 'Failed Module', creditValue: 20 })).json<{ moduleId: string }>().moduleId;
+      const academicPeriodId = (await call('POST', '/academic-periods', jwt, {
+        academicYear: '2025-26', periodCode: 'REA4-SEM1', periodTypeCode: 'semester', startDate: '2025-09-22', endDate: '2026-01-16',
+      })).json<{ academicPeriodId: string }>().academicPeriodId;
+      const moduleOfferingId = (await call('POST', '/module-offerings', jwt, { moduleId, academicPeriodId, deliveryModeCode: 'in-person', capacity: 100 })).json<{ moduleOfferingId: string }>().moduleOfferingId;
+      const moduleRegistrationId = (await call('POST', '/module-registrations', jwt, { enrolmentId: f.enrolmentId, moduleOfferingId, registrationDate: '2025-10-01' })).json<{ moduleRegistrationId: string }>().moduleRegistrationId;
+      const componentId = (await call('POST', `/module-offerings/${moduleOfferingId}/components`, jwt, { componentTypeCode: 'coursework', title: 'Coursework', weighting: 100 })).json<{ assessmentComponentId: string }>().assessmentComponentId;
+      expect((await call('POST', `/module-registrations/${moduleRegistrationId}/marks`, jwt, { assessmentComponentId: componentId, rawMark: 22 })).statusCode).toBe(201);
+      await decision(f.enrolmentId, 'resit', false);
+      const boardId = (await call('POST', '/exam-boards', jwt, { boardTypeCode: 'award', academicYear: '2025-26', academicPeriodId })).json<{ examBoardId: string }>().examBoardId;
+      await signoffBoard(boardId);
+      await ratifyBoard(boardId);
+      const plans = (await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<Array<{ planTypeCode: string; moduleRegistrationId: string }>>();
+      expect(plans).toEqual([expect.objectContaining({ planTypeCode: 'resit-without-attendance', moduleRegistrationId })]);
+    } finally {
+      await setKind(null);
+    }
+  });
+
   it('a repeat-year decision leads to a repeat stage', async () => {
     const f = await createAwardFixture('REA2');
     const repeat = await decision(f.enrolmentId, 'repeat-year', true);

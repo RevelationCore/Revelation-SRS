@@ -53,6 +53,9 @@ describe('the settings catalogue', () => {
     expect(def('moduleSelection.windowEnforcement').checklistItem).toBe('A-67');
     expect(def('nonRegistrationMinContactAttempts').type).toMatchObject({ min: 1 });
     expect(def('nonRegistrationNoticeDays').type).toMatchObject({ min: 1 });
+    // BL-635 (SME-60, SME-67).
+    expect(def('progression.reassessment.modulePlanType')).toMatchObject({ default: 'referral', checklistItem: 'A-33', setupDecision: true });
+    expect(def('statusCase.studentRequestTypes').default).toEqual(['interruption', 'return', 'transfer']);
   });
 
   it('never makes a setting both a value and a group', () => {

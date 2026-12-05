@@ -4,8 +4,8 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 type Tx = Parameters<Parameters<typeof withTenantContext>[2]>[0];
 
-/** The plan type a failed module gets by default (D-12; an institution may prefer resit-without-attendance). */
-export const DEFAULT_MODULE_PLAN_TYPE = 'referral';
+/** The plan types a failed module can get at ratification (setting progression.reassessment.modulePlanType, SME-60). */
+export type ModulePlanType = 'referral' | 'resit-without-attendance';
 /** Used when no resit-mark-cap rule is configured (D-12). */
 export const DEFAULT_RESIT_MARK_CAP = 40;
 
@@ -31,6 +31,8 @@ export async function planReassessmentsAtRatification(tx: Tx, tenantId: string, 
   decisions: RatifiedDecision[];
   results: RatifiedResult[];
   markCapFor: (enrolmentId: string) => number;
+  /** The kind of reassessment a failed module gets (the institution's setting, SME-60). */
+  modulePlanType: ModulePlanType;
   actorId: string;
 }): Promise<number> {
   const decisions = input.decisions.filter((d) => d.decisionCode === 'resit' || d.decisionCode === 'repeat-year');
@@ -73,7 +75,7 @@ export async function planReassessmentsAtRatification(tx: Tx, tenantId: string, 
       if (r.resultCode === 'deferred') {
         rows.push({ ...base, planTypeCode: 'deferral', moduleRegistrationId: r.moduleRegistrationId, attemptNumber: Math.max(2, used(d.enrolmentId, r.moduleRegistrationId)), markCap: null });
       } else if (FAILED.includes(r.resultCode)) {
-        rows.push({ ...base, planTypeCode: DEFAULT_MODULE_PLAN_TYPE, moduleRegistrationId: r.moduleRegistrationId, attemptNumber: used(d.enrolmentId, r.moduleRegistrationId) + 1, markCap: input.markCapFor(d.enrolmentId) });
+        rows.push({ ...base, planTypeCode: input.modulePlanType, moduleRegistrationId: r.moduleRegistrationId, attemptNumber: used(d.enrolmentId, r.moduleRegistrationId) + 1, markCap: input.markCapFor(d.enrolmentId) });
       }
     }
   }
