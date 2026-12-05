@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { auditRecords, withTenantContext } from '@revelation-srs/db';
 import { ValidationError } from '@revelation-srs/domain';
 import type { AuditActionType, AuditActorType, Db, TenantScopedDb } from '@revelation-srs/db';
@@ -94,7 +94,7 @@ export class AuditService {
           eq(auditRecords.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
           eq(auditRecords.entityType, entityType),
           eq(auditRecords.entityId,   entityId as `${string}-${string}-${string}-${string}-${string}`),
-          ...(opts.before ? [gt(auditRecords.occurredAt, new Date(opts.before))] : []),
+          ...(opts.before ? [lt(auditRecords.occurredAt, new Date(opts.before))] : []),
         ),
       )
       .orderBy(desc(auditRecords.occurredAt))
