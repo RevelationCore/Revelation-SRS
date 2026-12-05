@@ -29951,6 +29951,10 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
                     };
                 };
             };
