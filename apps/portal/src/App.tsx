@@ -1,3 +1,5 @@
+import { RouteAnnouncement } from '@revelation-srs/ui';
+import { ROUTE_TITLES } from './route-titles.js';
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ErrorBoundary } from '@revelation-srs/ui';
@@ -43,6 +45,8 @@ function PageLoading() {
 
 export function App() {
   return (
+    <>
+    <RouteAnnouncement titles={ROUTE_TITLES} />
     <ErrorBoundary>
       <Suspense fallback={<PageLoading />}>
       <Routes>
@@ -96,5 +100,6 @@ export function App() {
       </Routes>
       </Suspense>
     </ErrorBoundary>
+    </>
   );
 }

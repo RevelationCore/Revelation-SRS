@@ -24,3 +24,4 @@ export * from './theme/tokens.js';
 export * from './i18n/format.js';
 export * from './i18n/index.js';
 export * from './auth/BffAuthProvider.js';
+export * from './components/RouteAnnouncement.js';

@@ -1,3 +1,5 @@
+import { RouteAnnouncement } from '@revelation-srs/ui';
+import { ROUTE_TITLES } from './route-titles.js';
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext.js';
@@ -107,6 +109,8 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 export function App() {
   return (
+    <>
+    <RouteAnnouncement titles={ROUTE_TITLES} />
     <Suspense fallback={null}>
     <Routes>
       {/* Public routes */}
@@ -263,5 +267,6 @@ export function App() {
       />
     </Routes>
     </Suspense>
+    </>
   );
 }
