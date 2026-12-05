@@ -315,7 +315,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {/* Content area — offset by sidebar width */}
       <div className="flex flex-col flex-1 ml-56 min-w-0 overflow-hidden">
         <DemoBanner />
-        <main id="main-content" className="flex-1 min-h-0 overflow-y-auto px-8 py-8 max-w-6xl w-full">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 overflow-y-auto px-8 py-8 max-w-6xl w-full">
           {children}
         </main>
       </div>

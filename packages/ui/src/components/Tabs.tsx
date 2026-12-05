@@ -17,6 +17,7 @@ export function TabsTrigger({ className = '', ...rest }: RadixTabs.TabsTriggerPr
       className={[
         'border-b-2 border-transparent px-3 py-2 text-sm font-medium text-neutral-500',
         'hover:text-neutral-700',
+        'forced-colors:data-[state=active]:border-[Highlight] forced-colors:data-[state=active]:underline forced-colors:data-[state=active]:decoration-2',
         'data-[state=active]:border-primary-600 data-[state=active]:text-primary-700',
         'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600',
         className,
