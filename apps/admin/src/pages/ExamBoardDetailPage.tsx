@@ -801,7 +801,7 @@ function SignoffTab({
       {successMsg  && <p className="text-sm text-success-600">{successMsg}</p>}
 
       <Card>
-        <CardHeader title="External examiner sign-off" />
+        <CardHeader title="External examiner sign-off" description="Registry staff record the external examiner’s sign-off on this page." />
         <CardBody>
         {userHasAnyPermission(roles, ['exam-board:write']) ? (
         <form onSubmit={(e) => void handleSignOff(e)} className="space-y-3">

@@ -27,3 +27,12 @@ it('labels the revealed decision reason visibly and marks it required', async ()
   expect(screen.getByText('Has warnings: Check the timetable.')).toBeVisible();
   expect(screen.getByText('CS101').closest('li')).toHaveTextContent('CS101 Programming');
 });
+
+
+it.each([['external-examiner', false], ['registry-administrator', true]])('offers New board only with create permission (%s)', async (role, allowed) => {
+  server.use(http.get(`${API}/exam-boards`, () => HttpResponse.json([])), http.get(`${API}/fields/:entity/:field/value-set`, () => HttpResponse.json({ members: [] })));
+  renderWithProviders(<ExamBoardsPage />, { roles: [role as string] });
+  await screen.findByText('No exam boards found.');
+  if (allowed) expect(await screen.findByRole('button', { name: 'New board' })).toBeVisible();
+  else expect(screen.queryByRole('button', { name: 'New board' })).not.toBeInTheDocument();
+});

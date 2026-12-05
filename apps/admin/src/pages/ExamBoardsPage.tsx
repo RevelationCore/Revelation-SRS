@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthContext.js';
+import { userHasAnyPermission } from '../auth/RequirePermission.js';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -14,6 +16,8 @@ import {
 } from '@revelation-srs/ui';
 
 export function ExamBoardsPage() {
+  const { roles } = useAuth();
+  const canCreate = userHasAnyPermission(roles, ['exam-board:write']);
   const { members: boardTypes } = useValueSet('exam_board', 'board_type_code');
   const [boards,     setBoards]     = useState<ExamBoard[]>([]);
   const [loading,    setLoading]    = useState(true);
@@ -47,7 +51,7 @@ export function ExamBoardsPage() {
 
   return (
     <div>
-      <PageHeader title="Exam boards" actions={<Button onClick={() => setShowCreate(true)}>New board</Button>} />
+      <PageHeader title="Exam boards" actions={canCreate && <Button onClick={() => setShowCreate(true)}>New board</Button>} />
 
       <form onSubmit={handleFilter} className="mb-4 flex items-center gap-3">
         <LabelledField label="Academic year" htmlFor="board-year">
