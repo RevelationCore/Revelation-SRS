@@ -7,7 +7,7 @@ import { useApiData } from '../hooks/useApiData.js';
 import { useFormSubmit } from '../hooks/useFormSubmit.js';
 import { getEnrolments, getModuleRegistrations, getTimetable, requestWithdrawal, getMyModuleRegistrationRequests } from '../api/me.js';
 import {
-  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge,
+  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, CodeBadge,
   Card, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell,
 } from '@revelation-srs/ui';
 
@@ -148,7 +148,7 @@ export function ModulesPage() {
                   <TableCell>{r.periodCode}</TableCell>
                   <TableCell>{r.creditValue ?? '—'}</TableCell>
                   <TableCell>
-                    <Badge value={r.statusCode} label={t(`portal.modules.status.${r.statusCode}`, { defaultValue: r.statusCode })} />
+                    <CodeBadge entity="module_registration" field="status_code" code={r.statusCode} />
                   </TableCell>
                   <TableCell>{formatDate(r.registrationDate)}</TableCell>
                   <TableCell className="text-right">
