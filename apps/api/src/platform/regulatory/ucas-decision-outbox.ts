@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import {
   integrationExchanges,
   studentApplications,
-  tenants,
   valueSetMembers,
   valueSets as valueSetTable,
   type Db,
@@ -16,6 +15,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { clockNow } from '../clock.js';
 import { addWorkingDaysFor } from '../calendar/working-days.js';
 import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -199,18 +199,11 @@ export class UcasDecisionOutbox {
     }));
   }
 
-  async #settings(tenantId: string): Promise<Record<string, unknown>> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    return ((row?.configuration?.['ucas'] ?? {}) as Record<string, unknown>);
-  }
-
   async #transport(tenantId: string): Promise<'manual-file' | 'simulator'> {
-    const outbound = ((await this.#settings(tenantId))['outbound'] ?? {}) as Record<string, unknown>;
-    return outbound['transport'] === 'simulator' ? 'simulator' : 'manual-file';
+    return (await readTenantSettings(this.db, tenantId)).value<'manual-file' | 'simulator'>('ucas.outbound.transport');
   }
 
   async #workingDays(tenantId: string): Promise<number> {
-    const r = ((await this.#settings(tenantId))['reconciliation'] ?? {}) as Record<string, unknown>;
-    return typeof r['workingDays'] === 'number' && r['workingDays'] > 0 ? r['workingDays'] : 2;
+    return (await readTenantSettings(this.db, tenantId)).value<number>('ucas.reconciliation.workingDays');
   }
 }

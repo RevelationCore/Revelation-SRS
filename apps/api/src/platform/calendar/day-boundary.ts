@@ -1,5 +1,6 @@
-import { tenants, type Db } from '@revelation-srs/db';
-import { eq } from 'drizzle-orm';
+import { type Db } from '@revelation-srs/db';
+
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 /** The product default when an institution has not set its time zone (principle §19). */
 export const DEFAULT_TIME_ZONE = 'Europe/London';
@@ -32,11 +33,6 @@ export function dateInZone(at: Date, timeZone: string = DEFAULT_TIME_ZONE): stri
 
 /** The institution's time zone: the defaultTimezone setting (BL-632 catalogue), else Europe/London. */
 export async function tenantTimeZone(db: Db, tenantId: string): Promise<string> {
-  const [row] = await db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
-  const cfg = row?.configuration ?? {};
-  const zone = cfg['defaultTimezone'];
-  if (typeof zone === 'string' && zone) {
-    try { new Intl.DateTimeFormat('en-GB', { timeZone: zone }); return zone; } catch { /* an unknown zone falls back */ }
-  }
-  return DEFAULT_TIME_ZONE;
+  // The catalogue refuses an unknown zone, so a bad stored value reads as the default.
+  return (await readTenantSettings(db, tenantId)).value<string>('defaultTimezone');
 }

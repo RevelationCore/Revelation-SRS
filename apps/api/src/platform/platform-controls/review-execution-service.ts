@@ -18,6 +18,7 @@ import {
   type ReviewCommandRef,
   type ReviewWorkflowInput,
 } from '@revelation-srs/workflow';
+import type { EvaluatedFlagKey } from '@revelation-srs/domain';
 import { and, eq, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../audit/service.js';
@@ -28,7 +29,7 @@ import { STARTER_CANNOT_DECIDE } from './workflow-responsibility-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
-export const TEMPORAL_EXECUTION_FLAG_KEY = 'workflow.temporal-execution';
+export const TEMPORAL_EXECUTION_FLAG_KEY: EvaluatedFlagKey = 'workflow.temporal-execution';
 
 /** Deployment settings for live execution. Disabled unless explicitly enabled. */
 export interface TemporalExecutionSettings {

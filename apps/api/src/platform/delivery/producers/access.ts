@@ -1,9 +1,10 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { enrolments, persons, tenants, type Db, withTenantContext, enrolmentCurrentSql, enrolmentCurrent } from '@revelation-srs/db';
+import { enrolments, persons, type Db, withTenantContext, enrolmentCurrentSql, enrolmentCurrent } from '@revelation-srs/db';
 
 import { canonicalHash } from '../../canonical-hash.js';
 import { clockNow } from '../../clock.js';
 import type { DeliveryService } from '../delivery-service.js';
+import { readTenantSettings } from '../../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -220,19 +221,18 @@ async function personEnrolments(db: Db, tenantId: string, personId: string): Pro
 }
 
 async function graceFor(db: Db, tenantId: string): Promise<{ withdrawn: number; graduated: number; afterCase: number }> {
-  const [row] = await db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-  const access = (row?.configuration?.['access'] ?? {}) as Record<string, unknown>;
-  const g = access['graceDays'] as Record<string, unknown> | undefined;
-  const pick = (k: 'withdrawn' | 'graduated') => (typeof g?.[k] === 'number' && (g[k]) >= 0 ? g[k] : DEFAULT_GRACE_DAYS[k]);
-  const after = access['afterCaseClosedDays'];
-  return { withdrawn: pick('withdrawn'), graduated: pick('graduated'), afterCase: typeof after === 'number' && after >= 0 ? after : DEFAULT_AFTER_CASE_DAYS };
+  const settings = await readTenantSettings(db, tenantId);
+  return {
+    withdrawn: settings.value<number>('access.graceDays.withdrawn'),
+    graduated: settings.value<number>('access.graceDays.graduated'),
+    afterCase: settings.value<number>('access.afterCaseClosedDays'),
+  };
 }
 
 async function accessConfig(db: Db, tenantId: string): Promise<{ applicantAccountEndDays: number; examinerGraceDays: number }> {
-  const [row] = await db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-  const cfg = row?.configuration ?? {};
-  const access = (cfg['access'] ?? {}) as Record<string, unknown>;
-  const examiner = (((cfg['pgr'] ?? {}) as Record<string, unknown>)['examinerAccess'] ?? {}) as Record<string, unknown>;
-  const n = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 ? v : d);
-  return { applicantAccountEndDays: n(access['applicantAccountEndDays'], 90), examinerGraceDays: n(examiner['graceDays'], 30) };
+  const settings = await readTenantSettings(db, tenantId);
+  return {
+    applicantAccountEndDays: settings.value<number>('access.applicantAccountEndDays'),
+    examinerGraceDays: settings.value<number>('pgr.examinerAccess.graceDays'),
+  };
 }

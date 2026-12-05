@@ -11,7 +11,6 @@ import {
   resultPublications,
   examBoardDataPacks,
   ruleManifests,
-  tenants,
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
@@ -20,6 +19,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@
 import { canonicalHash } from '../canonical-hash.js';
 import { clockNow } from '../clock.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import { packHash, type RuleManifestContent } from './pack-evidence.js';
 
@@ -322,9 +322,6 @@ export class BoardAuthorityService {
   }
 
   async #blocksOnDrift(tenantId: string): Promise<boolean> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const examBoard = (row?.configuration?.['examBoard'] ?? {}) as Record<string, unknown>;
-    const pack = (examBoard['pack'] ?? {}) as Record<string, unknown>;
-    return pack['blockOnRuleDrift'] === true;
+    return (await readTenantSettings(this.db, tenantId)).value<boolean>('examBoard.pack.blockOnRuleDrift');
   }
 }

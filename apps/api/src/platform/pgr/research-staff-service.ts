@@ -12,7 +12,6 @@ import {
   personIdentities,
   programmes,
   staffAssignments,
-  tenants,
   type Db,
   withTenantContext,
   enrolmentCurrent,
@@ -22,6 +21,7 @@ import { and, desc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
 import type { ApiDocumentStore } from '../documents/document-store.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import type { ExaminationService } from './examination-service.js';
 import type { ProgressReviewService } from './progress-review-service.js';
@@ -306,8 +306,6 @@ export class ResearchStaffService {
   }
 
   async #exchange(tenantId: string): Promise<ReportExchange> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const v = (((row?.configuration?.['pgr'] ?? {}) as Record<string, unknown>)['examinerReports'] as Record<string, unknown> | undefined)?.['exchange'];
-    return v === 'after-own-submitted' || v === 'staff-only' ? v : 'after-all-submitted';
+    return (await readTenantSettings(this.db, tenantId)).value<ReportExchange>('pgr.examinerReports.exchange');
   }
 }

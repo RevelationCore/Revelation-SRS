@@ -2,11 +2,10 @@ import { Type } from '@sinclair/typebox';
 import { requirePermission } from '@revelation-srs/auth';
 import type { FastifyInstance } from 'fastify';
 import { ValidationError } from '@revelation-srs/domain';
-import { tenants } from '@revelation-srs/db';
-import { eq } from 'drizzle-orm';
 import { EGRESS_DENIED_PROBLEM_TYPE, EgressDeniedError, externalFetch } from '@revelation-srs/auth';
 
 import { addClosureDay, type GovUkBankHolidays, importBankHolidays, listNonWorkingDays } from '../platform/calendar/working-days.js';
+import { readTenantSettings } from '../platform/settings/tenant-settings.js';
 
 const ErrorSchema = Type.Object({ type: Type.String(), title: Type.String(), status: Type.Number(), detail: Type.Optional(Type.String()) });
 const DaySchema = Type.Object({
@@ -42,9 +41,8 @@ export function nonWorkingDayRoutes(fastify: FastifyInstance): void {
     let data = request.body as GovUkBankHolidays | undefined;
     let source = 'upload';
     if (!data || Object.keys(data).length === 0) {
-      const [row] = await fastify.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, request.tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
-      const cfg = (((row?.configuration?.['calendar'] ?? {}) as Record<string, unknown>)['bankHolidays'] ?? {}) as Record<string, unknown>;
-      if (cfg['source'] !== 'gov-uk') throw new ValidationError('Upload the GOV.UK bank-holidays.json, or set calendar.bankHolidays.source to gov-uk to fetch it');
+      const settings = await readTenantSettings(fastify.db, request.tenantId);
+      if (settings.value<string>('calendar.bankHolidays.source') !== 'gov-uk') throw new ValidationError('Upload the GOV.UK bank-holidays.json, or set calendar.bankHolidays.source to gov-uk to fetch it');
       // Through the egress proxy (ADR-036): www.gov.uk is on the API's allow-list.
       let res: Response;
       try {

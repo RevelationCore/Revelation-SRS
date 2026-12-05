@@ -6,7 +6,6 @@ import {
   progressionDecisions,
   reenrolmentConfirmations,
   reenrolmentPeriods,
-  tenants,
   type Db,
   type ReenrolmentConfirmation,
   type ReenrolmentPeriod,
@@ -21,6 +20,7 @@ import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -336,9 +336,7 @@ export class RegistrationPeriodService {
 
   /** The terms version students accept now (tenant configuration registrationTermsVersion). */
   async termsVersion(tenantId: string): Promise<string | null> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const version = row?.configuration?.['registrationTermsVersion'];
-    return typeof version === 'string' && version.trim() ? version : null;
+    return (await readTenantSettings(this.db, tenantId)).value<string | null>('registrationTermsVersion');
   }
 
   async #withCounts(tenantId: string, period: ReenrolmentPeriod): Promise<PeriodDto> {

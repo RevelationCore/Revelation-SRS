@@ -733,3 +733,26 @@ export function unrecognisedSettings(configuration: Record<string, unknown>): st
   walk(configuration, '');
   return out;
 }
+
+/**
+ * BL-634: the institution's value for a setting if it is stored and fits the
+ * setting's type, otherwise undefined. Use when "not set" means something
+ * different from the product default; otherwise use settingValue.
+ */
+export function storedValidSetting(configuration: Record<string, unknown>, key: string): unknown {
+  const def = BY_KEY.get(key);
+  if (!def) throw new Error(`'${key}' is not in the settings catalogue (packages/domain/src/settings-catalogue.ts)`);
+  const stored = storedSettingValue(configuration, key);
+  return stored !== undefined && stored !== null && settingValueProblem(def, stored) === null ? stored : undefined;
+}
+
+/**
+ * BL-634: the value in force for a setting: the institution's value if it is
+ * stored and fits the type, otherwise the catalogue's product default (null
+ * when there is none). Every service reads settings through this, so a
+ * default cannot differ between the code and the settings screen.
+ */
+export function settingValue(configuration: Record<string, unknown>, key: string): unknown {
+  const stored = storedValidSetting(configuration, key);
+  return stored !== undefined ? stored : BY_KEY.get(key)!.default;
+}

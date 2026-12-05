@@ -4,7 +4,6 @@ import {
   casCases,
   enrolments,
   rightToStudyChecks,
-  tenants,
   ukviComplianceAlerts,
   type Db,
   type RightToStudyCheck,
@@ -18,6 +17,7 @@ import { clockNow } from '../clock.js';
 import type { NotificationService } from '../notifications/notification-service.js';
 import type { RegistrationBlocker, RegistrationBlockerProvider } from '../registration-periods/service.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -295,14 +295,13 @@ export class RightToStudyService implements RegistrationBlockerProvider {
   }
 
   async #settings(tenantId: string): Promise<{ scope: RightToStudyScope; expiryWarningDays: number }> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const c = (row?.configuration?.['rightToStudy'] ?? {}) as Record<string, unknown>;
+    const settings = await readTenantSettings(this.db, tenantId);
     // F-5 (BL-182): 'none' only for a tenant that records it holds no sponsor
     // licence; otherwise it reads as 'all', so the registration check stays.
-    const noLicence = (row?.configuration?.['ukvi'] as Record<string, unknown> | undefined)?.['holdsSponsorLicence'] === false;
-    const scope = c['scope'] === 'sponsored' ? 'sponsored' : c['scope'] === 'none' && noLicence ? 'none' : 'all';
-    const days = c['expiryWarningDays'];
-    return { scope, expiryWarningDays: typeof days === 'number' && days >= 0 ? days : 60 };
+    const noLicence = settings.value<boolean>('ukvi.holdsSponsorLicence') === false;
+    const configured = settings.value<RightToStudyScope>('rightToStudy.scope');
+    const scope = configured === 'none' && !noLicence ? 'all' : configured;
+    return { scope, expiryWarningDays: settings.value<number>('rightToStudy.expiryWarningDays') };
   }
 
   async #code(tenantId: string, field: string, value: string): Promise<void> {

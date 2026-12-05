@@ -47,6 +47,7 @@ import { clockNow } from '../clock.js';
 import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { RuleVersionCitation } from '../rules-engine/engine.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 import { BoardAuthorityService } from './board-authority-service.js';
 import { buildRuleManifest, citedInProfiles, packHash, storeRuleManifest } from './pack-evidence.js';
@@ -423,7 +424,7 @@ export class BoardService {
   }
 
   async deferBoard(examBoardId: string, tenantId: string, actorId: string, input: DeferBoardInput): Promise<void> {
-    const deferralEnabled = await this.#evaluateBooleanFlag(tenantId, 'exam-board.deferral.enabled', false);
+    const deferralEnabled = await flagEnabled(this.featureFlags, tenantId, 'exam-board.deferral.enabled');
     if (!deferralEnabled) {
       throw new ValidationError(
         'Board deferral is not enabled for this tenant',
@@ -541,9 +542,7 @@ export class BoardService {
     const externalExaminerConfirmedAt = await this.#getLatestExternalExaminerSignoffAt(examBoardId, tenantId);
 
     // Stage 4: external-examiner.required is now flag-controlled (default on for UK statutory compliance)
-    const externalExaminerRequired = await this.#evaluateBooleanFlag(
-      tenantId, 'exam-board.external-examiner.required', true,
-    );
+    const externalExaminerRequired = await flagEnabled(this.featureFlags, tenantId, 'exam-board.external-examiner.required');
     if (externalExaminerRequired && !externalExaminerConfirmedAt) {
       throw new ValidationError('External examiner sign-off is required before ratification', [
         { field: 'externalExaminerSignoff', message: 'External examiner sign-off is required before ratification' },
@@ -1157,18 +1156,6 @@ export class BoardService {
     );
     if (rows.length === 0) throw new NotFoundError('AcademicPeriod', academicPeriodId);
     return rows[0]!.academicYear;
-  }
-
-  async #evaluateBooleanFlag(tenantId: string, flagKey: string, fallback: boolean): Promise<boolean> {
-    if (!this.featureFlags) return fallback;
-    try {
-      const flag = await this.featureFlags.getFlagByKey(flagKey);
-      if (!flag) return fallback;
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on';
-    } catch {
-      return fallback;
-    }
   }
 
   async #validateBoardType(tenantId: string, boardTypeCode: string): Promise<void> {

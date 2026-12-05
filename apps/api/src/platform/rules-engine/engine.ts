@@ -1,8 +1,9 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { ruleExceptions, tenants, withTenantContext, type Db } from '@revelation-srs/db';
+import { ruleExceptions, withTenantContext, type Db } from '@revelation-srs/db';
 import { RuleNotConfiguredError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 export type RuleTypeCode =
   | 'pass-mark'
@@ -298,11 +299,10 @@ export class RulesEngine {
    * and test, where the test suites rely on it.
    */
   async #refusesBuiltInDefaults(tenantId: string): Promise<boolean> {
-    const [row] = await this.db.select({ configuration: tenants.configuration, demoMode: tenants.demoMode }).from(tenants)
-      .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
-    const rules = (row?.configuration?.['rules'] ?? {}) as Record<string, unknown>;
-    const setting = rules['builtInDefaults'];
-    const demo = row?.demoMode === true;
+    // Unset means 'allow' on a demo tenant and 'refuse' elsewhere, so the stored value is read, not the catalogue default.
+    const settings = await readTenantSettings(this.db, tenantId);
+    const setting = settings.stored<'allow' | 'refuse'>('rules.builtInDefaults');
+    const demo = settings.demoMode;
     if (setting === 'refuse') return true;
     if (setting === 'allow') {
       if (demo || isDevOrTest(this.opts.nodeEnv)) return false;

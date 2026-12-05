@@ -1,9 +1,10 @@
-import { persons, tenants, withTenantContext, type Db, type TenantScopedDb, enrolmentCurrentSql } from '@revelation-srs/db';
+import { persons, withTenantContext, type Db, type TenantScopedDb, enrolmentCurrentSql } from '@revelation-srs/db';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { RESTRICTION_NOTICE_SUBJECT, type DeliveryService } from '../delivery/delivery-service.js';
 import { findFlow } from '../delivery/flows.js';
 import { clockNow } from '../clock.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import { CONTRACT_FLOWS, RETURN_FLOWS } from './regulatory-holds.js';
 import { ADJUSTMENT_TARGET_FLOWS } from './outbound-register.js';
@@ -111,8 +112,6 @@ export class RestrictionNotices {
   }
 
   async #notifyOnLift(tx: TenantScopedDb, tenantId: string): Promise<boolean> {
-    const [row] = await tx.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const restriction = (((row?.configuration?.['privacy'] ?? {}) as Record<string, unknown>)['restriction'] ?? {}) as Record<string, unknown>;
-    return restriction['notifyRecipientsOnLift'] !== false;
+    return (await readTenantSettings(tx, tenantId)).value<boolean>('privacy.restriction.notifyRecipientsOnLift');
   }
 }

@@ -22,6 +22,7 @@ import {
   type RegulatoryUcasApplicationReceivedV1Payload,
   type RegulatoryUcasConfirmationSentV1Payload,
 } from '@revelation-srs/domain';
+import type { EvaluatedFlagKey } from '@revelation-srs/domain';
 
 import type { EnrolmentService } from '../enrolment/service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
@@ -35,12 +36,13 @@ import type { ReviewExecutionService } from '../platform-controls/review-executi
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
 import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 import type { UcasDecisionOutbox } from './ucas-decision-outbox.js';
 
-export const ADMISSIONS_ENABLED_FLAG_KEY = 'admissions.enabled';
-export const ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY = 'admissions.ucas-adapter.enabled';
+export const ADMISSIONS_ENABLED_FLAG_KEY: EvaluatedFlagKey = 'admissions.enabled';
+export const ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY: EvaluatedFlagKey = 'admissions.ucas-adapter.enabled';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -625,20 +627,9 @@ export class UcasService {
   async #admissionsUcasWorkflowEnabled(tenantId: string): Promise<boolean> {
     if (!this.admissionsService) return false;
     if (!this.featureFlags) return true;
-    const admissionsEnabled = await this.#evaluateBooleanFlag(tenantId, ADMISSIONS_ENABLED_FLAG_KEY, true);
-    const ucasAdapterEnabled = await this.#evaluateBooleanFlag(tenantId, ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY, true);
+    const admissionsEnabled = await flagEnabled(this.featureFlags, tenantId, ADMISSIONS_ENABLED_FLAG_KEY);
+    const ucasAdapterEnabled = await flagEnabled(this.featureFlags, tenantId, ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY);
     return shouldStartUcasAdmissionsWorkflow({ admissionsEnabled, ucasAdapterEnabled });
-  }
-
-  async #evaluateBooleanFlag(tenantId: string, flagKey: string, fallback: boolean): Promise<boolean> {
-    if (!this.featureFlags) return fallback;
-    try {
-      const flag = await this.featureFlags.getFlagByKey(flagKey);
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on';
-    } catch {
-      return fallback;
-    }
   }
 
   async #findCurrentByApplicantCycle(tenantId: string, ucasPersonalId: string, cycle: string) {

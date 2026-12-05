@@ -14,7 +14,6 @@ import {
   programmeRoutes,
   programmeRuleSets,
   programmes,
-  tenants,
   type CurriculumPublication,
   type CurriculumPublicationItem,
   type Db,
@@ -25,6 +24,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from '@revelation-srs/do
 import { and, desc, eq, gte, isNull, ne, sql } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -252,10 +252,7 @@ export class CurriculumPublicationService {
 
   /** The master for each object type (D-22 rule 5): the SRS, or the curriculum system. */
   async masteredBy(tenantId: string, type: ObjectType): Promise<'srs' | 'curriculum-system'> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const curriculum = (row?.configuration?.['curriculum'] ?? {}) as Record<string, unknown>;
-    const masters = (curriculum['masteredBy'] ?? {}) as Record<string, unknown>;
-    return masters[type] === 'curriculum-system' ? 'curriculum-system' : 'srs';
+    return (await readTenantSettings(this.db, tenantId)).value<'srs' | 'curriculum-system'>(`curriculum.masteredBy.${type}`);
   }
 
   // ── classification ────────────────────────────────────────────────────────

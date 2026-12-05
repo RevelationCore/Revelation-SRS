@@ -5,6 +5,8 @@ import {
   mergeConfigurationPatch,
   settingDefinition,
   settingValueProblem,
+  settingValue,
+  storedValidSetting,
   unrecognisedSettings,
   validateConfigurationPatch,
 } from '@revelation-srs/domain';
@@ -99,5 +101,21 @@ describe('validating and merging a change', () => {
       { key: 'timetabling.staleAfterHours', before: 24, after: null },
     ]);
     expect(unrecognisedSettings(after)).toEqual(['legacy']);
+  });
+});
+
+describe('reading a setting (BL-634)', () => {
+  it('gives the institution’s value when it fits the type, and the product default otherwise', () => {
+    const config = { access: { graceDays: { withdrawn: 45, graduated: 'ninety' } }, timetabling: { staleAfterHours: 0 } };
+    expect(settingValue(config, 'access.graceDays.withdrawn')).toBe(45);
+    expect(settingValue(config, 'access.graceDays.graduated')).toBe(90);
+    expect(settingValue(config, 'timetabling.staleAfterHours')).toBe(168);
+    expect(settingValue({}, 'registrationTermsVersion')).toBeNull();
+    expect(storedValidSetting(config, 'access.graceDays.graduated')).toBeUndefined();
+    expect(storedValidSetting({}, 'rules.builtInDefaults')).toBeUndefined();
+  });
+
+  it('refuses a key the catalogue does not have', () => {
+    expect(() => settingValue({}, 'access.graceDays.expelled')).toThrow(/not in the settings catalogue/);
   });
 });

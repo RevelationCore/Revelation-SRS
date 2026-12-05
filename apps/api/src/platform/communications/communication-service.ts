@@ -8,11 +8,13 @@ import {
   withTenantContext,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import type { EvaluatedFlagKey } from '@revelation-srs/domain';
 
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import type { LocaleService } from '../globalisation/locale-service.js';
 import { type EmailService, isEmailAddress } from '../email/email-service.js';
 import { clockNow } from '../clock.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 
@@ -86,7 +88,7 @@ export interface ListDispatchLogOptions {
 
 // ── Service ───────────────────────────────────────────────────────────────────
 
-const CHANNEL_FLAGS: Record<ChannelCode, string> = {
+const CHANNEL_FLAGS: Record<ChannelCode, EvaluatedFlagKey> = {
   'email':               'communications.channel.email.enabled',
   'crm-handoff':         'communications.channel.crm-handoff.enabled',
   'integration-event':   'communications.channel.integration-event.enabled',
@@ -193,11 +195,7 @@ export class CommunicationService {
     input:    DispatchCommunicationInput,
     actorId:  string,
   ): Promise<DispatchResult> {
-    const channelEnabled = await this.#evaluateBooleanFlag(
-      tenantId,
-      CHANNEL_FLAGS[input.channelCode],
-      false,
-    );
+    const channelEnabled = await flagEnabled(this.featureFlags, tenantId, CHANNEL_FLAGS[input.channelCode]);
 
     const localeConfig = await this.localeService.getTenantLocaleConfig(tenantId);
     const resolvedLocale = input.preferredLocale ?? localeConfig.defaultLocale;
@@ -391,22 +389,6 @@ export class CommunicationService {
       });
     });
     return id;
-  }
-
-  async #evaluateBooleanFlag(
-    tenantId:  string,
-    flagKey:   string,
-    fallback:  boolean,
-  ): Promise<boolean> {
-    if (!this.featureFlags) return fallback;
-    try {
-      const flag = await this.featureFlags.getFlagByKey(flagKey);
-      if (!flag) return fallback;
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on';
-    } catch {
-      return fallback;
-    }
   }
 
   async #assertLocaleValid(localeCode: string): Promise<void> {

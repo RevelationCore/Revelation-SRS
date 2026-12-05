@@ -1,12 +1,11 @@
 import { createHmac } from 'node:crypto';
 
 import { Type } from '@sinclair/typebox';
-import { tenants } from '@revelation-srs/db';
 import { NotFoundError } from '@revelation-srs/domain';
-import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { publicVerifyIpKey } from '../config.js';
+import { readTenantSettingsByCode } from '../platform/settings/tenant-settings.js';
 
 import { VerificationSchema, resultToWire } from './award-documents.js';
 
@@ -38,11 +37,13 @@ export function publicVerificationRoutes(fastify: FastifyInstance): void {
   fastify.addContentTypeParser('application/pdf', { parseAs: 'buffer', bodyLimit: 15 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 
   const tenantFor = async (tenantCode: string) => {
-    const [row] = await fastify.db.select({ id: tenants.id, configuration: tenants.configuration }).from(tenants).where(eq(tenants.code, tenantCode)).limit(1);
-    if (!row) throw new NotFoundError('Institution', tenantCode);
-    const docs = ((row.configuration ?? {})['documents'] ?? {}) as Record<string, unknown>;
-    const settings = (docs['publicVerification'] ?? {}) as Record<string, unknown>;
-    return { tenantId: row.id, enabled: settings['enabled'] !== false, discloseFacts: settings['discloseFacts'] !== false };
+    const found = await readTenantSettingsByCode(fastify.db, tenantCode);
+    if (!found) throw new NotFoundError('Institution', tenantCode);
+    return {
+      tenantId: found.tenantId,
+      enabled: found.settings.value<boolean>('documents.publicVerification.enabled'),
+      discloseFacts: found.settings.value<boolean>('documents.publicVerification.discloseFacts'),
+    };
   };
   const disabled = { type: 'https://srs.example.com/errors/not-found', title: 'Not found', status: 404, detail: 'Public verification is not offered by this institution' };
 

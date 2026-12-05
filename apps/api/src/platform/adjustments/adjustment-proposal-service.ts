@@ -9,6 +9,7 @@ import {
   withTenantContext,
 } from '@revelation-srs/db';
 import { ConflictError, DomainError, NotFoundError, ValidationError, type AdjustmentAmountV1 } from '@revelation-srs/domain';
+import type { EvaluatedFlagKey } from '@revelation-srs/domain';
 import { and, asc, eq } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
@@ -18,6 +19,7 @@ import type { ReviewActivitiesService } from '../platform-controls/review-activi
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 import type { AdjustmentService, RecordAdjustmentInput } from './adjustment-service.js';
 import { amountFromRow } from './amount.js';
@@ -25,7 +27,7 @@ import { amountFromRow } from './amount.js';
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
 export const ADJUSTMENT_MANUAL_APPROVAL_WORKFLOW_CODE = 'adjustment-manual-approval';
-export const MANUAL_PROPOSALS_FLAG = 'adjustments.manual-proposals.enabled';
+export const MANUAL_PROPOSALS_FLAG: EvaluatedFlagKey = 'adjustments.manual-proposals.enabled';
 const DECISION_STEP_KEY = 'decide-manual-adjustment';
 
 export type ProposalDecisionCode = 'approved' | 'rejected';
@@ -295,14 +297,7 @@ export class AdjustmentProposalService {
 
   /** Off unless the tenant turns it on; any evaluation failure counts as off. */
   async #manualPathEnabled(tenantId: string): Promise<boolean> {
-    if (!this.featureFlags) return false;
-    try {
-      const flag = await this.featureFlags.getFlagByKey(MANUAL_PROPOSALS_FLAG);
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true;
-    } catch {
-      return false;
-    }
+    return flagEnabled(this.featureFlags, tenantId, MANUAL_PROPOSALS_FLAG);
   }
 
   async #get(tenantId: string, id: string): Promise<AdjustmentProposal> {

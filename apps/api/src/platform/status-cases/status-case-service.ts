@@ -13,7 +13,6 @@ import {
   statusCaseAssessments,
   statusCaseConditions,
   studentStatusCases,
-  tenants,
   ukviVisaStatuses,
   type Db,
   type RetrospectiveEffect,
@@ -23,7 +22,7 @@ import {
   type StudentStatusCase,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, DEFAULT_RETROSPECTIVE_CONFIRMER_ROLES, ForbiddenError, NotFoundError, RETROSPECTIVE_CONFIRMER_ROLES, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
@@ -35,6 +34,7 @@ import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subje
 import { deterministicUuid } from '../platform-controls/governed-review.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -468,7 +468,7 @@ export class StatusCaseService {
     // be up to statusCase.futureLimitDays ahead (default 366); a later change
     // stays pending until the day and takes effect then.
     const timeZone = await tenantTimeZone(this.db, tenantId);
-    const futureLimitDays = await this.#limitDays(tenantId, 'futureLimitDays', DEFAULT_FUTURE_LIMIT_DAYS);
+    const futureLimitDays = await this.#limitDays(tenantId, 'futureLimitDays');
     const today = dateInZone(now, timeZone);
     const latest = new Date(`${today}T00:00:00Z`); latest.setUTCDate(latest.getUTCDate() + futureLimitDays);
     if (type !== 'leaver-closure' && effectiveDate > latest.toISOString().slice(0, 10)) {
@@ -552,7 +552,7 @@ export class StatusCaseService {
     const timeZone = await tenantTimeZone(this.db, tenantId);
     const today = dateInZone(clockNow(), timeZone);
     const daysBack = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${effectiveDate}T00:00:00Z`)) / 86_400_000);
-    const limitDays = await this.#limitDays(tenantId, 'retrospectiveLimitDays', DEFAULT_RETROSPECTIVE_LIMIT_DAYS);
+    const limitDays = await this.#limitDays(tenantId, 'retrospectiveLimitDays');
     const enrolment = await this.enrolments.getEnrolment(row.enrolmentId, tenantId);
     const liabilities = await withTenantContext(this.db, tenantId, (tx) => tx.select({
       academicYear: feeLiabilities.academicYear, statusCode: feeLiabilities.statusCode, feeBandCode: feeLiabilities.feeBandCode,
@@ -595,16 +595,12 @@ export class StatusCaseService {
 
   /** The roles that may confirm a back-dated approval (BL-216), default registry-administrator. */
   async retrospectiveConfirmerRoles(tenantId: string): Promise<string[]> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const roles = ((row?.configuration?.['statusCase'] ?? {}) as Record<string, unknown>)['retrospectiveConfirmerRoles'];
-    return Array.isArray(roles) && roles.length > 0 && roles.every((r) => (RETROSPECTIVE_CONFIRMER_ROLES as readonly unknown[]).includes(r))
-      ? roles as string[] : [...DEFAULT_RETROSPECTIVE_CONFIRMER_ROLES];
+    return (await readTenantSettings(this.db, tenantId)).value<string[]>('statusCase.retrospectiveConfirmerRoles');
   }
 
-  async #limitDays(tenantId: string, key: 'futureLimitDays' | 'retrospectiveLimitDays', fallback: number): Promise<number> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
-    const limit = ((row?.configuration?.['statusCase'] ?? {}) as Record<string, unknown>)[key];
-    return typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 ? limit : fallback;
+  async #limitDays(tenantId: string, key: 'futureLimitDays' | 'retrospectiveLimitDays'): Promise<number> {
+    const settings = await readTenantSettings(this.db, tenantId);
+    return key === 'futureLimitDays' ? settings.value<number>('statusCase.futureLimitDays') : settings.value<number>('statusCase.retrospectiveLimitDays');
   }
 
   /**

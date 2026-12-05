@@ -4,9 +4,11 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
+import type { EvaluatedFlagKey } from '@revelation-srs/domain';
 
 import type { CreateEnrolmentInput, EnrolmentDto, EnrolmentStatusCode } from '../enrolment/service.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 export type EnrolmentDownstreamTriggerType = 'ucas-confirmation' | 'slc-confirmation';
 export type TriggerRuleMode = 'legacy' | 'configured';
@@ -38,7 +40,7 @@ export interface ConfiguredRule {
   active: boolean;
 }
 
-const TRIGGER_MODE_FLAG_KEY = 'enrolment.downstream-triggers.configured-mode';
+const TRIGGER_MODE_FLAG_KEY: EvaluatedFlagKey = 'enrolment.downstream-triggers.configured-mode';
 const SUPPORTED_TRIGGER_TYPES = new Set<EnrolmentDownstreamTriggerType>([
   'ucas-confirmation',
   'slc-confirmation',
@@ -73,14 +75,7 @@ export class TriggerRuleEvaluator {
   }
 
   async #getMode(tenantId: string): Promise<TriggerRuleMode> {
-    if (!this.featureFlags) return 'legacy';
-    try {
-      const flag = await this.featureFlags.getFlagByKey(TRIGGER_MODE_FLAG_KEY);
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on' ? 'configured' : 'legacy';
-    } catch {
-      return 'legacy';
-    }
+    return (await flagEnabled(this.featureFlags, tenantId, TRIGGER_MODE_FLAG_KEY)) ? 'configured' : 'legacy';
   }
 
   async #listConfiguredRules(tenantId: string, eventType: EnrolmentTriggerEventType): Promise<ConfiguredRule[]> {

@@ -1,5 +1,6 @@
-import { tenants, type Db } from '@revelation-srs/db';
-import { eq } from 'drizzle-orm';
+import { type Db } from '@revelation-srs/db';
+
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 /**
  * Small-cell suppression for aggregate outputs (ADR-040 decision 2.3,
@@ -12,12 +13,7 @@ export const DEFAULT_MINIMUM_CELL_SIZE = 5;
 
 /** The tenant's privacy.aggregate.minimumCellSize (default 5). */
 export async function minimumCellSize(db: Db, tenantId: string): Promise<number> {
-  const [row] = await db.select({ configuration: tenants.configuration }).from(tenants)
-    .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
-  const privacy = (row?.configuration?.['privacy'] ?? {}) as Record<string, unknown>;
-  const aggregate = (privacy['aggregate'] ?? {}) as Record<string, unknown>;
-  const value = aggregate['minimumCellSize'];
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : DEFAULT_MINIMUM_CELL_SIZE;
+  return (await readTenantSettings(db, tenantId)).value<number>('privacy.aggregate.minimumCellSize');
 }
 
 /** A count, or null when it is a small cell. */

@@ -11,7 +11,6 @@ import {
   programmes,
   sponsorReportVersions,
   studentApplications,
-  tenants,
   type CasCase,
   type Db,
   withTenantContext,
@@ -29,6 +28,7 @@ import {
 import { clockNow } from '../clock.js';
 import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -440,9 +440,7 @@ export class CasCaseService {
   }
 
   async #approverMustDiffer(tenantId: string): Promise<boolean> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const cas = (row?.configuration?.['cas'] ?? {}) as Record<string, unknown>;
-    return cas['approverMustDiffer'] !== false;
+    return (await readTenantSettings(this.db, tenantId)).value<boolean>('cas.approverMustDiffer');
   }
 
   async #details(tenantId: string, ids: string[]): Promise<CasCaseDetailDto[]> {

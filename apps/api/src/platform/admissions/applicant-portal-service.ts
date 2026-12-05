@@ -7,7 +7,6 @@ import {
   offerConfirmationDecisions,
   programmes,
   studentApplications,
-  tenants,
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
@@ -17,6 +16,7 @@ import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { clockNow } from '../clock.js';
 import type { ApiDocumentStore } from '../documents/document-store.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import type { ApplicationService } from './application-service.js';
 
@@ -225,12 +225,10 @@ export class ApplicantPortalService {
   }
 
   async #config(tenantId: string): Promise<PortalConfig> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const portal = (((row?.configuration?.['admissions'] ?? {}) as Record<string, unknown>)['applicantPortal'] ?? {}) as Record<string, unknown>;
-    const channels = portal['readOnlyChannels'];
+    const settings = await readTenantSettings(this.db, tenantId);
     return {
-      enabled: portal['enabled'] !== false,
-      readOnlyChannels: Array.isArray(channels) && channels.every((c) => typeof c === 'string') ? channels : ['ucas', 'clearing'],
+      enabled: settings.value<boolean>('admissions.applicantPortal.enabled'),
+      readOnlyChannels: settings.value<string[]>('admissions.applicantPortal.readOnlyChannels'),
     };
   }
 }

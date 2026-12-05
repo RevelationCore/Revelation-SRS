@@ -1,7 +1,6 @@
 import {
   enrolments,
   feeLiabilities,
-  tenants,
   valueSetMembers,
   valueSets as valueSetTable,
   type Db,
@@ -20,6 +19,7 @@ import type { EnrolmentService } from '../enrolment/service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import type { RegistrationBlocker, RegistrationBlockerProvider } from '../registration-periods/service.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -277,11 +277,11 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
   }
 
   async #settings(tenantId: string): Promise<{ holdBlocks: 'none' | 'tuition-hold'; slcCountsAsArranged: boolean }> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const c = row?.configuration ?? {};
-    const reg = (c['registration'] ?? {}) as Record<string, unknown>;
-    const fin = (c['financialRegistration'] ?? {}) as Record<string, unknown>;
-    return { holdBlocks: reg['financialHoldBlocks'] === 'tuition-hold' ? 'tuition-hold' : 'none', slcCountsAsArranged: fin['slcCountsAsArranged'] !== false };
+    const settings = await readTenantSettings(this.db, tenantId);
+    return {
+      holdBlocks: settings.value<'none' | 'tuition-hold'>('registration.financialHoldBlocks'),
+      slcCountsAsArranged: settings.value<boolean>('financialRegistration.slcCountsAsArranged'),
+    };
   }
 
   async #code(tenantId: string, field: string, value: string): Promise<void> {

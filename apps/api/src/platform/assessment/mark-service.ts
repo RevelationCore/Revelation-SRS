@@ -30,6 +30,7 @@ import type { FeatureFlagService } from '../platform-controls/feature-flag-servi
 import { RuleTrace, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
 import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 import { assertNotLocked } from './lock.js';
 import type { ModuleResultService } from './module-result-service.js';
@@ -526,7 +527,7 @@ export class MarkService {
     };
 
     // Stage 3: honour assessment.late-penalty.enabled flag
-    const latePenaltyEnabled = await this.#evaluateBooleanFlag(tenantId, 'assessment.late-penalty.enabled', true);
+    const latePenaltyEnabled = await flagEnabled(this.featureFlags, tenantId, 'assessment.late-penalty.enabled');
     if (!latePenaltyEnabled) {
       // Apply resit cap even when late penalty is disabled, if configured
       return this.#applyResitCap(tenantId, registration, rawMark, attemptNumber, {
@@ -619,7 +620,7 @@ export class MarkService {
     // Stage 3: resit-cap only applies to attempts >= 2 when flag is on
     if (attemptNumber < 2) return partial;
 
-    const resitCapEnabled = await this.#evaluateBooleanFlag(tenantId, 'assessment.resit-cap.enabled', false);
+    const resitCapEnabled = await flagEnabled(this.featureFlags, tenantId, 'assessment.resit-cap.enabled');
     if (!resitCapEnabled) return partial;
 
     const ctx = { tenantId, programmeId: registration.programmeId ?? '' };
@@ -677,17 +678,6 @@ export class MarkService {
       trace: new RuleTrace(),
     };
     return this.#applyResitCap(tenantId, registration, rawMark, current.attemptNumber, noPenalty);
-  }
-
-  async #evaluateBooleanFlag(tenantId: string, flagKey: string, fallback: boolean): Promise<boolean> {
-    if (!this.featureFlags) return fallback;
-    try {
-      const flag = await this.featureFlags.getFlagByKey(flagKey);
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on';
-    } catch {
-      return fallback;
-    }
   }
 
   /** Written in the mark's transaction: an evidence failure fails the mark (D-35). */

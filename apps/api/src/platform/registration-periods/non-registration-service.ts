@@ -6,7 +6,6 @@ import {
   reenrolmentConfirmations,
   reenrolmentPeriods,
   studentStatusCases,
-  tenants,
   ukviComplianceAlerts,
   type Db,
   type ReenrolmentConfirmation,
@@ -23,6 +22,7 @@ import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subje
 import type { NotificationService } from '../notifications/notification-service.js';
 import { type StatusCaseService, isSponsoredEnrolment } from '../status-cases/status-case-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import type { RegistrationLapseHandler } from './service.js';
 
@@ -220,11 +220,9 @@ export class NonRegistrationService implements RegistrationLapseHandler {
   }
 
   async policy(tenantId: string): Promise<NonRegistrationPolicy> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const c = row?.configuration ?? {};
-    // SME-32 / BL-650 C5: at least one contact attempt and one day's notice, whatever is stored.
-    const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : d);
-    return { minContactAttempts: num(c['nonRegistrationMinContactAttempts'], 2), noticeDays: num(c['nonRegistrationNoticeDays'], 14) };
+    // SME-32 / BL-650 C5: the catalogue's floor of 1 applies to whatever is stored.
+    const settings = await readTenantSettings(this.db, tenantId);
+    return { minContactAttempts: settings.value<number>('nonRegistrationMinContactAttempts'), noticeDays: settings.value<number>('nonRegistrationNoticeDays') };
   }
 
   /** The person a case is about, for ownership checks. */

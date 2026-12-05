@@ -1,6 +1,8 @@
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
-import { nonWorkingDays, tenants, type Db, type NonWorkingDay, withTenantContext } from '@revelation-srs/db';
+import { nonWorkingDays, type Db, type NonWorkingDay, withTenantContext } from '@revelation-srs/db';
 import { ValidationError } from '@revelation-srs/domain';
+
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -12,9 +14,7 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 /** The tenant's division for bank holidays (calendar.division, default England and Wales). */
 async function divisionFor(db: Db, tenantId: string): Promise<CalendarDivision> {
-  const [row] = await db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-  const d = ((row?.configuration?.['calendar'] ?? {}) as Record<string, unknown>)['division'];
-  return CALENDAR_DIVISIONS.includes(d as CalendarDivision) ? d as CalendarDivision : 'england-and-wales';
+  return (await readTenantSettings(db, tenantId)).value<CalendarDivision>('calendar.division');
 }
 
 /**
