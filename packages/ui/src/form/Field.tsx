@@ -7,6 +7,7 @@ interface FieldProps {
   type?:        string;
   required?:    boolean;
   placeholder?: string;
+  autoComplete?: string;
 }
 
 export function Field({
@@ -16,6 +17,7 @@ export function Field({
   type = 'text',
   required,
   placeholder,
+  autoComplete,
 }: FieldProps) {
   const id = registration.name;
   return (
@@ -31,6 +33,7 @@ export function Field({
       <input
         id={id}
         type={type}
+        autoComplete={autoComplete}
         placeholder={placeholder}
         aria-required={required ?? undefined}
         aria-invalid={error ? 'true' : undefined}

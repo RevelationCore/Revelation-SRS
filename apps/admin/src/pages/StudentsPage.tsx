@@ -213,16 +213,16 @@ function CreateStudentForm({
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
       <LabelledField label="Legal first name" htmlFor="new-student-legalFirstName" required error={fieldErrors.legalFirstName}>
-        <Input name="legalFirstName" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
+        <Input name="legalFirstName" autoComplete="given-name" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
       </LabelledField>
       <LabelledField label="Legal family name" htmlFor="new-student-legalFamilyName" required error={fieldErrors.legalFamilyName}>
-        <Input name="legalFamilyName" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
+        <Input name="legalFamilyName" autoComplete="family-name" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
       </LabelledField>
       <LabelledField label="Preferred name" htmlFor="new-student-preferredName" error={fieldErrors.preferredName}>
-        <Input name="preferredName" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
+        <Input name="preferredName" autoComplete="nickname" type="text" aria-describedby={error ? 'create-student-error' : undefined} />
       </LabelledField>
       <LabelledField label="Personal email" htmlFor="new-student-emailPersonal" error={fieldErrors.emailPersonal}>
-        <Input name="emailPersonal" type="email" aria-describedby={error ? 'create-student-error' : undefined} />
+        <Input name="emailPersonal" autoComplete="email" type="email" aria-describedby={error ? 'create-student-error' : undefined} />
       </LabelledField>
 
       {error && <p id="create-student-error" className="text-sm text-danger-600" role="alert">{error}</p>}

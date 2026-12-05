@@ -99,6 +99,9 @@ describe('New student form semantics', () => {
       expect(screen.getByRole('textbox', { name: label })).toBeVisible();
     }
     await userEvent.click(screen.getByRole('button', { name: 'Create', exact: true }));
+    for (const [label, token] of [['Legal first name', 'given-name'], ['Legal family name', 'family-name'], ['Preferred name', 'nickname'], ['Personal email', 'email']]) {
+      expect(screen.getByRole('textbox', { name: label })).toHaveAttribute('autocomplete', token);
+    }
     const first = screen.getByRole('textbox', { name: 'Legal first name' });
     expect(first).toBeRequired();
     expect(first).toBeInvalid();
