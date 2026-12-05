@@ -6598,7 +6598,48 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change some institution settings
+         * @description Every key must be a setting in the catalogue (GET /tenant/configuration/catalogue) and every value must fit its type; otherwise 422 lists each problem. Nested groups merge: settings not named are kept. null puts a setting, or a group, back to the product default.
+         */
         patch: operations["updateTenantConfiguration"];
+        trace?: never;
+    };
+    "/api/v1/tenant/configuration/sections/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set one section of the institution settings
+         * @description Replaces every setting in the section: those in `values` (full setting keys) take the value given, the rest go back to the product default.
+         */
+        put: operations["replaceTenantConfigurationSectionsBySection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/configuration/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every institution setting, what it is for, and the value in force */
+        get: operations["getTenantConfigurationCatalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/academic-rules": {
@@ -35810,6 +35851,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
         };
     };
     getTenantsByTenantId: {
@@ -35899,6 +35958,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
         };
     };
     getTenantConfiguration: {
@@ -35946,6 +36023,147 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    replaceTenantConfigurationSectionsBySection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                section: "institution" | "calendar" | "registration" | "status-changes" | "access" | "module-selection" | "curriculum" | "assessment" | "pgr" | "admissions" | "immigration" | "privacy" | "documents" | "timetabling";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    values: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getTenantConfigurationCatalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sections: {
+                            code: string;
+                            title: string;
+                            description: string;
+                        }[];
+                        settings: {
+                            key: string;
+                            section: string;
+                            label: string;
+                            type: {
+                                kind: "boolean" | "integer" | "text" | "choice" | "choice-list" | "date-time" | "id-list" | "time-zone";
+                                min?: number;
+                                max?: number;
+                                unit?: string;
+                                maxLength?: number;
+                                pattern?: string;
+                                patternHint?: string;
+                                options?: {
+                                    code: string;
+                                    label: string;
+                                }[];
+                                minItems?: number;
+                            };
+                            default: unknown;
+                            defaultRationale: string;
+                            purpose: string;
+                            effect: string;
+                            consequence: string;
+                            owner: string;
+                            setupDecision: boolean;
+                            checklistItem: string | null;
+                            reference: string;
+                            /** @description The value in force: the institution’s, or the product default */
+                            value: unknown;
+                            source: "institution" | "product-default" | "not-set";
+                        }[];
+                        /** @description Stored keys the catalogue does not know; they have no effect */
+                        unrecognised: string[];
                     };
                 };
             };

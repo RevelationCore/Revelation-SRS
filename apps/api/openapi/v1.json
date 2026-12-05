@@ -75746,6 +75746,53 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -75910,6 +75957,53 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -75937,9 +76031,11 @@
       },
       "patch": {
         "operationId": "updateTenantConfiguration",
+        "summary": "Change some institution settings",
         "tags": [
           "tenant-admin"
         ],
+        "description": "Every key must be a setting in the catalogue (GET /tenant/configuration/catalogue) and every value must fit its type; otherwise 422 lists each problem. Nested groups merge: settings not named are kept. null puts a setting, or a group, back to the product default.",
         "requestBody": {
           "required": true,
           "content": {
@@ -75960,6 +76056,515 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenant/configuration/sections/{section}": {
+      "put": {
+        "operationId": "replaceTenantConfigurationSectionsBySection",
+        "summary": "Set one section of the institution settings",
+        "tags": [
+          "tenant-admin"
+        ],
+        "description": "Replaces every setting in the section: those in `values` (full setting keys) take the value given, the rest go back to the product default.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "institution"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "calendar"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "registration"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "status-changes"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "access"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "module-selection"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "curriculum"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "assessment"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "pgr"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "admissions"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "immigration"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "privacy"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "documents"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "timetabling"
+                  ]
+                }
+              ]
+            },
+            "in": "path",
+            "name": "section",
+            "required": true
+          }
+        ],
+        "x-publication-class": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "field",
+                          "message"
+                        ],
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenant/configuration/catalogue": {
+      "get": {
+        "operationId": "getTenantConfigurationCatalogue",
+        "summary": "Every institution setting, what it is for, and the value in force",
+        "tags": [
+          "tenant-admin"
+        ],
+        "x-publication-class": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sections",
+                    "settings",
+                    "unrecognised"
+                  ],
+                  "properties": {
+                    "sections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "title",
+                          "description"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "settings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "section",
+                          "label",
+                          "type",
+                          "default",
+                          "defaultRationale",
+                          "purpose",
+                          "effect",
+                          "consequence",
+                          "owner",
+                          "setupDecision",
+                          "checklistItem",
+                          "reference",
+                          "value",
+                          "source"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "section": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "object",
+                            "required": [
+                              "kind"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "boolean"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "integer"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "text"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "choice"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "choice-list"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "date-time"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "id-list"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "time-zone"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "min": {
+                                "type": "number"
+                              },
+                              "max": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "maxLength": {
+                                "type": "number"
+                              },
+                              "pattern": {
+                                "type": "string"
+                              },
+                              "patternHint": {
+                                "type": "string"
+                              },
+                              "options": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "code",
+                                    "label"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "minItems": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "default": {},
+                          "defaultRationale": {
+                            "type": "string"
+                          },
+                          "purpose": {
+                            "type": "string"
+                          },
+                          "effect": {
+                            "type": "string"
+                          },
+                          "consequence": {
+                            "type": "string"
+                          },
+                          "owner": {
+                            "type": "string"
+                          },
+                          "setupDecision": {
+                            "type": "boolean"
+                          },
+                          "checklistItem": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "description": "The value in force: the institution’s, or the product default"
+                          },
+                          "source": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "institution"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "product-default"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "not-set"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "unrecognised": {
+                      "description": "Stored keys the catalogue does not know; they have no effect",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
                 }
               }
             }

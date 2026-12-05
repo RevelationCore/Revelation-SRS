@@ -99,7 +99,7 @@ describe('the retrospective limit (BL-216)', () => {
       expect(decided.statusCode, decided.body).toBe(200);
       expect(decided.json()).toMatchObject({ statusCode: 'approved', retrospectiveProposal: null });
     } finally {
-      await call('PATCH', '/tenant/configuration', admin, { statusCase: {} });
+      await call('PATCH', '/tenant/configuration', admin, { statusCase: null });
     }
   });
 
@@ -120,7 +120,7 @@ describe('the retrospective limit (BL-216)', () => {
       expect(confirmed.statusCode, confirmed.body).toBe(200);
       expect(confirmed.json()).toMatchObject({ statusCode: 'approved', retrospectiveConfirmedBy: 'retro-approver' });
     } finally {
-      await call('PATCH', '/tenant/configuration', admin, { statusCase: {} });
+      await call('PATCH', '/tenant/configuration', admin, { statusCase: null });
     }
   });
 });

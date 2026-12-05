@@ -35,11 +35,3 @@ export function suppressCounts(counts: Record<string, number>, minimum: number):
   return Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, suppressCount(n, minimum)]));
 }
 
-/** Checks the configured value: a whole number from 1 to 100. Returns why it is wrong, or null. */
-export function minimumCellSizeProblem(configuration: Record<string, unknown>): string | null {
-  const privacy = configuration['privacy'];
-  if (privacy === undefined) return null;
-  const value = ((privacy as Record<string, unknown>)['aggregate'] as Record<string, unknown> | undefined)?.['minimumCellSize'];
-  if (value === undefined) return null;
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 100 ? null : 'Must be a whole number from 1 to 100';
-}

@@ -30,11 +30,11 @@ export function dateInZone(at: Date, timeZone: string = DEFAULT_TIME_ZONE): stri
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
 
-/** The institution's time zone: tenant configuration defaultTimezone (or timezone), else Europe/London. */
+/** The institution's time zone: the defaultTimezone setting (BL-632 catalogue), else Europe/London. */
 export async function tenantTimeZone(db: Db, tenantId: string): Promise<string> {
   const [row] = await db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
   const cfg = row?.configuration ?? {};
-  const zone = cfg['defaultTimezone'] ?? cfg['timezone'];
+  const zone = cfg['defaultTimezone'];
   if (typeof zone === 'string' && zone) {
     try { new Intl.DateTimeFormat('en-GB', { timeZone: zone }); return zone; } catch { /* an unknown zone falls back */ }
   }
