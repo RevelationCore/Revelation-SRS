@@ -38,31 +38,48 @@ All bitemporal tables include the following standard columns:
 | `recorded_at` | `TIMESTAMPTZ NOT NULL DEFAULT now()` | When this row was inserted into the database |
 | `recorded_until` | `TIMESTAMPTZ` | When this row was superseded by a correction (`NULL` = current record) |
 
+### Split versions (ADR-037)
+
+The current versions of one logical fact (`recorded_until IS NULL`) may be **several rows, one per valid period**, which never overlap. "Enrolled until 1 November, withdrawn from 1 November" is two current rows. A change dated in the future is stored now as a current row whose `valid_from` is in the future: it is on the record, shown as pending, and takes effect on the day. Nothing that was believed before a change is ever rewritten: a change closes rows in transaction time only and inserts the split periods.
+
+Tables move to this form one by one ([ADR-037](../decisions/ADR-037-effective-dated-changes-as-valid-time-split-versions.md) item 8). `enrolment` has moved; the others are listed in `NOT_YET_SPLIT` in `packages/db/test/bitemporal-split.int.test.ts` until their writers move (BL-567).
+
 ### Required constraints for every bitemporal table
 
 ```sql
 PRIMARY KEY (version_id);
 
--- A logical fact may have many recorded versions, but not two identical
--- transaction-start versions.
-UNIQUE (tenant_id, id, recorded_at);
-
 CHECK (valid_to IS NULL OR valid_to > valid_from);
 CHECK (recorded_until IS NULL OR recorded_until > recorded_at);
 
--- Only one current transaction-time version per logical fact.
-CREATE UNIQUE INDEX {table}_current_version_unique
-  ON {table} (tenant_id, id)
-  WHERE recorded_until IS NULL;
+-- One change inserts several versions with the same recorded_at.
+UNIQUE (tenant_id, id, recorded_at, valid_from);
+
+-- Current versions of one fact never overlap in valid time (needs btree_gist).
+ALTER TABLE {table} ADD CONSTRAINT {table}_current_no_overlap
+  EXCLUDE USING gist (tenant_id WITH =, id WITH =, tstzrange(valid_from, valid_to, '[)') WITH &&)
+  WHERE (recorded_until IS NULL);
+
+-- An UPDATE may only close a version (set recorded_until); nothing else.
+CREATE TRIGGER {table}_bitemporal_no_update
+  BEFORE UPDATE ON {table} FOR EACH ROW EXECUTE FUNCTION srs_bitemporal_no_update();
 ```
 
+`bitemporalConstraintsSql(table)` in `packages/db/src/temporal.ts` emits these, with the extension and the shared trigger function. Retention disposal scrubs content inside its own transaction with `srs.retention_disposal` set, which the trigger allows.
+
+A table not yet moved still has `{table}_current_version_unique ON (tenant_id, id) WHERE recorded_until IS NULL` (one current row) and its writers still set `valid_to` on the retired row; `apps/api/test/architecture/bitemporal-writes.test.ts` holds the count of those writers, which only decreases.
+
 ### Current state query predicate
+
+"Current" means the version valid **now**, as currently recorded:
+
 ```sql
-WHERE valid_from   <= NOW()
-  AND (valid_to    IS NULL OR valid_to > NOW())
-  AND recorded_at  <= NOW()
-  AND recorded_until IS NULL
+WHERE recorded_until IS NULL
+  AND valid_from <= NOW()
+  AND (valid_to IS NULL OR valid_to > NOW())
 ```
+
+`recorded_until IS NULL` alone is not "current" on a split table: it returns every period, past, present and pending. Use the table's read helpers, for example `enrolmentCurrent(validAt?)` and `enrolmentCurrentSql(alias)` in `packages/db/src/enrolment-reads.ts`, or the generic `asAtWhere(table, validAt)` and `asAtSql(alias, validAt)`. `pendingWhere(table)` returns the recorded changes not yet in effect.
 
 ### Point-in-time query predicate (valid time `$vt`, transaction time `$tt`)
 ```sql
@@ -72,12 +89,21 @@ WHERE valid_from     <= $vt
   AND (recorded_until IS NULL OR recorded_until > $tt)
 ```
 
-### Updating a bitemporal record
-Never mutate the domain fields of a bitemporal row. Instead:
-1. Close the current row version by setting `recorded_until = NOW()`.
-2. Insert a new row with the same logical `id`, a new `version_id`, the updated domain values, `recorded_at = NOW()`, `recorded_until = NULL`, and updated `valid_from` / `valid_to` as appropriate.
+This is `pointInTimeWhere(table, { validAt, recordedAt })`. "What did the system believe on date X about date Y" is `recordedAt: X, validAt: Y`, and it returns the same rows before and after any later change.
 
-This is encapsulated in a shared `bitemporalUpdate(db, table, id, tenantId, patch, validFrom?, validTo?)` helper in `packages/db`.
+### Changing a bitemporal record
+
+Use `bitemporalChange(tx, table, { id, tenantId, effectiveFrom, patch, orderedFields?, now?, coalesce? })` in the caller's transaction. It:
+
+1. locks every current version of the fact;
+2. closes, in transaction time only, each version whose valid period ends after `effectiveFrom`;
+3. re-inserts the part before `effectiveFrom` unchanged, and each part from `effectiveFrom` on with the patch applied, keeping its `valid_to`.
+
+So the patch runs through any later versions already recorded. A field in `orderedFields` (for enrolment: status, programme, mode, intensity) may not be changed underneath a later recorded change to it: 409 `later-change-pending`, and the pending change must be rescinded first. `coalesce` merges equal adjacent versions, used when rescinding. A table whose changes are always effective now still uses the helper with `effectiveFrom = now()`.
+
+Side effects of a change (person status, downstream triggers, delivery flows, events) happen when it takes effect, through `scheduled_effect`: at once for a date that has passed, otherwise by the worker's reconcile sweep on the day. An effective date is a calendar date starting at 00:00 in the institution's time zone.
+
+`bitemporalUpdate()` is deprecated: it rewrites `valid_to` on the retired row.
 
 ### Referencing bitemporal records
 

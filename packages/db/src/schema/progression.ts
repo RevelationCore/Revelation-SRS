@@ -64,15 +64,15 @@ export type NewAward = typeof awards.$inferInsert;
  * Post-ratification case — bitemporal; an appeal or administrative correction request.
  *
  * The only authorised path to amend a locked record is through a case in
- * 'upheld' status. Case status advances through: submitted → under-review →
- * upheld | dismissed | not-eligible.
+ * 'upheld' status. Case status advances through: open → under-review →
+ * upheld | not-upheld, or withdrawn.
  */
 export const postRatificationCases = pgTable('post_ratification_case', {
   ...bitemporalColumns,
   tenantId:       uuid('tenant_id').notNull().references(() => tenants.id),
   enrolmentId:    uuid('enrolment_id').notNull(),
   caseTypeCode:   text('case_type_code').notNull(),   // appeal | administrative-correction
-  statusCode:     text('status_code').notNull().default('submitted'), // submitted | under-review | upheld | dismissed | not-eligible
+  statusCode:     text('status_code').notNull().default('submitted'), // open | under-review | upheld | not-upheld | withdrawn (CorrectionService)
   reference:      text('reference'),                   // optional external reference
   actorId:        text('actor_id').notNull(),
   // BPR-D13 (Stage 5, migration 0000_baseline (section 0004_business_process_foundations)): additive columns explaining why a

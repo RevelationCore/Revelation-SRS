@@ -120,6 +120,15 @@ export class ReviewActivitiesService {
       return this.#finish(input.tenantId, command, { outcome: 'superseded', instanceClosed: false });
     }
 
+    // BL-654 (ADR-043 floor F1): a signal carries only a command ID, so the
+    // worker re-checks that the decider did not start the review.
+    if (command.commandType === 'decision' && command.actorId === instance.startedBy) {
+      return this.#finish(input.tenantId, command, {
+        outcome: 'failed', instanceClosed: false, errorCode: 'separation-of-duties',
+        errorDetail: 'The person who started this review cannot decide it',
+      });
+    }
+
     let effectResult: Record<string, unknown> | null = null;
     const effect = command.commandType === 'decision' ? this.#effects.get(instance.workflowCode) : undefined;
     if (effect && command.decisionCode && effect.decisionCodes.includes(command.decisionCode)) {

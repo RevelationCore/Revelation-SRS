@@ -12,6 +12,7 @@ import {
   sourceVersionReferences,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -115,6 +116,18 @@ export class CorrectionService {
     this.transitionValidator = new TransitionValidator(valueSets);
   }
 
+  #appealListeners: Array<(tenantId: string, enrolmentId: string, changeKey: string) => Promise<void>> = [];
+
+  /** Told when an appeal opens or changes status (BL-186: a leaver's account is kept while one is open). */
+  onAppealChanged(listener: (tenantId: string, enrolmentId: string, changeKey: string) => Promise<void>): void {
+    this.#appealListeners.push(listener);
+  }
+
+  async #appealChanged(tenantId: string, caseTypeCode: string, enrolmentId: string, changeKey: string): Promise<void> {
+    if (caseTypeCode !== 'appeal') return;
+    for (const l of this.#appealListeners) await l(tenantId, enrolmentId, changeKey);
+  }
+
   async openCase(tenantId: string, input: OpenCaseInput, actorId: string): Promise<string> {
     await this.#ensureEnrolmentExists(input.enrolmentId, tenantId);
 
@@ -142,6 +155,7 @@ export class CorrectionService {
       });
     });
 
+    await this.#appealChanged(tenantId, input.caseTypeCode, input.enrolmentId, `appeal-opened:${caseId}`);
     return caseId;
   }
 
@@ -216,6 +230,7 @@ export class CorrectionService {
       });
     });
 
+    await this.#appealChanged(tenantId, current.caseTypeCode, current.enrolmentId, `appeal-${newStatus}:${caseId}:${now.toISOString()}`);
     return transitionDecision;
   }
 
@@ -612,7 +627,7 @@ export class CorrectionService {
       tx.select({ id: enrolments.id }).from(enrolments).where(and(
         eq(enrolments.id,       enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId    as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);

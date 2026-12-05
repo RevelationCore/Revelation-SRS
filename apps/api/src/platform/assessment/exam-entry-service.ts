@@ -17,6 +17,7 @@ import {
   type TenantScopedDb,
   type ExamEntry,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   ConflictError,
@@ -746,7 +747,7 @@ export class ExamEntryService {
           and(
             eq(enrolments.id, moduleRegistrations.enrolmentId),
             eq(enrolments.tenantId, tenantId),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .where(

@@ -1,4 +1,4 @@
-import { date, integer, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { date, integer, jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { pgTable } from 'drizzle-orm/pg-core';
 
 import { persons } from './identity.js';
@@ -143,10 +143,11 @@ export const recordHolds = pgTable('record_hold', {
   id:                    uuid('id').primaryKey().defaultRandom(),
   tenantId:              uuid('tenant_id').notNull().references(() => tenants.id),
   retentionAssignmentId: uuid('retention_assignment_id').notNull().references(() => retentionAssignments.id),
-  holdReasonCode:        text('hold_reason_code').notNull(), // litigation | foi-request | dsar-in-progress | audit
+  holdReasonCode:        text('hold_reason_code').notNull(), // litigation | foi-request | dsar-in-progress | audit | academic-appeal | complaint | ombudsman-case
   appliedBy:             text('applied_by').notNull(),
   appliedAt:             timestamp('applied_at', { withTimezone: true }).notNull().defaultNow(),
   liftedAt:              timestamp('lifted_at', { withTimezone: true }),
+  liftedBy:              text('lifted_by'), // BL-186, migration 0039
 });
 
 export type RecordHold    = typeof recordHolds.$inferSelect;
@@ -177,6 +178,10 @@ export const retentionDisposalPlanItems = pgTable('retention_disposal_plan_item'
   planId:     uuid('plan_id').notNull().references(() => retentionDisposalPlans.id),
   personId:   uuid('person_id').notNull().references(() => persons.id),
   actionCode: text('action_code').notNull().default('anonymised'),
+  /** What is disposed of (BL-551): the person, or one record class's entity. */
+  recordClassCode: text('record_class_code').notNull().default('student-record'), // retention-record-class
+  entityType:      text('entity_type').notNull().default('person'),               // person | individual_rights_request
+  entityId:        uuid('entity_id').notNull(),
 });
 
 export const recordDispositions = pgTable('record_disposition', {
@@ -186,6 +191,13 @@ export const recordDispositions = pgTable('record_disposition', {
   personId:              uuid('person_id').references(() => persons.id),
   disposalPlanId:        uuid('disposal_plan_id').references(() => retentionDisposalPlans.id),
   certificateRef:        text('certificate_ref'),
+  recordClassCode:       text('record_class_code'), // retention-record-class (BL-551)
+  entityType:            text('entity_type'),
+  entityId:              uuid('entity_id'),
+  /** BL-291: what was done to each store (class, store, action, rows), never the content. */
+  targets:               jsonb('targets'),
+  /** BL-291: who outside core was told (modules by event, external systems by delivery item). */
+  notified:              jsonb('notified'),
   dispositionTypeCode:   text('disposition_type_code').notNull(), // anonymised | deleted | transferred
   executedAt:            timestamp('executed_at', { withTimezone: true }).notNull().defaultNow(),
   executedBy:            text('executed_by').notNull(),

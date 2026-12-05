@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { enrolments, personIdentities, persons, type Db, withTenantContext } from '@revelation-srs/db';
+import { enrolments, personIdentities, persons, type Db, withTenantContext, enrolmentCurrent } from '@revelation-srs/db';
 
 import type { DeliveryService } from '../delivery-service.js';
 
@@ -41,7 +41,7 @@ export async function requestItsmSnapshot(delivery: DeliveryService, db: Db, ten
     const enrolmentRows = await tx
       .select({ enrolmentId: enrolments.id, statusCode: enrolments.statusCode })
       .from(enrolments)
-      .where(and(eq(enrolments.personId, personId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), isNull(enrolments.recordedUntil)));
+      .where(and(eq(enrolments.personId, personId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), enrolmentCurrent()));
     return { ...person, enrolments: enrolmentRows };
   });
   if (!snapshot) return;

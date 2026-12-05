@@ -212,12 +212,15 @@ describe('Phase 4 migrations', () => {
           'person_identity_unique_logical_transaction',
           'person_identity_current_version_unique',
           'enrolment_unique_logical_transaction',
-          'enrolment_current_version_unique'
+          'enrolment_current_version_unique',
+          'enrolment_current_no_overlap'
         )
     `) as Array<{ indexname: string }>;
 
+    // ADR-037: enrolment's current versions are kept apart by an exclusion
+    // constraint (its index), not a one-current-row unique index.
     expect(rows.map((r) => r.indexname).sort()).toEqual([
-      'enrolment_current_version_unique',
+      'enrolment_current_no_overlap',
       'enrolment_unique_logical_transaction',
       'person_identity_current_version_unique',
       'person_identity_unique_logical_transaction',

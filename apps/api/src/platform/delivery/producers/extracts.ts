@@ -11,6 +11,7 @@ import {
   enrolments,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 
@@ -166,7 +167,7 @@ async function loadOfferings(db: Db, tenantId: string, academicPeriodId: string)
       const regs = await tx
         .select({ statusCode: moduleRegistrations.statusCode, studentNumber: persons.studentNumber, personId: persons.id, resultCode: moduleResults.resultCode })
         .from(moduleRegistrations)
-        .leftJoin(enrolments, and(eq(enrolments.id, moduleRegistrations.enrolmentId), eq(enrolments.tenantId, moduleRegistrations.tenantId), isNull(enrolments.recordedUntil)))
+        .leftJoin(enrolments, and(eq(enrolments.id, moduleRegistrations.enrolmentId), eq(enrolments.tenantId, moduleRegistrations.tenantId), enrolmentCurrent()))
         .leftJoin(persons, and(eq(persons.id, enrolments.personId), eq(persons.tenantId, moduleRegistrations.tenantId)))
         .leftJoin(moduleResults, and(eq(moduleResults.moduleRegistrationId, moduleRegistrations.id), eq(moduleResults.tenantId, moduleRegistrations.tenantId), isNull(moduleResults.recordedUntil)))
         .where(and(eq(moduleRegistrations.moduleOfferingId, o.id), eq(moduleRegistrations.tenantId, tenantId as Uuid), isNull(moduleRegistrations.recordedUntil)));

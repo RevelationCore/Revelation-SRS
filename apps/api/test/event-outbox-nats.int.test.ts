@@ -101,7 +101,9 @@ describe('the event outbox over a real NATS JetStream (ADR-038 Guard 3, BL-572)'
     expect(confirmed.statusCode, confirmed.body).toBe(200);
 
     // A status change: the student asks to withdraw; the registry approves.
-    const opened = await call('POST', `/enrolments/${enrolmentId}/status-cases`, studentJwt, { caseTypeCode: 'withdrawal', reasonCategoryCode: 'employment', requestedEffectiveDate: '2030-02-01' });
+    const opened = await call('POST', `/enrolments/${enrolmentId}/status-cases`, studentJwt, { caseTypeCode: 'withdrawal', reasonCategoryCode: 'employment',
+      // Today, so the change and its status event happen at the decision (ADR-037: a later date waits for the day).
+      requestedEffectiveDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date()) });
     expect(opened.statusCode, opened.body).toBe(201);
     const decided = await call('POST', `/status-cases/${opened.json<{ statusCaseId: string }>().statusCaseId}/decision`, deciderJwt, { decisionCode: 'approved', reason: 'Decided at registry review' });
     expect(decided.statusCode, decided.body).toBe(200);

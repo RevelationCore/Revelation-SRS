@@ -10,7 +10,7 @@ import {
   type WorkflowCommand,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, EVENT_TYPES, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import {
   REVIEW_EXECUTION_CONTRACT_VERSION,
   reviewWorkflowId,
@@ -24,6 +24,7 @@ import type { AuditService } from '../audit/service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 import type { FeatureFlagService } from './feature-flag-service.js';
+import { STARTER_CANNOT_DECIDE } from './workflow-responsibility-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -348,6 +349,10 @@ export class ReviewExecutionService {
 
       if (['completed', 'cancelled'].includes(row.task.statusCode) || row.instance.statusCode !== 'running') {
         throw new ConflictError('This review is already closed');
+      }
+      // BL-654 (ADR-043 floor F1): whoever started a review does not decide it.
+      if (input.commandType === 'decision' && row.instance.startedBy === input.actorId) {
+        throw new ForbiddenError(STARTER_CANNOT_DECIDE);
       }
 
       if (input.commandType === 'decision' && row.task.dueAt && !row.task.escalatedAt) {

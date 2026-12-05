@@ -50,12 +50,18 @@ export function FeatureFlagsPage() {
     <div>
       <PageHeader
         title="Feature flags"
-        actions={canWrite && <Button onClick={() => setShowCreate(true)}>New flag</Button>}
+        actions={isSysAdmin && <Button onClick={() => setShowCreate(true)}>New flag</Button>}
       />
 
       {!canWrite && (
         <p className="mb-4 text-xs text-warning-700 bg-warning-50 border border-warning-200 rounded px-3 py-2">
           You have read-only access to feature flags.
+        </p>
+      )}
+      {canWrite && !isSysAdmin && (
+        <p className="mb-4 text-xs text-neutral-600 bg-neutral-50 border border-neutral-200 rounded px-3 py-2">
+          Each flag is defined once for every institution using the platform. You can choose how a flag applies to your
+          institution by adding assignments. Only a platform administrator can create a flag, change its default or retire it.
         </p>
       )}
 
@@ -111,7 +117,7 @@ export function FeatureFlagsPage() {
         </div>
       </div>
 
-      {canWrite && (
+      {isSysAdmin && (
         <Dialog open={showCreate} onOpenChange={(open) => { if (!open) setShowCreate(false); }} title="New feature flag">
           <CreateFlagForm onClose={() => setShowCreate(false)} onCreated={handleCreated} />
         </Dialog>
@@ -225,7 +231,7 @@ function FlagDetail({
           {flag.description && <p className="text-xs text-neutral-500 mt-0.5">{flag.description}</p>}
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
-          {canWrite && (
+          {isSysAdmin && (
             <Button
               variant="secondary"
               size="sm"

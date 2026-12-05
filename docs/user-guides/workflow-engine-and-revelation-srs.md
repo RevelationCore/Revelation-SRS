@@ -303,7 +303,11 @@ migration — `packages/db/migrations/0000_baseline.sql` (section `0005_curricul
 `apps/admin/src/pages/WorkflowDefsPage.tsx` (**Workflows** under Tenant Admin,
 `workflow:read`/`workflow:write`) lets an admin browse every definition, view
 a version's steps, create a new definition *shell* (code, name, description),
-enable/disable one, and manage assignment rules. For a bespoke definition
+enable or disable one of the institution's own definitions, and manage
+assignment rules. A product definition like this one is shared by every
+institution on the platform, so no institution can disable or rename it
+(BL-653, ADR-043); an institution changes who handles its steps through
+assignment rules. For a bespoke definition
 like this one — `ownerModuleCode: 'registration'`, with real hand-written
 code reacting to its step key — that's as far as the UI (correctly) goes:
 authoring its steps, transitions, or decision gateway is only possible
@@ -466,8 +470,11 @@ showing its step, assignee role, and due date, with a two-step confirm
 "Complete" action. Access is permission-scoped server-side — a caller with
 only their own role's assignment sees just their queue; `workflow:read`
 sees everything. Completing a task there additionally checks that the caller
-*is* the task's assignee (actor or role), via
-`WorkflowResponsibilityService.assertCanCompleteTask`.
+*is* the task's assignee (actor or role), and that the caller did not start
+the review: whoever started a review never decides it, whatever roles they
+hold (BL-654, ADR-043 floor F1). The same rule applies to every product
+review through `GovernedReview.decide`, and the Temporal worker checks it
+again before applying a decision.
 
 But the generic "Complete" action only closes a task with an opaque payload
 — it has no concept of *approve versus reject*, or of what domain

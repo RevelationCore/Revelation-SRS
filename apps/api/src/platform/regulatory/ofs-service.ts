@@ -11,6 +11,7 @@ import {
   type TenantScopedDb,
   type OfsExtract,
   withTenantContext,
+  enrolmentCurrentSql,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -373,7 +374,7 @@ export class OfsService {
           FROM enrolment e
           WHERE e.tenant_id = ${tenantId}
             AND e.academic_year_of_entry = ${academicYear}
-            AND e.recorded_until IS NULL
+            AND ${enrolmentCurrentSql('e')}
             AND e.status_code <> 'pre-registration'
         ),
         awarded AS (
@@ -418,7 +419,7 @@ export class OfsService {
           FROM enrolment e
           WHERE e.tenant_id = ${tenantId}
             AND e.academic_year_of_entry = ${academicYear}
-            AND e.recorded_until IS NULL
+            AND ${enrolmentCurrentSql('e')}
             AND e.status_code <> 'pre-registration'
         ),
         profiles AS (

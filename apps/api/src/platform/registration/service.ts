@@ -14,6 +14,7 @@ import {
   workflowTasks,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   ConflictError,
@@ -839,7 +840,7 @@ export class ModuleRegistrationService {
           and(
             eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
             eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .limit(1),

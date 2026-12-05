@@ -24,6 +24,7 @@ import {
   workflowTasks,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   ConflictError,
@@ -1848,7 +1849,7 @@ export class ModuleSelectionService {
         and(
           eq(enrolments.id, enrolmentId as Uuid),
           eq(enrolments.tenantId, tenantId as Uuid),
-          isNull(enrolments.recordedUntil),
+          enrolmentCurrent(),
         ),
       ).limit(1),
     );

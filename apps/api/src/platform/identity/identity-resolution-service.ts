@@ -20,6 +20,7 @@ import {
   type IdentityMergeProposal,
   type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, DomainError, EVENT_TYPES, ForbiddenError, NotFoundError, ValidationError, type PersonMergedV1Payload } from '@revelation-srs/domain';
 
@@ -456,7 +457,7 @@ async function identifierValues(tx: TenantScopedDb, tenantId: string, personId: 
   const [person] = await tx.select({ hesaId: persons.hesaId }).from(persons)
     .where(and(eq(persons.id, personId as Uuid), eq(persons.tenantId, tenantId as Uuid))).limit(1);
   const ucas = await tx.selectDistinct({ v: enrolments.ucasPersonalId }).from(enrolments)
-    .where(and(eq(enrolments.personId, personId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), isNull(enrolments.recordedUntil), isNotNull(enrolments.ucasPersonalId)));
+    .where(and(eq(enrolments.personId, personId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), enrolmentCurrent(), isNotNull(enrolments.ucasPersonalId)));
   return {
     'husid': person?.hesaId ? [person.hesaId] : [],
     'ucas-personal-id': ucas.map((r) => r.v!).sort(),

@@ -7,6 +7,7 @@ import {
   type Db,
   type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 
 import type { DeliveryService } from '../delivery-service.js';
@@ -79,7 +80,7 @@ async function loadSnapshot(tx: TenantScopedDb, tenantId: string, moduleRegistra
   if (!reg) return null;
   const [ctx] = await tx.select({ moduleId: moduleOfferings.moduleId, enrolment: enrolments })
     .from(moduleOfferings)
-    .innerJoin(enrolments, and(eq(enrolments.id, reg.enrolmentId), eq(enrolments.tenantId, t), isNull(enrolments.recordedUntil)))
+    .innerJoin(enrolments, and(eq(enrolments.id, reg.enrolmentId), eq(enrolments.tenantId, t), enrolmentCurrent()))
     .where(and(eq(moduleOfferings.tenantId, t), eq(moduleOfferings.id, reg.moduleOfferingId))).limit(1);
   if (!ctx) return null;
   const [result] = await tx.select().from(moduleResults).where(and(

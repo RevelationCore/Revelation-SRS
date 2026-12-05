@@ -1476,6 +1476,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -3506,6 +3515,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -3817,6 +3835,15 @@
     "displayLabel": "Conferment authority",
     "description": null,
     "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -7496,6 +7523,15 @@
     "displayLabel": "Conferment authority",
     "description": null,
     "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -12518,6 +12554,59 @@
    }
   ]
  },
+ "record_disposition/record_class_code": {
+  "setCode": "retention-record-class",
+  "displayName": "Retention Record Class",
+  "entityName": "record_disposition",
+  "fieldName": "record_class_code",
+  "members": [
+   {
+    "code": "student-record",
+    "displayLabel": "Student record (from end of study)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-record",
+    "displayLabel": "Finance record (from end of study)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-record",
+    "displayLabel": "Research degree record (from end of study)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "award-record",
+    "displayLabel": "Award record (from conferral)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-request",
+    "displayLabel": "Rights-request case (from closure)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "record_hold/hold_reason_code": {
   "setCode": "record-hold-reason-code",
   "displayName": "Record Hold Reason",
@@ -12556,6 +12645,42 @@
     "displayLabel": "Audit",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "academic-appeal",
+    "displayLabel": "Academic appeal",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "complaint",
+    "displayLabel": "Student complaint",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ombudsman-case",
+    "displayLabel": "Ombudsman case (OIA, SPSO or NIPSO)",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ico-complaint",
+    "displayLabel": "ICO complaint",
+    "description": null,
+    "sortOrder": 80,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -13021,6 +13146,112 @@
     "displayLabel": "Transferred",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "retention_disposal_plan_item/record_class_code": {
+  "setCode": "retention-record-class",
+  "displayName": "Retention Record Class",
+  "entityName": "retention_disposal_plan_item",
+  "fieldName": "record_class_code",
+  "members": [
+   {
+    "code": "student-record",
+    "displayLabel": "Student record (from end of study)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-record",
+    "displayLabel": "Finance record (from end of study)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-record",
+    "displayLabel": "Research degree record (from end of study)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "award-record",
+    "displayLabel": "Award record (from conferral)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-request",
+    "displayLabel": "Rights-request case (from closure)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "retention_schedule/entity_type": {
+  "setCode": "retention-record-class",
+  "displayName": "Retention Record Class",
+  "entityName": "retention_schedule",
+  "fieldName": "entity_type",
+  "members": [
+   {
+    "code": "student-record",
+    "displayLabel": "Student record (from end of study)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-record",
+    "displayLabel": "Finance record (from end of study)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-record",
+    "displayLabel": "Research degree record (from end of study)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "award-record",
+    "displayLabel": "Award record (from conferral)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-request",
+    "displayLabel": "Rights-request case (from closure)",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -13783,6 +14014,41 @@
     "displayLabel": "Built-in default (no rule configured)",
     "description": null,
     "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "scheduled_effect/change_kind": {
+  "setCode": "scheduled-effect-kind",
+  "displayName": "Scheduled Effect Kind",
+  "entityName": "scheduled_effect",
+  "fieldName": "change_kind",
+  "members": [
+   {
+    "code": "status",
+    "displayLabel": "Status change",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "arrangement",
+    "displayLabel": "Programme, mode or intensity change",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "fee-status",
+    "displayLabel": "Fee status change",
+    "description": null,
+    "sortOrder": 30,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -14970,6 +15236,59 @@
    }
   ]
  },
+ "student_status_case/retrospective_reason_code": {
+  "setCode": "retrospective-change-reason-code",
+  "displayName": "Retrospective Change Reason",
+  "entityName": "student_status_case",
+  "fieldName": "retrospective_reason_code",
+  "members": [
+   {
+    "code": "late-notification",
+    "displayLabel": "Told late",
+    "description": "The student or a department told the registry after the change happened",
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "attendance-evidence",
+    "displayLabel": "Attendance evidence",
+    "description": "Engagement or attendance records show the student stopped studying earlier",
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "administrative-error",
+    "displayLabel": "Administrative error",
+    "description": "The change was decided on time but not recorded",
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "appeal-or-complaint-outcome",
+    "displayLabel": "Appeal or complaint outcome",
+    "description": "An appeal, complaint or OIA outcome requires an earlier date",
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulation-permits",
+    "displayLabel": "Regulations allow it",
+    "description": "The institution's regulations allow this date in this case",
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "student_status_case/status_code": {
   "setCode": "student-status-case-status-code",
   "displayName": "Status Case Status",
@@ -15008,6 +15327,15 @@
     "displayLabel": "Withdrawn",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rescinded",
+    "displayLabel": "Rescinded before it took effect",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -17079,6 +17407,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -17390,6 +17727,15 @@
     "displayLabel": "Conferment authority",
     "description": null,
     "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -17883,6 +18229,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -18256,6 +18611,15 @@
     "displayLabel": "Conferment authority",
     "description": null,
     "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true

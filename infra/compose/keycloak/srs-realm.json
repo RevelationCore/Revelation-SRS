@@ -58,7 +58,8 @@
       { "name": "identity-resolution-officer",       "composite": false },
       { "name": "adjustment-approver",       "composite": false },
       { "name": "adjustment-proposer",       "composite": false },
-      { "name": "conferment-authority",       "composite": false }
+      { "name": "conferment-authority",       "composite": false },
+      { "name": "records-manager",       "composite": false }
     ]
   },
 

@@ -18,17 +18,20 @@ beforeAll(async () => {
 
 afterAll(async () => { await ctx?.teardown(); });
 
+/** Today in the institution's time zone: an approved transfer dated today takes effect at once (ADR-037). */
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+
 interface Case { statusCaseId: string; transferKinds: string[]; warnings: string[]; creditMappings: Array<{ statusCode: string }> }
 
 const openTransfer = async (enrolmentId: string, body: Record<string, unknown>) => {
   const res = await f.inject('POST', `/api/v1/enrolments/${enrolmentId}/status-cases`, {
-    caseTypeCode: 'transfer', initiatedByCode: 'student', requestedEffectiveDate: '2027-01-10', ...body,
+    caseTypeCode: 'transfer', initiatedByCode: 'student', requestedEffectiveDate: TODAY, ...body,
   }, proposer);
   expect(res.statusCode, res.body).toBe(201);
   return res.json<Case>();
 };
-// After today, and before the spring period the tests register in (it was 2026-12-01 until that date passed).
-const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: '2027-01-10' }, decider);
+// Today: in effect at once, and before the spring period the tests register in.
+const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: TODAY }, decider);
 
 describe('Reduced-intensity study as a transfer', () => {
   it('refuses while later registrations exceed the pro-rated maximum, then applies mode and intensity', async () => {

@@ -35,6 +35,7 @@ export * from './notifications.js';
 export * from './engagement-outcome.js';
 export * from './business-case.js';
 export * from './case-deadline.js';
+export * from './scheduled-effect.js';
 export * from './automated-outcome.js';
 export * from './identity-resolution.js';
 export * from './rights.js';

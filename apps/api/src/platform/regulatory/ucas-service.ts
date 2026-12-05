@@ -13,6 +13,7 @@ import {
   type Db,
   type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -361,7 +362,7 @@ export class UcasService {
           and(
             eq(enrolments.id, enrolmentDownstreamTriggers.enrolmentId),
             eq(enrolments.tenantId, tenantId),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .where(

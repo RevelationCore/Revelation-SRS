@@ -9847,6 +9847,16 @@
                       "decisionReason",
                       "approvedEffectiveDate",
                       "approvedReturnDate",
+                      "rescindedAt",
+                      "rescindedBy",
+                      "rescindReason",
+                      "retrospectiveReasonCode",
+                      "retrospectiveProposedBy",
+                      "retrospectiveProposedAt",
+                      "retrospectiveProposal",
+                      "retrospectiveConfirmedBy",
+                      "retrospectiveConfirmedAt",
+                      "retrospectiveConfirmerRoles",
                       "enrolmentStatusTransitionId",
                       "createdBy",
                       "createdAt",
@@ -10047,6 +10057,186 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "rescindedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "rescindedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "rescindReason": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveReasonCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveProposedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveProposedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveProposal": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "decisionReason",
+                              "effectiveDate",
+                              "returnDate",
+                              "daysBack",
+                              "limitDays",
+                              "effect"
+                            ],
+                            "properties": {
+                              "decisionReason": {
+                                "type": "string"
+                              },
+                              "effectiveDate": {
+                                "type": "string"
+                              },
+                              "returnDate": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "daysBack": {
+                                "type": "integer"
+                              },
+                              "limitDays": {
+                                "type": "integer"
+                              },
+                              "effect": {
+                                "type": "object",
+                                "required": [
+                                  "slcFunded",
+                                  "sponsored",
+                                  "feeLiabilities",
+                                  "notes"
+                                ],
+                                "properties": {
+                                  "slcFunded": {
+                                    "type": "boolean"
+                                  },
+                                  "sponsored": {
+                                    "type": "boolean"
+                                  },
+                                  "feeLiabilities": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "academicYear",
+                                        "statusCode",
+                                        "feeBandCode"
+                                      ],
+                                      "properties": {
+                                        "academicYear": {
+                                          "type": "string"
+                                        },
+                                        "statusCode": {
+                                          "type": "string"
+                                        },
+                                        "feeBandCode": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "notes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveConfirmedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveConfirmedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveConfirmerRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       },
                       "enrolmentStatusTransitionId": {
                         "anyOf": [
@@ -10375,6 +10565,16 @@
                       "decisionReason",
                       "approvedEffectiveDate",
                       "approvedReturnDate",
+                      "rescindedAt",
+                      "rescindedBy",
+                      "rescindReason",
+                      "retrospectiveReasonCode",
+                      "retrospectiveProposedBy",
+                      "retrospectiveProposedAt",
+                      "retrospectiveProposal",
+                      "retrospectiveConfirmedBy",
+                      "retrospectiveConfirmedAt",
+                      "retrospectiveConfirmerRoles",
                       "enrolmentStatusTransitionId",
                       "createdBy",
                       "createdAt",
@@ -10575,6 +10775,186 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "rescindedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "rescindedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "rescindReason": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveReasonCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveProposedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveProposedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveProposal": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "decisionReason",
+                              "effectiveDate",
+                              "returnDate",
+                              "daysBack",
+                              "limitDays",
+                              "effect"
+                            ],
+                            "properties": {
+                              "decisionReason": {
+                                "type": "string"
+                              },
+                              "effectiveDate": {
+                                "type": "string"
+                              },
+                              "returnDate": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "daysBack": {
+                                "type": "integer"
+                              },
+                              "limitDays": {
+                                "type": "integer"
+                              },
+                              "effect": {
+                                "type": "object",
+                                "required": [
+                                  "slcFunded",
+                                  "sponsored",
+                                  "feeLiabilities",
+                                  "notes"
+                                ],
+                                "properties": {
+                                  "slcFunded": {
+                                    "type": "boolean"
+                                  },
+                                  "sponsored": {
+                                    "type": "boolean"
+                                  },
+                                  "feeLiabilities": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "academicYear",
+                                        "statusCode",
+                                        "feeBandCode"
+                                      ],
+                                      "properties": {
+                                        "academicYear": {
+                                          "type": "string"
+                                        },
+                                        "statusCode": {
+                                          "type": "string"
+                                        },
+                                        "feeBandCode": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "notes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveConfirmedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveConfirmedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "retrospectiveConfirmerRoles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       },
                       "enrolmentStatusTransitionId": {
                         "anyOf": [
@@ -11058,6 +11438,16 @@
                     "decisionReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -11258,6 +11648,186 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -11901,6 +12471,177 @@
         }
       }
     },
+    "/api/v1/enrolments/{enrolmentId}/pending-changes": {
+      "get": {
+        "operationId": "getEnrolmentsByEnrolmentIdPendingChanges",
+        "tags": [
+          "enrolments"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "enrolmentId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "effectiveFrom",
+                      "statusCode",
+                      "programmeId",
+                      "modeOfStudyCode",
+                      "studyIntensityPercent",
+                      "changes",
+                      "recordedAt",
+                      "changeKind",
+                      "scheduledEffectId"
+                    ],
+                    "properties": {
+                      "effectiveFrom": {
+                        "type": "string"
+                      },
+                      "statusCode": {
+                        "type": "string"
+                      },
+                      "programmeId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "modeOfStudyCode": {
+                        "type": "string"
+                      },
+                      "studyIntensityPercent": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "changes": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "required": [
+                            "from",
+                            "to"
+                          ],
+                          "properties": {
+                            "from": {},
+                            "to": {}
+                          }
+                        }
+                      },
+                      "recordedAt": {
+                        "type": "string"
+                      },
+                      "changeKind": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "scheduledEffectId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/status-cases/{statusCaseId}": {
       "get": {
         "operationId": "getStatusCasesByStatusCaseId",
@@ -11949,6 +12690,16 @@
                     "decisionReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -12149,6 +12900,186 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -12558,6 +13489,16 @@
                     "decisionReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -12758,6 +13699,186 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -13198,6 +14319,16 @@
                     "decisionReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -13398,6 +14529,186 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -14043,6 +15354,11 @@
                   "returnDate": {
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                     "type": "string"
+                  },
+                  "retrospectiveReasonCode": {
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "type": "string"
                   }
                 }
               }
@@ -14091,6 +15407,16 @@
                     "decisionReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -14291,6 +15617,1977 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "enrolmentStatusTransitionId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "assessments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "assessmentId",
+                          "assessorRoleCode",
+                          "outcomeCode",
+                          "note",
+                          "assessedBy",
+                          "assessedAt"
+                        ],
+                        "properties": {
+                          "assessmentId": {
+                            "type": "string"
+                          },
+                          "assessorRoleCode": {
+                            "type": "string"
+                          },
+                          "outcomeCode": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "assessedBy": {
+                            "type": "string"
+                          },
+                          "assessedAt": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "conditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "conditionId",
+                          "statusCaseId",
+                          "conditionTypeCode",
+                          "description",
+                          "dueDate",
+                          "statusCode",
+                          "evidenceRef",
+                          "resolvedBy",
+                          "resolvedAt",
+                          "resolutionNote"
+                        ],
+                        "properties": {
+                          "conditionId": {
+                            "type": "string"
+                          },
+                          "statusCaseId": {
+                            "type": "string"
+                          },
+                          "conditionTypeCode": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "evidenceRef": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolutionNote": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "outstandingReturnConditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "conditionId",
+                          "statusCaseId",
+                          "conditionTypeCode",
+                          "description",
+                          "dueDate",
+                          "statusCode",
+                          "evidenceRef",
+                          "resolvedBy",
+                          "resolvedAt",
+                          "resolutionNote"
+                        ],
+                        "properties": {
+                          "conditionId": {
+                            "type": "string"
+                          },
+                          "statusCaseId": {
+                            "type": "string"
+                          },
+                          "conditionTypeCode": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "evidenceRef": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolutionNote": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "subject": {
+                      "type": "object",
+                      "required": [
+                        "personId",
+                        "studentNumber",
+                        "studentName",
+                        "programmeCode",
+                        "programmeTitle"
+                      ],
+                      "properties": {
+                        "personId": {
+                          "type": "string"
+                        },
+                        "studentNumber": {
+                          "type": "string"
+                        },
+                        "studentName": {
+                          "type": "string"
+                        },
+                        "programmeCode": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "programmeTitle": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/status-cases/{statusCaseId}/retrospective-check": {
+      "get": {
+        "operationId": "getStatusCasesByStatusCaseIdRetrospectiveCheck",
+        "tags": [
+          "enrolments"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "effectiveDate",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "statusCaseId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "daysBack",
+                    "limitDays",
+                    "beyondLimit",
+                    "effect"
+                  ],
+                  "properties": {
+                    "daysBack": {
+                      "type": "integer"
+                    },
+                    "limitDays": {
+                      "type": "integer"
+                    },
+                    "beyondLimit": {
+                      "type": "boolean"
+                    },
+                    "effect": {
+                      "type": "object",
+                      "required": [
+                        "slcFunded",
+                        "sponsored",
+                        "feeLiabilities",
+                        "notes"
+                      ],
+                      "properties": {
+                        "slcFunded": {
+                          "type": "boolean"
+                        },
+                        "sponsored": {
+                          "type": "boolean"
+                        },
+                        "feeLiabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "academicYear",
+                              "statusCode",
+                              "feeBandCode"
+                            ],
+                            "properties": {
+                              "academicYear": {
+                                "type": "string"
+                              },
+                              "statusCode": {
+                                "type": "string"
+                              },
+                              "feeBandCode": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/status-cases/{statusCaseId}/retrospective-confirmation": {
+      "post": {
+        "operationId": "createStatusCasesByStatusCaseIdRetrospectiveConfirmation",
+        "tags": [
+          "enrolments"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "statusCaseId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCaseId",
+                    "businessCaseId",
+                    "enrolmentId",
+                    "personId",
+                    "caseTypeCode",
+                    "initiatedByCode",
+                    "reasonCategoryCode",
+                    "requestedEffectiveDate",
+                    "expectedReturnDate",
+                    "destinationProgrammeId",
+                    "destinationModeOfStudyCode",
+                    "destinationStudyIntensityPercent",
+                    "transferKinds",
+                    "warnings",
+                    "creditMappings",
+                    "relatedCaseId",
+                    "institutionalOutcomeRef",
+                    "statusCode",
+                    "decidedBy",
+                    "decidedAt",
+                    "decisionReason",
+                    "approvedEffectiveDate",
+                    "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
+                    "enrolmentStatusTransitionId",
+                    "createdBy",
+                    "createdAt",
+                    "assessments",
+                    "conditions",
+                    "outstandingReturnConditions"
+                  ],
+                  "properties": {
+                    "statusCaseId": {
+                      "type": "string"
+                    },
+                    "businessCaseId": {
+                      "type": "string"
+                    },
+                    "enrolmentId": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string"
+                    },
+                    "caseTypeCode": {
+                      "type": "string"
+                    },
+                    "initiatedByCode": {
+                      "type": "string"
+                    },
+                    "reasonCategoryCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestedEffectiveDate": {
+                      "type": "string"
+                    },
+                    "expectedReturnDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationProgrammeId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationModeOfStudyCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationStudyIntensityPercent": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "transferKinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "creditMappings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recognisedCreditId",
+                          "moduleId",
+                          "creditValue",
+                          "statusCode",
+                          "sourceDescription"
+                        ],
+                        "properties": {
+                          "recognisedCreditId": {
+                            "type": "string"
+                          },
+                          "moduleId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "creditValue": {
+                            "type": "integer"
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "sourceDescription": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "relatedCaseId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "institutionalOutcomeRef": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "string"
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decisionReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedEffectiveDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedReturnDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "enrolmentStatusTransitionId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "assessments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "assessmentId",
+                          "assessorRoleCode",
+                          "outcomeCode",
+                          "note",
+                          "assessedBy",
+                          "assessedAt"
+                        ],
+                        "properties": {
+                          "assessmentId": {
+                            "type": "string"
+                          },
+                          "assessorRoleCode": {
+                            "type": "string"
+                          },
+                          "outcomeCode": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "assessedBy": {
+                            "type": "string"
+                          },
+                          "assessedAt": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "conditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "conditionId",
+                          "statusCaseId",
+                          "conditionTypeCode",
+                          "description",
+                          "dueDate",
+                          "statusCode",
+                          "evidenceRef",
+                          "resolvedBy",
+                          "resolvedAt",
+                          "resolutionNote"
+                        ],
+                        "properties": {
+                          "conditionId": {
+                            "type": "string"
+                          },
+                          "statusCaseId": {
+                            "type": "string"
+                          },
+                          "conditionTypeCode": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "evidenceRef": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolutionNote": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "outstandingReturnConditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "conditionId",
+                          "statusCaseId",
+                          "conditionTypeCode",
+                          "description",
+                          "dueDate",
+                          "statusCode",
+                          "evidenceRef",
+                          "resolvedBy",
+                          "resolvedAt",
+                          "resolutionNote"
+                        ],
+                        "properties": {
+                          "conditionId": {
+                            "type": "string"
+                          },
+                          "statusCaseId": {
+                            "type": "string"
+                          },
+                          "conditionTypeCode": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "evidenceRef": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolutionNote": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "subject": {
+                      "type": "object",
+                      "required": [
+                        "personId",
+                        "studentNumber",
+                        "studentName",
+                        "programmeCode",
+                        "programmeTitle"
+                      ],
+                      "properties": {
+                        "personId": {
+                          "type": "string"
+                        },
+                        "studentNumber": {
+                          "type": "string"
+                        },
+                        "studentName": {
+                          "type": "string"
+                        },
+                        "programmeCode": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "programmeTitle": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/status-cases/{statusCaseId}/rescission": {
+      "post": {
+        "operationId": "createStatusCasesByStatusCaseIdRescission",
+        "tags": [
+          "enrolments"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "statusCaseId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCaseId",
+                    "businessCaseId",
+                    "enrolmentId",
+                    "personId",
+                    "caseTypeCode",
+                    "initiatedByCode",
+                    "reasonCategoryCode",
+                    "requestedEffectiveDate",
+                    "expectedReturnDate",
+                    "destinationProgrammeId",
+                    "destinationModeOfStudyCode",
+                    "destinationStudyIntensityPercent",
+                    "transferKinds",
+                    "warnings",
+                    "creditMappings",
+                    "relatedCaseId",
+                    "institutionalOutcomeRef",
+                    "statusCode",
+                    "decidedBy",
+                    "decidedAt",
+                    "decisionReason",
+                    "approvedEffectiveDate",
+                    "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
+                    "enrolmentStatusTransitionId",
+                    "createdBy",
+                    "createdAt",
+                    "assessments",
+                    "conditions",
+                    "outstandingReturnConditions"
+                  ],
+                  "properties": {
+                    "statusCaseId": {
+                      "type": "string"
+                    },
+                    "businessCaseId": {
+                      "type": "string"
+                    },
+                    "enrolmentId": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string"
+                    },
+                    "caseTypeCode": {
+                      "type": "string"
+                    },
+                    "initiatedByCode": {
+                      "type": "string"
+                    },
+                    "reasonCategoryCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestedEffectiveDate": {
+                      "type": "string"
+                    },
+                    "expectedReturnDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationProgrammeId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationModeOfStudyCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationStudyIntensityPercent": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "transferKinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "creditMappings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recognisedCreditId",
+                          "moduleId",
+                          "creditValue",
+                          "statusCode",
+                          "sourceDescription"
+                        ],
+                        "properties": {
+                          "recognisedCreditId": {
+                            "type": "string"
+                          },
+                          "moduleId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "creditValue": {
+                            "type": "integer"
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "sourceDescription": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "relatedCaseId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "institutionalOutcomeRef": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "string"
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decisionReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedEffectiveDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedReturnDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -14703,6 +18000,16 @@
                     "decisionReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -14903,6 +18210,186 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -83041,11 +86528,13 @@
                     "tenantId",
                     "dryRun",
                     "checkedAt",
+                    "periods",
                     "eligible",
                     "anonymised",
                     "flagged",
                     "skipped",
-                    "details"
+                    "details",
+                    "classDisposals"
                   ],
                   "properties": {
                     "tenantId": {
@@ -83056,6 +86545,64 @@
                     },
                     "checkedAt": {
                       "type": "string"
+                    },
+                    "periods": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recordClass",
+                          "trigger",
+                          "period",
+                          "source"
+                        ],
+                        "properties": {
+                          "recordClass": {
+                            "type": "string"
+                          },
+                          "trigger": {
+                            "type": "string"
+                          },
+                          "period": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "permanent"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "source": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "schedule"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "product-default"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "none"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
                     },
                     "eligible": {
                       "type": "number"
@@ -83123,6 +86670,70 @@
                                 "type": "string",
                                 "enum": [
                                   "skipped-schedule"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "skipped-open-case"
+                                ]
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "classDisposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recordClass",
+                          "entityType",
+                          "entityId",
+                          "personId",
+                          "action"
+                        ],
+                        "properties": {
+                          "recordClass": {
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "type": "string"
+                          },
+                          "personId": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "deleted"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "skipped-hold"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "skipped-restriction"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "skipped-open-request"
                                 ]
                               }
                             ]
@@ -83200,7 +86811,8 @@
                     "rejectionReason",
                     "executedBy",
                     "executedAt",
-                    "personIds"
+                    "personIds",
+                    "items"
                   ],
                   "properties": {
                     "planId": {
@@ -83280,6 +86892,36 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recordClass",
+                          "entityType",
+                          "entityId",
+                          "personId",
+                          "action"
+                        ],
+                        "properties": {
+                          "recordClass": {
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "type": "string"
+                          },
+                          "personId": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -83348,7 +86990,8 @@
                       "rejectionReason",
                       "executedBy",
                       "executedAt",
-                      "personIds"
+                      "personIds",
+                      "items"
                     ],
                     "properties": {
                       "planId": {
@@ -83428,6 +87071,36 @@
                         "items": {
                           "type": "string"
                         }
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "recordClass",
+                            "entityType",
+                            "entityId",
+                            "personId",
+                            "action"
+                          ],
+                          "properties": {
+                            "recordClass": {
+                              "type": "string"
+                            },
+                            "entityType": {
+                              "type": "string"
+                            },
+                            "entityId": {
+                              "type": "string"
+                            },
+                            "personId": {
+                              "type": "string"
+                            },
+                            "action": {
+                              "type": "string"
+                            }
+                          }
+                        }
                       }
                     }
                   }
@@ -83476,7 +87149,8 @@
                     "rejectionReason",
                     "executedBy",
                     "executedAt",
-                    "personIds"
+                    "personIds",
+                    "items"
                   ],
                   "properties": {
                     "planId": {
@@ -83555,6 +87229,36 @@
                       "type": "array",
                       "items": {
                         "type": "string"
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recordClass",
+                          "entityType",
+                          "entityId",
+                          "personId",
+                          "action"
+                        ],
+                        "properties": {
+                          "recordClass": {
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "type": "string"
+                          },
+                          "personId": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          }
+                        }
                       }
                     }
                   }
@@ -83635,7 +87339,8 @@
                     "rejectionReason",
                     "executedBy",
                     "executedAt",
-                    "personIds"
+                    "personIds",
+                    "items"
                   ],
                   "properties": {
                     "planId": {
@@ -83714,6 +87419,36 @@
                       "type": "array",
                       "items": {
                         "type": "string"
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recordClass",
+                          "entityType",
+                          "entityId",
+                          "personId",
+                          "action"
+                        ],
+                        "properties": {
+                          "recordClass": {
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "type": "string"
+                          },
+                          "personId": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          }
+                        }
                       }
                     }
                   }
@@ -83878,7 +87613,8 @@
                     "rejectionReason",
                     "executedBy",
                     "executedAt",
-                    "personIds"
+                    "personIds",
+                    "items"
                   ],
                   "properties": {
                     "planId": {
@@ -83957,6 +87693,36 @@
                       "type": "array",
                       "items": {
                         "type": "string"
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recordClass",
+                          "entityType",
+                          "entityId",
+                          "personId",
+                          "action"
+                        ],
+                        "properties": {
+                          "recordClass": {
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "type": "string"
+                          },
+                          "personId": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          }
+                        }
                       }
                     }
                   }
@@ -84094,6 +87860,7 @@
                     "planId",
                     "executedAt",
                     "anonymised",
+                    "deleted",
                     "certificates"
                   ],
                   "properties": {
@@ -84106,16 +87873,31 @@
                     "anonymised": {
                       "type": "number"
                     },
+                    "deleted": {
+                      "type": "number"
+                    },
                     "certificates": {
                       "type": "array",
                       "items": {
                         "type": "object",
                         "required": [
                           "personId",
+                          "recordClass",
+                          "entityType",
+                          "entityId",
                           "certificateRef"
                         ],
                         "properties": {
                           "personId": {
+                            "type": "string"
+                          },
+                          "recordClass": {
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
                             "type": "string"
                           },
                           "certificateRef": {
@@ -85250,8 +89032,7 @@
                 "type": "object",
                 "required": [
                   "entityType",
-                  "retentionPeriodMonths",
-                  "triggerEventCode"
+                  "retentionPeriodMonths"
                 ],
                 "properties": {
                   "entityType": {
@@ -86812,6 +90593,104 @@
                   ],
                   "properties": {
                     "holdId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/retention-holds/{holdId}/lift": {
+      "post": {
+        "operationId": "createRetentionHoldsByHoldIdLift",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "holdId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "workflow",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "holdId"
+                  ],
+                  "properties": {
+                    "holdId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
                       "type": "string"
                     }
                   }

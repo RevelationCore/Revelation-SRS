@@ -257,7 +257,7 @@ describe('OfS extract generation approval workflow', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/ofs/generation-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(200);
@@ -290,7 +290,7 @@ describe('OfS extract generation approval workflow', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/ofs/generation-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(200);
@@ -311,7 +311,7 @@ describe('OfS extract generation approval workflow', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/ofs/generation-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'rejected', reason: 'Not ready yet' },
     });
     expect(decide.statusCode).toBe(200);
@@ -320,7 +320,7 @@ describe('OfS extract generation approval workflow', () => {
     const secondDecide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/ofs/generation-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(secondDecide.statusCode).toBe(422);
@@ -340,7 +340,7 @@ describe('OfS extract generation approval workflow', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/ofs/generation-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${moduleTutorJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(moduleTutorJwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(403);

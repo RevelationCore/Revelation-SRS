@@ -1,4 +1,4 @@
-import { persons, tenants, withTenantContext, type Db, type TenantScopedDb } from '@revelation-srs/db';
+import { persons, tenants, withTenantContext, type Db, type TenantScopedDb, enrolmentCurrentSql } from '@revelation-srs/db';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { RESTRICTION_NOTICE_SUBJECT, type DeliveryService } from '../delivery/delivery-service.js';
@@ -42,7 +42,7 @@ export async function recipientsForPerson(tx: TenantScopedDb, tenantId: string, 
     UNION
     SELECT ${RETURN_FLOWS.collections}, 'regulator' WHERE EXISTS (
       SELECT 1 FROM regulatory_record r JOIN collection_snapshot s ON s.id = r.collection_snapshot_id JOIN regulatory_collection c ON c.id = s.regulatory_collection_id
-      JOIN enrolment e ON e.id = r.enrolment_id AND e.recorded_until IS NULL
+      JOIN enrolment e ON e.id = r.enrolment_id AND ${enrolmentCurrentSql('e')}
       WHERE c.tenant_id = ${tenantId}::uuid AND c.status_code = 'submitted' AND e.person_id = ${personId}::uuid)`) as unknown as Array<{ flow_code: string | null; target_system: string | null }>;
   const out = new Map<string, Recipient>();
   for (const r of rows) {

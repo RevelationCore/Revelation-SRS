@@ -159,7 +159,7 @@ import { applicationRoutes } from './routes/applications.js';
 import { applicantPortalRoutes } from './routes/applicant-portal.js';
 import { ApplicantPortalService } from './platform/admissions/applicant-portal-service.js';
 import { SupportService } from './platform/support/support-service.js';
-import { requestAccountAccess, requestAccountClosure } from './platform/delivery/producers/access.js';
+import { requestAccountAccess, requestAccountClosure, reviewLeaverAccount } from './platform/delivery/producers/access.js';
 import { StatusCaseService } from './platform/status-cases/status-case-service.js';
 import { CurriculumPublicationService } from './platform/curriculum/publication-service.js';
 import { AcademicExceptionService } from './platform/curriculum/academic-exception-service.js';
@@ -288,6 +288,7 @@ function classifyOperation(method: string, url: string): string {
   if (m === 'POST' && path.includes('/automated-outcomes')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-schedules')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-assignments')) return 'workflow';
+  if (m === 'POST' && path.includes('/retention-holds')) return 'workflow';
   if (m === 'POST' && path.includes('/audit-review')) return 'workflow';
   if (m === 'POST' && path.includes('/data-pack')) return 'workflow';
   if (m === 'POST' && (path.includes('/adjustment-proposals') || path.includes('/adjustment-migration-batches') || path.includes('/adjustment-withdrawals'))) return 'workflow';
@@ -741,12 +742,27 @@ export async function buildApp(
   fastify.decorate('demoService', demo);
 
   const retentionService = new RetentionEnforcementService(db, audit);
+  retentionService.useNotices(deliveries, events);
   const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments, regulatoryHolds, automatedOutcomeGate], events);
   const restrictionNotices = new RestrictionNotices(db, deliveries);
   rightsRequestService.useCaseDeadlines(caseDeadlines, valueSets);
   rightsRequestService.useRecipientNotices(restrictionNotices);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);
+  // BL-186 (BP-02-012 step 8): an approved leaver closure assigns the
+  // institution's retention schedules to the record.
+  statusCases.onLeaverClosure(async (tenantId, closure, actorId) => retentionService.assignLeaverRetention(tenantId, closure.personId, actorId));
+  // SME-38 (BL-186): a leaver's account is kept limited while an appeal,
+  // complaint or ombudsman case is open, and ends after it closes.
+  const leaverAccountFor = (tenantId: string, personId: string, changeKey: string) => reviewLeaverAccount(deliveries, db, tenantId, personId, changeKey);
+  rightsRequestService.onHoldChanged(async (tenantId, entityId, changeKey) => {
+    const enrolment = await enrolments.getEnrolment(entityId, tenantId).catch(() => null);
+    await leaverAccountFor(tenantId, enrolment?.personId ?? entityId, changeKey);
+  });
+  corrections.onAppealChanged(async (tenantId, enrolmentId, changeKey) => {
+    const enrolment = await enrolments.getEnrolment(enrolmentId, tenantId);
+    if (enrolment) await leaverAccountFor(tenantId, enrolment.personId, changeKey);
+  });
   fastify.decorate('restrictionNotices', restrictionNotices);
   fastify.decorate('automatedOutcomeGate', automatedOutcomeGate);
   fastify.decorate('restrictionGuard', restrictionGuard);
@@ -948,6 +964,7 @@ export async function buildApp(
       ['/automated-outcomes',        'governance'],
       ['/retention-schedules',       'governance'],
       ['/retention-assignments',     'governance'],
+      ['/retention-holds',           'governance'],
       ['/audit-review',              'governance'],
       ['/exam-boards',               'governance'],
       ['/exam-entry',                'governance'],

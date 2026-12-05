@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { type Db, type EmailMessage, emailMessages, enrolments, personIdentities, withTenantContext } from '@revelation-srs/db';
+import { type Db, type EmailMessage, emailMessages, enrolments, personIdentities, withTenantContext, enrolmentCurrent } from '@revelation-srs/db';
 import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
@@ -262,7 +262,7 @@ export class EmailService {
   /** The person an enrolment belongs to. */
   async personForEnrolment(tenantId: string, enrolmentId: string): Promise<string | undefined> {
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), isNull(enrolments.recordedUntil)))
+      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent()))
       .limit(1));
     return row?.personId;
   }

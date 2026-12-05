@@ -32,6 +32,18 @@ export class ConflictError extends DomainError {
 }
 
 /**
+ * A status, programme, mode or intensity change may not be recorded underneath
+ * a later recorded change to the same field (ADR-037 item 3): 409
+ * later-change-pending; the pending change must be rescinded first.
+ */
+export class ChangePendingError extends DomainError {
+  constructor(public readonly field: string, public readonly pendingFrom: Date) {
+    super(`A later change to ${field} is already recorded, taking effect on ${pendingFrom.toISOString().slice(0, 10)}: rescind it before recording a change before that date`, 'later-change-pending', 409);
+    this.name = 'ChangePendingError';
+  }
+}
+
+/**
  * A whole-population return cannot be submitted while records of people
  * whose processing is restricted are held in it (ADR-040 2.2): 409
  * restriction-held, with how many.

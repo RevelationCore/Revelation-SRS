@@ -21,6 +21,12 @@ beforeAll(async () => {
   preparer = await ctx.makeJwt({ sub: 'dpo-preparer', roles: ['dpo'] });
   approver = await ctx.makeJwt({ sub: 'dpo-approver', roles: ['dpo'] });
   registry = await ctx.makeJwt({ roles: ['registry-administrator'] });
+  // The institution's periods (BL-464, BL-478): six years after study for the
+  // student record and the fee records every enrolment generates.
+  await ctx.db.execute(sql`
+    INSERT INTO retention_schedule (tenant_id, entity_type, retention_period_months, trigger_event_code)
+    VALUES (${ctx.tenantId}::uuid, 'student-record', '72', 'end-of-study'),
+           (${ctx.tenantId}::uuid, 'finance-record', '72', 'end-of-study')`);
 }, 120_000);
 afterAll(async () => { await ctx?.teardown(); });
 
@@ -32,7 +38,7 @@ async function endedStudent(name: string): Promise<string> {
   const enrolmentId = enrolment.json<{ enrolmentId: string }>().enrolmentId;
   const ended = new Date();
   ended.setFullYear(ended.getFullYear() - 7);
-  await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'withdrawn', actual_end_date = ${ended.toISOString().slice(0, 10)} WHERE id = ${enrolmentId}::uuid`);
+  await ctx.fixture(sql`UPDATE enrolment SET status_code = 'withdrawn', actual_end_date = ${ended.toISOString().slice(0, 10)} WHERE id = ${enrolmentId}::uuid`);
   return personId;
 }
 
@@ -129,5 +135,21 @@ describe('two-person retention disposal (BL-327)', () => {
     expect(res.body).toContain(heldLater);
     expect(await firstName(free)).toBe('Free');
     expect(await firstName(heldLater)).toBe('HeldLater');
+  });
+
+  it('SME-34 (BL-550): a DPO prepares, a records manager reads and approves, the DPO executes; the records manager cannot prepare or execute', async () => {
+    const personId = await endedStudent('RecordsManager');
+    const recordsManager = await ctx.makeJwt({ sub: 'records-manager-550', roles: ['records-manager'] });
+    expect((await post('/api/v1/admin/retention/plans', recordsManager)).statusCode).toBe(403);
+    const { planId } = await prepare();
+    const read = await ctx.app.inject({ method: 'GET', url: `/api/v1/admin/retention/plans/${planId}`, headers: { authorization: `Bearer ${recordsManager}` } });
+    expect(read.statusCode, read.body).toBe(200);
+    expect(read.json<{ personIds: string[] }>().personIds).toContain(personId);
+    const approved = await post(`/api/v1/admin/retention/plans/${planId}/approve`, recordsManager);
+    expect(approved.statusCode, approved.body).toBe(200);
+    expect(approved.json<{ approvedBy: string }>().approvedBy).toBe('records-manager-550');
+    expect((await post(`/api/v1/admin/retention/plans/${planId}/execute`, recordsManager)).statusCode).toBe(403);
+    expect((await post(`/api/v1/admin/retention/plans/${planId}/execute`, preparer)).statusCode).toBe(200);
+    expect(await firstName(personId)).toMatch(/^ANON-/);
   });
 });

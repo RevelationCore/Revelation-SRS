@@ -10,6 +10,7 @@ import {
   type Db,
   type StudentEmploymentLink,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 
@@ -232,7 +233,7 @@ export class EmploymentService {
   async #isVisaSponsored(tenantId: string, personId: string): Promise<boolean> {
     return withTenantContext(this.db, tenantId, async (tx) => {
       const ids = (await tx.select({ id: enrolments.id }).from(enrolments)
-        .where(and(eq(enrolments.personId, personId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), isNull(enrolments.recordedUntil))))
+        .where(and(eq(enrolments.personId, personId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), enrolmentCurrent())))
         .map((e) => e.id);
       if (ids.length === 0) return false;
       const cas = await tx.select({ id: casCases.id }).from(casCases)

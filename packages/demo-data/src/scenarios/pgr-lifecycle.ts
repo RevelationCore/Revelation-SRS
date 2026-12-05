@@ -60,6 +60,7 @@ export const manifest: ScenarioManifest = {
 const ACTOR       = 'demo-data:pgr-lifecycle';
 const OWNER       = 'demo-pgr-admin';
 const VALID_FROM  = new Date('2027-09-20T00:00:00Z');
+const ENROLMENT_RECORDED = new Date('2025-09-01T00:00:00Z');
 
 const PROGRAMME_CODE = 'PHDCS';
 
@@ -177,8 +178,10 @@ async function loadEnrolments(db: Db, tenantId: string): Promise<void> {
     academicYearOfEntry: '2027-28',
     startDate:           '2027-09-20',
     feeBandCode:         'home-postgraduate-research',
-    validFrom:           VALID_FROM,
-    recordedAt:          VALID_FROM,
+    // Enrolment is read as at today (ADR-037), so its record must already
+    // have begun: recorded before the scenario's 2027 start, not from it.
+    validFrom:           ENROLMENT_RECORDED,
+    recordedAt:          ENROLMENT_RECORDED,
   }));
   await batchInsert(db, enrolments, rows);
 }

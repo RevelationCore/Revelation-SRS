@@ -1,5 +1,5 @@
-import { enrolments, integrationExchanges, withTenantContext, type Db, type IntegrationExchange, type TenantScopedDb } from '@revelation-srs/db';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { enrolments, integrationExchanges, withTenantContext, type Db, type IntegrationExchange, type TenantScopedDb, enrolmentCurrentSql, enrolmentCurrent } from '@revelation-srs/db';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { addWorkingDaysFor } from '../calendar/working-days.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
@@ -104,7 +104,7 @@ export class RegulatoryLineHolds {
   async personOfEnrolment(tenantId: string, enrolmentId: string | null | undefined): Promise<string | null> {
     if (!enrolmentId) return null;
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.id, enrolmentId as Uuid), isNull(enrolments.recordedUntil))).limit(1));
+      .where(and(eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1));
     return row?.personId ?? null;
   }
 
@@ -197,7 +197,7 @@ export class RegulatoryLineHolds {
   async flagCollectionRecord(tx: TenantScopedDb, tenantId: string, recordId: string, actorId: string): Promise<boolean> {
     const [row] = await tx.execute(sql`
       UPDATE regulatory_record r SET restriction_held_by = (
-        SELECT p.id FROM processing_restriction p JOIN enrolment e ON e.person_id = p.person_id AND e.id = r.enrolment_id AND e.recorded_until IS NULL
+        SELECT p.id FROM processing_restriction p JOIN enrolment e ON e.person_id = p.person_id AND e.id = r.enrolment_id AND ${enrolmentCurrentSql('e')}
         WHERE p.tenant_id = ${tenantId}::uuid AND p.lifted_at IS NULL AND p.restriction_type_code = 'processing-paused'
           AND NOT EXISTS (SELECT 1 FROM processing_restriction_release x WHERE x.restriction_id = p.id AND x.flow_code = ${RETURN_FLOWS.collections} AND x.withdrawn_at IS NULL)
         ORDER BY p.applied_at LIMIT 1)
@@ -240,7 +240,7 @@ export class RegulatoryLineHolds {
     const records = await tx.execute(sql`
       SELECT r.id::text AS id, r.restriction_held_by IS NOT NULL AS was FROM regulatory_record r
       JOIN collection_snapshot s ON s.id = r.collection_snapshot_id JOIN regulatory_collection c ON c.id = s.regulatory_collection_id
-      JOIN enrolment e ON e.id = r.enrolment_id AND e.recorded_until IS NULL
+      JOIN enrolment e ON e.id = r.enrolment_id AND ${enrolmentCurrentSql('e')}
       WHERE c.tenant_id = ${tenantId}::uuid AND c.status_code <> 'submitted' AND e.person_id = ${personId}::uuid`) as unknown as Array<{ id: string; was: boolean }>;
     for (const r of records) {
       const now = await this.flagCollectionRecord(tx, tenantId, r.id, RELEASED_BY);

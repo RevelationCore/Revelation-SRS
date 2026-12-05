@@ -95,6 +95,9 @@ const recordOutboxBacklogs = async (): Promise<void> => {
       recordOutboxBacklog('adjustment_distribution', tenantId, adjustments.pending, adjustments.oldestAgeSeconds);
       const delivery = await app.deliveryService.backlog(tenantId);
       recordOutboxBacklog('delivery', tenantId, delivery.pending, delivery.oldestAgeSeconds);
+      // Effective-dated changes due but not yet applied (ADR-037 item 5).
+      const effects = await app.enrolmentService.effectBacklog(tenantId);
+      recordOutboxBacklog('scheduled_effect', tenantId, effects.pending, effects.oldestAgeSeconds);
     }
   } catch (err) {
     app.log.warn({ err }, 'Outbox backlog metrics not updated');
@@ -127,6 +130,9 @@ const reconcile = async (): Promise<void> => {
     // Connected delivery-ledger items not yet published.
     const deliveryItems = await app.deliveryService.drain();
     // Right-to-study expiry warnings and UKVI alerts (D-17): idempotent, so running often is safe.
+    // Effective-dated enrolment changes that took effect since the last run (ADR-037 item 5).
+    let scheduledEffects = 0;
+    for (const tenantId of await app.adjustmentDispatcher.tenantIds()) scheduledEffects += await app.enrolmentService.applyDueEffects(tenantId);
     let rightToStudy = { warned: 0, alerts: 0 };
     for (const tenantId of await app.adjustmentDispatcher.tenantIds()) {
       const r = await app.rightToStudyService.scanExpiry(tenantId);
@@ -137,7 +143,7 @@ const reconcile = async (): Promise<void> => {
     // Automated outcomes referred to a person whose review has not started (ADR-040 4).
     let outcomeReviews = 0;
     for (const tenantId of await app.adjustmentDispatcher.tenantIds()) outcomeReviews += await app.automatedOutcomeGate.startReviews(tenantId);
-    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, rightToStudy, caseDeadlines, outcomeReviews };
+    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, scheduledEffects, rightToStudy, caseDeadlines, outcomeReviews };
     const at = clockNow();
     lastReconcile = { at: at.toISOString(), ok: true, result };
     recordReconcileRun('ok', at.getTime() / 1000);

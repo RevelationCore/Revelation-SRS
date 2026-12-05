@@ -7,6 +7,7 @@ import {
   type Db,
   type FeeLiability,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
@@ -217,7 +218,7 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
       const proposals = records.filter((r) => r.decisionTypeCode === 'proposed');
       const decisions = records.filter((r) => r.decisionTypeCode !== 'proposed');
       const current = await tx.select({ id: enrolments.id, feeStatusCode: enrolments.feeStatusCode }).from(enrolments)
-        .where(and(inArray(enrolments.id, cases.map((c) => c.subjectId)), isNull(enrolments.recordedUntil)));
+        .where(and(inArray(enrolments.id, cases.map((c) => c.subjectId)), enrolmentCurrent()));
       const subjects = await subjectsForEnrolments(tx, tenantId, [...new Set(cases.map((c) => c.subjectId))]);
       return cases.flatMap((c) => {
         const p = proposals.find((x) => x.businessCaseId === c.id);

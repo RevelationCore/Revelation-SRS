@@ -24,7 +24,7 @@ export type ReconcileOutcome = 'ok' | 'error';
 /**
  * The outbox a srs_outbox_* gauge describes (ADR-035, amended by ADR-038):
  * 'event' is the one domain-event outbox (workflow events included);
- * 'scheduled_effect' is reserved for ADR-037's scheduled effects.
+ * 'scheduled_effect' is ADR-037's effective-dated changes awaiting their effects.
  */
 export type OutboxName = 'event' | 'adjustment_distribution' | 'delivery' | 'scheduled_effect';
 export type VleAction = 'apply' | 'withdraw';

@@ -15,6 +15,7 @@ import {
   type CasCase,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   ConflictError,
@@ -131,7 +132,7 @@ export class CasCaseService {
   /** An enrolled student's in-country extension or course change. */
   async openForEnrolment(tenantId: string, enrolmentId: string, actorId: string): Promise<CasCaseDetailDto> {
     const [enrolment] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), isNull(enrolments.recordedUntil))).limit(1));
+      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1));
     if (!enrolment) throw new NotFoundError('Enrolment', enrolmentId);
     const open = (await this.listCases(tenantId, { enrolmentId })).find((c) => OPEN_CAS_STATUSES.includes(c.statusCode));
     if (open) throw new ConflictError('This enrolment already has an open CAS case');
@@ -399,7 +400,7 @@ export class CasCaseService {
         .where(and(eq(personIdentities.tenantId, tenantId as Uuid), eq(personIdentities.personId, c.personId as Uuid), isNull(personIdentities.recordedUntil))).limit(1);
       let course: { programmeId: string | null; modeOfStudyCode: string | null; intakeCode: string | null; startDate: string | null } = { programmeId: null, modeOfStudyCode: null, intakeCode: null, startDate: null };
       if (c.enrolmentId) {
-        const [e] = await tx.select().from(enrolments).where(and(eq(enrolments.id, c.enrolmentId as Uuid), isNull(enrolments.recordedUntil))).limit(1);
+        const [e] = await tx.select().from(enrolments).where(and(eq(enrolments.id, c.enrolmentId as Uuid), enrolmentCurrent())).limit(1);
         if (e) course = { programmeId: e.programmeId, modeOfStudyCode: e.modeOfStudyCode, intakeCode: e.startDate.slice(0, 7), startDate: e.startDate };
       } else if (c.applicationId) {
         const [offer] = await tx.select().from(admissionsOffers)

@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import { enrolments, persons, staffAssignments, type Db, withTenantContext } from '@revelation-srs/db';
+import { enrolments, persons, staffAssignments, type Db, withTenantContext, enrolmentCurrent } from '@revelation-srs/db';
 
 import type { DeliveryService } from '../delivery-service.js';
 
@@ -25,7 +25,7 @@ export async function requestResearchPortalSnapshot(
       .select({ personId: enrolments.personId, statusCode: enrolments.statusCode, studentNumber: persons.studentNumber })
       .from(enrolments)
       .leftJoin(persons, and(eq(persons.id, enrolments.personId), eq(persons.tenantId, enrolments.tenantId)))
-      .where(and(eq(enrolments.id, enrolmentId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), isNull(enrolments.recordedUntil)))
+      .where(and(eq(enrolments.id, enrolmentId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), enrolmentCurrent()))
       .limit(1);
     if (!enrolment) return null;
     const team = await tx

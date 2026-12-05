@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   enrolmentDownstreamTriggers,
   enrolmentStatusTransitions,
@@ -15,6 +15,7 @@ import {
   type Db,
   type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -185,7 +186,7 @@ export class SlcService {
           and(
             eq(enrolments.id, enrolmentDownstreamTriggers.enrolmentId),
             eq(enrolments.tenantId, tenantId),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .leftJoin(

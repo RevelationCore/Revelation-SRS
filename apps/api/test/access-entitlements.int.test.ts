@@ -20,6 +20,10 @@ interface Item { flowCode: string; subjectId: string; payload: Record<string, un
 
 beforeAll(async () => {
   ctx = await startTestApp();
+  // This file tests the status-case workflow with dates months back; the
+  // 30-day back-dating limit (BL-216) has its own tests, so it is set to the
+  // maximum here, as an institution would in its settings.
+  await ctx.db.execute(sql`UPDATE tenant SET configuration = configuration || '{"statusCase":{"retrospectiveLimitDays":3660}}'::jsonb WHERE id = ${ctx.tenantId}::uuid`);
   registryJwt = await ctx.makeJwt({ sub: 'acc-registry', roles: ['registry-administrator'] });
   secondRegistryJwt = await ctx.makeJwt({ sub: 'acc-registry-2', roles: ['registry-administrator'] });
   adminJwt = await ctx.makeJwt({ sub: 'acc-admin', roles: ['tenant-administrator'] });
@@ -35,13 +39,13 @@ describe('access and entitlements (D-19)', () => {
     const personId = (await call('POST', '/students', registryJwt, { legalFirstName: 'Ada', legalFamilyName: 'Access' })).json<{ personId: string }>().personId;
     const enrolmentId = (await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21' }))
       .json<{ enrolmentId: string }>().enrolmentId;
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = '2026-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = '2026-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
     expect((await iamItems(personId)).at(-1)?.payload).toMatchObject({
       accessLevel: 'full', contractVersion: 2, accountKind: 'student', roles: ['student'], stateHash: expect.stringMatching(/^sha256:/) as string,
     });
 
     // Withdrawal: study access is revoked (library), the account stays limited for results and appeals.
-    const withdrawal = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2027-01-10', institutionalOutcomeRef: 'board:1' })).json<{ statusCaseId: string }>();
+    const withdrawal = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2026-06-01', institutionalOutcomeRef: 'board:1' })).json<{ statusCaseId: string }>();
     expect((await call('POST', `/status-cases/${withdrawal.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Withdrawn' })).statusCode).toBe(200);
     expect((await iamItems(personId)).at(-1)?.payload).toMatchObject({ accessLevel: 'limited', enrolmentStatuses: ['withdrawn'] });
 
@@ -66,7 +70,7 @@ describe('access and entitlements (D-19)', () => {
     const personId = (await call('POST', '/students', registryJwt, { legalFirstName: 'Bo', legalFamilyName: 'Twice' })).json<{ personId: string }>().personId;
     const first = (await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21' })).json<{ enrolmentId: string }>().enrolmentId;
     await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'part-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21' });
-    await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'withdrawn' WHERE id = ${first} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET status_code = 'withdrawn' WHERE id = ${first} AND recorded_until IS NULL`);
     const closure = (await call('POST', `/enrolments/${first}/status-cases`, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2027-02-01' })).json<{ statusCaseId: string }>();
     expect((await call('POST', `/status-cases/${closure.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Closed' })).statusCode).toBe(200);
     expect((await iamItems(personId)).every((i) => i.payload['accessLevel'] !== 'ended')).toBe(true);

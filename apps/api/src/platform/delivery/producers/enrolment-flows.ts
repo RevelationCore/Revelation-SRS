@@ -6,6 +6,7 @@ import {
   studentEmploymentLinks,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 
 import type { DeliveryService } from '../delivery-service.js';
@@ -194,7 +195,7 @@ async function loadSnapshot(db: Db, tenantId: string, enrolmentId: string): Prom
       .where(and(
         eq(enrolments.id, enrolmentId as Uuid),
         eq(enrolments.tenantId, tenantId as Uuid),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       ))
       .orderBy(desc(enrolments.validFrom))
       .limit(1);

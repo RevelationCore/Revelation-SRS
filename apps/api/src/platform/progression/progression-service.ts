@@ -11,6 +11,7 @@ import {
   progressionDecisions,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { EVENT_TYPES, NotFoundError, RuleNotConfiguredError, CalculationHeldError } from '@revelation-srs/domain';
 import type { ProgressionDecidedV1Payload } from '@revelation-srs/domain';
@@ -309,7 +310,7 @@ export class ProgressionService {
       }).from(enrolments).where(and(
         eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);

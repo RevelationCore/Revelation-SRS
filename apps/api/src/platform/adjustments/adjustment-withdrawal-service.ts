@@ -7,6 +7,7 @@ import {
   type AdjustmentWithdrawal,
   type Db,
   withTenantContext,
+  enrolmentCurrentSql,
 } from '@revelation-srs/db';
 import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -193,7 +194,7 @@ export class AdjustmentWithdrawalService {
                WHERE t.tenant_id = e.tenant_id AND t.enrolment_id = e.id AND t.to_status_code = e.status_code
                ORDER BY t.effective_at DESC, t.created_at DESC LIMIT 1) AS transition_id
       FROM reasonable_adjustment ra
-      JOIN enrolment e ON e.tenant_id = ra.tenant_id AND e.id = ra.enrolment_id AND e.recorded_until IS NULL
+      JOIN enrolment e ON e.tenant_id = ra.tenant_id AND e.id = ra.enrolment_id AND ${enrolmentCurrentSql('e')}
       WHERE ra.tenant_id = ${tenantId}::uuid AND ra.recorded_until IS NULL
         AND (ra.valid_to IS NULL OR ra.valid_to > now())
         AND e.status_code IN ('withdrawn', 'graduated') AND e.valid_from <= now()`)) as unknown as Array<{ adjustment_id: string; transition_id: string | null }>;

@@ -1,5 +1,5 @@
 import { Type } from '@sinclair/typebox';
-import { requirePermission } from '@revelation-srs/auth';
+import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
 import { ForbiddenError } from '@revelation-srs/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -13,6 +13,7 @@ const RetentionDetailSchema = Type.Object({
     Type.Literal('skipped-restriction'),
     Type.Literal('skipped-open-request'),
     Type.Literal('skipped-schedule'),
+    Type.Literal('skipped-open-case'),
   ]),
   reason: Type.Optional(Type.String()),
 });
@@ -21,11 +22,33 @@ const RetentionSweepResultSchema = Type.Object({
   tenantId:   Type.String(),
   dryRun:     Type.Boolean(),
   checkedAt:  Type.String(),
+  // Each record class's period, in months or 'permanent', from the
+  // institution's schedule or the product default; null where neither is
+  // set, which keeps the class (BL-464, BL-478).
+  periods:    Type.Array(Type.Object({
+    recordClass: Type.String(),
+    trigger:     Type.String(),
+    period:      Type.Union([Type.Number(), Type.Literal('permanent'), Type.Null()]),
+    source:      Type.Union([Type.Literal('schedule'), Type.Literal('product-default'), Type.Literal('none')]),
+  })),
   eligible:   Type.Number(),
   anonymised: Type.Number(),
   flagged:    Type.Number(),
   skipped:    Type.Number(),
   details:    Type.Array(RetentionDetailSchema),
+  // Records disposed of on their own when their class falls due (BL-551).
+  classDisposals: Type.Array(Type.Object({
+    recordClass: Type.String(),
+    entityType:  Type.String(),
+    entityId:    Type.String(),
+    personId:    Type.String(),
+    action:      Type.Union([Type.Literal('deleted'), Type.Literal('skipped-hold'), Type.Literal('skipped-restriction'), Type.Literal('skipped-open-request')]),
+    reason:      Type.Optional(Type.String()),
+  })),
+});
+
+const PlanItemSchema = Type.Object({
+  recordClass: Type.String(), entityType: Type.String(), entityId: Type.String(), personId: Type.String(), action: Type.String(),
 });
 
 const ProblemSchema = Type.Object({
@@ -44,13 +67,17 @@ const PlanSchema = Type.Object({
   executedBy:      Type.Union([Type.String(), Type.Null()]),
   executedAt:      Type.Union([Type.String(), Type.Null()]),
   personIds:       Type.Array(Type.String()),
+  items:           Type.Array(PlanItemSchema),
 });
 
 const ExecutionSchema = Type.Object({
   planId:       Type.String(),
   executedAt:   Type.String(),
   anonymised:   Type.Number(),
-  certificates: Type.Array(Type.Object({ personId: Type.String(), certificateRef: Type.String() })),
+  deleted:      Type.Number(),
+  certificates: Type.Array(Type.Object({
+    personId: Type.String(), recordClass: Type.String(), entityType: Type.String(), entityId: Type.String(), certificateRef: Type.String(),
+  })),
 });
 
 const PlanParams = Type.Object({ planId: Type.String({ format: 'uuid' }) });
@@ -113,12 +140,14 @@ export async function adminRetentionRoutes(fastify: FastifyInstance): Promise<vo
 
   fastify.get('/admin/retention/plans', {
     schema: { summary: 'List retention disposal plans', tags: planTags, response: { 200: Type.Array(PlanSchema) } },
-    preHandler: [requirePermission('retention:enforce')],
+    // The approver reads the plan it approves (BL-550).
+    preHandler: [requireAnyPermission('retention:enforce', 'retention:approve')],
   }, async (request, reply) => reply.send(await fastify.retentionService.listPlans(request.tenantId)));
 
   fastify.get('/admin/retention/plans/:planId', {
     schema: { summary: 'Get a retention disposal plan', tags: planTags, params: PlanParams, response: { 200: PlanSchema, 404: ProblemSchema } },
-    preHandler: [requirePermission('retention:enforce')],
+    // The approver reads the plan it approves (BL-550).
+    preHandler: [requireAnyPermission('retention:enforce', 'retention:approve')],
   }, async (request, reply) => {
     const { planId } = request.params as { planId: string };
     return reply.send(await fastify.retentionService.getPlan(request.tenantId, planId));

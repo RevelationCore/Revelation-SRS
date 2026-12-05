@@ -12,8 +12,9 @@ import { GraduationPage } from '../src/pages/GraduationPage.js';
 const API = 'http://localhost:3000/bff/srs';
 const ME = 'test-student-001';
 
-function common(options: Record<string, unknown>, cases: unknown[] = []) {
+function common(options: Record<string, unknown>, cases: unknown[] = [], pending: unknown[] = []) {
   return [
+    http.get(`${API}/api/v1/enrolments/enr-1/pending-changes`, () => HttpResponse.json(pending)),
     http.get(`${API}/api/v1/enrolments/enr-1/status-case-options`, () => HttpResponse.json({
       enrolmentStatusCode: 'enrolled', requestableTypes: ['interruption', 'withdrawal', 'transfer'], openCaseId: null, returnFrom: null, sponsored: false, ...options,
     })),
@@ -36,6 +37,13 @@ function common(options: Record<string, unknown>, cases: unknown[] = []) {
 const render = () => renderWithProviders(<StatusChangesSection enrolmentId="enr-1" modeOfStudyCode="full-time" />, { srsPersonId: ME });
 
 describe('requesting a change to my studies', () => {
+  it('tells the student about an approved change that has not yet taken effect (ADR-037)', async () => {
+    server.use(...common({}, [], [{ effectiveFrom: '2027-01-15T00:00:00.000Z', statusCode: 'intermitting', changes: { statusCode: { from: 'enrolled', to: 'intermitting' } } }]));
+    render();
+    expect(await screen.findByText(/From .*2027: your status will be/)).toBeInTheDocument();
+    expect(screen.getByText(/Until then your record stays as it is now/)).toBeInTheDocument();
+  });
+
   it('offers only what the enrolment allows and shows a funding notice before a withdrawal is sent', async () => {
     let body: unknown;
     server.use(...common({}), http.post(`${API}/api/v1/enrolments/enr-1/status-cases`, async ({ request }) => {

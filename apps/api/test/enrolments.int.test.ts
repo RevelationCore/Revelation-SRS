@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { EnrolmentService } from '../src/platform/enrolment/service.js';
-
 import { EventOutbox } from '../src/platform/integration-bus/event-outbox.js';
 import type { IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
+
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 import { transitionEnrolment } from './helpers/transition.js';
 
@@ -256,7 +256,10 @@ describe('Status transitions', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(history.statusCode).toBe(200);
-    expect(history.json<Array<{ statusCode: string }>>().map((h) => h.statusCode)).toEqual([
+    // ADR-037: the history holds every recorded version; the current ones
+    // (recordedUntil null), in valid-time order, are the enrolment's periods.
+    const versions = history.json<Array<{ statusCode: string; validFrom: string; recordedUntil: string | null }>>();
+    expect(versions.filter((h) => h.recordedUntil === null).sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((h) => h.statusCode)).toEqual([
       'enrolled',
       'intermitting',
       'enrolled',

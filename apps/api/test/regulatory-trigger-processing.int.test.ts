@@ -131,7 +131,7 @@ describe('SLC change of circumstances (BL-214, F3)', () => {
       .filter((c) => c.enrolmentId === enrolmentId).map((c) => c.confirmationType);
     expect(await generate()).toEqual(['enrolment']);
 
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = now() - interval '2 days' WHERE id = ${enrolmentId}::uuid AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = now() - interval '2 days' WHERE id = ${enrolmentId}::uuid AND recorded_until IS NULL`);
     await ctx.app.enrolmentService.transitionStatus(enrolmentId, ctx.tenantId, 'suspended', new Date(Date.now() - 86_400_000), 'registry-officer-1');
     expect(await generate()).toEqual(['intermission']);
     await ctx.app.enrolmentService.transitionStatus(enrolmentId, ctx.tenantId, 'enrolled', new Date(Date.now() - 1000), 'registry-officer-1');

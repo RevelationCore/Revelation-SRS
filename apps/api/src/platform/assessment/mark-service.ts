@@ -10,6 +10,7 @@ import {
   reasonableAdjustments,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -441,7 +442,7 @@ export class MarkService {
             eq(moduleRegistrations.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
             eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
             isNull(moduleRegistrations.recordedUntil),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .limit(1),

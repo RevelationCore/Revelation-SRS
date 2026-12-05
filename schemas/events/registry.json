@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "generated": "2026-11-30T16:52:04.353Z",
+  "generated": "2026-12-05T14:15:33.539Z",
   "description": "Machine-readable registry of all Revelation SRS domain events.",
   "schemaUriBase": "https://schemas.revelation-srs.io/events",
   "events": [
@@ -363,6 +363,19 @@
       "version": "1.0.0",
       "schemaRef": "https://schemas.revelation-srs.io/events/privacy/restriction-changed/v1.json",
       "schemaPath": "schemas/events/privacy/restriction-changed/v1.json",
+      "dataClass": "personal",
+      "partitionKey": "personId",
+      "consumers": [
+        "wellbeing-module",
+        "attendance-module"
+      ],
+      "status": "published"
+    },
+    {
+      "subject": "srs.privacy.person-anonymised",
+      "version": "1.0.0",
+      "schemaRef": "https://schemas.revelation-srs.io/events/privacy/person-anonymised/v1.json",
+      "schemaPath": "schemas/events/privacy/person-anonymised/v1.json",
       "dataClass": "personal",
       "partitionKey": "personId",
       "consumers": [

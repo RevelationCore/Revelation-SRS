@@ -12,6 +12,7 @@ import {
   type Db,
   type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { DocumentNotFoundError, type RetrievedDocument } from '@revelation-srs/documents';
 import {
@@ -1136,7 +1137,7 @@ export class AdjustmentService {
             eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
             eq(enrolments.personId, personId as `${string}-${string}-${string}-${string}-${string}`),
             eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .limit(1),

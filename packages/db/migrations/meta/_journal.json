@@ -246,6 +246,69 @@
       "when": 1785000082000,
       "tag": "0034_rights_request_opened_by",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1785000083000,
+      "tag": "0035_retention_case_holds",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1785000084000,
+      "tag": "0036_retention_record_classes",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1785000085000,
+      "tag": "0037_retention_class_disposal",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1785000086000,
+      "tag": "0038_records_manager_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1785000087000,
+      "tag": "0039_record_hold_lifted_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1785000088000,
+      "tag": "0040_disposal_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1785000089000,
+      "tag": "0041_platform_workflow_rows_read_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1785000090000,
+      "tag": "0042_enrolment_effective_dating",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1785000091000,
+      "tag": "0043_status_case_retrospective_limit",
+      "breakpoints": true
     }
   ]
 }

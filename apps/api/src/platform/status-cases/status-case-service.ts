@@ -4,6 +4,7 @@ import {
   academicPeriods,
   casCases,
   enrolmentStatusTransitions,
+  feeLiabilities,
   moduleOfferings,
   moduleRegistrations,
   modules,
@@ -12,18 +13,22 @@ import {
   statusCaseAssessments,
   statusCaseConditions,
   studentStatusCases,
+  tenants,
   ukviVisaStatuses,
   type Db,
+  type RetrospectiveEffect,
+  type RetrospectiveProposal,
   type StatusCaseAssessment,
   type StatusCaseCondition,
   type StudentStatusCase,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, DEFAULT_RETROSPECTIVE_CONFIRMER_ROLES, ForbiddenError, NotFoundError, RETROSPECTIVE_CONFIRMER_ROLES, ValidationError } from '@revelation-srs/domain';
 import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
+import { dateInZone, startOfDayInZone, tenantTimeZone } from '../calendar/day-boundary.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import type { EnrolmentService } from '../enrolment/service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
@@ -139,6 +144,19 @@ export interface StatusCaseDto {
   decidedAt: Date | null;
   decisionReason: string | null;
   approvedEffectiveDate: string | null;
+  /** ADR-037 item 6: set when an approved change was rescinded before it took effect. */
+  rescindedAt: Date | null;
+  rescindedBy: string | null;
+  rescindReason: string | null;
+  /** BL-216: an approval dated beyond the retrospective limit, waiting for (or confirmed by) a second person. */
+  retrospectiveReasonCode: string | null;
+  retrospectiveProposedBy: string | null;
+  retrospectiveProposedAt: Date | null;
+  retrospectiveProposal: RetrospectiveProposal | null;
+  retrospectiveConfirmedBy: string | null;
+  retrospectiveConfirmedAt: Date | null;
+  /** Who may confirm a held back-dated approval here (statusCase.retrospectiveConfirmerRoles). */
+  retrospectiveConfirmerRoles: string[];
   approvedReturnDate: string | null;
   enrolmentStatusTransitionId: string | null;
   createdBy: string;
@@ -155,6 +173,11 @@ export interface StatusCaseDto {
  * first: if the change is refused the case stays open.
  */
 /** Changes a sponsor must report to UKVI for a sponsored student. */
+/** ADR-037 item 4: how far ahead a change may be dated, unless statusCase.futureLimitDays says otherwise (A-88). */
+export const DEFAULT_FUTURE_LIMIT_DAYS = 366;
+/** SME-30 (A-81): how far back a change may be dated before it needs a reason code and a second person, unless statusCase.retrospectiveLimitDays says otherwise. */
+export const DEFAULT_RETROSPECTIVE_LIMIT_DAYS = 30;
+
 const SPONSOR_REPORTABLE: StatusCaseType[] = ['interruption', 'suspension', 'withdrawal', 'transfer'];
 
 /**
@@ -394,7 +417,9 @@ export class StatusCaseService {
     reason: string;
     effectiveDate?: string;
     returnDate?: string;
-  }, actorId: string): Promise<StatusCaseDto> {
+    /** Needed when the date is further back than statusCase.retrospectiveLimitDays (BL-216). */
+    retrospectiveReasonCode?: string;
+  }, actorId: string, options: { confirmingRetrospective?: boolean } = {}): Promise<StatusCaseDto> {
     const row = await this.#requireOpen(tenantId, statusCaseId);
     if (row.createdBy === actorId) {
       throw new ConflictError('The person who opened a status case cannot decide it');
@@ -439,10 +464,55 @@ export class StatusCaseService {
     }
     if (type === 'transfer') await this.#checkTransfer(tenantId, row, effectiveDate, sponsored, assessments);
 
+    // ADR-037 item 4: the date starts at the institution's midnight, and may
+    // be up to statusCase.futureLimitDays ahead (default 366); a later change
+    // stays pending until the day and takes effect then.
+    const timeZone = await tenantTimeZone(this.db, tenantId);
+    const futureLimitDays = await this.#limitDays(tenantId, 'futureLimitDays', DEFAULT_FUTURE_LIMIT_DAYS);
+    const today = dateInZone(now, timeZone);
+    const latest = new Date(`${today}T00:00:00Z`); latest.setUTCDate(latest.getUTCDate() + futureLimitDays);
+    if (type !== 'leaver-closure' && effectiveDate > latest.toISOString().slice(0, 10)) {
+      throw new ValidationError(`The effective date may be at most ${futureLimitDays} days ahead (statusCase.futureLimitDays)`);
+    }
+
+    // BL-216 (SME-30): further back than statusCase.retrospectiveLimitDays
+    // (default 30) needs a reason code and a second status-case:decide
+    // holder. The first approval is held as a proposal, with the funding
+    // effect shown; the change is made only when someone else confirms it.
+    let retrospectiveConfirmation: { by: string; at: Date } | null = null;
+    if (type !== 'leaver-closure') {
+      const check = await this.retrospectiveCheck(tenantId, statusCaseId, effectiveDate);
+      if (check.beyondLimit) {
+        if (!options.confirmingRetrospective) {
+          if (!input.retrospectiveReasonCode) {
+            throw new ValidationError(`The effective date is ${check.daysBack} days ago, beyond the ${check.limitDays}-day limit (statusCase.retrospectiveLimitDays): give a reason code, and a second person must confirm`, [
+              { field: 'retrospectiveReasonCode', message: 'Required for a date beyond the retrospective limit' },
+            ]);
+          }
+          await this.#code(tenantId, 'student_status_case', 'retrospective_reason_code', input.retrospectiveReasonCode);
+          const proposal: RetrospectiveProposal = {
+            decisionReason: input.reason, effectiveDate, returnDate: returnDate ?? null, daysBack: check.daysBack, limitDays: check.limitDays, effect: check.effect,
+          };
+          await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
+            retrospectiveReasonCode: input.retrospectiveReasonCode, retrospectiveProposedBy: actorId, retrospectiveProposedAt: now,
+            retrospectiveProposal: proposal, updatedAt: now,
+          }).where(eq(studentStatusCases.id, row.id)));
+          return this.getCase(tenantId, statusCaseId);
+        }
+        if (!row.retrospectiveProposedBy || !row.retrospectiveProposal) {
+          throw new ConflictError('There is no retrospective approval to confirm');
+        }
+        if (row.retrospectiveProposedBy === actorId) {
+          throw new ConflictError('You proposed this retrospective approval, so someone else must confirm it');
+        }
+        retrospectiveConfirmation = { by: actorId, at: now };
+      }
+    }
+
     // Apply the change first. If the enrolment refuses it, the case stays open.
     const transitionId = type === 'leaver-closure' ? null : deterministicUuid(`status-case:${row.id}`);
     if (transitionId && !(await this.#transitionExists(tenantId, transitionId))) {
-      const validFrom = new Date(`${effectiveDate}T00:00:00Z`);
+      const validFrom = startOfDayInZone(effectiveDate, timeZone);
       const options = { transitionId, reasonCode: row.reasonCategoryCode ?? type, reasonText: `Status case ${row.id}` };
       if (type === 'transfer') {
         await this.enrolments.changeStudyArrangement(row.enrolmentId, tenantId, {
@@ -458,6 +528,7 @@ export class StatusCaseService {
       statusCode: 'approved', decidedBy: actorId, decidedAt: now, decisionReason: input.reason,
       approvedEffectiveDate: effectiveDate, approvedReturnDate: returnDate ?? null,
       enrolmentStatusTransitionId: transitionId, updatedAt: now,
+      ...(retrospectiveConfirmation ? { retrospectiveConfirmedBy: retrospectiveConfirmation.by, retrospectiveConfirmedAt: retrospectiveConfirmation.at } : {}),
     }).where(eq(studentStatusCases.id, row.id)));
     await this.#recordDecision(tenantId, row, 'approved', input.reason, actorId, now);
     // A leaver closure makes no status transition, so what follows it (ending the account, D-19) is told here.
@@ -466,6 +537,100 @@ export class StatusCaseService {
     }
     return this.getCase(tenantId, statusCaseId);
   }
+
+  /**
+   * How far back a date is against statusCase.retrospectiveLimitDays, and
+   * what dating the change back does to funding and reporting (BL-216,
+   * SME-30), so the decider sees it before approving and the second person
+   * before confirming.
+   */
+  async retrospectiveCheck(tenantId: string, statusCaseId: string, effectiveDate: string): Promise<{
+    daysBack: number; limitDays: number; beyondLimit: boolean; effect: RetrospectiveEffect;
+  }> {
+    const row = await this.#row(tenantId, statusCaseId);
+    if (!row) throw new NotFoundError('StudentStatusCase', statusCaseId);
+    const timeZone = await tenantTimeZone(this.db, tenantId);
+    const today = dateInZone(clockNow(), timeZone);
+    const daysBack = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${effectiveDate}T00:00:00Z`)) / 86_400_000);
+    const limitDays = await this.#limitDays(tenantId, 'retrospectiveLimitDays', DEFAULT_RETROSPECTIVE_LIMIT_DAYS);
+    const enrolment = await this.enrolments.getEnrolment(row.enrolmentId, tenantId);
+    const liabilities = await withTenantContext(this.db, tenantId, (tx) => tx.select({
+      academicYear: feeLiabilities.academicYear, statusCode: feeLiabilities.statusCode, feeBandCode: feeLiabilities.feeBandCode,
+    }).from(feeLiabilities).where(and(eq(feeLiabilities.tenantId, tenantId as Uuid), eq(feeLiabilities.enrolmentId, row.enrolmentId as Uuid))));
+    const slcFunded = Boolean(enrolment?.slcReference) || enrolment?.fundingSourceCode === 'slc';
+    const sponsored = SPONSOR_REPORTABLE.includes(row.caseTypeCode as StatusCaseType) && await isSponsoredEnrolment(this.db, tenantId, row.enrolmentId);
+    const notes: string[] = [];
+    if (daysBack > 0) {
+      if (slcFunded) notes.push(`The Student Loans Company is told the change took effect ${daysBack} days ago; funding paid for the period since may be reclaimed from the student.`);
+      for (const l of liabilities) notes.push(`The ${l.academicYear} fee liability (${l.statusCode}) may need adjusting from ${effectiveDate}.`);
+      if (sponsored) notes.push('UKVI must be told; a report made late may be a breach of sponsor duties.');
+    }
+    return {
+      daysBack, limitDays, beyondLimit: daysBack > limitDays,
+      effect: { slcFunded, sponsored, feeLiabilities: liabilities, notes },
+    };
+  }
+
+  /**
+   * The second person confirms an approval dated beyond the retrospective
+   * limit (BL-216): the decision the first person proposed is made, with the
+   * date, return date and reason they recorded.
+   */
+  async confirmRetrospective(tenantId: string, statusCaseId: string, actor: { actorId: string; roles: readonly string[] }): Promise<StatusCaseDto> {
+    const actorId = actor.actorId;
+    const row = await this.#requireOpen(tenantId, statusCaseId);
+    const proposal = row.retrospectiveProposal;
+    if (!proposal || !row.retrospectiveProposedBy) throw new ConflictError('There is no retrospective approval to confirm');
+    // Who may confirm is the institution's setting (statusCase.retrospectiveConfirmerRoles); that it is someone else is not.
+    const confirmers = await this.retrospectiveConfirmerRoles(tenantId);
+    if (!actor.roles.some((r) => confirmers.includes(r))) {
+      throw new ForbiddenError(`A back-dated approval here is confirmed by: ${confirmers.join(', ')} (statusCase.retrospectiveConfirmerRoles)`);
+    }
+    return this.decide(tenantId, statusCaseId, {
+      decisionCode: 'approved', reason: proposal.decisionReason, effectiveDate: proposal.effectiveDate,
+      ...(proposal.returnDate ? { returnDate: proposal.returnDate } : {}),
+      ...(row.retrospectiveReasonCode ? { retrospectiveReasonCode: row.retrospectiveReasonCode } : {}),
+    }, actorId, { confirmingRetrospective: true });
+  }
+
+  /** The roles that may confirm a back-dated approval (BL-216), default registry-administrator. */
+  async retrospectiveConfirmerRoles(tenantId: string): Promise<string[]> {
+    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
+    const roles = ((row?.configuration?.['statusCase'] ?? {}) as Record<string, unknown>)['retrospectiveConfirmerRoles'];
+    return Array.isArray(roles) && roles.length > 0 && roles.every((r) => (RETROSPECTIVE_CONFIRMER_ROLES as readonly unknown[]).includes(r))
+      ? roles as string[] : [...DEFAULT_RETROSPECTIVE_CONFIRMER_ROLES];
+  }
+
+  async #limitDays(tenantId: string, key: 'futureLimitDays' | 'retrospectiveLimitDays', fallback: number): Promise<number> {
+    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
+    const limit = ((row?.configuration?.['statusCase'] ?? {}) as Record<string, unknown>)[key];
+    return typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 ? limit : fallback;
+  }
+
+  /**
+   * Rescind an approved status, interruption, withdrawal or transfer before
+   * it takes effect (ADR-037 item 6, BL-565): the enrolment's versions merge
+   * back, the scheduled effect is cancelled, and the case records who
+   * rescinded it and why. After the effective date it is an ordinary change
+   * and needs a new case.
+   */
+  async rescind(tenantId: string, statusCaseId: string, reason: string, actorId: string): Promise<StatusCaseDto> {
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(studentStatusCases)
+      .where(and(eq(studentStatusCases.id, statusCaseId), eq(studentStatusCases.tenantId, tenantId))).limit(1));
+    if (!row) throw new NotFoundError('Status case', statusCaseId);
+    if (row.statusCode !== 'approved' || row.caseTypeCode === 'leaver-closure' || !row.approvedEffectiveDate) {
+      throw new ConflictError('Only an approved status change that has not yet taken effect can be rescinded');
+    }
+    const timeZone = await tenantTimeZone(this.db, tenantId);
+    const effectiveFrom = startOfDayInZone(row.approvedEffectiveDate, timeZone);
+    await this.enrolments.rescindPendingChange(tenantId, row.enrolmentId, effectiveFrom, actorId, reason);
+    const now = clockNow();
+    await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
+      statusCode: 'rescinded', rescindedAt: now, rescindedBy: actorId, rescindReason: reason, updatedAt: now,
+    }).where(eq(studentStatusCases.id, row.id)));
+    return this.getCase(tenantId, statusCaseId);
+  }
+
 
   #leaverClosureListeners: Array<(tenantId: string, closure: { enrolmentId: string; personId: string; statusCaseId: string; decidedAt: Date }, actorId: string) => Promise<unknown>> = [];
 
@@ -609,6 +774,10 @@ export class StatusCaseService {
       decisionReason: row.decisionReason,
       approvedEffectiveDate: row.approvedEffectiveDate,
       approvedReturnDate: row.approvedReturnDate,
+      rescindedAt: row.rescindedAt, rescindedBy: row.rescindedBy, rescindReason: row.rescindReason,
+      retrospectiveReasonCode: row.retrospectiveReasonCode, retrospectiveProposedBy: row.retrospectiveProposedBy, retrospectiveProposedAt: row.retrospectiveProposedAt,
+      retrospectiveProposal: row.retrospectiveProposal, retrospectiveConfirmedBy: row.retrospectiveConfirmedBy, retrospectiveConfirmedAt: row.retrospectiveConfirmedAt,
+      retrospectiveConfirmerRoles: row.retrospectiveProposal ? await this.retrospectiveConfirmerRoles(tenantId) : [],
       enrolmentStatusTransitionId: row.enrolmentStatusTransitionId,
       createdBy: row.createdBy,
       createdAt: row.createdAt,

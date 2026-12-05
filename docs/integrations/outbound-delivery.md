@@ -117,6 +117,19 @@ When two student records are merged, every flow that has delivered something abo
 
 The item's subject is the merge (`subjectType: person-merge`), so it never supersedes a pending snapshot. After the merge commits, the flows' own producers send the survivor's fresh state: its recomputed IAM account, its service-desk snapshot, and a snapshot for each enrolment it now holds.
 
+## Retention disposal (BL-291)
+
+When a person's record reaches the end of every retention period and a two-person disposal plan anonymises it, every flow that has delivered something about the person receives one `person-anonymised` item, in the disposal's transaction. It is a minor version of each flow's contract, like `person-merged`: a target that does not know `messageType` can ignore it. The target should dispose of what it holds about the person under its own schedule, and acknowledge the item on the usual reply route; the ledger keeps that acknowledgement against the disposal certificate. Flows that carry only restriction notices are not told.
+
+| Field | Meaning |
+|---|---|
+| `messageType` | `person-anonymised` |
+| `personId`, `studentNumber` | The record, as the target knows it |
+| `certificateRef` | The disposal certificate (`RDC-...`) |
+| `effectiveAt` | When the record was anonymised |
+
+The item's subject is `person-disposal`. Payloads the ledger had already delivered about the person are cleared in the same transaction; each item's flow, target, status and dates stay. The SRS's own modules are told by the event `srs.privacy.person-anonymised` instead.
+
 **F-SIS-IAM-01 (contract 2.1).** IAM gets an account instruction instead of the notice, on the merged person's account (`instruction`, `successorPersonId`, `mergeId`):
 - `rebind`: only the merged person had an account; bind it to the survivor.
 - `ended`, with `accessLevel: ended` and `endReason: merged`: both had accounts (the merge proposal confirmed it); end the merged person's, and the survivor keeps theirs.

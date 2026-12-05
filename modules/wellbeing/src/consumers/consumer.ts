@@ -21,6 +21,7 @@ import { recordEventConsumed } from '@revelation-srs/telemetry/metrics';
 import type { WellbeingDb, WellbeingTx } from '../db/client.js';
 import { withWellbeingTenantContext } from '../db/client.js';
 import { handlePersonMerged, handlePersonUnmerged } from '../projections/person-merge.js';
+import { handlePersonAnonymised } from '../projections/person-anonymised.js';
 import { handleRestrictionChanged } from '../projections/restriction.js';
 import { CONSUMER_GROUP, isAlreadyProcessed, markProcessed } from '../repositories/event-log-repository.js';
 import {
@@ -64,6 +65,8 @@ const SUBSCRIBED_SUBJECTS = [
   EVENT_TYPES.PERSON_UNMERGED,
   // ADR-040 1.6 (BL-597): the person's processing restrictions.
   EVENT_TYPES.PRIVACY_RESTRICTION_CHANGED,
+  // BL-291: core anonymised a person; dispose of what this module holds about them.
+  EVENT_TYPES.PRIVACY_PERSON_ANONYMISED,
 ] as const;
 
 export class WellbeingEventConsumer {
@@ -240,6 +243,9 @@ export async function routeToHandler(
       return;
     case EVENT_TYPES.PRIVACY_RESTRICTION_CHANGED:
       return handleRestrictionChanged(tx, envelope as DomainEventEnvelope<any>);
+    case EVENT_TYPES.PRIVACY_PERSON_ANONYMISED:
+      await handlePersonAnonymised(tx, envelope as DomainEventEnvelope<any>);
+      return;
     default:
       // Unknown subject — silently skip; event_log records it for observability.
       break;

@@ -12,6 +12,7 @@ import {
   modules,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { EVENT_TYPES, NotFoundError, ValidationError, CalculationHeldError } from '@revelation-srs/domain';
 import type { AwardConferredV1Payload } from '@revelation-srs/domain';
@@ -371,7 +372,7 @@ export class AwardService {
       }).from(enrolments).where(and(
         eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);

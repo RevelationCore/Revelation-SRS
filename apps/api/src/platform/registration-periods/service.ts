@@ -11,6 +11,7 @@ import {
   type ReenrolmentConfirmation,
   type ReenrolmentPeriod,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type StudentReEnrolledV1Payload } from '@revelation-srs/domain';
 import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
@@ -142,7 +143,7 @@ export class RegistrationPeriodService {
     const yearStart = `${period.academicYear.slice(0, 4)}-08-01`;
     return withTenantContext(this.db, tenantId, async (tx) => {
       const eligible = await tx.select({ id: enrolments.id }).from(enrolments).where(and(
-        eq(enrolments.tenantId, tenantId as Uuid), isNull(enrolments.recordedUntil), isNull(enrolments.validTo),
+        eq(enrolments.tenantId, tenantId as Uuid), enrolmentCurrent(),
         ...(period.programmeId ? [eq(enrolments.programmeId, period.programmeId)] : []),
         ...(period.periodTypeCode === 'initial'
           ? [eq(enrolments.statusCode, 'pre-registration'), eq(enrolments.academicYearOfEntry, period.academicYear)]
@@ -190,7 +191,7 @@ export class RegistrationPeriodService {
     const termsVersion = await this.termsVersion(tenantId);
     return withTenantContext(this.db, tenantId, async (tx) => {
       const mine = await tx.select().from(enrolments).where(and(
-        eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), isNull(enrolments.recordedUntil), isNull(enrolments.validTo),
+        eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), enrolmentCurrent(), isNull(enrolments.validTo),
       ));
       if (mine.length === 0) return [];
       const rows = await tx.select({ confirmation: reenrolmentConfirmations, period: reenrolmentPeriods }).from(reenrolmentConfirmations)
@@ -258,7 +259,7 @@ export class RegistrationPeriodService {
         channelCode: input.channel, termsVersion, assistedReasonCode: input.channel === 'assisted' ? input.assistedReasonCode! : null,
         validFrom: now, recordedAt: now,
       }).returning();
-      const [enrolment] = await tx.select().from(enrolments).where(and(eq(enrolments.id, current.enrolmentId), isNull(enrolments.recordedUntil))).limit(1);
+      const [enrolment] = await tx.select().from(enrolments).where(and(eq(enrolments.id, current.enrolmentId), enrolmentCurrent())).limit(1);
       if (enrolment) {
         await tx.insert(feeLiabilities).values({
           tenantId: tenantId as Uuid, enrolmentId: enrolment.id, personId: enrolment.personId, academicYear: period.academicYear,
@@ -314,7 +315,7 @@ export class RegistrationPeriodService {
   async personForConfirmation(tenantId: string, confirmationId: string): Promise<string> {
     const confirmation = await this.#confirmation(tenantId, confirmationId);
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.id, confirmation.enrolmentId), isNull(enrolments.recordedUntil))).limit(1));
+      .where(and(eq(enrolments.id, confirmation.enrolmentId), enrolmentCurrent())).limit(1));
     if (!row) throw new NotFoundError('Enrolment', confirmation.enrolmentId);
     return row.personId;
   }

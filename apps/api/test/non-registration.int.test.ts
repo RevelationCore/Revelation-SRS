@@ -24,6 +24,10 @@ interface Case {
 
 beforeAll(async () => {
   ctx = await startTestApp();
+  // This file tests the status-case workflow with dates months back; the
+  // 30-day back-dating limit (BL-216) has its own tests, so it is set to the
+  // maximum here, as an institution would in its settings.
+  await ctx.db.execute(sql`UPDATE tenant SET configuration = configuration || '{"statusCase":{"retrospectiveLimitDays":3660}}'::jsonb WHERE id = ${ctx.tenantId}::uuid`);
   registryJwt = await ctx.makeJwt({ sub: 'nr-registry', roles: ['registry-administrator'] });
   secondRegistryJwt = await ctx.makeJwt({ sub: 'nr-registry-2', roles: ['registry-administrator'] });
   adminJwt = await ctx.makeJwt({ sub: 'nr-admin', roles: ['tenant-administrator'] });
@@ -37,7 +41,7 @@ async function student(name: string): Promise<{ personId: string; enrolmentId: s
   const enrolmentId = (await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2025-26', startDate: '2025-09-21' }))
     .json<{ enrolmentId: string }>().enrolmentId;
   // A continuing student's record has existed since entry, so backdated withdrawals are valid.
-  await ctx.db.execute(sql`UPDATE enrolment SET valid_from = '2025-09-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+  await ctx.fixture(sql`UPDATE enrolment SET valid_from = '2025-09-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
   return { personId, enrolmentId };
 }
 

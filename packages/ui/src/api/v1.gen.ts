@@ -852,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/enrolments/{enrolmentId}/pending-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEnrolmentsByEnrolmentIdPendingChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/status-cases/{statusCaseId}": {
         parameters: {
             query?: never;
@@ -926,6 +942,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["createStatusCasesByStatusCaseIdDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status-cases/{statusCaseId}/retrospective-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStatusCasesByStatusCaseIdRetrospectiveCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status-cases/{statusCaseId}/retrospective-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createStatusCasesByStatusCaseIdRetrospectiveConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status-cases/{statusCaseId}/rescission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createStatusCasesByStatusCaseIdRescission"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7812,6 +7876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retention-holds/{holdId}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRetentionHoldsByHoldIdLift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retention-assignments/{assignmentId}/disposition": {
         parameters: {
             query?: never;
@@ -11409,6 +11489,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -11503,6 +11609,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -11640,6 +11772,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -11816,6 +11974,71 @@ export interface operations {
             };
         };
     };
+    getEnrolmentsByEnrolmentIdPendingChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrolmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        effectiveFrom: string;
+                        statusCode: string;
+                        programmeId: string | null;
+                        modeOfStudyCode: string;
+                        studyIntensityPercent: number | null;
+                        changes: {
+                            [key: string]: {
+                                from: unknown;
+                                to: unknown;
+                            };
+                        };
+                        recordedAt: string;
+                        changeKind: string | null;
+                        scheduledEffectId: string | null;
+                    }[];
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
     getStatusCasesByStatusCaseId: {
         parameters: {
             query?: never;
@@ -11863,6 +12086,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -11993,6 +12242,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -12137,6 +12412,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -12325,6 +12626,7 @@ export interface operations {
                     reason: string;
                     effectiveDate?: string;
                     returnDate?: string;
+                    retrospectiveReasonCode?: string;
                 };
             };
         };
@@ -12365,6 +12667,428 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
+                        enrolmentStatusTransitionId: string | null;
+                        createdBy: string;
+                        createdAt: string;
+                        assessments: {
+                            assessmentId: string;
+                            assessorRoleCode: string;
+                            outcomeCode: string;
+                            note: string | null;
+                            assessedBy: string;
+                            assessedAt: string;
+                        }[];
+                        conditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        outstandingReturnConditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        subject?: {
+                            personId: string;
+                            studentNumber: string;
+                            studentName: string;
+                            programmeCode: string | null;
+                            programmeTitle: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getStatusCasesByStatusCaseIdRetrospectiveCheck: {
+        parameters: {
+            query: {
+                effectiveDate: string;
+            };
+            header?: never;
+            path: {
+                statusCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        daysBack: number;
+                        limitDays: number;
+                        beyondLimit: boolean;
+                        effect: {
+                            slcFunded: boolean;
+                            sponsored: boolean;
+                            feeLiabilities: {
+                                academicYear: string;
+                                statusCode: string;
+                                feeBandCode: string | null;
+                            }[];
+                            notes: string[];
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createStatusCasesByStatusCaseIdRetrospectiveConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statusCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statusCaseId: string;
+                        businessCaseId: string;
+                        enrolmentId: string;
+                        personId: string;
+                        caseTypeCode: string;
+                        initiatedByCode: string;
+                        reasonCategoryCode: string | null;
+                        requestedEffectiveDate: string;
+                        expectedReturnDate: string | null;
+                        destinationProgrammeId: string | null;
+                        destinationModeOfStudyCode: string | null;
+                        destinationStudyIntensityPercent: number | null;
+                        transferKinds: string[];
+                        warnings: string[];
+                        creditMappings: {
+                            recognisedCreditId: string;
+                            moduleId: string | null;
+                            creditValue: number;
+                            statusCode: string;
+                            sourceDescription: string;
+                        }[];
+                        relatedCaseId: string | null;
+                        institutionalOutcomeRef: string | null;
+                        statusCode: string;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        approvedEffectiveDate: string | null;
+                        approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
+                        enrolmentStatusTransitionId: string | null;
+                        createdBy: string;
+                        createdAt: string;
+                        assessments: {
+                            assessmentId: string;
+                            assessorRoleCode: string;
+                            outcomeCode: string;
+                            note: string | null;
+                            assessedBy: string;
+                            assessedAt: string;
+                        }[];
+                        conditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        outstandingReturnConditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        subject?: {
+                            personId: string;
+                            studentNumber: string;
+                            studentName: string;
+                            programmeCode: string | null;
+                            programmeTitle: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createStatusCasesByStatusCaseIdRescission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statusCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statusCaseId: string;
+                        businessCaseId: string;
+                        enrolmentId: string;
+                        personId: string;
+                        caseTypeCode: string;
+                        initiatedByCode: string;
+                        reasonCategoryCode: string | null;
+                        requestedEffectiveDate: string;
+                        expectedReturnDate: string | null;
+                        destinationProgrammeId: string | null;
+                        destinationModeOfStudyCode: string | null;
+                        destinationStudyIntensityPercent: number | null;
+                        transferKinds: string[];
+                        warnings: string[];
+                        creditMappings: {
+                            recognisedCreditId: string;
+                            moduleId: string | null;
+                            creditValue: number;
+                            statusCode: string;
+                            sourceDescription: string;
+                        }[];
+                        relatedCaseId: string | null;
+                        institutionalOutcomeRef: string | null;
+                        statusCode: string;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        approvedEffectiveDate: string | null;
+                        approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -12501,6 +13225,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -38983,13 +39733,27 @@ export interface operations {
                         tenantId: string;
                         dryRun: boolean;
                         checkedAt: string;
+                        periods: {
+                            recordClass: string;
+                            trigger: string;
+                            period: number | "permanent" | null;
+                            source: "schedule" | "product-default" | "none";
+                        }[];
                         eligible: number;
                         anonymised: number;
                         flagged: number;
                         skipped: number;
                         details: {
                             personId: string;
-                            action: "anonymised" | "flagged-for-dpo" | "skipped-award-hold" | "skipped-hold" | "skipped-restriction" | "skipped-open-request" | "skipped-schedule";
+                            action: "anonymised" | "flagged-for-dpo" | "skipped-award-hold" | "skipped-hold" | "skipped-restriction" | "skipped-open-request" | "skipped-schedule" | "skipped-open-case";
+                            reason?: string;
+                        }[];
+                        classDisposals: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: "deleted" | "skipped-hold" | "skipped-restriction" | "skipped-open-request";
                             reason?: string;
                         }[];
                     };
@@ -39039,6 +39803,13 @@ export interface operations {
                         executedBy: string | null;
                         executedAt: string | null;
                         personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
                     }[];
                 };
             };
@@ -39071,6 +39842,13 @@ export interface operations {
                         executedBy: string | null;
                         executedAt: string | null;
                         personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
                     };
                 };
             };
@@ -39120,6 +39898,13 @@ export interface operations {
                         executedBy: string | null;
                         executedAt: string | null;
                         personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
                     };
                 };
             };
@@ -39169,6 +39954,13 @@ export interface operations {
                         executedBy: string | null;
                         executedAt: string | null;
                         personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
                     };
                 };
             };
@@ -39254,6 +40046,13 @@ export interface operations {
                         executedBy: string | null;
                         executedAt: string | null;
                         personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
                     };
                 };
             };
@@ -39325,8 +40124,12 @@ export interface operations {
                         planId: string;
                         executedAt: string;
                         anonymised: number;
+                        deleted: number;
                         certificates: {
                             personId: string;
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
                             certificateRef: string;
                         }[];
                     };
@@ -39774,7 +40577,7 @@ export interface operations {
                 "application/json": {
                     entityType: string;
                     retentionPeriodMonths: string;
-                    triggerEventCode: string;
+                    triggerEventCode?: string;
                     description?: string;
                 };
             };
@@ -40520,6 +41323,58 @@ export interface operations {
                 content: {
                     "application/json": {
                         holdId: string;
+                    };
+                };
+            };
+        };
+    };
+    createRetentionHoldsByHoldIdLift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        holdId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };

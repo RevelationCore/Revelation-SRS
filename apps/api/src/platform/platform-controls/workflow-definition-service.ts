@@ -8,7 +8,7 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError } from '@revelation-srs/domain';
+import { ForbiddenError, NotFoundError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
 
@@ -175,7 +175,7 @@ export class WorkflowDefinitionService {
     input: UpdateWorkflowDefinitionInput,
   ): Promise<void> {
     const existing = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx.select({ id: workflowDefinitions.id })
+      tx.select({ id: workflowDefinitions.id, tenantId: workflowDefinitions.tenantId })
         .from(workflowDefinitions)
         .where(and(
           eq(workflowDefinitions.id, workflowDefinitionId as `${string}-${string}-${string}-${string}-${string}`),
@@ -184,6 +184,13 @@ export class WorkflowDefinitionService {
         .limit(1),
     );
     if (!existing[0]) throw new NotFoundError('WorkflowDefinition', workflowDefinitionId);
+    // BL-653 (ADR-043): a product definition is shared by every tenant, so no
+    // tenant may rename, describe, enable or disable it. Its steps change
+    // only in code; per-tenant variation goes through assignment rules,
+    // settings and (later) the variants and optional steps ADR-043 allows.
+    if (existing[0].tenantId === null) {
+      throw new ForbiddenError('This is a product workflow shared by every institution, so it cannot be changed or switched off here');
+    }
     await withTenantContext(this.db, tenantId, async (tx) =>
       tx.update(workflowDefinitions)
         .set({

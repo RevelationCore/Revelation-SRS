@@ -119,6 +119,10 @@ export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
     status: 'not-a-decision', reason: 'the consequence of a merge a person decided (ADR-031)',
   },
   {
+    file: 'modules/wellbeing/src/projections/person-anonymised.ts', site: 'applying a core anonymisation to wellbeing records',
+    status: 'not-a-decision', reason: 'the consequence of a disposal plan two people approved, after holds and restrictions were checked (BL-291, BL-327)',
+  },
+  {
     file: 'modules/attendance/src/db/schema/expected-event.ts', site: 'expected engagement events created by the system',
     status: 'not-a-decision', reason: 'records what is expected; sets no outcome',
   },

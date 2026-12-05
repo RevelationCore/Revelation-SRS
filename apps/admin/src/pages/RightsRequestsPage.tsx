@@ -401,10 +401,15 @@ function RetentionFlow() {
   );
 }
 
+/** What each record class's period counts from (BL-478): the class decides it. */
+const CLASS_TRIGGER: Record<string, string> = {
+  'student-record': 'the end of study', 'finance-record': 'the end of study', 'research-record': 'the end of study',
+  'award-record': 'the award’s conferral', 'rights-request': 'the case’s closure',
+};
+
 function ScheduleStep({ onCreated, onError }: { onCreated: (id: string) => void; onError: (msg: string) => void }) {
   const [entityType, setEntityType]                   = useState('');
   const [retentionPeriodMonths, setRetentionPeriodMonths] = useState('');
-  const [triggerEventCode, setTriggerEventCode]       = useState('');
   const [submitting, setSubmitting]                   = useState(false);
   const [id, setId]                                   = useState<string | null>(null);
 
@@ -413,9 +418,8 @@ function ScheduleStep({ onCreated, onError }: { onCreated: (id: string) => void;
     setSubmitting(true); onError('');
     try {
       const { retentionScheduleId } = await createSchedule({
-        entityType: entityType.trim(),
+        entityType,
         retentionPeriodMonths: retentionPeriodMonths.trim(),
-        triggerEventCode: triggerEventCode.trim(),
       });
       setId(retentionScheduleId);
       onCreated(retentionScheduleId);
@@ -432,15 +436,15 @@ function ScheduleStep({ onCreated, onError }: { onCreated: (id: string) => void;
           <p className="text-sm text-success-700">Schedule created: <span className="font-mono text-xs">{id}</span></p>
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-3 gap-3 items-end">
-            <LabelledField label="Entity type" htmlFor="ret-entity" required>
-              <Input id="ret-entity" value={entityType} onChange={(e) => setEntityType(e.target.value)} placeholder="enrolment" />
+            <LabelledField label="Record class" htmlFor="ret-entity" required>
+              <CodeSelect entity="retention_schedule" field="entity_type" id="ret-entity" value={entityType} emptyLabel="Choose a record class" onChange={setEntityType} />
             </LabelledField>
-            <LabelledField label="Retention period (months)" htmlFor="ret-period" required>
+            <LabelledField label="Retention period (months)" htmlFor="ret-period" required hint="Whole months, or permanent">
               <Input id="ret-period" value={retentionPeriodMonths} onChange={(e) => setRetentionPeriodMonths(e.target.value)} placeholder="72" />
             </LabelledField>
-            <LabelledField label="Trigger event" htmlFor="ret-trigger" required>
-              <Input id="ret-trigger" value={triggerEventCode} onChange={(e) => setTriggerEventCode(e.target.value)} placeholder="enrolment-end" />
-            </LabelledField>
+            <p className="text-sm text-neutral-600 self-center">
+              {entityType ? `Counts from ${CLASS_TRIGGER[entityType] ?? 'the class’s trigger event'}.` : 'The record class decides what the period counts from.'}
+            </p>
             <div className="col-span-3">
               <Button type="submit" disabled={submitting}>{submitting ? 'Creating…' : 'Create schedule'}</Button>
             </div>
@@ -505,7 +509,7 @@ function HoldStep({ assignmentId, onError }: { assignmentId: string; onError: (m
     e.preventDefault();
     setSubmitting(true); onError('');
     try {
-      const { holdId: id } = await placeHold(assignmentId, holdReasonCode.trim());
+      const { holdId: id } = await placeHold(assignmentId, holdReasonCode);
       setHoldId(id);
     } catch (err) {
       onError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to place hold');
@@ -514,14 +518,14 @@ function HoldStep({ assignmentId, onError }: { assignmentId: string; onError: (m
 
   return (
     <Card>
-      <CardHeader title="3. Place a hold (optional)" description="Prevents disposition — e.g. litigation or an open FOI request." />
+      <CardHeader title="3. Place a hold (optional)" description="Prevents disposal: for example litigation, an ICO complaint, or an appeal, complaint or ombudsman case not held in the SRS." />
       <CardBody>
         {holdId ? (
           <p className="text-sm text-success-700">Hold placed: <span className="font-mono text-xs">{holdId}</span></p>
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} className="flex items-end gap-3">
-            <LabelledField label="Hold reason code" htmlFor="ret-hold" required>
-              <Input id="ret-hold" value={holdReasonCode} onChange={(e) => setHoldReasonCode(e.target.value)} placeholder="litigation-hold" />
+            <LabelledField label="Hold reason" htmlFor="ret-hold" required>
+              <CodeSelect entity="record_hold" field="hold_reason_code" id="ret-hold" value={holdReasonCode} emptyLabel="Choose a reason" onChange={setHoldReasonCode} />
             </LabelledField>
             <Button type="submit" variant="secondary" disabled={submitting}>{submitting ? 'Placing…' : 'Place hold'}</Button>
           </form>

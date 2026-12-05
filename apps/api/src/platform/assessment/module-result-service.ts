@@ -10,6 +10,7 @@ import {
   reassessmentPlans,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -283,7 +284,7 @@ export class ModuleResultService {
             eq(moduleRegistrations.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
             eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
             isNull(moduleRegistrations.recordedUntil),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .limit(1),

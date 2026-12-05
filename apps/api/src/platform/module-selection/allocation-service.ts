@@ -16,6 +16,7 @@ import {
   workflowDefinitions,
   workflowInstances,
   workflowTasks,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
@@ -417,7 +418,7 @@ export class AllocationService {
   async #candidates(tenantId: string, window: { id: string; academicPeriodId: string; programmeId: string | null; fheqLevel: number | null }, kind: 'main' | 'top-up'): Promise<Candidate[]> {
     const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ p: moduleSelectionProposals, programmeId: enrolments.programmeId })
       .from(moduleSelectionProposals)
-      .innerJoin(enrolments, and(eq(enrolments.id, moduleSelectionProposals.enrolmentId), isNull(enrolments.recordedUntil)))
+      .innerJoin(enrolments, and(eq(enrolments.id, moduleSelectionProposals.enrolmentId), enrolmentCurrent()))
       .where(and(
         eq(moduleSelectionProposals.tenantId, tenantId as Uuid), isNull(moduleSelectionProposals.recordedUntil),
         eq(moduleSelectionProposals.academicPeriodId, window.academicPeriodId as Uuid),

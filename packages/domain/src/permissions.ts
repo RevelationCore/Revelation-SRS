@@ -46,6 +46,9 @@ export const ROLES = [
   // BP-06 pre-review G5 (BL-279): the academic authority that confers awards
   // (a Registrar or Senate delegate), not an IT role.
   'conferment-authority',
+  // SME-34 (BL-550): owns the retention schedule (BP-08-005) and approves
+  // disposal plans, so one DPO and a records manager make the two people.
+  'records-manager',
 ] as const;
 
 /** The integration contracts the VLE connector serves (ADR-032). */
@@ -242,7 +245,8 @@ export const PERMISSION_ROLES = {
   // BL-284: irreversible disposal is a DPO decision, not an IT operation.
   'retention:enforce':                  ['dpo'] as Role[],
   // BL-327: a second person approves a disposal plan; never its preparer (enforced in the service).
-  'retention:approve':                  ['dpo'] as Role[],
+  // SME-34 (BL-550): the records manager approves too; the DPO prepares and executes.
+  'retention:approve':                  ['dpo', 'records-manager'] as Role[],
   'notifications:read':                 ['student', 'registry-administrator', 'tenant-administrator', 'system-administrator', 'external-examiner'] as Role[],
   'notifications:write':                ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],
   'circumstances:submit':               ['student'] as Role[],
@@ -359,3 +363,12 @@ export function hasPermission(roles: Role[], permission: Permission): boolean {
   const required = PERMISSION_ROLES[permission] as readonly Role[];
   return roles.some((r) => required.includes(r));
 }
+
+/**
+ * Roles an institution may name in statusCase.retrospectiveConfirmerRoles
+ * (BL-216): staff who can see status cases (status-case:read), except
+ * personal tutors. The confirmer is always a different person from the
+ * proposer and the opener (ADR-043 floor F1); this only sets who that may be.
+ */
+export const RETROSPECTIVE_CONFIRMER_ROLES = ['registry-administrator', 'programme-approver', 'regulatory-officer', 'pgr-administrator', 'finance-administrator'] as const satisfies readonly Role[];
+export const DEFAULT_RETROSPECTIVE_CONFIRMER_ROLES: readonly Role[] = ['registry-administrator'];

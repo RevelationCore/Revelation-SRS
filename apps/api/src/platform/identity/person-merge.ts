@@ -218,9 +218,11 @@ export async function reverseMoves(tx: TenantScopedDb, input: ReverseInput): Pro
         WHERE tenant_id = ${input.tenantId}::uuid AND id::text = ${rowKey} AND ${column} = ${input.survivorPersonId}::uuid`);
       return;
     }
-    const [current] = await tx.execute(sql`SELECT version_id::text AS version_id FROM ${table}
+    // A split-enabled table (ADR-037) has one current version per valid period: move each.
+    const current = await tx.execute(sql`SELECT version_id::text AS version_id FROM ${table}
       WHERE tenant_id = ${input.tenantId}::uuid AND id::text = ${rowKey} AND recorded_until IS NULL AND ${column} = ${input.survivorPersonId}::uuid FOR UPDATE`) as unknown as Array<{ version_id: string }>;
-    if (current) await copyVersion(tx, ref, await copyableColumns(tx, ref.table), current.version_id, input.restoredPersonId, input.now);
+    const columns = current.length > 0 ? await copyableColumns(tx, ref.table) : [];
+    for (const version of current) await copyVersion(tx, ref, columns, version.version_id, input.restoredPersonId, input.now);
   };
 
   for (const m of moves) {

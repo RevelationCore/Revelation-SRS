@@ -170,9 +170,10 @@ export function withdrawRelease(releaseId: string): Promise<void> {
 }
 
 export function createSchedule(body: {
+  /** The record class (retention-record-class); it decides the trigger event. */
   entityType:            string;
+  /** Whole months, or 'permanent'. */
   retentionPeriodMonths: string;
-  triggerEventCode:      string;
   description?:          string;
 }): Promise<{ retentionScheduleId: string }> {
   return api.post('/api/v1/retention-schedules', body);

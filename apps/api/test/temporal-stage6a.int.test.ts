@@ -124,7 +124,7 @@ describe('legal identity change on Temporal', () => {
 
   const decide = (workflowInstanceId: string, decisionCode: 'approved' | 'rejected', jwt = tutorJwt) => ctx.app.inject({
     method: 'POST', url: `/api/v1/identity-change-requests/${workflowInstanceId}/decision`,
-    headers: { authorization: `Bearer ${jwt}` }, payload: { decisionCode },
+    headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` }, payload: { decisionCode },
   });
 
   const nationality = async () => (await ctx.app.inject({
@@ -193,7 +193,7 @@ describe('OfS extract generation on Temporal', () => {
 
     const decided = await ctx.app.inject({
       method: 'POST', url: `/api/v1/regulatory/ofs/generation-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` }, payload: { decisionCode: 'approved' },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` }, payload: { decisionCode: 'approved' },
     });
     expect(decided.statusCode).toBe(200);
     expect(decided.json<{ extractId: string | null }>().extractId).not.toBeNull();
@@ -232,7 +232,7 @@ describe('SLC confirmation submission on Temporal', () => {
 
     const decided = await ctx.app.inject({
       method: 'POST', url: `/api/v1/regulatory/slc/confirmations/requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` }, payload: { decisionCode: 'approved' },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` }, payload: { decisionCode: 'approved' },
     });
     expect(decided.statusCode).toBe(200);
     expect(decided.json<{ processedCount: number }>().processedCount).toBe(recordCount);
@@ -270,7 +270,7 @@ describe('legacy bridge (tenant without the rollout flag)', () => {
       WHERE person_id = ${personId} AND recorded_until IS NULL`);
     const failed = await ctx.app.inject({
       method: 'POST', url: `/api/v1/identity-change-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${tutorJwt}` }, payload: { decisionCode: 'approved' },
+      headers: { authorization: `Bearer ${ctx.asDecider(tutorJwt)}` }, payload: { decisionCode: 'approved' },
     });
     expect(failed.statusCode).toBe(422);
     expect((await instanceRow(workflowInstanceId)).status_code).toBe('running');
@@ -280,7 +280,7 @@ describe('legacy bridge (tenant without the rollout flag)', () => {
       WHERE person_id = ${personId} AND recorded_until IS NULL`);
     const retried = await ctx.app.inject({
       method: 'POST', url: `/api/v1/identity-change-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${tutorJwt}` }, payload: { decisionCode: 'approved' },
+      headers: { authorization: `Bearer ${ctx.asDecider(tutorJwt)}` }, payload: { decisionCode: 'approved' },
     });
     expect(retried.statusCode).toBe(204);
     expect((await instanceRow(workflowInstanceId)).status_code).toBe('completed');
@@ -330,7 +330,7 @@ describe('module selection approval on Temporal', () => {
 
   beforeAll(async () => {
     jwt = await ctx.makeJwt();
-    approverJwt = await ctx.makeJwt({ roles: ['programme-approver'] });
+    approverJwt = await ctx.makeJwt({ sub: 'ms6a-approver', roles: ['programme-approver'] });
     ({ academicPeriodId } = await post<{ academicPeriodId: string }>('/api/v1/academic-periods', {
       academicYear: '2026-27', periodCode: 'MS6A-SEM1', periodTypeCode: 'semester', startDate: '2026-09-21', endDate: '2027-01-15',
     }));

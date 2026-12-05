@@ -1248,6 +1248,44 @@ export const EVENT_CATALOGUE: Readonly<Record<string, EventCatalogueEntry>> = {
       "description": "Payload schema for srs.privacy.restriction-changed v1.0.0"
     }
   },
+  "srs.privacy.person-anonymised": {
+    "version": "1.0.0",
+    "partitionKey": "personId",
+    "dataClass": "personal",
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/PrivacyPersonAnonymisedV1Payload",
+      "definitions": {
+        "PrivacyPersonAnonymisedV1Payload": {
+          "type": "object",
+          "properties": {
+            "personId": {
+              "type": "string"
+            },
+            "certificateRef": {
+              "type": "string"
+            },
+            "planId": {
+              "type": "string"
+            },
+            "anonymisedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "personId",
+            "certificateRef",
+            "planId",
+            "anonymisedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "$id": "https://schemas.revelation-srs.io/events/privacy/person-anonymised/v1.json",
+      "title": "PrivacyPersonAnonymisedV1Payload",
+      "description": "Payload schema for srs.privacy.person-anonymised v1.0.0"
+    }
+  },
   "srs.case.deadline-missed": {
     "version": "1.0.0",
     "partitionKey": "subjectId",

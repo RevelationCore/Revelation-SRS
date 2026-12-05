@@ -1017,7 +1017,7 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
       body: FeatureFlagBody,
       response: { 201: Type.Object({ featureFlagId: Type.String() }), 422: ErrorSchema },
     },
-    preHandler: [requirePermission('feature-flag:write')],
+    preHandler: [requirePermission('feature-flag:govern')],
   }, async (request, reply) => {
     const featureFlagId = await fastify.featureFlagService.createFlag(
       request.tenantId,
@@ -1056,7 +1056,7 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
       body: FeatureFlagPatchBody,
       response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
     },
-    preHandler: [requirePermission('feature-flag:write')],
+    preHandler: [requirePermission('feature-flag:govern')],
   }, async (request, reply) => {
     const { featureFlagId } = request.params as { featureFlagId: string };
     await fastify.featureFlagService.updateFlag(featureFlagId, request.body as UpdateFeatureFlagInput);
@@ -1079,7 +1079,7 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
       params: Type.Object({ featureFlagId: Type.String() }),
       response: { 204: Type.Null(), 404: ErrorSchema },
     },
-    preHandler: [requirePermission('feature-flag:write')],
+    preHandler: [requirePermission('feature-flag:govern')],
   }, async (request, reply) => {
     const { featureFlagId } = request.params as { featureFlagId: string };
     await fastify.featureFlagService.retireFlag(featureFlagId);

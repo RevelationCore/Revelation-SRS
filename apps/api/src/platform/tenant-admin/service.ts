@@ -8,7 +8,7 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, NotFoundError, ValidationError, RETROSPECTIVE_CONFIRMER_ROLES } from '@revelation-srs/domain';
 
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
@@ -141,6 +141,22 @@ export class TenantAdminService {
     }
 
     const configuration = { ...current.configuration, ...patch };
+    // ADR-037 / SME-30 (BL-216, BL-562): the status-change date limits are whole days.
+    const statusCase = (configuration['statusCase'] ?? {}) as Record<string, unknown>;
+    // BL-216: who may confirm a back-dated approval; roles that can see status cases, never a student or service role.
+    const confirmers = statusCase['retrospectiveConfirmerRoles'];
+    if (confirmers !== undefined && !(Array.isArray(confirmers) && confirmers.length > 0
+      && confirmers.every((r) => typeof r === 'string' && (RETROSPECTIVE_CONFIRMER_ROLES as readonly string[]).includes(r)))) {
+      throw new ValidationError(`statusCase.retrospectiveConfirmerRoles must be a non-empty list drawn from: ${RETROSPECTIVE_CONFIRMER_ROLES.join(', ')}`, [
+        { field: 'statusCase.retrospectiveConfirmerRoles', message: 'One or more staff roles that can see status cases' },
+      ]);
+    }
+    for (const key of ['futureLimitDays', 'retrospectiveLimitDays'] as const) {
+      const v = statusCase[key];
+      if (v !== undefined && !(typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3660)) {
+        throw new ValidationError(`statusCase.${key} must be a whole number of days from 0 to 3660`, [{ field: `statusCase.${key}`, message: 'A whole number of days from 0 to 3660' }]);
+      }
+    }
     // ADR-040 2.3 (BL-601): the small-cell threshold for aggregate outputs.
     const cellProblem = minimumCellSizeProblem(configuration);
     if (cellProblem) throw new ValidationError(`privacy.aggregate.minimumCellSize: ${cellProblem}`, [{ field: 'privacy.aggregate.minimumCellSize', message: cellProblem }]);

@@ -16,6 +16,7 @@ import {
   type HesaStudentReturn,
   type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrentSql,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -701,7 +702,7 @@ export class HesaService {
          AND pr.tenant_id = e.tenant_id
          AND pr.recorded_until IS NULL
         WHERE e.tenant_id = ${tenantId}
-          AND e.recorded_until IS NULL
+          AND ${enrolmentCurrentSql('e')}
           AND e.status_code <> 'pre-registration'
           AND e.academic_year_of_entry = ${academicYear}
         ORDER BY e.person_id, e.academic_year_of_entry

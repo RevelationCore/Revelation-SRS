@@ -12,6 +12,8 @@ const NOT_IN_QUEUE = [
   'student', 'applicant', 'pgr-examiner', 'external-examiner',
   'integration-service', 'wellbeing-service', 'vle-connector-service',
   'adjustment-approver', 'adjustment-proposer',
+  // SME-34 (BL-550): approves disposal plans and holds nothing else.
+  'records-manager',
 ];
 
 describe('case deadline permissions (ADR-041)', () => {

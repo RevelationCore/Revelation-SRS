@@ -291,7 +291,7 @@ describe('enrolment end withdraws adjustments (ADR-034 item 7)', () => {
     const s = await student('WE01');
     const { adjustmentId: fromCase } = await caseAdjustment(s);
     const fromMigration = await migratedFor(s);
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = now() - interval '1 day' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = now() - interval '1 day' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL`);
     await transition(s.enrolmentId, 'withdrawn', new Date(Date.now() - 1000));
     const transitionId = await latestTransition(s.enrolmentId);
     for (const id of [fromCase, fromMigration]) {
@@ -310,7 +310,7 @@ describe('enrolment end withdraws adjustments (ADR-034 item 7)', () => {
   it('a graduation effective now is applied straight away by the listener', async () => {
     const s = await student('WE02');
     const id = await migratedFor(s);
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = now() - interval '1 day' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = now() - interval '1 day' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL`);
     await transition(s.enrolmentId, 'graduated', new Date(Date.now() - 1000));
     expect(await endedRow(id)).toMatchObject({ withdrawal_authority_code: 'enrolment-ended' });
   });
@@ -321,8 +321,9 @@ describe('enrolment end withdraws adjustments (ADR-034 item 7)', () => {
     await transition(s.enrolmentId, 'withdrawn', new Date(Date.now() + 30 * 24 * 3600 * 1000));
     await sweep();
     expect((await endedRow(id)).valid_to).toBeNull();
-    // The date passes.
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = now() - interval '1 minute' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL`);
+    // The date passes: move the boundary between the current versions (ADR-037) to a minute ago.
+    await ctx.fixture(sql`UPDATE enrolment SET valid_to = now() - interval '1 minute' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL AND valid_to IS NOT NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = now() - interval '1 minute' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL AND status_code = 'withdrawn'`);
     await sweep();
     expect(await endedRow(id)).toMatchObject({ withdrawal_authority_code: 'enrolment-ended' });
   });
@@ -330,7 +331,7 @@ describe('enrolment end withdraws adjustments (ADR-034 item 7)', () => {
   it('a suspension does not end adjustments', async () => {
     const s = await student('WE04');
     const id = await migratedFor(s);
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = now() - interval '1 day' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = now() - interval '1 day' WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL`);
     await transition(s.enrolmentId, 'suspended', new Date(Date.now() - 1000));
     await sweep();
     expect((await endedRow(id)).valid_to).toBeNull();

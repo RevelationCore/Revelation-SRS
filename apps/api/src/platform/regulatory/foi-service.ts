@@ -7,6 +7,7 @@ import {
   type Db,
   type FoiRequest,
   withTenantContext,
+  enrolmentCurrentSql,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 
@@ -302,7 +303,7 @@ export class FoiService {
             COUNT(*) FILTER (WHERE status_code = 'withdrawn') AS withdrawn_count
           FROM enrolment
           WHERE tenant_id = ${tenantId}
-            AND recorded_until IS NULL
+            AND ${enrolmentCurrentSql()}
             AND status_code <> 'pre-registration'
           GROUP BY academic_year_of_entry
         ),
@@ -314,7 +315,7 @@ export class FoiService {
           JOIN enrolment e
             ON e.id = a.enrolment_id
            AND e.tenant_id = ${tenantId}
-           AND e.recorded_until IS NULL
+           AND ${enrolmentCurrentSql('e')}
           WHERE a.tenant_id = ${tenantId}
             AND a.recorded_until IS NULL
           GROUP BY e.academic_year_of_entry
@@ -351,7 +352,7 @@ export class FoiService {
          AND pi.tenant_id = ${tenantId}
          AND pi.recorded_until IS NULL
         WHERE e.tenant_id = ${tenantId}
-          AND e.recorded_until IS NULL
+          AND ${enrolmentCurrentSql('e')}
         ORDER BY p.student_number
       `),
     )) as unknown as PiiRow[];

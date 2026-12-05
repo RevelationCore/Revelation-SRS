@@ -37,7 +37,7 @@ Check the consumer lag in Grafana (`jetstream_consumer_num_pending`; the `NatsCo
 | `event` | Domain events, workflow events included (ADR-038) | `event_outbox`: rows with `published_at` null; `last_error` says why. Events for one partition key wait behind its oldest unpublished row, so one stuck student holds back only that student. Usually NATS is down: restore it and the reconcile loop sends them |
 | `adjustment_distribution` | Adjustment instructions to target systems | `adjustment_distribution` rows not yet published |
 | `delivery` | Delivery ledger items (ADR-034) | `delivery_item` rows due and not yet published |
-| `scheduled_effect` | Reserved for ADR-037's scheduled effects; not emitted yet | — |
+| `scheduled_effect` | Effective-dated enrolment changes that have taken effect but whose effects (person status, triggers, delivery flows, the status event) are not yet applied (ADR-037) | `scheduled_effect` rows with `effective_at` passed and `applied_at` and `cancelled_at` null; `attempts` and `last_error` say why. The reconcile loop applies them; a change stays recorded either way |
 
 
 ```bash

@@ -215,7 +215,7 @@ describe('HESA mode crosswalk (four-nation pre-review F-05, BL-307)', () => {
     const people: Record<string, string> = {};
     for (const mode of Object.keys(expected)) {
       const s = await createHesaStudent('Mode', mode, '1999-05-06');
-      await ctx.db.execute(sql`UPDATE enrolment SET mode_of_study_code = ${mode}, academic_year_of_entry = ${year} WHERE id = ${s.enrolmentId}::uuid`);
+      await ctx.fixture(sql`UPDATE enrolment SET mode_of_study_code = ${mode}, academic_year_of_entry = ${year} WHERE id = ${s.enrolmentId}::uuid`);
       people[s.personId] = mode;
     }
     const returnId = await createReturn(year);
@@ -237,7 +237,7 @@ describe('HESA mode crosswalk (four-nation pre-review F-05, BL-307)', () => {
     await ctx.db.execute(sql`UPDATE value_set_member SET source_metadata = source_metadata - 'hesaModeOfStudy'
       WHERE code = 'sandwich' AND value_set_id = (SELECT id FROM value_set WHERE set_code = 'mode-of-study-code')`);
     try {
-      await ctx.db.execute(sql`UPDATE enrolment SET mode_of_study_code = 'sandwich', academic_year_of_entry = ${year} WHERE id = ${s.enrolmentId}::uuid`);
+      await ctx.fixture(sql`UPDATE enrolment SET mode_of_study_code = 'sandwich', academic_year_of_entry = ${year} WHERE id = ${s.enrolmentId}::uuid`);
       const returnId = await createReturn(year);
       const res = await ctx.app.inject({ method: 'POST', url: `/api/v1/regulatory/hesa/returns/${returnId}/validate`, headers: { authorization: `Bearer ${jwt}` } });
       expect(res.statusCode).toBe(200);
@@ -296,7 +296,7 @@ describe('HESA return submission approval workflow', () => {
 
     const decide = await ctx.app.inject({
       method: 'POST', url: `/api/v1/regulatory/hesa/returns/submission-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(204);
@@ -320,7 +320,7 @@ describe('HESA return submission approval workflow', () => {
 
     const decide = await ctx.app.inject({
       method: 'POST', url: `/api/v1/regulatory/hesa/returns/submission-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'rejected', reason: 'Needs another validation pass' },
     });
     expect(decide.statusCode).toBe(204);
@@ -333,7 +333,7 @@ describe('HESA return submission approval workflow', () => {
 
     const secondDecide = await ctx.app.inject({
       method: 'POST', url: `/api/v1/regulatory/hesa/returns/submission-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(secondDecide.statusCode).toBe(422);
@@ -351,7 +351,7 @@ describe('HESA return submission approval workflow', () => {
     const moduleTutorJwt = await ctx.makeJwt({ roles: ['module-tutor'] });
     const decide = await ctx.app.inject({
       method: 'POST', url: `/api/v1/regulatory/hesa/returns/submission-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${moduleTutorJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(moduleTutorJwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(403);

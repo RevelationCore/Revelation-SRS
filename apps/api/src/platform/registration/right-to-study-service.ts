@@ -9,6 +9,7 @@ import {
   type Db,
   type RightToStudyCheck,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import { and, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
@@ -220,7 +221,7 @@ export class RightToStudyService implements RegistrationBlockerProvider {
   /** Registration blockers (composed with financial registration's). */
   async blockersFor(tenantId: string, enrolmentId: string, _academicYear: string, periodTypeCode: 'annual' | 'initial' = 'annual'): Promise<RegistrationBlocker[]> {
     const [enrolment] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.id, enrolmentId as Uuid), isNull(enrolments.recordedUntil))).limit(1));
+      .where(and(eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1));
     if (!enrolment) return [];
     const { scope } = await this.#settings(tenantId);
     if (scope === 'none') return [];
@@ -275,7 +276,7 @@ export class RightToStudyService implements RegistrationBlockerProvider {
 
   async #currentEnrolment(tenantId: string, personId: string): Promise<string | null> {
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: enrolments.id }).from(enrolments).where(and(
-      eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), isNull(enrolments.recordedUntil),
+      eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), enrolmentCurrent(),
       inArray(enrolments.statusCode, ['enrolled', 'intermitting', 'suspended', 'pre-registration']),
     )).orderBy(desc(enrolments.startDate)).limit(1));
     return row?.id ?? null;

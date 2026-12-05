@@ -19,6 +19,12 @@ beforeAll(async () => {
   ctx = await startTestApp();
   dpo = await ctx.makeJwt({ sub: 'dpo-284', roles: ['dpo'] });
   registry = await ctx.makeJwt({ roles: ['registry-administrator'] });
+  // The institution's periods (BL-464, BL-478): six years after study for the
+  // student record and the fee records every enrolment generates.
+  await ctx.db.execute(sql`
+    INSERT INTO retention_schedule (tenant_id, entity_type, retention_period_months, trigger_event_code)
+    VALUES (${ctx.tenantId}::uuid, 'student-record', '72', 'end-of-study'),
+           (${ctx.tenantId}::uuid, 'finance-record', '72', 'end-of-study')`);
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -39,7 +45,7 @@ async function endedStudent(name: string): Promise<{ personId: string; enrolment
   const enrolmentId = enrolment.json<{ enrolmentId: string }>().enrolmentId;
   const ended = new Date();
   ended.setFullYear(ended.getFullYear() - 7);
-  await ctx.db.execute(sql`
+  await ctx.fixture(sql`
     UPDATE enrolment SET status_code = 'withdrawn', actual_end_date = ${ended.toISOString().slice(0, 10)}
     WHERE id = ${enrolmentId}::uuid AND tenant_id = ${ctx.tenantId}::uuid`);
   return { personId, enrolmentId };
@@ -48,7 +54,7 @@ async function endedStudent(name: string): Promise<{ personId: string; enrolment
 async function assignment(entityId: string, disposalDate: string | null): Promise<string> {
   const [schedule] = await ctx.db.execute(sql`
     INSERT INTO retention_schedule (tenant_id, entity_type, retention_period_months, trigger_event_code)
-    VALUES (${ctx.tenantId}::uuid, 'person', '72', 'end-of-study') RETURNING id`) as unknown as Array<{ id: string }>;
+    VALUES (${ctx.tenantId}::uuid, 'student-record', '72', 'end-of-study') RETURNING id`) as unknown as Array<{ id: string }>;
   const [row] = await ctx.db.execute(sql`
     INSERT INTO retention_assignment (tenant_id, retention_schedule_id, entity_type, entity_id, scheduled_disposal_date)
     VALUES (${ctx.tenantId}::uuid, ${schedule!.id}::uuid, 'person', ${entityId}::uuid, ${disposalDate}::date) RETURNING id`) as unknown as Array<{ id: string }>;
@@ -125,9 +131,10 @@ describe('retention sweep safeguards (BL-284)', () => {
 
   it('a closed rights request or a lifted hold no longer protects the record', async () => {
     const closed = await endedStudent('ClosedRequest');
+    // Closed seven years ago, so its own class (6 years after closure, BL-478) is due too.
     const [bc] = await ctx.db.execute(sql`
       INSERT INTO business_case (id, valid_from, tenant_id, subject_type, subject_id, process_id, status_code, owner_id, actor_id)
-      VALUES (gen_random_uuid(), now(), ${ctx.tenantId}::uuid, 'person', ${closed.personId}::uuid, 'BP-08-003', 'closed', 'dpo-284', 'dpo-284')
+      VALUES (gen_random_uuid(), now() - interval '7 years', ${ctx.tenantId}::uuid, 'person', ${closed.personId}::uuid, 'BP-08-003', 'closed', 'dpo-284', 'dpo-284')
       RETURNING id`) as unknown as Array<{ id: string }>;
     await ctx.db.execute(sql`
       INSERT INTO individual_rights_request (tenant_id, business_case_id, person_id, request_type_code, statutory_deadline_date)

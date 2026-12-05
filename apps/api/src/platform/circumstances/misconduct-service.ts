@@ -11,6 +11,7 @@ import {
   persons,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { EVENT_TYPES, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import type { CircumstancesMisconductOutcomeRecordedV1Payload } from '@revelation-srs/domain';
@@ -274,7 +275,7 @@ export class MisconductService {
         eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.personId, personId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (rows.length === 0) throw new NotFoundError('Enrolment', enrolmentId);

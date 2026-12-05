@@ -10,6 +10,7 @@ import {
   persons,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { NotFoundError } from '@revelation-srs/domain';
 
@@ -42,7 +43,7 @@ export async function requestTimetableDemand(delivery: DeliveryService, db: Db, 
     }).from(moduleOfferings)
       .innerJoin(modules, and(eq(modules.id, moduleOfferings.moduleId), isNull(modules.recordedUntil)))
       .innerJoin(academicPeriods, eq(academicPeriods.id, moduleOfferings.academicPeriodId))
-      .innerJoin(enrolments, and(eq(enrolments.id, current.enrolmentId), isNull(enrolments.recordedUntil)))
+      .innerJoin(enrolments, and(eq(enrolments.id, current.enrolmentId), enrolmentCurrent()))
       .innerJoin(persons, eq(persons.id, enrolments.personId))
       .where(and(eq(moduleOfferings.tenantId, t), eq(moduleOfferings.id, current.moduleOfferingId))).limit(1);
     return ctx ? { current, first: versions.length === 1, ...ctx } : null;
@@ -81,7 +82,7 @@ export async function runTimetableDemandSnapshot(delivery: DeliveryService, db: 
     const regs = await tx.select({ offeringId: moduleRegistrations.moduleOfferingId, recordedAt: moduleRegistrations.recordedAt, studentNumber: persons.studentNumber, enrolmentStatus: enrolments.statusCode })
       .from(moduleRegistrations)
       .innerJoin(moduleOfferings, eq(moduleOfferings.id, moduleRegistrations.moduleOfferingId))
-      .innerJoin(enrolments, and(eq(enrolments.id, moduleRegistrations.enrolmentId), isNull(enrolments.recordedUntil)))
+      .innerJoin(enrolments, and(eq(enrolments.id, moduleRegistrations.enrolmentId), enrolmentCurrent()))
       .innerJoin(persons, eq(persons.id, enrolments.personId))
       .where(and(eq(moduleRegistrations.tenantId, t), eq(moduleOfferings.academicPeriodId, period.id), eq(moduleRegistrations.statusCode, 'registered'), isNull(moduleRegistrations.recordedUntil)));
     return { period, rows: offerings.map((o) => ({ ...o, regs: regs.filter((r) => r.offeringId === o.id && r.enrolmentStatus !== 'pre-registration') })) };

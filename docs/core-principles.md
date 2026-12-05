@@ -251,7 +251,7 @@ Flags are tenant-scoped by default and administered through authorised admin scr
 
 Feature flag changes are audited, versioned, and time-aware. The system must be able to reconstruct which flags were active when a workflow decision, data change, communication, or integration trigger occurred. Long-running workflow instances record the flag configuration they were started under, or explicitly record when a flag change is adopted mid-process.
 
-Flags must not bypass mandatory legal, privacy, audit, security, or bitemporal integrity controls. A disabled feature may suppress optional workflow steps or integrations; it must not create inconsistent core data or hide statutory obligations.
+Flags must not bypass mandatory legal, privacy, audit, security, or bitemporal integrity controls. A disabled feature may suppress optional workflow steps or integrations; it must not create inconsistent core data or hide statutory obligations. How far a process may vary is set by its class in the process register ([ADR-043](decisions/ADR-043-process-variation-classes-and-pinned-process-versions.md)); separation-of-duties floors and statutory clocks are never flags.
 
 Migration flags are temporary by design. They must have an owner, expiry or review date, retirement condition, and removal plan. Compatibility paths may exist to protect live transitions, but the clean target architecture must not retain duplicate legacy and workflow-native implementations indefinitely.
 

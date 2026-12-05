@@ -567,6 +567,14 @@ export interface StatusCaseOptions {
   sponsored: boolean;
 }
 
+/** A change to your enrolment that is recorded but has not yet taken effect (ADR-037). */
+export interface MyPendingChange {
+  effectiveFrom: string;
+  statusCode: string;
+  changes: Record<string, { from: unknown; to: unknown }>;
+}
+export const listMyPendingChanges = (enrolmentId: string) => api.get<MyPendingChange[]>(`/api/v1/enrolments/${enrolmentId}/pending-changes`);
+
 export function getStatusCaseOptions(enrolmentId: string): Promise<StatusCaseOptions> {
   return api.get(`/api/v1/enrolments/${enrolmentId}/status-case-options`);
 }

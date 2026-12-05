@@ -15,6 +15,7 @@ import {
   tenants,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, NotFoundError } from '@revelation-srs/domain';
 import { and, desc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
@@ -283,7 +284,7 @@ export class ResearchStaffService {
     if (enrolmentIds.length === 0) return new Map();
     const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ enrolmentId: enrolments.id, personId: enrolments.personId, programmeTitle: programmes.title })
       .from(enrolments).leftJoin(programmes, and(eq(programmes.id, enrolments.programmeId), isNull(programmes.recordedUntil)))
-      .where(and(eq(enrolments.tenantId, tenantId as Uuid), inArray(enrolments.id, [...new Set(enrolmentIds)] as Uuid[]), isNull(enrolments.recordedUntil))));
+      .where(and(eq(enrolments.tenantId, tenantId as Uuid), inArray(enrolments.id, [...new Set(enrolmentIds)] as Uuid[]), enrolmentCurrent())));
     const names = await this.#names(tenantId, rows.map((r) => r.personId));
     return new Map(rows.map((r) => [r.enrolmentId, { name: names.get(r.personId) ?? null, programme: r.programmeTitle ?? null }]));
   }

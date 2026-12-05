@@ -25,6 +25,7 @@ import type { ValueSetService } from '../value-sets/service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
 
+import { RECORD_CLASSES } from './record-classes.js';
 import { outboundFlowCodes } from './restriction-guard.js';
 import type { RestrictionNotices } from './recipients.js';
 
@@ -703,7 +704,23 @@ export class RightsRequestService {
   // ── Retention/disposal (new, prospective; the existing anonymisation
   //    sweep in retention-service.ts is unchanged) ──────────────────────────
 
-  async createSchedule(tenantId: string, entityType: string, retentionPeriodMonths: string, triggerEventCode: string, description?: string): Promise<string> {
+  /**
+   * A schedule for one record class (BL-478): the class decides the trigger,
+   * and the period is whole months or 'permanent'.
+   */
+  async createSchedule(tenantId: string, entityType: string, retentionPeriodMonths: string, triggerEventCode: string | undefined, description?: string): Promise<string> {
+    const cls = RECORD_CLASSES.find((c) => c.code === entityType);
+    if (!cls) {
+      throw new ValidationError(`Unknown record class '${entityType}'`, [{ field: 'entityType', message: `one of ${RECORD_CLASSES.map((c) => c.code).join(', ')}` }]);
+    }
+    if (triggerEventCode !== undefined && triggerEventCode !== cls.trigger) {
+      throw new ValidationError(`A ${cls.code} schedule counts from ${cls.trigger}`, [{ field: 'triggerEventCode', message: `must be ${cls.trigger}` }]);
+    }
+    if (!/^(\d+|permanent)$/.test(retentionPeriodMonths.trim())) {
+      throw new ValidationError('The period is a whole number of months or permanent', [{ field: 'retentionPeriodMonths', message: 'whole months or permanent' }]);
+    }
+    retentionPeriodMonths = retentionPeriodMonths.trim();
+    triggerEventCode = cls.trigger;
     const id = randomUUID();
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(retentionSchedules).values({
@@ -734,9 +751,25 @@ export class RightsRequestService {
     return id;
   }
 
+  #holdListeners: Array<(tenantId: string, entityId: string, changeKey: string) => Promise<void>> = [];
+
+  /** Told when a hold is placed or lifted, with the held entity (BL-186: a leaver's account follows appeal, complaint and ombudsman holds). */
+  onHoldChanged(listener: (tenantId: string, entityId: string, changeKey: string) => Promise<void>): void {
+    this.#holdListeners.push(listener);
+  }
+
   async placeHold(tenantId: string, retentionAssignmentId: string, holdReasonCode: string, appliedBy: string): Promise<string> {
+    if (this.#valueSets) {
+      const set = await this.#valueSets.getValueSet('record-hold-reason-code', tenantId, { include: 'active' });
+      if (!set?.members.some((m) => m.code === holdReasonCode)) {
+        throw new ValidationError(`Unknown hold reason '${holdReasonCode}'`, [{ field: 'holdReasonCode', message: 'not in record-hold-reason-code' }]);
+      }
+    }
     const id = randomUUID();
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const entityId = await withTenantContext(this.db, tenantId, async (tx) => {
+      const [assignment] = await tx.select({ entityId: retentionAssignments.entityId }).from(retentionAssignments)
+        .where(and(eq(retentionAssignments.id, retentionAssignmentId as Uuid), eq(retentionAssignments.tenantId, tenantId as Uuid)));
+      if (!assignment) throw new NotFoundError('Retention assignment', retentionAssignmentId);
       await tx.insert(recordHolds).values({
         id,
         tenantId:              tenantId as Uuid,
@@ -746,8 +779,28 @@ export class RightsRequestService {
         appliedAt:             clockNow(),
         liftedAt:              null,
       });
+      return assignment.entityId;
     });
+    for (const l of this.#holdListeners) await l(tenantId, entityId, `hold-placed:${id}`);
     return id;
+  }
+
+  /** Lifts a hold once its reason has ended (BL-186); a lifted hold stays as history. */
+  async liftHold(tenantId: string, holdId: string, liftedBy: string): Promise<{ holdId: string; entityId: string }> {
+    const entityId = await withTenantContext(this.db, tenantId, async (tx) => {
+      const [row] = await tx.select({ liftedAt: recordHolds.liftedAt, entityId: retentionAssignments.entityId })
+        .from(recordHolds)
+        .innerJoin(retentionAssignments, eq(retentionAssignments.id, recordHolds.retentionAssignmentId))
+        .where(and(eq(recordHolds.id, holdId as Uuid), eq(recordHolds.tenantId, tenantId as Uuid)));
+      if (!row) throw new NotFoundError('Record hold', holdId);
+      const updated = await tx.update(recordHolds).set({ liftedAt: clockNow(), liftedBy })
+        .where(and(eq(recordHolds.id, holdId as Uuid), eq(recordHolds.tenantId, tenantId as Uuid), isNull(recordHolds.liftedAt)))
+        .returning({ id: recordHolds.id });
+      if (updated.length === 0) throw new ConflictError('This hold is already lifted');
+      return row.entityId;
+    });
+    for (const l of this.#holdListeners) await l(tenantId, entityId, `hold-lifted:${holdId}`);
+    return { holdId, entityId };
   }
 
   async recordDisposition(tenantId: string, retentionAssignmentId: string, dispositionTypeCode: string, executedBy: string, evidenceRef?: string): Promise<string> {

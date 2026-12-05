@@ -22,6 +22,19 @@ export interface TestApp {
   secondTenantId: string;
   teardown:    () => Promise<void>;
   makeJwt:     (opts?: { sub?: string; roles?: string[]; tenantId?: string; srsPersonId?: string; azp?: string; name?: string | null }) => Promise<string>;
+  /**
+   * The same token for a different person (sub + ':decider'): whoever starts
+   * a review cannot decide it (BL-654, ADR-043 floor F1), so a test that
+   * requests and decides with one role decides as someone else.
+   */
+  asDecider:   (jwt: string) => string;
+  /**
+   * Run a fixture statement as the superuser with triggers off
+   * (session_replication_role = replica, superuser-only). For setting up a
+   * state directly, e.g. backdating an enrolment, which the bitemporal
+   * no-update trigger (ADR-037) otherwise refuses. Never for asserting.
+   */
+  fixture:     (statement: ReturnType<typeof sql>) => Promise<unknown>;
 }
 
 const MIGRATIONS_DIR = new URL('../../../../packages/db/migrations/', import.meta.url);
@@ -149,5 +162,17 @@ export async function startTestApp(opts: StartTestAppOptions = {}): Promise<Test
     await container.stop();
   };
 
-  return { app, container, db, tenantId, secondTenantId, teardown, makeJwt };
+  const asDecider = (jwt: string): string => {
+    const [header, payload] = jwt.split('.') as [string, string];
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
+    const signingInput = `${header}.${Buffer.from(JSON.stringify({ ...claims, sub: `${String(claims['sub'])}:decider` })).toString('base64url')}`;
+    return `${signingInput}.${createHmac('sha256', JWT_SECRET).update(signingInput).digest('base64url')}`;
+  };
+
+  const fixture = (statement: ReturnType<typeof sql>): Promise<unknown> => db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+    return tx.execute(statement);
+  });
+
+  return { app, container, db, tenantId, secondTenantId, teardown, makeJwt, asDecider, fixture };
 }

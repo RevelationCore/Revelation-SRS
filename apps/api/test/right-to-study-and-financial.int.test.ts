@@ -39,7 +39,7 @@ async function preRegistered(name: string, entryYear: string): Promise<{ personI
   const personId = (await call('POST', '/students', registryJwt, { legalFirstName: name, legalFamilyName: 'Check' })).json<{ personId: string }>().personId;
   const enrolmentId = (await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: entryYear, startDate: `${entryYear.slice(0, 4)}-09-20`, feeStatusCode: 'home' }))
     .json<{ enrolmentId: string }>().enrolmentId;
-  await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'pre-registration' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+  await ctx.fixture(sql`UPDATE enrolment SET status_code = 'pre-registration' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
   return { personId, enrolmentId, jwt: await ctx.makeJwt({ sub: `rts-student-${name}`, roles: ['student'], srsPersonId: personId }) };
 }
 
@@ -88,7 +88,7 @@ describe('right to study (D-17)', () => {
 
     // The permission lapses: a warning, a UKVI alert, and a blocked re-registration; the enrolment is untouched.
     await ctx.db.execute(sql`UPDATE right_to_study_check SET permission_expires_on = '2026-01-01' WHERE person_id = ${s.personId} AND recorded_until IS NULL`);
-    await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
     const scan = await ctx.app.rightToStudyService.scanExpiry(ctx.tenantId);
     expect(scan.alerts).toBeGreaterThanOrEqual(1);
     expect((await ctx.app.rightToStudyService.scanExpiry(ctx.tenantId)).alerts).toBe(0); // idempotent
@@ -141,7 +141,7 @@ describe('right-to-study scope (institution-confirmations pre-review F-5, BL-182
 describe('financial registration (D-18)', () => {
   it('is a separate state per year: set by finance or SLC, sent to Finance, and never blocks by default', async () => {
     const s = await preRegistered('Fay', '2043-44');
-    await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
     const [liability] = (await call('GET', `/enrolments/${s.enrolmentId}/financial-registration`, financeJwt)).json<Liability[]>();
     expect(liability).toMatchObject({ academicYear: '2043-44', financialStatusCode: 'pending', financiallyRegistered: false, feeStatusCode: 'home' });
 

@@ -12,6 +12,8 @@ import {
   type Db,
   type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrentSql,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -190,7 +192,7 @@ export class UkviService {
   async #personOfEnrolment(tenantId: string, enrolmentId: string | null): Promise<string | null> {
     if (!enrolmentId) return null;
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`), isNull(enrolments.recordedUntil))).limit(1));
+      .where(and(eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`), enrolmentCurrent())).limit(1));
     return row?.personId ?? null;
   }
 
@@ -657,7 +659,7 @@ export class UkviService {
          AND pr.tenant_id = ${tenantId}
          AND pr.recorded_until IS NULL
         WHERE e.tenant_id = ${tenantId}
-          AND e.recorded_until IS NULL
+          AND ${enrolmentCurrentSql('e')}
           AND e.status_code IN ('enrolled', 'intermitting', 'suspended')
           AND (assigned_cas.enrolment_id IS NOT NULL OR profile_sponsored.enrolment_id IS NOT NULL)
         ORDER BY e.id

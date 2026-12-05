@@ -79,9 +79,12 @@ const LiftRestrictionBody = Type.Object({
 });
 
 const CreateScheduleBody = Type.Object({
+  /** The record class (value set retention-record-class; BL-478). */
   entityType:             Type.String(),
+  /** Whole months, or 'permanent'. */
   retentionPeriodMonths:  Type.String(),
-  triggerEventCode:       Type.String(),
+  /** Optional: the class decides it; if given it must match. */
+  triggerEventCode:       Type.Optional(Type.String()),
   description:            Type.Optional(Type.String()),
 });
 
@@ -606,7 +609,7 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
       preHandler: [requirePermission('retention:enforce')],
     },
     async (request, reply) => {
-      const body = request.body as { entityType: string; retentionPeriodMonths: string; triggerEventCode: string; description?: string };
+      const body = request.body as { entityType: string; retentionPeriodMonths: string; triggerEventCode?: string; description?: string };
       const retentionScheduleId = await fastify.rightsRequestService.createSchedule(request.tenantId, body.entityType, body.retentionPeriodMonths, body.triggerEventCode, body.description);
       await reply.code(201).send({ retentionScheduleId });
     },
@@ -644,7 +647,36 @@ export function rightsRequestsRoutes(fastify: FastifyInstance): void {
       const { assignmentId } = request.params as { assignmentId: string };
       const { holdReasonCode } = request.body as { holdReasonCode: string };
       const holdId = await fastify.rightsRequestService.placeHold(request.tenantId, assignmentId, holdReasonCode, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'record_hold', entityId: holdId, actionType: 'create', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        reasonCode: holdReasonCode, source: { entityType: 'retention_assignment', entityId: assignmentId },
+      });
       await reply.code(201).send({ holdId });
+    },
+  );
+
+  // BL-186: a hold ends when its reason does (an appeal, complaint or
+  // ombudsman case closing, an ICO complaint resolved). Lifting one lets the
+  // disposal sweep and a leaver's account move on; the hold stays as history.
+  fastify.post(
+    '/retention-holds/:holdId/lift',
+    {
+      schema: {
+        params: Type.Object({ holdId: Type.String({ format: 'uuid' }) }),
+        response: { 200: Type.Object({ holdId: Type.String() }), 404: ErrorSchema, 409: ErrorSchema },
+      },
+      preHandler: [requirePermission('retention:enforce')],
+    },
+    async (request, reply) => {
+      const { holdId } = request.params as { holdId: string };
+      await fastify.rightsRequestService.liftHold(request.tenantId, holdId, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'record_hold', entityId: holdId, actionType: 'update', actorType: 'user',
+        actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        fieldName: 'lifted_at', reasonCode: 'hold-lifted',
+      });
+      await reply.send({ holdId });
     },
   );
 

@@ -7,6 +7,7 @@ import {
   persons,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -169,7 +170,7 @@ export class EngagementOutcomeService {
         eq(enrolments.tenantId, tenantId as Uuid),
         eq(enrolments.id, enrolmentId as Uuid),
         eq(enrolments.personId, personId as Uuid),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);

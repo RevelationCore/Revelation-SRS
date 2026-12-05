@@ -238,6 +238,12 @@ describe('retention enforcement (NFR-PRIV-003)', () => {
 
   beforeAll(async () => {
     adminToken = await ctx.makeJwt({ roles: ['dpo', 'registry-administrator'] });
+    // The institution's periods (BL-464, BL-478): six years after study for the
+  // student record and the fee records every enrolment generates.
+    await ctx.db.execute(sql`
+      INSERT INTO retention_schedule (tenant_id, entity_type, retention_period_months, trigger_event_code)
+      VALUES (${ctx.tenantId}::uuid, 'student-record', '72', 'end-of-study'),
+             (${ctx.tenantId}::uuid, 'finance-record', '72', 'end-of-study')`);
   });
 
   test('dry-run sweep returns result with dryRun=true and no changes', async () => {
@@ -269,7 +275,7 @@ describe('retention enforcement (NFR-PRIV-003)', () => {
     sevenYearsAgo.setFullYear(sevenYearsAgo.getFullYear() - 7);
     const cutoffStr = sevenYearsAgo.toISOString().slice(0, 10);
 
-    await ctx.db.execute(sql`
+    await ctx.fixture(sql`
       UPDATE enrolment
          SET status_code    = 'withdrawn',
              actual_end_date = ${cutoffStr}
@@ -301,7 +307,7 @@ describe('retention enforcement (NFR-PRIV-003)', () => {
     sevenYearsAgo.setFullYear(sevenYearsAgo.getFullYear() - 7);
     const cutoffStr = sevenYearsAgo.toISOString().slice(0, 10);
 
-    await ctx.db.execute(sql`
+    await ctx.fixture(sql`
       UPDATE enrolment
          SET status_code    = 'withdrawn',
              actual_end_date = ${cutoffStr}

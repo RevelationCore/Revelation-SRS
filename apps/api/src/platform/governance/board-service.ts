@@ -26,6 +26,8 @@ import {
   reasonableAdjustments,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
+  pointInTimeWhere,
 } from '@revelation-srs/db';
 import { ConflictError, EVENT_TYPES, ForbiddenError, NotFoundError, RuleNotConfiguredError, ValidationError } from '@revelation-srs/domain';
 import type {
@@ -831,7 +833,8 @@ export class BoardService {
           eq(enrolments.statusCode, 'enrolled'),
           inArray(moduleRegistrations.statusCode, ['registered', 'completed']),
           this.#currentAt(moduleRegistrations.recordedAt, moduleRegistrations.recordedUntil, asOf),
-          this.#currentAt(enrolments.recordedAt, enrolments.recordedUntil, asOf),
+          // Enrolment has one current version per valid period (ADR-037): the one valid at the snapshot time, as known then.
+          asOf ? pointInTimeWhere(enrolments, { validAt: asOf, recordedAt: asOf }) : enrolmentCurrent(),
           this.#currentAt(personIdentities.recordedAt, personIdentities.recordedUntil, asOf),
         )),
     );
@@ -885,7 +888,7 @@ export class BoardService {
       .from(enrolments).where(and(
         eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
         inArray(enrolments.id, [...new Set(enrolmentIds)] as Array<`${string}-${string}-${string}-${string}-${string}`>),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )));
     for (const row of rows) {
       try {

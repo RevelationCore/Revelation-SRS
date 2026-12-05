@@ -137,7 +137,7 @@ describe('Individual rights, retention & disposal (BPR-D18)', () => {
       method: 'POST',
       url: '/api/v1/retention-schedules',
       headers: { authorization: `Bearer ${dpoJwt}` },
-      payload: { entityType: 'person', retentionPeriodMonths: '72', triggerEventCode: 'end-of-study' },
+      payload: { entityType: 'student-record', retentionPeriodMonths: '72', triggerEventCode: 'end-of-study' },
     });
     expect(schedule.statusCode).toBe(201);
     const { retentionScheduleId } = schedule.json<{ retentionScheduleId: string }>();
