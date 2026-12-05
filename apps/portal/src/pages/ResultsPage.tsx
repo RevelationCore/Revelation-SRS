@@ -36,19 +36,15 @@ export function ResultsPage() {
     currentEnrolment ? fetchRegs : null,
   );
 
-  const [results,  setResults]  = useState<ResultWithModule[]>([]);
-  const [xLoading, setXLoading] = useState(false);
-  const [xError,   setXError]   = useState<string | null>(null);
+  // Results record the registrations they were loaded for, so the render in
+  // which registrations arrive is already loading (no "no results" flash).
+  const [loaded, setLoaded] = useState<{ for: typeof registrations; results: ResultWithModule[]; error: string | null }>(
+    { for: null, results: [], error: null },
+  );
 
   useEffect(() => {
     let cancelled = false;
-    setResults([]);
-    setXError(null);
-    if (!registrations || registrations.length === 0) {
-      setXLoading(false);
-      return;
-    }
-    setXLoading(true);
+    if (!registrations || registrations.length === 0) return;
     Promise.all(
       registrations.map(async r => {
         try {
@@ -63,13 +59,18 @@ export function ResultsPage() {
         }
       }),
     ).then(all => {
-      if (!cancelled) setResults(all.filter((r): r is ResultWithModule => r !== null));
+      if (!cancelled) setLoaded({ for: registrations, results: all.filter((r): r is ResultWithModule => r !== null), error: null });
     }).catch((e: unknown) => {
-      if (!cancelled) setXError(e instanceof ApiError ? (e.detail ?? e.message) : 'Failed to load results. Please try again.');
-    }).finally(() => { if (!cancelled) setXLoading(false); });
+      if (!cancelled) setLoaded({ for: registrations, results: [], error: e instanceof ApiError ? (e.detail ?? e.message) : 'Failed to load results. Please try again.' });
+    });
     return () => { cancelled = true; };
   }, [registrations]);
 
+  const hasRegistrations = !!registrations && registrations.length > 0;
+  const current = hasRegistrations && loaded.for === registrations ? loaded : null;
+  const xLoading = hasRegistrations && current === null;
+  const xError = current?.error ?? null;
+  const results = current?.results ?? [];
   const loading = eLoading || rLoading || xLoading;
   const error   = eError ?? rError ?? xError;
 
