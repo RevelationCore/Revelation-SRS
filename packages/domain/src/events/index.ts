@@ -1,3 +1,7 @@
+export * from './audience.js';
+export * from './privacy/restriction-changed.v1.js';
+export * from './privacy/person-anonymised.v1.js';
+export * from './case/deadline-missed.v1.js';
 export * from './student/created.v1.js';
 export * from './student/identity-updated.v1.js';
 export * from './student/enrolled.v1.js';
@@ -27,6 +31,8 @@ export * from './adjustment/distribution-requested.v1.js';
 export * from './adjustment/distribution-withdrawal-requested.v1.js';
 export * from './adjustment/distributed.v1.js';
 export * from './adjustment/expired.v1.js';
+export * from './person/merged.v1.js';
+export * from './person/unmerged.v1.js';
 export * from './delivery/requested.v1.js';
 export * from './circumstances/exceptional-circumstances-flagged.v1.js';
 export * from './circumstances/exceptional-circumstances-updated.v1.js';
@@ -93,6 +99,10 @@ export const EVENT_TYPES = {
   ADJUSTMENT_APPROVED:                      'srs.adjustment.approved',
   ADJUSTMENT_DISTRIBUTED:                   'srs.adjustment.distributed',
   ADJUSTMENT_EXPIRED:                       'srs.adjustment.expired',
+  // ADR-031 item 7: an identity merge moved ownership to the survivor.
+  PERSON_MERGED:                            'srs.person.merged',
+  // ADR-031 item 10: a merge was reversed.
+  PERSON_UNMERGED:                          'srs.person.unmerged',
   ADJUSTMENT_DISTRIBUTION_REQUESTED:        'srs.adjustment.distribution-requested',
   ADJUSTMENT_DISTRIBUTION_WITHDRAWAL_REQUESTED: 'srs.adjustment.distribution-withdrawal-requested',
   DELIVERY_REQUESTED:                       'srs.delivery.requested',
@@ -138,4 +148,10 @@ export const EVENT_TYPES = {
   WORKFLOW_TASK_ESCALATED:                   'srs.workflow.task-escalated',
   WORKFLOW_DECISION_RECORDED:                'srs.workflow.decision-recorded',
   WORKFLOW_COMPLETED:                        'srs.workflow.completed',
+  // ADR-040 decision 1.6 (BL-597).
+  PRIVACY_RESTRICTION_CHANGED:               'srs.privacy.restriction-changed',
+  PRIVACY_PERSON_ANONYMISED:                 'srs.privacy.person-anonymised',
+  // ADR-039 / ADR-041: a case deadline passed while open.
+  CASE_DEADLINE_MISSED:                      'srs.case.deadline-missed',
 } as const;
+export * from './catalogue.generated.js';

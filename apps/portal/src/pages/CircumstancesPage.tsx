@@ -8,6 +8,7 @@ import {
   getExceptionalCircumstances,
   submitExceptionalCircumstances,
 } from '../api/me.js';
+import { ApiError } from '../api/client.js';
 import {
   Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge, Card, CardBody, LabelledField, Select, Textarea, CodeBadge,
 } from '@revelation-srs/ui';
@@ -70,7 +71,7 @@ export function CircumstancesPage() {
       setSuccessMsg(t('portal.circumstances.submitSuccess'));
       setRefreshKey(k => k + 1);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Submission failed');
+      setSubmitError(err instanceof ApiError ? (err.detail ?? err.message) : 'Your submission could not be sent. Try again.');
     } finally {
       setSubmitting(false);
     }

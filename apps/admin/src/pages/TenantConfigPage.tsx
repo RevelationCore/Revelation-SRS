@@ -1,21 +1,15 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import {
-  type Tenant,
-  type TenantConfiguration,
-  createTenant,
-  getTenantConfiguration,
-  listTenants,
-  updateTenantConfiguration,
-} from '../api/tenant.js';
+import { type Tenant, createTenant, listTenants } from '../api/tenant.js';
 import { ApiError } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.js';
-import { userHasAnyPermission } from '../auth/RequirePermission.js';
 import { Badge } from '../components/Badge.js';
 import { Spinner } from '../components/Spinner.js';
 import {
-  PageHeader, Card, CardHeader, CardBody, Button, Input, LabelledField,
+  PageHeader, Card, CardHeader, CardBody, Button, Input,
   Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell,
 } from '@revelation-srs/ui';
+
+import { InstitutionSettings } from './InstitutionSettings.js';
 
 export function TenantConfigPage() {
   const { roles }         = useAuth();
@@ -23,94 +17,12 @@ export function TenantConfigPage() {
 
   return (
     <div>
-      <PageHeader title="Tenant configuration" />
+      <PageHeader title="Institution settings" description="Every setting that tailors the system to your institution, what it is for, and the value in force." />
       <div className="space-y-8">
-        <TenantConfigForm />
+        <InstitutionSettings />
         {isSysAdmin && <TenantsPanel />}
       </div>
     </div>
-  );
-}
-
-// ── Current-tenant configuration ──────────────────────────────────────────────
-
-function TenantConfigForm() {
-  const { roles }              = useAuth();
-  const canWrite               = userHasAnyPermission(roles, ['config:write']);
-  const [config,   setConfig]  = useState<TenantConfiguration | null>(null);
-  const [loading,  setLoading] = useState(true);
-  const [saving,   setSaving]  = useState(false);
-  const [error,    setError]   = useState('');
-  const [success,  setSuccess] = useState('');
-
-  useEffect(() => {
-    getTenantConfiguration()
-      .then(setConfig)
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Failed to load config'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!config || !canWrite) return;
-    const fd = new FormData(e.currentTarget);
-    const patch: Partial<TenantConfiguration> = {
-      institutionName:        String(fd.get('institutionName')        ?? '').trim() || undefined,
-      defaultLocale:          String(fd.get('defaultLocale')          ?? '').trim() || undefined,
-      defaultTimezone:        String(fd.get('defaultTimezone')        ?? '').trim() || undefined,
-      defaultCurrencyCode:    String(fd.get('defaultCurrencyCode')    ?? '').trim() || undefined,
-      ukprn:                  String(fd.get('ukprn')                  ?? '').trim() || undefined,
-      hesaSubscriberId:       String(fd.get('hesaSubscriberId')       ?? '').trim() || undefined,
-      ucasProviderCode:       String(fd.get('ucasProviderCode')       ?? '').trim() || undefined,
-    };
-    const yearMonth = Number(fd.get('academicYearStartMonth'));
-    if (!isNaN(yearMonth) && yearMonth > 0) patch.academicYearStartMonth = yearMonth;
-
-    setSaving(true); setError(''); setSuccess('');
-    try {
-      await updateTenantConfiguration(patch);
-      setSuccess('Configuration saved.');
-      const updated = await getTenantConfiguration();
-      setConfig(updated);
-    } catch (err) {
-      setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Save failed');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (loading) return <div className="flex justify-center py-8"><Spinner /></div>;
-
-  return (
-    <Card>
-      <CardHeader title="Institution settings" />
-      <CardBody>
-      {!canWrite && (
-        <p className="mb-4 text-xs text-warning-700 bg-warning-50 border border-warning-200 rounded px-3 py-2">
-          You have read-only access to this configuration.
-        </p>
-      )}
-      <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-2 gap-4">
-        <Field name="institutionName"        label="Institution name"               defaultValue={config?.institutionName ?? ''}           disabled={!canWrite} />
-        <Field name="defaultLocale"          label="Default locale"                 defaultValue={config?.defaultLocale ?? ''}             disabled={!canWrite} />
-        <Field name="defaultTimezone"        label="Default timezone"               defaultValue={config?.defaultTimezone ?? ''}           disabled={!canWrite} />
-        <Field name="defaultCurrencyCode"    label="Default currency code"          defaultValue={config?.defaultCurrencyCode ?? ''}       disabled={!canWrite} />
-        <Field name="academicYearStartMonth" label="Academic year start month (1–12)" defaultValue={String(config?.academicYearStartMonth ?? '')} type="number" disabled={!canWrite} />
-        <Field name="ukprn"                  label="UKPRN"                          defaultValue={config?.ukprn ?? ''}                    disabled={!canWrite} />
-        <Field name="hesaSubscriberId"       label="HESA subscriber ID"             defaultValue={config?.hesaSubscriberId ?? ''}          disabled={!canWrite} />
-        <Field name="ucasProviderCode"       label="UCAS provider code"             defaultValue={config?.ucasProviderCode ?? ''}          disabled={!canWrite} />
-
-        {error   && <p className="col-span-2 text-sm text-danger-600">{error}</p>}
-        {success && <p className="col-span-2 text-sm text-success-600">{success}</p>}
-
-        {canWrite && (
-          <div className="col-span-2 flex justify-end pt-2">
-            <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save configuration'}</Button>
-          </div>
-        )}
-      </form>
-      </CardBody>
-    </Card>
   );
 }
 
@@ -210,25 +122,5 @@ function TenantsPanel() {
       )}
       </CardBody>
     </Card>
-  );
-}
-
-function Field({
-  name,
-  label,
-  defaultValue = '',
-  type = 'text',
-  disabled = false,
-}: {
-  name:          string;
-  label:         string;
-  defaultValue?: string;
-  type?:         string;
-  disabled?:     boolean;
-}) {
-  return (
-    <LabelledField label={label} htmlFor={`tenant-config-${name}`}>
-      <Input id={`tenant-config-${name}`} name={name} type={type} defaultValue={defaultValue} disabled={disabled} />
-    </LabelledField>
   );
 }

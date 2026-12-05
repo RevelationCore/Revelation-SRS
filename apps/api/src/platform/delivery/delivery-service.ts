@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import {
   deliveryFlowConfigs,
   deliveryItems,
@@ -6,6 +6,7 @@ import {
   personIdentities,
   tenants,
   type Db,
+  type TenantScopedDb,
   type DeliveryItem,
   withTenantContext,
 } from '@revelation-srs/db';
@@ -14,10 +15,14 @@ import type { DeliveryRequestedV1Payload } from '@revelation-srs/domain';
 
 import type { FulfilmentMode } from '../adjustments/target-config.js';
 import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { RestrictionGuard } from '../privacy/restriction-guard.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
 
 import { DELIVERY_FLOWS, findFlow, flowSubjectToken, type DeliveryFlow } from './flows.js';
+
+/** A delivery item that tells a recipient of a restriction (Art. 19; ADR-040 3.2). */
+export const RESTRICTION_NOTICE_SUBJECT = 'processing-restriction-notice';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -91,6 +96,8 @@ export class DeliveryService {
     private readonly eventBus: IntegrationBusPublisher,
     private readonly valueSets: ValueSetService,
     private readonly onError: (err: unknown, context: Record<string, unknown>) => void = () => undefined,
+    /** Holds items about a person whose processing is paused (BL-285). */
+    private readonly restrictions?: RestrictionGuard,
   ) {}
 
   /**
@@ -100,15 +107,39 @@ export class DeliveryService {
    * published now is published by the reconcile loop.
    */
   async request(tenantId: string, input: RequestDeliveryInput): Promise<DeliveryItemDto | null> {
+    const item = await withTenantContext(this.db, tenantId, (tx) => this.#insertItem(tx, tenantId, input));
+    if (item?.fulfilmentModeCode === 'connected') await this.dispatchTenant(tenantId);
+    return item ? toDto(item) : null;
+  }
+
+  /**
+   * As request, in the caller's transaction, so the item commits or rolls
+   * back with the change that needs it (ADR-031 item 8: a merge and its
+   * notices). Connected items are published by the next dispatch: call
+   * dispatchTenant after the commit, or leave it to the reconcile loop.
+   */
+  async requestIn(tx: TenantScopedDb, tenantId: string, input: RequestDeliveryInput): Promise<DeliveryItemDto | null> {
+    const item = await this.#insertItem(tx, tenantId, input);
+    return item ? toDto(item) : null;
+  }
+
+  async #insertItem(tx: TenantScopedDb, tenantId: string, input: RequestDeliveryInput) {
     const flow = findFlow(input.flowCode);
     if (!flow) throw new ValidationError(`Unknown delivery flow '${input.flowCode}'`);
-
-    const item = await withTenantContext(this.db, tenantId, async (tx) => {
+    const notice = input.subjectType === RESTRICTION_NOTICE_SUBJECT;
+    if (flow.producer === 'notice-only' && !notice) throw new ValidationError(`${flow.flowCode} carries only restriction notices here`);
+    {
       const mode = (await this.#configsIn(tx, tenantId)).get(flow.flowCode)?.fulfilmentModeCode as FulfilmentMode | undefined
         ?? flow.defaultMode;
       if (mode === 'not-used') return null;
 
       const now = clockNow();
+      // Recorded either way (storage is allowed); held while the person's
+      // processing is paused and this flow is not released (BL-285).
+      // A restriction notice is processing for the rights case itself, so it is never held (ADR-040 3.3).
+      const heldBy = input.personId && this.restrictions && !notice
+        ? await this.restrictions.blockingIn(tx, tenantId, input.personId, flow.flowCode)
+        : null;
       const inserted = await tx.insert(deliveryItems).values({
         tenantId: tenantId as Uuid,
         flowCode: flow.flowCode,
@@ -120,7 +151,8 @@ export class DeliveryService {
         payload: input.payload,
         summary: input.summary,
         fulfilmentModeCode: mode,
-        statusCode: 'pending',
+        statusCode: heldBy ? 'held' : 'pending',
+        heldByRestrictionId: (heldBy ?? null) as Uuid | null,
         requestPublishedAt: mode === 'connected' ? null : now,
         createdAt: now,
         updatedAt: now,
@@ -135,7 +167,7 @@ export class DeliveryService {
         return existing ?? null;
       }
 
-      if (flow.stateSync) {
+      if (flow.stateSync && !notice) {
         // The target needs the latest state, not every intermediate one.
         await tx.update(deliveryItems)
           .set({ statusCode: 'superseded', updatedAt: now })
@@ -144,14 +176,44 @@ export class DeliveryService {
             eq(deliveryItems.flowCode, flow.flowCode),
             eq(deliveryItems.subjectId, input.subjectId as Uuid),
             ne(deliveryItems.id, row.id),
-            inArray(deliveryItems.statusCode, ['pending', 'failed']),
+            inArray(deliveryItems.statusCode, ['pending', 'held', 'failed']),
           ));
       }
       return row;
-    });
+    }
+  }
 
-    if (item?.fulfilmentModeCode === 'connected') await this.dispatchTenant(tenantId);
-    return item ? toDto(item) : null;
+  /**
+   * A restriction on the person changed (BL-285): hold their waiting items
+   * that a processing-paused restriction now blocks, and send on those no
+   * longer blocked (lifted, or the flow released). A connected item already
+   * published, or delivered, is not recalled; the recipients are told
+   * separately (Art. 19). Call dispatchTenant after the commit.
+   */
+  async applyRestrictions(tx: TenantScopedDb, tenantId: string, personId: string): Promise<{ held: number; released: number }> {
+    if (!this.restrictions) return { held: 0, released: 0 };
+    const items = await tx.select().from(deliveryItems).where(and(
+      eq(deliveryItems.tenantId, tenantId as Uuid),
+      eq(deliveryItems.personId, personId as Uuid),
+      inArray(deliveryItems.statusCode, ['pending', 'held']),
+    ));
+    let held = 0;
+    let released = 0;
+    const now = clockNow();
+    for (const item of items) {
+      if (item.subjectType === RESTRICTION_NOTICE_SUBJECT) continue; // never held (ADR-040 3.3)
+      // A connected item already published has gone: only the not-yet-sent can be held.
+      if (item.statusCode === 'pending' && item.fulfilmentModeCode === 'connected' && item.requestPublishedAt) continue;
+      const blocker = await this.restrictions.blockingIn(tx, tenantId, personId, item.flowCode);
+      if (blocker && (item.statusCode !== 'held' || item.heldByRestrictionId !== blocker)) {
+        await tx.update(deliveryItems).set({ statusCode: 'held', heldByRestrictionId: blocker, updatedAt: now }).where(eq(deliveryItems.id, item.id));
+        if (item.statusCode !== 'held') held += 1;
+      } else if (!blocker && item.statusCode === 'held') {
+        await tx.update(deliveryItems).set({ statusCode: 'pending', heldByRestrictionId: null, updatedAt: now }).where(eq(deliveryItems.id, item.id));
+        released += 1;
+      }
+    }
+    return { held, released };
   }
 
   /** A person's entitlements (D-19): the latest item of each flow about them, with what was asked and whether it was done. */
@@ -225,6 +287,9 @@ export class DeliveryService {
     const item = await this.#get(tenantId, itemId);
     assertActor(item, actor);
     if (item.statusCode === 'delivered') return { statusCode: 'delivered' };
+    if (item.statusCode === 'held') {
+      throw new ConflictError("This item is held: the person's processing is restricted (Art. 18), so it must not be applied yet");
+    }
     if (item.statusCode === 'superseded') {
       throw new ConflictError('A later change for this record replaced this item; apply that one instead');
     }
@@ -243,6 +308,36 @@ export class DeliveryService {
         .where(and(eq(deliveryItems.id, itemId as Uuid), inArray(deliveryItems.statusCode, ['pending', 'failed']))),
     );
     return { statusCode: 'delivered' };
+  }
+
+  /**
+   * The DPO decides a restriction notice will not be sent, for impossible or
+   * disproportionate effort (Art. 19; ADR-040 3.4): an ADR-019 accepted
+   * exception, with a restriction-notice-exception-reason code and the
+   * record that holds the reasoning, never typed text (BL-489).
+   */
+  async acceptNoticeException(
+    tenantId: string, itemId: string,
+    input: { reasonCode: string; source: { entityType: string; entityId: string } }, actorId: string,
+  ): Promise<void> {
+    const item = await this.#get(tenantId, itemId);
+    if (item.subjectType !== RESTRICTION_NOTICE_SUBJECT) throw new ValidationError('Only a restriction notice can be closed as an accepted exception');
+    if (!['pending', 'failed'].includes(item.statusCode)) throw new ConflictError(`A ${item.statusCode} notice cannot be closed as an exception`);
+    const valid = await this.valueSets.validateFieldValue('delivery_item', 'exception_reason_code', input.reasonCode, tenantId);
+    if (valid === false) throw new ValidationError(`'${input.reasonCode}' is not a restriction-notice-exception-reason`, [{ field: 'reasonCode', message: 'Not in the value set' }]);
+    const now = clockNow();
+    await withTenantContext(this.db, tenantId, (tx) => tx.update(deliveryItems).set({
+      statusCode: 'accepted-exception', exceptionReasonCode: input.reasonCode, exceptionSourceType: input.source.entityType,
+      exceptionSourceId: input.source.entityId, exceptionBy: actorId, exceptionAt: now, updatedAt: now,
+    }).where(and(eq(deliveryItems.id, itemId as Uuid), inArray(deliveryItems.statusCode, ['pending', 'failed']))));
+  }
+
+  /** The notices for a restriction, with whether each recipient has been told (ADR-040 3.4, 3.6). */
+  async noticesFor(tenantId: string, restrictionId: string): Promise<DeliveryItemDto[]> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(deliveryItems).where(and(
+      eq(deliveryItems.tenantId, tenantId as Uuid), eq(deliveryItems.subjectType, RESTRICTION_NOTICE_SUBJECT), eq(deliveryItems.subjectId, restrictionId as Uuid),
+    )).orderBy(asc(deliveryItems.createdAt)));
+    return rows.map(toDto);
   }
 
   /**
@@ -296,7 +391,7 @@ export class DeliveryService {
     actorId: string,
   ): Promise<FlowConfigDto> {
     const flow = findFlow(flowCode);
-    if (!flow) throw new NotFoundError('DeliveryFlow', flowCode);
+    if (!flow || flow.producer === 'notice-only') throw new NotFoundError('DeliveryFlow', flowCode);
     const valid = await this.valueSets.validateFieldValue('delivery_flow_config', 'fulfilment_mode_code', input.fulfilmentModeCode, tenantId);
     if (valid === false) {
       throw new ValidationError(`Invalid value '${input.fulfilmentModeCode}' for delivery_flow_config.fulfilment_mode_code`, [
@@ -393,11 +488,32 @@ export class DeliveryService {
     }
   }
 
+  /** Connected items not yet published, and the age of the oldest in seconds (ADR-035 srs_outbox_* gauges). */
+  async backlog(tenantId: string): Promise<{ pending: number; oldestAgeSeconds: number }> {
+    const [row] = await withTenantContext(this.db, tenantId, (tx) =>
+      tx.select({
+        pending: sql<number>`count(*)::int`,
+        oldestAgeSeconds: sql<number>`coalesce(extract(epoch from now() - min(${deliveryItems.createdAt})), 0)::float8`,
+      }).from(deliveryItems).where(and(
+        eq(deliveryItems.tenantId, tenantId as Uuid),
+        eq(deliveryItems.fulfilmentModeCode, 'connected'),
+        eq(deliveryItems.statusCode, 'pending'),
+        isNull(deliveryItems.requestPublishedAt),
+      )),
+    );
+    return { pending: row?.pending ?? 0, oldestAgeSeconds: row?.oldestAgeSeconds ?? 0 };
+  }
+
   async drain(): Promise<number> {
     if (!this.eventBus.isConnected()) return 0;
     let total = 0;
     for (const { id } of await this.db.select({ id: tenants.id }).from(tenants)) total += await this.dispatchTenant(id);
     return total;
+  }
+
+  /** The target system an item is for: a connector may reply only to its own (ADR-040). */
+  async targetOf(tenantId: string, itemId: string): Promise<string> {
+    return (await this.#get(tenantId, itemId)).targetSystem;
   }
 
   async #get(tenantId: string, itemId: string): Promise<DeliveryItem> {

@@ -16,6 +16,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/d
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -151,6 +152,13 @@ export class ExaminationService {
     private readonly businessCases: BusinessCaseService,
     private readonly valueSets: ValueSetService,
   ) {}
+
+  #deadlines: CaseDeadlineService | null = null;
+
+  /** Thesis corrections deadlines, swept (ADR-039, BL-583). */
+  useCaseDeadlines(deadlines: CaseDeadlineService): void {
+    this.#deadlines = deadlines;
+  }
 
   async submitThesis(tenantId: string, input: SubmitThesisInput, actorId: string): Promise<{ examinationCaseId: string; submissionId: string }> {
     if (!input.declarationConfirmed) {
@@ -433,8 +441,15 @@ export class ExaminationService {
       });
 
       if (CORRECTIONS_REQUIRED_OUTCOMES.has(input.outcomeCode)) {
+        const requirementId = randomUUID();
+        // The corrections deadline is the PGR office's, swept (ADR-039, BL-583).
+        await this.#deadlines?.set(tx, {
+          tenantId, subjectType: 'thesis_correction_requirement', subjectId: requirementId, businessCaseId: examinationCase.businessCaseId,
+          processId: 'BP-05-010', deadlineTypeCode: 'thesis-corrections',
+          dueAt: new Date(`${input.correctionsDeadline!}T23:59:59Z`), ownerRoleCode: 'pgr-administrator', actorId,
+        });
         await tx.insert(thesisCorrectionRequirements).values({
-          id:           randomUUID(),
+          id:           requirementId,
           tenantId:     tenantId as Uuid,
           outcomeId:    outcomeId,
           deadlineDate: input.correctionsDeadline!,
@@ -466,6 +481,8 @@ export class ExaminationService {
         ))
         .returning({ id: thesisCorrectionRequirements.id });
       if (!updated[0]) throw new NotFoundError('ThesisCorrectionRequirement', requirementId);
+      const open = await this.#deadlines?.findOpen(tx, tenantId, 'thesis_correction_requirement', requirementId, 'thesis-corrections');
+      if (open) await this.#deadlines!.close(tx, tenantId, open.id, 'met', actorId);
     });
   }
 

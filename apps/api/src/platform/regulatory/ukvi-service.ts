@@ -3,13 +3,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   engagementOutcomes,
+  enrolments,
   ukviAttendanceReports,
   ukviComplianceAlerts,
   ukviEngagementEvidenceSnapshots,
   ukviSponsorDecisions,
   ukviVisaStatuses,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrentSql,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -20,13 +24,14 @@ import {
   type RegulatoryUkviVisaStatusUpdatedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RuleTrace, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import type { CasCaseService } from './cas-case-service.js';
 import { RegulatoryExchangeService } from './exchange-service.js';
@@ -152,7 +157,8 @@ export class UkviService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly valueSets: ValueSetService,
     private readonly rules: RulesEngine,
     exchanges?: RegulatoryExchangeService,
@@ -161,6 +167,33 @@ export class UkviService {
     private readonly casCases?: CasCaseService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
+  }
+
+  #holds: RegulatoryLineHolds | null = null;
+
+  /**
+   * Holds a processing-paused person's sponsor report (ADR-040 2.1, BL-599);
+   * a released report is sent then, with its event.
+   */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+    holds.onRelease('ukvi-sponsor-report', async (tenantId, line) => {
+      const summary = line.payloadSummary as { reportId: string; academicPeriodId: string };
+      const events = await withTenantContext(this.db, tenantId, async (tx) => {
+        await holds.sent(tx, tenantId, line, 'restriction-change');
+        return [await this.#publishAttendanceSubmitted(tx, tenantId, 'restriction-change', {
+          academicPeriodId: summary.academicPeriodId, reportId: summary.reportId, submittedAt: clockNow().toISOString(), studentCount: 1,
+        })];
+      });
+      await this.events.publishNow(tenantId, events);
+    });
+  }
+
+  async #personOfEnrolment(tenantId: string, enrolmentId: string | null): Promise<string | null> {
+    if (!enrolmentId) return null;
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
+      .where(and(eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`), enrolmentCurrent())).limit(1));
+    return row?.personId ?? null;
   }
 
   /** The CAS submission approval is now the CAS case's own approval step (D-16): nothing runs on the worker. */
@@ -196,7 +229,8 @@ export class UkviService {
     const visaStatusId = randomUUID();
     const rawPayload = update.rawPayload ?? { casReference, ...update };
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the visa status (ADR-038, BL-608).
+    const visaEvents = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(ukviVisaStatuses).values({
         versionId: randomUUID(),
         id: visaStatusId,
@@ -212,7 +246,15 @@ export class UkviService {
         recordedAt: now,
         recordedUntil: null,
       });
+      if (!casRequest.enrolmentId) return [];
+      return [await this.#publishVisaStatusUpdated(tx, tenantId, actorId, {
+        enrolmentId: casRequest.enrolmentId,
+        casReference,
+        statusCode: update.statusCode,
+        effectiveDate: update.effectiveDate,
+      })];
     });
+    await this.events.publishNow(tenantId, visaEvents);
 
     await this.exchanges.recordExchange(
       tenantId,
@@ -242,15 +284,6 @@ export class UkviService {
         actorId,
         now,
       );
-    }
-
-    if (casRequest.enrolmentId) {
-      await this.#publishVisaStatusUpdated(tenantId, actorId, {
-        enrolmentId: casRequest.enrolmentId,
-        casReference,
-        statusCode: update.statusCode,
-        effectiveDate: update.effectiveDate,
-      });
     }
 
     for (const listener of this.#visaListeners) await listener(tenantId, casCase.personId, update.statusCode, actorId);
@@ -477,30 +510,38 @@ export class UkviService {
         tenantId,
         snapshot.evidenceWindowFrom,
       );
-      const reports = await withTenantContext(this.db, tenantId, async (tx) =>
-        tx.insert(ukviAttendanceReports).values({
-          tenantId,
-          academicPeriodId: academicPeriod,
-          submittedAt: now,
-          reportPayload: payload,
-          submittedBy: actorId,
-        }).returning({ id: ukviAttendanceReports.id }),
-      );
-      reportId = reports[0]!.id;
-      await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', {
-        directionCode: 'outbound',
+      const [report] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(ukviAttendanceReports).values({
+        tenantId,
+        academicPeriodId: academicPeriod,
+        submittedAt: now,
+        reportPayload: payload,
+        submittedBy: actorId,
+      }).returning({ id: ukviAttendanceReports.id }));
+      reportId = report!.id;
+      const personId = await this.#personOfEnrolment(tenantId, decision.enrolmentId);
+      const line = {
+        directionCode: 'outbound' as const,
+        personId,
         exchangeTypeCode: 'ukvi-sponsor-report',
         idempotencyKey: `ukvi-sponsor-decision:${decisionId}`,
         payloadHash: hashPayload(payload),
-        payloadSummary: { decisionId, reportId, enrolmentId: decision.enrolmentId },
-        sentAt: now,
-      }, actorId);
-      await this.#publishAttendanceSubmitted(tenantId, actorId, {
-        academicPeriodId: academicPeriod,
-        reportId,
-        submittedAt: now.toISOString(),
-        studentCount: 1,
-      });
+        payloadSummary: { decisionId, reportId, enrolmentId: decision.enrolmentId, academicPeriodId: academicPeriod },
+      };
+      // A restricted person's report is stored and held, not sent; the DPO's deadline is UKVI's reporting window (ADR-040 2.1).
+      const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.ukvi) ?? null;
+      if (blocker && personId) {
+        await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: REGULATOR_FLOWS.ukvi, restrictionId: blocker, actorId }));
+      } else {
+        // The event commits with the report's exchange (ADR-038, BL-608).
+        const reportEvents: string[] = [];
+        await this.exchanges.recordExchange(tenantId, 'ukvi-sponsor-compliance.v1', { ...line, sentAt: now }, actorId, async (tx) => {
+          reportEvents.push(await this.#publishAttendanceSubmitted(tx, tenantId, actorId, {
+            academicPeriodId: academicPeriod, reportId: reportId!, submittedAt: now.toISOString(), studentCount: 1,
+          }));
+        });
+        await this.events.publishNow(tenantId, reportEvents);
+      }
     }
     const updated = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.update(ukviSponsorDecisions).set({
@@ -618,7 +659,7 @@ export class UkviService {
          AND pr.tenant_id = ${tenantId}
          AND pr.recorded_until IS NULL
         WHERE e.tenant_id = ${tenantId}
-          AND e.recorded_until IS NULL
+          AND ${enrolmentCurrentSql('e')}
           AND e.status_code IN ('enrolled', 'intermitting', 'suspended')
           AND (assigned_cas.enrolment_id IS NOT NULL OR profile_sponsored.enrolment_id IS NOT NULL)
         ORDER BY e.id
@@ -669,8 +710,9 @@ export class UkviService {
     // Use ON CONFLICT DO NOTHING against the unique partial index
     // (tenant_id, enrolment_id, alert_type_code) WHERE resolved_at IS NULL
     // to guard against a concurrent insert that passed the SELECT check above.
-    const inserted = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
+    // The event commits with the alert (ADR-038, BL-608).
+    const raised = await withTenantContext(this.db, tenantId, async (tx) => {
+      const inserted = await tx
         .insert(ukviComplianceAlerts)
         .values({
           tenantId,
@@ -683,18 +725,19 @@ export class UkviService {
           ruleVersions: ruleVersions as unknown as Array<Record<string, unknown>>,
         })
         .onConflictDoNothing()
-        .returning({ id: ukviComplianceAlerts.id }),
-    );
-
-    if (!inserted[0]) return null; // concurrent insert won the race; not an error
-    const alertId = inserted[0].id;
-    await this.#publishComplianceAlertRaised(tenantId, actorId, {
-      enrolmentId,
-      alertTypeCode,
-      casReference,
-      triggeredAt: triggeredAt.toISOString(),
+        .returning({ id: ukviComplianceAlerts.id });
+      if (!inserted[0]) return null; // concurrent insert won the race; not an error
+      const event = await this.#publishComplianceAlertRaised(tx, tenantId, actorId, {
+        enrolmentId,
+        alertTypeCode,
+        casReference,
+        triggeredAt: triggeredAt.toISOString(),
+      });
+      return { alertId: inserted[0].id, event };
     });
-    return alertId;
+    if (!raised) return null;
+    await this.events.publishNow(tenantId, [raised.event]);
+    return raised.alertId;
   }
 
   async #validateVisaStatus(tenantId: string, statusCode: string): Promise<void> {
@@ -716,31 +759,31 @@ export class UkviService {
     return rule.maxUnauthorisedAbsences ?? rule.threshold ?? 10;
   }
 
-  async #publishAttendanceSubmitted(
+  #publishAttendanceSubmitted(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUkviAttendanceSubmittedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_UKVI_ATTENDANCE_SUBMITTED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_ATTENDANCE_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishVisaStatusUpdated(
+  #publishVisaStatusUpdated(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUkviVisaStatusUpdatedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_UKVI_VISA_STATUS_UPDATED, '1.0.0', tenantId, actorId, 'sensitive', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_VISA_STATUS_UPDATED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishComplianceAlertRaised(
+  #publishComplianceAlertRaised(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUkviComplianceAlertRaisedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_UKVI_COMPLIANCE_ALERT, '1.0.0', tenantId, actorId, 'sensitive', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UKVI_COMPLIANCE_ALERT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

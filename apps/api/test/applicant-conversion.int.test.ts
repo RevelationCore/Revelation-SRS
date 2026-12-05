@@ -106,7 +106,7 @@ describe('applicant conversion', () => {
 
     const { applicationId } = await confirmedApplicant('CONV-003', 'Noel');
     const { enrolmentId } = (await call('POST', `/applications/${applicationId}/enrolment-conversion`, registryJwt, { startDate: '2027-09-20' })).json<Conversion>();
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = '2027-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = '2026-01-01', recorded_at = '2026-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
     const withdrawal = await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, {
       caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2027-10-10', institutionalOutcomeRef: 'no-show:2027-10',
     });

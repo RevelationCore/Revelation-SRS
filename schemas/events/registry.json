@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "generated": "2026-11-17T08:44:33.221Z",
+  "generated": "2026-12-05T14:15:33.539Z",
   "description": "Machine-readable registry of all Revelation SRS domain events.",
   "schemaUriBase": "https://schemas.revelation-srs.io/events",
   "events": [
@@ -330,6 +330,68 @@
         "assessment-venue-adapter",
         "wellbeing-module"
       ],
+      "status": "published"
+    },
+    {
+      "subject": "srs.person.merged",
+      "version": "1.0.0",
+      "schemaRef": "https://schemas.revelation-srs.io/events/person/merged/v1.json",
+      "schemaPath": "schemas/events/person/merged/v1.json",
+      "dataClass": "personal",
+      "partitionKey": "survivorPersonId",
+      "consumers": [
+        "wellbeing-module",
+        "attendance-module"
+      ],
+      "status": "published"
+    },
+    {
+      "subject": "srs.person.unmerged",
+      "version": "1.0.0",
+      "schemaRef": "https://schemas.revelation-srs.io/events/person/unmerged/v1.json",
+      "schemaPath": "schemas/events/person/unmerged/v1.json",
+      "dataClass": "personal",
+      "partitionKey": "survivorPersonId",
+      "consumers": [
+        "wellbeing-module",
+        "attendance-module"
+      ],
+      "status": "published"
+    },
+    {
+      "subject": "srs.privacy.restriction-changed",
+      "version": "1.0.0",
+      "schemaRef": "https://schemas.revelation-srs.io/events/privacy/restriction-changed/v1.json",
+      "schemaPath": "schemas/events/privacy/restriction-changed/v1.json",
+      "dataClass": "personal",
+      "partitionKey": "personId",
+      "consumers": [
+        "wellbeing-module",
+        "attendance-module"
+      ],
+      "status": "published"
+    },
+    {
+      "subject": "srs.privacy.person-anonymised",
+      "version": "1.0.0",
+      "schemaRef": "https://schemas.revelation-srs.io/events/privacy/person-anonymised/v1.json",
+      "schemaPath": "schemas/events/privacy/person-anonymised/v1.json",
+      "dataClass": "personal",
+      "partitionKey": "personId",
+      "consumers": [
+        "wellbeing-module",
+        "attendance-module"
+      ],
+      "status": "published"
+    },
+    {
+      "subject": "srs.case.deadline-missed",
+      "version": "1.0.0",
+      "schemaRef": "https://schemas.revelation-srs.io/events/case/deadline-missed/v1.json",
+      "schemaPath": "schemas/events/case/deadline-missed/v1.json",
+      "dataClass": "personal",
+      "partitionKey": "subjectId",
+      "consumers": [],
       "status": "published"
     },
     {

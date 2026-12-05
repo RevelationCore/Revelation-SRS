@@ -19,9 +19,18 @@ importers:
       '@eslint/js':
         specifier: ^9.39.5
         version: 9.39.5
+      '@lezer/highlight':
+        specifier: ^1.2.1
+        version: 1.2.5
+      '@lezer/lr':
+        specifier: ^1.4.2
+        version: 1.4.13
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
+      '@prometheus-io/lezer-promql':
+        specifier: 0.316.0
+        version: 0.316.0(@lezer/highlight@1.2.5)(@lezer/lr@1.4.13)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -79,6 +88,9 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@26.1.0)(msw@2.15.0(@types/node@26.6.6)(typescript@6.0.3))(vite@6.4.6(@types/node@26.6.6)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   adapters/vle:
     dependencies:
@@ -88,27 +100,12 @@ importers:
       '@fastify/helmet':
         specifier: ^12.0.1
         version: 12.0.1
-      '@opentelemetry/api':
-        specifier: ~1.9.1
-        version: 1.9.1
-      '@opentelemetry/auto-instrumentations-node':
-        specifier: ^0.81.2
-        version: 0.81.2(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))
-      '@opentelemetry/exporter-trace-otlp-http':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/resources':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-node':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-trace-node':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions':
-        specifier: ^1.45.0
-        version: 1.45.0
+      '@revelation-srs/service-client':
+        specifier: workspace:*
+        version: link:../../packages/service-client
+      '@revelation-srs/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
@@ -246,24 +243,6 @@ importers:
       '@opentelemetry/api':
         specifier: ~1.9.1
         version: 1.9.1
-      '@opentelemetry/auto-instrumentations-node':
-        specifier: ^0.81.2
-        version: 0.81.2(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))
-      '@opentelemetry/exporter-trace-otlp-http':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/resources':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-node':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-trace-node':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions':
-        specifier: ^1.45.0
-        version: 1.45.0
       '@revelation-srs/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -276,6 +255,9 @@ importers:
       '@revelation-srs/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@revelation-srs/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
       '@revelation-srs/workflow':
         specifier: workspace:*
         version: link:../../packages/workflow
@@ -288,6 +270,12 @@ importers:
       '@temporalio/worker':
         specifier: 1.25.0
         version: 1.25.0(long@5.3.2)(protobufjs@8.8.1)
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: ^3.0.1
+        version: 3.0.1(ajv@8.20.0)
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
@@ -325,18 +313,55 @@ importers:
       '@vitest/coverage-istanbul':
         specifier: ^4.1.12
         version: 4.1.12(vitest@4.1.12)
-      ajv:
-        specifier: ^8.20.0
-        version: 8.20.0
-      ajv-formats:
-        specifier: ^3.0.1
-        version: 3.0.1(ajv@8.20.0)
+      jose:
+        specifier: ^5.10.0
+        version: 5.10.0
       pino-pretty:
         specifier: ^13.2.0
         version: 13.2.0
       testcontainers:
         specifier: ^12.2.1
         version: 12.2.1(bare-buffer@3.7.2)
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-istanbul@4.1.12)(jsdom@26.1.0)(msw@2.15.0(@types/node@22.20.5)(typescript@6.0.3))(vite@6.4.6(@types/node@22.20.5)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  apps/bff:
+    dependencies:
+      '@revelation-srs/service-client':
+        specifier: workspace:*
+        version: link:../../packages/service-client
+      '@revelation-srs/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
+      jose:
+        specifier: ^5.10.0
+        version: 5.10.0
+      pino:
+        specifier: ^9.14.0
+        version: 9.14.0
+      postgres:
+        specifier: ^3.4.9
+        version: 3.4.9
+    devDependencies:
+      '@testcontainers/postgresql':
+        specifier: ^12.2.1
+        version: 12.2.1(bare-buffer@3.7.2)
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      pino-pretty:
+        specifier: ^13.2.0
+        version: 13.2.0
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -408,6 +433,15 @@ importers:
         specifier: ^6.4.6
         version: 6.4.6(@types/node@26.6.6)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
 
+  infra/docker/egress-proxy:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-istanbul@4.1.12)(jsdom@26.1.0)(msw@2.15.0(@types/node@22.20.5)(typescript@6.0.3))(vite@6.4.6(@types/node@22.20.5)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
   modules/attendance:
     dependencies:
       '@fastify/cors':
@@ -419,27 +453,6 @@ importers:
       '@fastify/jwt':
         specifier: ^10.2.8
         version: 10.2.8
-      '@opentelemetry/api':
-        specifier: ~1.9.1
-        version: 1.9.1
-      '@opentelemetry/auto-instrumentations-node':
-        specifier: ^0.81.2
-        version: 0.81.2(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))
-      '@opentelemetry/exporter-trace-otlp-http':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/resources':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-node':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-trace-node':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions':
-        specifier: ^1.45.0
-        version: 1.45.0
       '@revelation-srs/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -449,6 +462,9 @@ importers:
       '@revelation-srs/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@revelation-srs/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
       '@sinclair/typebox':
         specifier: ^0.32.37
         version: 0.32.37
@@ -510,27 +526,9 @@ importers:
       '@fastify/multipart':
         specifier: ^9.4.0
         version: 9.4.0
-      '@opentelemetry/api':
-        specifier: ~1.9.1
-        version: 1.9.1
-      '@opentelemetry/auto-instrumentations-node':
-        specifier: ^0.81.2
-        version: 0.81.2(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))
-      '@opentelemetry/exporter-trace-otlp-http':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/resources':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-node':
-        specifier: ^0.223.2
-        version: 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-trace-node':
-        specifier: ^2.12.1
-        version: 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions':
-        specifier: ^1.45.0
-        version: 1.45.0
+      '@fastify/swagger':
+        specifier: ^9.9.4
+        version: 9.9.4
       '@revelation-srs/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -543,6 +541,12 @@ importers:
       '@revelation-srs/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@revelation-srs/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
+      '@sinclair/typebox':
+        specifier: ^0.34.52
+        version: 0.34.52
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
@@ -595,6 +599,9 @@ importers:
       '@revelation-srs/db':
         specifier: workspace:*
         version: link:../db
+      '@revelation-srs/service-client':
+        specifier: workspace:*
+        version: link:../service-client
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -685,6 +692,9 @@ importers:
 
   packages/documents:
     dependencies:
+      '@revelation-srs/telemetry':
+        specifier: workspace:*
+        version: link:../telemetry
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
@@ -719,6 +729,9 @@ importers:
       '@revelation-srs/db':
         specifier: workspace:*
         version: link:../db
+      '@revelation-srs/domain':
+        specifier: workspace:*
+        version: link:../domain
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
@@ -741,6 +754,77 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-istanbul@4.1.12)(jsdom@26.1.0)(msw@2.15.0(@types/node@22.20.5)(typescript@6.0.3))(vite@6.4.6(@types/node@22.20.5)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/service-client:
+    dependencies:
+      jose:
+        specifier: ^5.10.0
+        version: 5.10.0
+      nats:
+        specifier: ^2.29.3
+        version: 2.29.3
+      undici:
+        specifier: 7.30.2
+        version: 7.30.2
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-istanbul@4.1.12)(jsdom@26.1.0)(msw@2.15.0(@types/node@22.20.5)(typescript@6.0.3))(vite@6.4.6(@types/node@22.20.5)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/telemetry:
+    dependencies:
+      '@opentelemetry/api':
+        specifier: ~1.9.1
+        version: 1.9.1
+      '@opentelemetry/auto-instrumentations-node':
+        specifier: ^0.81.2
+        version: 0.81.2(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))
+      '@opentelemetry/exporter-prometheus':
+        specifier: ^0.223.2
+        version: 0.223.2(@opentelemetry/api@1.9.1)
+      '@opentelemetry/exporter-trace-otlp-http':
+        specifier: ^0.223.2
+        version: 0.223.2(@opentelemetry/api@1.9.1)
+      '@opentelemetry/instrumentation-runtime-node':
+        specifier: ^0.36.1
+        version: 0.36.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/resources':
+        specifier: ^2.12.1
+        version: 2.12.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-metrics':
+        specifier: ^2.12.1
+        version: 2.12.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-node':
+        specifier: ^0.223.2
+        version: 0.223.2(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-trace-node':
+        specifier: ^2.12.1
+        version: 2.12.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/semantic-conventions':
+        specifier: ^1.45.0
+        version: 1.45.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
+      typescript:
+        specifier: ^6.0.0
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-istanbul@4.1.12)(jsdom@26.1.0)(msw@2.15.0(@types/node@22.20.5)(typescript@6.0.3))(vite@6.4.6(@types/node@22.20.5)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   packages/testing:
     dependencies:
@@ -1855,6 +1939,15 @@ packages:
   '@kwsites/file-exists@1.1.1':
     resolution: {integrity: sha512-m9/5YGR18lIwxSFDwfE3oA7bWuq9kdau6ugN4H2rJeyhFQZcG9AgSHkQtSD15a8WvTgfz9aikZMrKPHvbpqFiw==}
 
+  '@lezer/common@1.5.7':
+    resolution: {integrity: sha512-3+3PN+M/3xSjrlQz8/wBPOl+JYGJ+G37ZszHfnhphFwj41qPUPxsz4WEic3ZyVpL23rX1qefaGqz0lA7jGUqwg==}
+
+  '@lezer/highlight@1.2.5':
+    resolution: {integrity: sha512-O1GMVKgtf5YspFaRzpmqkVgMtIk2HG9uMAbH6wdAIdNh3TVzCsch/+cRi+6l2//UGDKe6NB9BW3cvuR5ezMQ0w==}
+
+  '@lezer/lr@1.4.13':
+    resolution: {integrity: sha512-Ez6qF9rXdnR/7hTcA6kHq1uTcPV+17hyUFjiHBVYNi0a81TgbkC0SwiNvxcuUMkvX7phuhTHo+QAXh9L2kjGdg==}
+
   '@lukeed/ms@2.0.2':
     resolution: {integrity: sha512-9I2Zn6+NJLfaGoz9jN3lpwDgAYvfGeNYdbAIjJOqzs4Tpc+VU3Jqq4IofSUBKajiDS8k9fZIg18/z13mpk1bsA==}
     engines: {node: '>=8'}
@@ -2375,6 +2468,12 @@ packages:
     resolution: {integrity: sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw==}
     engines: {node: '>=20'}
     hasBin: true
+
+  '@prometheus-io/lezer-promql@0.316.0':
+    resolution: {integrity: sha512-TUah9OVcOODM5/tupfz7MdfztwounKPK8g7C927euHQBkOmlEOamtyaHXC4OKI0IJ0zVfJKb0r9CoFQRtTkx0Q==}
+    peerDependencies:
+      '@lezer/highlight': ^1.1.2
+      '@lezer/lr': ^1.2.3
 
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
@@ -6315,6 +6414,10 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
+  undici@7.30.2:
+    resolution: {integrity: sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA==}
+    engines: {node: '>=20.18.1'}
+
   undici@8.12.4:
     resolution: {integrity: sha512-8Mx+uNKKER2bA4AdtedkqRbwUCIJFr2nJckXRe5yrDqzePqwLP7VNcctN8/XdmDSbF7mS+jJKIszlL+vbam1VA==}
     engines: {node: '>=22.19.0'}
@@ -7462,6 +7565,16 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@lezer/common@1.5.7': {}
+
+  '@lezer/highlight@1.2.5':
+    dependencies:
+      '@lezer/common': 1.5.7
+
+  '@lezer/lr@1.4.13':
+    dependencies:
+      '@lezer/common': 1.5.7
+
   '@lukeed/ms@2.0.2': {}
 
   '@mswjs/interceptors@0.41.9':
@@ -8184,6 +8297,11 @@ snapshots:
   '@playwright/test@1.65.1':
     dependencies:
       playwright: 1.65.1
+
+  '@prometheus-io/lezer-promql@0.316.0(@lezer/highlight@1.2.5)(@lezer/lr@1.4.13)':
+    dependencies:
+      '@lezer/highlight': 1.2.5
+      '@lezer/lr': 1.4.13
 
   '@protobufjs/aspromise@1.1.2': {}
 
@@ -12424,6 +12542,8 @@ snapshots:
 
   undici-types@8.9.0:
     optional: true
+
+  undici@7.30.2: {}
 
   undici@8.12.4: {}
 

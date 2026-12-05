@@ -1,5 +1,5 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import { enrolments, persons, tenants, type Db, withTenantContext } from '@revelation-srs/db';
+import { and, eq, sql } from 'drizzle-orm';
+import { enrolments, persons, tenants, type Db, withTenantContext, enrolmentCurrentSql, enrolmentCurrent } from '@revelation-srs/db';
 
 import { canonicalHash } from '../../canonical-hash.js';
 import { clockNow } from '../../clock.js';
@@ -30,7 +30,13 @@ export const ACCESS_MATRIX: Record<string, { study: StudyAccess; account: Accoun
 };
 
 const RANK: Record<AccountAccess, number> = { ended: 0, suspended: 1, limited: 2, full: 3 };
-export const DEFAULT_GRACE_DAYS: Record<'withdrawn' | 'graduated', number> = { withdrawn: 30, graduated: 90 };
+// SME-38 (BL-186): 90 days for both; a withdrawn student is the one most likely to appeal.
+export const DEFAULT_GRACE_DAYS: Record<'withdrawn' | 'graduated', number> = { withdrawn: 90, graduated: 90 };
+/** SME-38: the account stays limited until this many days after an appeal, complaint or ombudsman case closes. */
+export const DEFAULT_AFTER_CASE_DAYS = 30;
+/** Record-hold reasons for cases the SRS does not hold that keep a leaver's account (BL-464, BL-186). */
+export const ACCOUNT_KEEPING_HOLDS = ['academic-appeal', 'complaint', 'ombudsman-case'] as const;
+const APPEAL_CLOSED = ['upheld', 'not-upheld', 'withdrawn', 'dismissed', 'not-eligible'];
 
 /** Which kind of institutional account a person needs (F-SIS-IAM-01 contract v2, D-38). */
 export type AccountKind = 'student' | 'applicant' | 'external';
@@ -114,37 +120,112 @@ export async function requestAccountAccess(delivery: DeliveryService, db: Db, te
 /**
  * An approved leaver closure ends the account after the grace period for the
  * end state, unless the person still has an enrolment in progress.
+ *
+ * SME-38 (BL-186): while an academic appeal, a complaint or an ombudsman
+ * case is open, the account is kept at limited (portal and email) instead,
+ * and ends no sooner than 30 days after the last such case closes.
+ * reviewLeaverAccount re-runs this when one opens or closes.
  */
-export async function requestAccountClosure(delivery: DeliveryService, db: Db, tenantId: string, input: { personId: string; enrolmentId: string; endStatus: string; decidedAt: Date; changeKey: string }): Promise<{ endsOn: string } | null> {
+export async function requestAccountClosure(delivery: DeliveryService, db: Db, tenantId: string, input: { personId: string; enrolmentId: string; endStatus: string; decidedAt: Date; changeKey: string }): Promise<{ endsOn: string | null; keptFor?: string[] } | null> {
   const { studentNumber, statuses } = await personEnrolments(db, tenantId, input.personId);
   if (statuses.some((s) => !['withdrawn', 'graduated'].includes(s))) return null;
-  const graceDays = (await graceFor(db, tenantId))[input.endStatus === 'graduated' ? 'graduated' : 'withdrawn'];
-  const endsOn = new Date(input.decidedAt.getTime() + graceDays * 86_400_000).toISOString().slice(0, 10);
+  const grace = await graceFor(db, tenantId);
+  const cases = await casesKeepingAccount(db, tenantId, input.personId);
+  if (cases.open.length > 0) {
+    const effectiveFrom = clockNow().toISOString();
+    await delivery.request(tenantId, {
+      flowCode: IAM_FLOW, subjectType: 'person', subjectId: input.personId, personId: input.personId, idempotencyKey: `${input.changeKey}:kept:${cases.open.join(',')}`,
+      payload: {
+        contractVersion: 2, personId: input.personId, studentNumber, accountKind: 'student', roles: ['student'], accessLevel: 'limited',
+        effectiveFrom, enrolmentStatuses: statuses, leaverClosureEnrolmentId: input.enrolmentId,
+      },
+      summary: `Keep the institutional account limited while ${cases.open.length === 1 ? 'a case is' : 'cases are'} open (${cases.open.join(', ')})`,
+    });
+    return { endsOn: null, keptFor: cases.open };
+  }
+  const graceDays = grace[input.endStatus === 'graduated' ? 'graduated' : 'withdrawn'];
+  const byGrace = input.decidedAt.getTime() + graceDays * 86_400_000;
+  const byCase = cases.lastClosedAt ? cases.lastClosedAt.getTime() + grace.afterCase * 86_400_000 : 0;
+  const endsOn = new Date(Math.max(byGrace, byCase)).toISOString().slice(0, 10);
   await delivery.request(tenantId, {
     flowCode: IAM_FLOW, subjectType: 'person', subjectId: input.personId, personId: input.personId, idempotencyKey: input.changeKey,
     payload: {
       contractVersion: 2, personId: input.personId, studentNumber, accountKind: 'student', roles: [], accessLevel: 'ended',
       effectiveFrom: `${endsOn}T00:00:00.000Z`, enrolmentStatuses: statuses, leaverClosureEnrolmentId: input.enrolmentId,
     },
-    summary: `End the institutional account on ${endsOn} (leaver closure plus ${graceDays} days)`,
+    summary: byCase > byGrace
+      ? `End the institutional account on ${endsOn} (${grace.afterCase} days after the last appeal, complaint or ombudsman case closed)`
+      : `End the institutional account on ${endsOn} (leaver closure plus ${graceDays} days)`,
   });
   return { endsOn };
+}
+
+/**
+ * The cases that keep a leaver's account (SME-38): an academic appeal against
+ * a ratified result, and an appeal, complaint or ombudsman case recorded as a
+ * hold on the person or an enrolment. Which are open, and when the last of
+ * the closed ones closed.
+ */
+export async function casesKeepingAccount(db: Db, tenantId: string, personId: string): Promise<{ open: string[]; lastClosedAt: Date | null }> {
+  const rows = await withTenantContext(db, tenantId, (tx) => tx.execute(sql`
+    SELECT 'appeal:' || pc.id::text AS ref, pc.status_code NOT IN (${sql.join(APPEAL_CLOSED.map((c) => sql`${c}`), sql`, `)}) AS open,
+           pc.valid_from AS changed_at
+    FROM post_ratification_case pc
+    JOIN enrolment e ON e.id = pc.enrolment_id AND e.tenant_id = pc.tenant_id AND ${enrolmentCurrentSql('e')}
+    WHERE pc.tenant_id = ${tenantId}::uuid AND e.person_id = ${personId}::uuid AND pc.recorded_until IS NULL AND pc.case_type_code = 'appeal'
+    UNION ALL
+    SELECT h.hold_reason_code || ':' || h.id::text, h.lifted_at IS NULL, h.lifted_at
+    FROM record_hold h
+    JOIN retention_assignment ra ON ra.id = h.retention_assignment_id AND ra.tenant_id = h.tenant_id
+    WHERE h.tenant_id = ${tenantId}::uuid
+      AND h.hold_reason_code IN (${sql.join(ACCOUNT_KEEPING_HOLDS.map((c) => sql`${c}`), sql`, `)})
+      AND (ra.entity_id = ${personId}::uuid
+           OR ra.entity_id IN (SELECT e2.id FROM enrolment e2 WHERE e2.person_id = ${personId}::uuid AND e2.tenant_id = ${tenantId}::uuid))
+  `)) as unknown as Array<{ ref: string; open: boolean | string; changed_at: Date | string | null }>;
+  const isOpen = (v: boolean | string) => v === true || v === 't';
+  const closed = rows.filter((r) => !isOpen(r.open) && r.changed_at).map((r) => new Date(r.changed_at!).getTime());
+  return {
+    open: rows.filter((r) => isOpen(r.open)).map((r) => r.ref).sort(),
+    lastClosedAt: closed.length > 0 ? new Date(Math.max(...closed)) : null,
+  };
+}
+
+/**
+ * Re-decides a leaver's account after an appeal, complaint or ombudsman case
+ * opens or closes (SME-38, BL-186): kept limited while one is open, else
+ * ended no sooner than its grace periods. Nothing for someone with no
+ * approved leaver closure: their account follows their status as usual.
+ */
+export async function reviewLeaverAccount(delivery: DeliveryService, db: Db, tenantId: string, personId: string, changeKey: string): Promise<{ endsOn: string | null; keptFor?: string[] } | null> {
+  const [closure] = await withTenantContext(db, tenantId, (tx) => tx.execute(sql`
+    SELECT sc.enrolment_id::text, sc.decided_at, e.status_code
+    FROM student_status_case sc
+    JOIN enrolment e ON e.id = sc.enrolment_id AND e.tenant_id = sc.tenant_id AND ${enrolmentCurrentSql('e')}
+    WHERE sc.tenant_id = ${tenantId}::uuid AND sc.person_id = ${personId}::uuid
+      AND sc.case_type_code = 'leaver-closure' AND sc.status_code = 'approved' AND sc.decided_at IS NOT NULL
+    ORDER BY sc.decided_at DESC LIMIT 1`)) as unknown as Array<{ enrolment_id: string; decided_at: Date | string; status_code: string }>;
+  if (!closure) return null;
+  return requestAccountClosure(delivery, db, tenantId, {
+    personId, enrolmentId: closure.enrolment_id, endStatus: closure.status_code, decidedAt: new Date(closure.decided_at), changeKey,
+  });
 }
 
 async function personEnrolments(db: Db, tenantId: string, personId: string): Promise<{ studentNumber: string | null; statuses: string[] }> {
   return withTenantContext(db, tenantId, async (tx) => {
     const rows = await tx.select({ statusCode: enrolments.statusCode }).from(enrolments)
-      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), isNull(enrolments.recordedUntil)));
+      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), enrolmentCurrent()));
     const [person] = await tx.select({ studentNumber: persons.studentNumber }).from(persons).where(eq(persons.id, personId as Uuid)).limit(1);
     return { studentNumber: person?.studentNumber ?? null, statuses: rows.map((r) => r.statusCode) };
   });
 }
 
-async function graceFor(db: Db, tenantId: string): Promise<Record<'withdrawn' | 'graduated', number>> {
+async function graceFor(db: Db, tenantId: string): Promise<{ withdrawn: number; graduated: number; afterCase: number }> {
   const [row] = await db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-  const g = ((row?.configuration?.['access'] ?? {}) as Record<string, unknown>)['graceDays'] as Record<string, unknown> | undefined;
+  const access = (row?.configuration?.['access'] ?? {}) as Record<string, unknown>;
+  const g = access['graceDays'] as Record<string, unknown> | undefined;
   const pick = (k: 'withdrawn' | 'graduated') => (typeof g?.[k] === 'number' && (g[k]) >= 0 ? g[k] : DEFAULT_GRACE_DAYS[k]);
-  return { withdrawn: pick('withdrawn'), graduated: pick('graduated') };
+  const after = access['afterCaseClosedDays'];
+  return { withdrawn: pick('withdrawn'), graduated: pick('graduated'), afterCase: typeof after === 'number' && after >= 0 ? after : DEFAULT_AFTER_CASE_DAYS };
 }
 
 async function accessConfig(db: Db, tenantId: string): Promise<{ applicantAccountEndDays: number; examinerGraceDays: number }> {

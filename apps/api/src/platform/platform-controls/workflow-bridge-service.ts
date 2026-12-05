@@ -22,10 +22,8 @@ import type {
 import { and, eq } from 'drizzle-orm';
 
 import type { AuditService } from '../audit/service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
 import { clockNow } from '../clock.js';
-
-import { enqueueWorkflowEvent, WorkflowEventOutbox } from './workflow-event-outbox.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 type WorkflowEventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 
@@ -35,16 +33,11 @@ type WorkflowEventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
  * so a NATS outage no longer loses workflow events.
  */
 export class WorkflowBridgeService implements WorkflowActivities {
-  readonly outbox: WorkflowEventOutbox;
-
   constructor(
     private readonly db: Db,
     private readonly audit: AuditService,
-    eventBus: IntegrationBusPublisher,
-    outbox?: WorkflowEventOutbox,
-  ) {
-    this.outbox = outbox ?? new WorkflowEventOutbox(db, eventBus);
-  }
+    readonly outbox: EventOutbox,
+  ) {}
 
   async recordWorkflowEvent(input: RecordWorkflowEventInput): Promise<void> {
     await this.audit.record({
@@ -262,6 +255,6 @@ export class WorkflowBridgeService implements WorkflowActivities {
     correlationId: string,
     payload: Record<string, unknown>,
   ): Promise<string> {
-    return enqueueWorkflowEvent(tx, { tenantId, eventType, correlationId, payload });
+    return this.outbox.enqueue(tx, { tenantId, type: eventType, correlationId, payload });
   }
 }

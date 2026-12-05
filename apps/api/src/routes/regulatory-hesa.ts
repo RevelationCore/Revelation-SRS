@@ -103,6 +103,22 @@ export function regulatoryHesaRoutes(fastify: FastifyInstance): void {
     },
   );
 
+  // ADR-040 2.2 (BL-600): the records held back from submission by a processing restriction, with no detail of it.
+  fastify.get(
+    '/regulatory/hesa/returns/:returnId/restriction-held',
+    {
+      schema: {
+        params: Type.Object({ returnId: Type.String() }),
+        response: { 200: Type.Array(Type.Object({ recordId: Type.String(), enrolmentId: Type.String(), personId: Type.String() })), 404: ErrorSchema },
+      },
+      preHandler: [requirePermission('regulatory:read')],
+    },
+    async (request, reply) => {
+      const { returnId } = request.params as { returnId: string };
+      await reply.send(await fastify.hesaService.restrictionHeldRecords(returnId, request.tenantId));
+    },
+  );
+
   fastify.post(
     '/regulatory/hesa/returns/:returnId/validate',
     {

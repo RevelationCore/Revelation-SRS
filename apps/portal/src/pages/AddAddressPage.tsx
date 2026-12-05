@@ -132,30 +132,35 @@ export function AddAddressPage() {
 
           <Field
             label={`${t('portal.address.line1')} *`}
-            registration={register('line1', LINE1_RULES)}
+            autoComplete="address-line1"
+                registration={register('line1', LINE1_RULES)}
             error={errors.line1}
             required
           />
           <Field
             label={t('portal.address.line2')}
-            registration={register('line2')}
+            autoComplete="address-line2"
+                registration={register('line2')}
             error={errors.line2}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label={t('portal.address.city')}
-              registration={register('city')}
+              autoComplete="address-level2"
+                registration={register('city')}
               error={errors.city}
             />
             <Field
               label={t('portal.address.postcode')}
-              registration={register('postcode')}
+              autoComplete="postal-code"
+                registration={register('postcode')}
               error={errors.postcode}
             />
           </div>
           <Field
             label={t('portal.address.countryCode')}
-            registration={register('countryCode')}
+            autoComplete="country"
+                registration={register('countryCode')}
             error={errors.countryCode}
           />
           </CardBody>

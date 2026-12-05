@@ -1,14 +1,25 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   academicRules,
+  auditRecords,
   programmes,
   tenants,
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, NotFoundError } from '@revelation-srs/domain';
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  SETTINGS_CATALOGUE,
+  changedSettings,
+  mergeConfigurationPatch,
+  validateConfigurationPatch,
+  type SettingProblem,
+  type SettingSectionCode,
+} from '@revelation-srs/domain';
 
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
@@ -67,6 +78,7 @@ export class TenantAdminService {
   constructor(private readonly db: Db) {}
 
   async createTenant(input: CreateTenantInput): Promise<string> {
+    if (input.configuration) assertValidConfiguration(input.configuration);
     const existing = await this.db
       .select({ id: tenants.id })
       .from(tenants)
@@ -106,6 +118,11 @@ export class TenantAdminService {
   }
 
   async updateTenant(tenantId: string, input: UpdateTenantInput): Promise<void> {
+    if (input.configuration) assertValidConfiguration(input.configuration);
+    await this.#write(tenantId, input);
+  }
+
+  async #write(tenantId: string, input: UpdateTenantInput): Promise<void> {
     const current = await this.getTenant(tenantId);
     if (!current) throw new NotFoundError('Tenant', tenantId);
 
@@ -119,16 +136,115 @@ export class TenantAdminService {
       .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`));
   }
 
+  /**
+   * BL-632: change some settings. Every key must be in the settings catalogue
+   * and every value must fit its type; `null` puts a setting (or a group)
+   * back to the product default. Settings not named are kept. Returns the
+   * configuration and each setting that changed, for the audit.
+   */
   async mergeTenantConfiguration(
     tenantId: string,
     patch: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> {
+  ): Promise<{ configuration: Record<string, unknown>; changes: Array<{ key: string; before: unknown; after: unknown }> }> {
     const current = await this.getTenant(tenantId);
     if (!current) throw new NotFoundError('Tenant', tenantId);
+    assertValidConfiguration(patch);
 
-    const configuration = { ...current.configuration, ...patch };
-    await this.updateTenant(tenantId, { configuration });
-    return configuration;
+    // SME-9 (BL-391): a production tenant never uses the built-in rule
+    // defaults; only a demo tenant may allow them.
+    const rules = patch['rules'];
+    if (typeof rules === 'object' && rules !== null && (rules as Record<string, unknown>)['builtInDefaults'] === 'allow') {
+      const [row] = await this.db.select({ demoMode: tenants.demoMode }).from(tenants)
+        .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
+      if (row?.demoMode !== true) {
+        throw new ValidationError("rules.builtInDefaults = 'allow' is only for demo tenants: configure the pass-mark, boundary and algorithm rules for each programme instead", [
+          { field: 'rules.builtInDefaults', message: "Must be 'refuse' (or unset) on a tenant that is not a demo tenant" },
+        ]);
+      }
+    }
+
+    // BL-650 C3: the UCAS simulator marks decisions as matched with UCAS, so a
+    // live institution would see decisions confirmed that UCAS never received.
+    const ucas = patch['ucas'] as Record<string, unknown> | undefined;
+    const outbound = ucas?.['outbound'] as Record<string, unknown> | undefined;
+    if (outbound?.['transport'] === 'simulator') {
+      const [row] = await this.db.select({ demoMode: tenants.demoMode }).from(tenants)
+        .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
+      if (row?.demoMode !== true) {
+        throw new ValidationError('The UCAS simulator is only for test and demonstration sites: decisions would show as confirmed by UCAS when UCAS has not received them', [
+          { field: 'ucas.outbound.transport', message: "Must be 'manual-file' on a site that is not a demonstration site" },
+        ]);
+      }
+    }
+    // BL-650 C2 (SME-26, ADR-043 §3): the CAS second-person check cannot be
+    // switched off until the system records the Authorising Officer's reason
+    // and lists the CAS assigned while it is off (BL-454).
+    const cas = patch['cas'] as Record<string, unknown> | undefined;
+    if (cas?.['approverMustDiffer'] === false) {
+      throw new ValidationError('A second person must assign each CAS: switching this off needs the Authorising Officer’s recorded reason, which the system cannot record yet (BL-454)', [
+        { field: 'cas.approverMustDiffer', message: 'Cannot be switched off yet' },
+      ]);
+    }
+
+    const configuration = mergeConfigurationPatch(current.configuration, patch);
+    assertConsistent(configuration);
+    const changes = changedSettings(current.configuration, configuration);
+    if (changes.length > 0) await this.#write(tenantId, { configuration });
+    return { configuration, changes };
+  }
+
+  /**
+   * BL-633: the programmes a setting that lists programmes (Clearing) can
+   * name, as code and title, so the settings screen needs no curriculum
+   * permission to show them.
+   */
+  async programmeOptions(tenantId: string): Promise<Array<{ code: string; label: string }>> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx
+      .select({ id: programmes.id, code: programmes.code, title: programmes.title })
+      .from(programmes)
+      .where(and(eq(programmes.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`), isNull(programmes.recordedUntil)))
+      .orderBy(programmes.code));
+    return rows.map((r) => ({ code: r.id, label: `${r.code} ${r.title}` }));
+  }
+
+  /**
+   * BL-633: who last changed each setting and when, from the per-setting
+   * audit rows (BL-632). Settings never changed through the API are absent.
+   */
+  async lastSettingChanges(tenantId: string): Promise<Map<string, { changedBy: string; changedAt: Date }>> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx
+      .selectDistinctOn([auditRecords.fieldName], {
+        key: auditRecords.fieldName, actorId: auditRecords.actorId, actorDisplayName: auditRecords.actorDisplayName, at: auditRecords.occurredAt,
+      })
+      .from(auditRecords)
+      .where(and(
+        eq(auditRecords.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(auditRecords.entityType, 'tenant_configuration'),
+        isNotNull(auditRecords.fieldName),
+      ))
+      .orderBy(auditRecords.fieldName, desc(auditRecords.occurredAt)));
+    return new Map(rows.map((r) => [r.key!, { changedBy: r.actorDisplayName ?? r.actorId, changedAt: r.at }]));
+  }
+
+  /**
+   * BL-632: set one section of the settings. Every setting in the section
+   * is replaced: those in `values` take the value given, the rest go back to
+   * the product default. Keys are full setting keys from that section.
+   */
+  async replaceSettingsSection(
+    tenantId: string,
+    section: SettingSectionCode,
+    values: Record<string, unknown>,
+  ): Promise<{ configuration: Record<string, unknown>; changes: Array<{ key: string; before: unknown; after: unknown }> }> {
+    const inSection = SETTINGS_CATALOGUE.filter((s) => s.section === section);
+    if (inSection.length === 0) throw new NotFoundError('SettingsSection', section);
+    const problems: SettingProblem[] = Object.keys(values)
+      .filter((k) => !inSection.some((s) => s.key === k))
+      .map((k) => ({ field: k, message: `Not a setting in the ${section} section` }));
+    if (problems.length > 0) throw configurationError(problems);
+    const patch: Record<string, unknown> = {};
+    for (const s of inSection) setPath(patch, s.key, Object.hasOwn(values, s.key) ? values[s.key] : null);
+    return this.mergeTenantConfiguration(tenantId, patch);
   }
 
   async createAcademicRule(tenantId: string, input: CreateAcademicRuleInput): Promise<string> {
@@ -272,6 +388,47 @@ export class TenantAdminService {
 
     if (rows.length === 0) throw new NotFoundError('Programme', programmeId);
   }
+}
+
+function configurationError(problems: SettingProblem[]): ValidationError {
+  const summary = problems.map((p) => `${p.field}: ${p.message}`).join('; ');
+  return new ValidationError(`The settings were not saved. ${summary}`, problems);
+}
+
+/** BL-632: refuse unknown keys and values of the wrong type, listing every problem. */
+function assertValidConfiguration(configuration: Record<string, unknown>): void {
+  const problems = validateConfigurationPatch(configuration);
+  if (problems.length > 0) throw configurationError(problems);
+}
+
+/** Rules that span more than one setting, checked on the result of a change. */
+function assertConsistent(configuration: Record<string, unknown>): void {
+  // F-5 (BL-182): a sponsor-licence holder must check every entrant's right
+  // to study, so 'none' needs the tenant to record that it holds no licence.
+  const rts = configuration['rightToStudy'] as Record<string, unknown> | undefined;
+  const ukvi = configuration['ukvi'] as Record<string, unknown> | undefined;
+  if (rts?.['scope'] === 'none' && ukvi?.['holdsSponsorLicence'] !== false) {
+    throw new ValidationError("rightToStudy.scope = 'none' is only for an institution with no sponsor licence: set ukvi.holdsSponsorLicence to false, or use 'all' or 'sponsored'", [
+      { field: 'rightToStudy.scope', message: "A sponsor-licence holder checks right to study; 'none' needs ukvi.holdsSponsorLicence = false" },
+    ]);
+  }
+  const clearing = configuration['clearing'] as Record<string, unknown> | undefined;
+  const opens = clearing?.['opensAt'];
+  const closes = clearing?.['closesAt'];
+  if (typeof opens === 'string' && typeof closes === 'string' && Date.parse(closes) <= Date.parse(opens)) {
+    throw new ValidationError('Clearing must close after it opens', [{ field: 'clearing.closesAt', message: 'Must be after clearing.opensAt' }]);
+  }
+}
+
+function setPath(target: Record<string, unknown>, key: string, value: unknown): void {
+  const parts = key.split('.');
+  let node = target;
+  for (const part of parts.slice(0, -1)) {
+    const next = node[part];
+    if (typeof next !== 'object' || next === null || Array.isArray(next)) node[part] = {};
+    node = node[part] as Record<string, unknown>;
+  }
+  node[parts.at(-1)!] = value;
 }
 
 function tenantToDto(row: typeof tenants.$inferSelect): TenantDto {

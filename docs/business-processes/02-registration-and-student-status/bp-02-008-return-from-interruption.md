@@ -188,7 +188,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | New durable return workflow and return-plan entity? | Product/data owners | Open |
+| OQ-1 | New durable return workflow and return-plan entity? | Product/data owners | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — no new entity: a return is a `return` status case linked to the break, and the break's conditions are the return plan; a new expected end date (BL-218) and the year's registration and fee liability (BL-219) are build work; see [delegate review of BP-02-006 to 009](../delegate-reviews/review-bp-02-006-009.md) (Q3) |
 
 ## Sources
 

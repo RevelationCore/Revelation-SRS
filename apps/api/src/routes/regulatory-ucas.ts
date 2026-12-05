@@ -44,6 +44,8 @@ const UcasConfirmationSchema = Type.Object({
 const UcasConfirmationPayloadSchema = Type.Object({
   cycle: Type.String(),
   confirmations: Type.Array(UcasConfirmationSchema),
+  // ADR-040 2.1: lines held because the person's processing is restricted, left out of the file.
+  held: Type.Optional(Type.Array(Type.Object({ triggerId: Type.String(), enrolmentId: Type.String() }))),
 });
 
 const UcasApplicationBody = Type.Object({

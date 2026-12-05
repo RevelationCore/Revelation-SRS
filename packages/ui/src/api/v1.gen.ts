@@ -276,7 +276,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/adjustments/{adjustmentId}/expire": {
+    "/api/v1/students/{personId}/adjustments/{adjustmentId}/withdrawal": {
         parameters: {
             query?: never;
             header?: never;
@@ -285,7 +285,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["createAdjustmentsByAdjustmentIdExpire"];
+        post: operations["createStudentsByPersonIdAdjustmentsByAdjustmentIdWithdrawal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -302,6 +302,166 @@ export interface paths {
         get: operations["getStudentsByPersonIdAdjustmentsByAdjustmentIdOutcomeDocument"];
         put?: never;
         post: operations["createStudentsByPersonIdAdjustmentsByAdjustmentIdOutcomeDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{personId}/adjustment-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createStudentsByPersonIdAdjustmentProposals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdjustmentProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-proposals/{proposalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdjustmentProposalsByProposalId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-proposals/{proposalId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAdjustmentProposalsByProposalIdDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-migration-batches/{batchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdjustmentMigrationBatchesByBatchId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-migration-batches/{batchId}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAdjustmentMigrationBatchesByBatchIdRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{personId}/adjustments/{adjustmentId}/withdrawal-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createStudentsByPersonIdAdjustmentsByAdjustmentIdWithdrawalProposals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdjustmentWithdrawals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-withdrawals/{withdrawalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdjustmentWithdrawalsByWithdrawalId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustment-withdrawals/{withdrawalId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAdjustmentWithdrawalsByWithdrawalIdDecision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -692,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/enrolments/{enrolmentId}/pending-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEnrolmentsByEnrolmentIdPendingChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/status-cases/{statusCaseId}": {
         parameters: {
             query?: never;
@@ -766,6 +942,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["createStatusCasesByStatusCaseIdDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status-cases/{statusCaseId}/retrospective-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStatusCasesByStatusCaseIdRetrospectiveCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status-cases/{statusCaseId}/retrospective-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createStatusCasesByStatusCaseIdRetrospectiveConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status-cases/{statusCaseId}/rescission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createStatusCasesByStatusCaseIdRescission"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2905,6 +3129,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity-resolution/cases/{caseId}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIdentityResolutionCasesByCaseIdProposal"];
+        put: operations["replaceIdentityResolutionCasesByCaseIdProposal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity-resolution/cases/{caseId}/decision": {
         parameters: {
             query?: never;
@@ -2931,6 +3171,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["createIdentityResolutionLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity-merges/{mergeId}/unmerge-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createIdentityMergesByMergeIdUnmergeCases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity-unmerge-cases/{unmergeCaseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getIdentityUnmergeCasesByUnmergeCaseId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity-unmerge-cases/{unmergeCaseId}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replaceIdentityUnmergeCasesByUnmergeCaseIdProposal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity-unmerge-cases/{unmergeCaseId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createIdentityUnmergeCasesByUnmergeCaseIdDecision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3673,6 +3977,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/case-deadlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCaseDeadlines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/case-deadlines/attention-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCaseDeadlinesAttentionCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automated-outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAutomatedOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automated-outcomes/{outcomeId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAutomatedOutcomesByOutcomeIdDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/email/settings": {
         parameters: {
             query?: never;
@@ -3825,6 +4193,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getRegulatoryHesaReturnsByReturnId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/hesa/returns/{returnId}/restriction-held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRegulatoryHesaReturnsByReturnIdRestrictionHeld"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4291,6 +4675,22 @@ export interface paths {
         get: operations["getRegulatoryCollections"];
         put?: never;
         post: operations["createRegulatoryCollections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/collections/{regulatoryCollectionId}/restriction-held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRegulatoryCollectionsByRegulatoryCollectionIdRestrictionHeld"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6198,7 +6598,48 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change some institution settings
+         * @description Every key must be a setting in the catalogue (GET /tenant/configuration/catalogue) and every value must fit its type; otherwise 422 lists each problem. Nested groups merge: settings not named are kept. null puts a setting, or a group, back to the product default.
+         */
         patch: operations["updateTenantConfiguration"];
+        trace?: never;
+    };
+    "/api/v1/tenant/configuration/sections/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set one section of the institution settings
+         * @description Replaces every setting in the section: those in `values` (full setting keys) take the value given, the rest go back to the product default.
+         */
+        put: operations["replaceTenantConfigurationSectionsBySection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/configuration/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every institution setting, what it is for, and the value in force */
+        get: operations["getTenantConfigurationCatalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/academic-rules": {
@@ -7012,9 +7453,95 @@ export interface paths {
         put?: never;
         /**
          * Retention enforcement sweep
-         * @description Run a data retention sweep for the tenant. In dry-run mode (default), identifies eligible persons and returns counts without making changes. Set dryRun=false to apply irreversible anonymisation.
+         * @description Dry run of a data retention sweep for the tenant: identifies eligible persons and returns counts without making changes. dryRun=false is refused (409); disposal needs an approved plan (POST /admin/retention/plans).
          */
         post: operations["createAdminRetentionEnforce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/retention/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List retention disposal plans */
+        get: operations["getAdminRetentionPlans"];
+        put?: never;
+        /** Prepare a retention disposal plan */
+        post: operations["createAdminRetentionPlans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/retention/plans/{planId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a retention disposal plan */
+        get: operations["getAdminRetentionPlansByPlanId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/retention/plans/{planId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a retention disposal plan (not its preparer) */
+        post: operations["createAdminRetentionPlansByPlanIdApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/retention/plans/{planId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a retention disposal plan (not its preparer) */
+        post: operations["createAdminRetentionPlansByPlanIdReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/retention/plans/{planId}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Execute an approved retention disposal plan (irreversible) */
+        post: operations["createAdminRetentionPlansByPlanIdExecute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7085,6 +7612,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rights-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A rights request with its clock, process, decision and the complaint route (BL-623) */
+        get: operations["getRightsRequestsByRequestId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-requests/{requestId}/acknowledgement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdAcknowledgement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retention-schedules": {
         parameters: {
             query?: never;
@@ -7111,6 +7671,54 @@ export interface paths {
         get: operations["getRetentionAssignments"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-requests/{requestId}/clock-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdClockPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-requests/{requestId}/clock-resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdClockResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-requests/{requestId}/extension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRequestsByRequestIdExtension"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7172,7 +7780,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getRightsRestrictions"];
         put?: never;
         post: operations["createRightsRestrictions"];
         delete?: never;
@@ -7195,6 +7803,86 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateRightsRestrictionsByRestrictionIdLift"];
+        trace?: never;
+    };
+    "/api/v1/rights-restrictions/{restrictionId}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRestrictionsByRestrictionIdReleases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-restrictions/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRightsRestrictionsRecipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-restrictions/{restrictionId}/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRightsRestrictionsByRestrictionIdNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restriction-notices/{deliveryItemId}/accepted-exception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRestrictionNoticesByDeliveryItemIdAcceptedException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rights-restriction-releases/{releaseId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRightsRestrictionReleasesByReleaseIdWithdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/retention-schedules/{scheduleId}/assignments": {
@@ -7223,6 +7911,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["createRetentionAssignmentsByAssignmentIdHolds"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retention-holds/{holdId}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRetentionHoldsByHoldIdLift"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7904,6 +8608,10 @@ export interface operations {
                         recordedUntil: string | null;
                         sourceCaseId: string | null;
                         outcomeDocumentId: string | null;
+                        provenanceCode: string;
+                        manualProposalId: string | null;
+                        withdrawalAuthorityCode: string | null;
+                        withdrawalReasonCode: string | null;
                     }[];
                 };
             };
@@ -7950,7 +8658,6 @@ export interface operations {
                         value: number;
                         unitCode: string;
                     };
-                    notes?: string;
                     sourceCaseId?: string;
                 };
             };
@@ -7975,6 +8682,20 @@ export interface operations {
                 content: {
                     "application/json": {
                         adjustmentId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };
@@ -8057,6 +8778,10 @@ export interface operations {
                         recordedUntil: string | null;
                         sourceCaseId: string | null;
                         outcomeDocumentId: string | null;
+                        provenanceCode: string;
+                        manualProposalId: string | null;
+                        withdrawalAuthorityCode: string | null;
+                        withdrawalReasonCode: string | null;
                     };
                 };
             };
@@ -8435,26 +9160,87 @@ export interface operations {
             };
         };
     };
-    createAdjustmentsByAdjustmentIdExpire: {
+    createStudentsByPersonIdAdjustmentsByAdjustmentIdWithdrawal: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                personId: string;
                 adjustmentId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    sourceCaseId: string;
+                    withdrawalReasonCode: string;
+                    /** Format: uuid */
+                    replacementAdjustmentId?: string;
+                };
+            };
+        };
         responses: {
             /** @description Default Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        adjustmentId: string;
+                        validTo: string;
+                        withdrawalAuthorityCode: string | null;
+                        withdrawalReasonCode: string | null;
+                        changed: boolean;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8537,6 +9323,781 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createStudentsByPersonIdAdjustmentProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    enrolmentId: string;
+                    adjustmentTypeCode: string;
+                    scopeCode: string;
+                    /** Format: date-time */
+                    validFrom: string;
+                    /** Format: date-time */
+                    validTo?: string;
+                    amount?: {
+                        value: number;
+                        unitCode: string;
+                    };
+                    manualReasonCode: string;
+                    /** @description Where the decision is held, e.g. the disability service case number. An identifier, never narrative. */
+                    externalReference: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        statusCode: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getAdjustmentProposals: {
+        parameters: {
+            query?: {
+                statusCode?: string;
+                personId?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        personId: string;
+                        enrolmentId: string;
+                        adjustmentTypeCode: string;
+                        scopeCode: string;
+                        amount: {
+                            value: number;
+                            unitCode: string;
+                        } | null;
+                        validFrom: string;
+                        validTo: string | null;
+                        manualReasonCode: string;
+                        externalReference: string;
+                        statusCode: string;
+                        proposedBy: string;
+                        proposedAt: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        adjustmentId: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    getAdjustmentProposalsByProposalId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        personId: string;
+                        enrolmentId: string;
+                        adjustmentTypeCode: string;
+                        scopeCode: string;
+                        amount: {
+                            value: number;
+                            unitCode: string;
+                        } | null;
+                        validFrom: string;
+                        validTo: string | null;
+                        manualReasonCode: string;
+                        externalReference: string;
+                        statusCode: string;
+                        proposedBy: string;
+                        proposedAt: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        adjustmentId: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createAdjustmentProposalsByProposalIdDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    decisionCode: "approved" | "rejected";
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        statusCode: string;
+                        adjustmentId: string | null;
+                        decisionStatus: "applied" | "pending";
+                    };
+                };
+            };
+            /** @description Default Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        statusCode: string;
+                        adjustmentId: string | null;
+                        decisionStatus: "applied" | "pending";
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getAdjustmentMigrationBatchesByBatchId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        batchId: string;
+                        total: number;
+                        current: number;
+                        released: number;
+                        unreleased: number;
+                        ended: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createAdjustmentMigrationBatchesByBatchIdRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The number of current adjustments the legacy report shows for this batch */
+                    expectedCount: number;
+                    /** @description The reference of the legacy report the count was checked against. An identifier, never narrative. */
+                    reconciliationReference: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        released: number;
+                        alreadyReleased: number;
+                        ended: number;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createStudentsByPersonIdAdjustmentsByAdjustmentIdWithdrawalProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: string;
+                adjustmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    withdrawalReasonCode: string;
+                    /** @description Where the evidence is held, e.g. the student's written request or the review record. An identifier, never narrative. */
+                    externalReference: string;
+                    /** Format: uuid */
+                    replacementAdjustmentId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        withdrawalId: string;
+                        statusCode: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getAdjustmentWithdrawals: {
+        parameters: {
+            query?: {
+                statusCode?: string;
+                personId?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        withdrawalId: string;
+                        adjustmentId: string;
+                        personId: string;
+                        withdrawalReasonCode: string;
+                        externalReference: string;
+                        replacementAdjustmentId: string | null;
+                        statusCode: string;
+                        proposedBy: string;
+                        proposedAt: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        withdrawnAt: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    getAdjustmentWithdrawalsByWithdrawalId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                withdrawalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        withdrawalId: string;
+                        adjustmentId: string;
+                        personId: string;
+                        withdrawalReasonCode: string;
+                        externalReference: string;
+                        replacementAdjustmentId: string | null;
+                        statusCode: string;
+                        proposedBy: string;
+                        proposedAt: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        withdrawnAt: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createAdjustmentWithdrawalsByWithdrawalIdDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                withdrawalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    decisionCode: "approved" | "rejected";
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        withdrawalId: string;
+                        statusCode: string;
+                        adjustmentId: string;
+                        withdrawnAt: string | null;
+                        decisionStatus: "applied" | "pending";
+                    };
+                };
+            };
+            /** @description Default Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        withdrawalId: string;
+                        statusCode: string;
+                        adjustmentId: string;
+                        withdrawnAt: string | null;
+                        decisionStatus: "applied" | "pending";
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8875,6 +10436,20 @@ export interface operations {
                 content?: never;
             };
             /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8941,6 +10516,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
             };
             /** @description Default Response */
             404: {
@@ -9941,6 +11530,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -10035,6 +11650,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -10172,6 +11813,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -10348,6 +12015,71 @@ export interface operations {
             };
         };
     };
+    getEnrolmentsByEnrolmentIdPendingChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrolmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        effectiveFrom: string;
+                        statusCode: string;
+                        programmeId: string | null;
+                        modeOfStudyCode: string;
+                        studyIntensityPercent: number | null;
+                        changes: {
+                            [key: string]: {
+                                from: unknown;
+                                to: unknown;
+                            };
+                        };
+                        recordedAt: string;
+                        changeKind: string | null;
+                        scheduledEffectId: string | null;
+                    }[];
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
     getStatusCasesByStatusCaseId: {
         parameters: {
             query?: never;
@@ -10395,6 +12127,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -10525,6 +12283,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -10669,6 +12453,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -10857,6 +12667,7 @@ export interface operations {
                     reason: string;
                     effectiveDate?: string;
                     returnDate?: string;
+                    retrospectiveReasonCode?: string;
                 };
             };
         };
@@ -10897,6 +12708,428 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
+                        enrolmentStatusTransitionId: string | null;
+                        createdBy: string;
+                        createdAt: string;
+                        assessments: {
+                            assessmentId: string;
+                            assessorRoleCode: string;
+                            outcomeCode: string;
+                            note: string | null;
+                            assessedBy: string;
+                            assessedAt: string;
+                        }[];
+                        conditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        outstandingReturnConditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        subject?: {
+                            personId: string;
+                            studentNumber: string;
+                            studentName: string;
+                            programmeCode: string | null;
+                            programmeTitle: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getStatusCasesByStatusCaseIdRetrospectiveCheck: {
+        parameters: {
+            query: {
+                effectiveDate: string;
+            };
+            header?: never;
+            path: {
+                statusCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        daysBack: number;
+                        limitDays: number;
+                        beyondLimit: boolean;
+                        effect: {
+                            slcFunded: boolean;
+                            sponsored: boolean;
+                            feeLiabilities: {
+                                academicYear: string;
+                                statusCode: string;
+                                feeBandCode: string | null;
+                            }[];
+                            notes: string[];
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createStatusCasesByStatusCaseIdRetrospectiveConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statusCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statusCaseId: string;
+                        businessCaseId: string;
+                        enrolmentId: string;
+                        personId: string;
+                        caseTypeCode: string;
+                        initiatedByCode: string;
+                        reasonCategoryCode: string | null;
+                        requestedEffectiveDate: string;
+                        expectedReturnDate: string | null;
+                        destinationProgrammeId: string | null;
+                        destinationModeOfStudyCode: string | null;
+                        destinationStudyIntensityPercent: number | null;
+                        transferKinds: string[];
+                        warnings: string[];
+                        creditMappings: {
+                            recognisedCreditId: string;
+                            moduleId: string | null;
+                            creditValue: number;
+                            statusCode: string;
+                            sourceDescription: string;
+                        }[];
+                        relatedCaseId: string | null;
+                        institutionalOutcomeRef: string | null;
+                        statusCode: string;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        approvedEffectiveDate: string | null;
+                        approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
+                        enrolmentStatusTransitionId: string | null;
+                        createdBy: string;
+                        createdAt: string;
+                        assessments: {
+                            assessmentId: string;
+                            assessorRoleCode: string;
+                            outcomeCode: string;
+                            note: string | null;
+                            assessedBy: string;
+                            assessedAt: string;
+                        }[];
+                        conditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        outstandingReturnConditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                        }[];
+                        subject?: {
+                            personId: string;
+                            studentNumber: string;
+                            studentName: string;
+                            programmeCode: string | null;
+                            programmeTitle: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createStatusCasesByStatusCaseIdRescission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statusCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statusCaseId: string;
+                        businessCaseId: string;
+                        enrolmentId: string;
+                        personId: string;
+                        caseTypeCode: string;
+                        initiatedByCode: string;
+                        reasonCategoryCode: string | null;
+                        requestedEffectiveDate: string;
+                        expectedReturnDate: string | null;
+                        destinationProgrammeId: string | null;
+                        destinationModeOfStudyCode: string | null;
+                        destinationStudyIntensityPercent: number | null;
+                        transferKinds: string[];
+                        warnings: string[];
+                        creditMappings: {
+                            recognisedCreditId: string;
+                            moduleId: string | null;
+                            creditValue: number;
+                            statusCode: string;
+                            sourceDescription: string;
+                        }[];
+                        relatedCaseId: string | null;
+                        institutionalOutcomeRef: string | null;
+                        statusCode: string;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        approvedEffectiveDate: string | null;
+                        approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -11033,6 +13266,32 @@ export interface operations {
                         decisionReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -18808,6 +21067,38 @@ export interface operations {
                     };
                 };
             };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
         };
     };
     updateBoardConflictsByConflictIdRecuse: {
@@ -20138,6 +22429,169 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getIdentityResolutionCasesByCaseIdProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        version: number;
+                        survivorPersonId: string;
+                        mergedPersonId: string;
+                        factChoices: {
+                            [key: string]: string;
+                        };
+                        identifierResolutions: {
+                            [key: string]: {
+                                keep: string;
+                                reason: string;
+                            };
+                        };
+                        twoAccountsConfirmed: boolean;
+                        proposedBy: string;
+                        proposedAt: string;
+                        identifierConflicts: {
+                            identifierClass: string;
+                            survivorValues: string[];
+                            mergedValues: string[];
+                            resolved: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    replaceIdentityResolutionCasesByCaseIdProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    survivorPersonId: string;
+                    /** Format: uuid */
+                    mergedPersonId: string;
+                    factChoices?: {
+                        [key: string]: "survivor" | "merged";
+                    };
+                    identifierResolutions?: {
+                        [key: string]: {
+                            keep: "survivor" | "merged";
+                            reason: string;
+                        };
+                    };
+                    twoAccountsConfirmed?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        version: number;
+                        survivorPersonId: string;
+                        mergedPersonId: string;
+                        factChoices: {
+                            [key: string]: string;
+                        };
+                        identifierResolutions: {
+                            [key: string]: {
+                                keep: string;
+                                reason: string;
+                            };
+                        };
+                        twoAccountsConfirmed: boolean;
+                        proposedBy: string;
+                        proposedAt: string;
+                        identifierConflicts: {
+                            identifierClass: string;
+                            survivorValues: string[];
+                            mergedValues: string[];
+                            resolved: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -20156,7 +22610,8 @@ export interface operations {
             content: {
                 "application/json": {
                     decisionTypeCode: "merge" | "reject" | "link";
-                    survivorPersonId?: string;
+                    proposalVersion?: number;
+                    reason: string;
                 };
             };
         };
@@ -20173,6 +22628,40 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20183,6 +22672,26 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -20197,6 +22706,9 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -20227,6 +22739,356 @@ export interface operations {
                 content: {
                     "application/json": {
                         linkId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createIdentityMergesByMergeIdUnmergeCases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mergeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unmergeCaseId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getIdentityUnmergeCasesByUnmergeCaseId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unmergeCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unmergeCaseId: string;
+                        mergeId: string;
+                        survivorPersonId: string;
+                        restoredPersonId: string;
+                        statusCode: string;
+                        proposalVersion: number;
+                        allocations: {
+                            [key: string]: "survivor" | "restored";
+                        };
+                        postMergeRecords: {
+                            key: string;
+                            table: string;
+                            column: string;
+                            rowKey: string;
+                        }[];
+                        openedBy: string;
+                        proposedBy: string | null;
+                        decidedBy: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    replaceIdentityUnmergeCasesByUnmergeCaseIdProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unmergeCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    allocations: {
+                        [key: string]: "survivor" | "restored";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unmergeCaseId: string;
+                        mergeId: string;
+                        survivorPersonId: string;
+                        restoredPersonId: string;
+                        statusCode: string;
+                        proposalVersion: number;
+                        allocations: {
+                            [key: string]: "survivor" | "restored";
+                        };
+                        postMergeRecords: {
+                            key: string;
+                            table: string;
+                            column: string;
+                            rowKey: string;
+                        }[];
+                        openedBy: string;
+                        proposedBy: string | null;
+                        decidedBy: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createIdentityUnmergeCasesByUnmergeCaseIdDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unmergeCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    decisionTypeCode: "unmerge" | "reject";
+                    proposalVersion?: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unmergeCaseId: string;
+                        mergeId: string;
+                        survivorPersonId: string;
+                        restoredPersonId: string;
+                        statusCode: string;
+                        proposalVersion: number;
+                        allocations: {
+                            [key: string]: "survivor" | "restored";
+                        };
+                        postMergeRecords: {
+                            key: string;
+                            table: string;
+                            column: string;
+                            rowKey: string;
+                        }[];
+                        openedBy: string;
+                        proposedBy: string | null;
+                        decidedBy: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -22679,6 +25541,227 @@ export interface operations {
             };
         };
     };
+    getCaseDeadlines: {
+        parameters: {
+            query?: {
+                scope?: "mine" | "team" | "all";
+                attention?: boolean;
+                statusCode?: "open" | "missed";
+                processId?: string;
+                deadlineTypeCode?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            processId: string;
+                            deadlineTypeCode: string;
+                            statutory: boolean;
+                            subjectType: string;
+                            subjectId: string;
+                            businessCaseId: string | null;
+                            dueAt: string;
+                            warnAt: string | null;
+                            statusCode: "open" | "missed";
+                            warnedAt: string | null;
+                            missedAt: string | null;
+                            ownerRoleCode: string;
+                            ownerActorId: string | null;
+                            escalatedToRoleCode: string | null;
+                            needsAttention: boolean;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getCaseDeadlinesAttentionCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                        missed: number;
+                    };
+                };
+            };
+        };
+    };
+    getAutomatedOutcomes: {
+        parameters: {
+            query?: {
+                personId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        outcomeId: string;
+                        personId: string;
+                        siteCode: string;
+                        familyCode: string;
+                        subjectType: string;
+                        subjectId: string;
+                        proposed: {
+                            [key: string]: unknown;
+                        };
+                        statusCode: string;
+                        decisionRoleCode: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        createdAt: string;
+                    }[];
+                };
+            };
+        };
+    };
+    createAutomatedOutcomesByOutcomeIdDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outcomeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    decisionCode: "approved" | "rejected";
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        outcomeId: string;
+                        personId: string;
+                        siteCode: string;
+                        familyCode: string;
+                        subjectType: string;
+                        subjectId: string;
+                        proposed: {
+                            [key: string]: unknown;
+                        };
+                        statusCode: string;
+                        decisionRoleCode: string;
+                        workflowInstanceId: string | null;
+                        decidedBy: string | null;
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
     getEmailSettings: {
         parameters: {
             query?: never;
@@ -22762,6 +25845,8 @@ export interface operations {
                     bodyText: string;
                     personId?: string;
                     inReplyToId?: string;
+                    /** @enum {string} */
+                    purpose?: "rights-request";
                 };
             };
         };
@@ -22795,7 +25880,35 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23208,6 +26321,46 @@ export interface operations {
                             warningCount: number;
                         };
                     };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getRegulatoryHesaReturnsByReturnIdRestrictionHeld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                returnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recordId: string;
+                        enrolmentId: string;
+                        personId: string;
+                    }[];
                 };
             };
             /** @description Default Response */
@@ -23682,10 +26835,14 @@ export interface operations {
                                 slcReference: string;
                                 programmeId: string | null;
                                 modeOfStudyCode: string;
-                                confirmationType: "enrolment" | "withdrawal" | "intermission";
+                                confirmationType: "enrolment" | "withdrawal" | "intermission" | "resumption";
                                 feeAmount: string | null;
                                 startDate: string;
                                 expectedEndDate: string | null;
+                            }[];
+                            held?: {
+                                triggerId: string;
+                                enrolmentId: string;
                             }[];
                         };
                     };
@@ -23716,10 +26873,12 @@ export interface operations {
                         slcReference: string;
                         programmeId: string | null;
                         modeOfStudyCode: string;
-                        confirmationType: "enrolment" | "withdrawal" | "intermission";
+                        confirmationType: "enrolment" | "withdrawal" | "intermission" | "resumption";
                         feeAmount: string | null;
                         startDate: string;
                         expectedEndDate: string | null;
+                    } & {
+                        held?: boolean;
                     };
                 };
             };
@@ -24208,6 +27367,10 @@ export interface operations {
                                 ucasPersonalId: string;
                                 confirmationType: "enrolled" | "withdrawn" | "deferred";
                                 confirmedAt: string;
+                            }[];
+                            held?: {
+                                triggerId: string;
+                                enrolmentId: string;
                             }[];
                         };
                     };
@@ -24928,6 +28091,31 @@ export interface operations {
             };
         };
     };
+    getRegulatoryCollectionsByRegulatoryCollectionIdRestrictionHeld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regulatoryCollectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recordId: string;
+                        enrolmentId: string | null;
+                    }[];
+                };
+            };
+        };
+    };
     createRegulatoryCollectionsByCollectionIdSnapshots: {
         parameters: {
             query?: never;
@@ -25351,6 +28539,7 @@ export interface operations {
                     checkTypeCode: string;
                     resultCode: string;
                     evidenceRef?: string;
+                    exemptionReason?: string;
                 };
             };
         };
@@ -26411,6 +29600,7 @@ export interface operations {
                         studentNumber: string;
                         legalFirstName: string;
                         legalFamilyName: string;
+                        mergedFrom?: string[];
                     }[];
                 };
             };
@@ -26465,6 +29655,10 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
                     };
                 };
             };
@@ -26834,6 +30028,10 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
                     };
                 };
             };
@@ -29220,6 +32418,8 @@ export interface operations {
                         validTo: string | null;
                         recordedAt: string;
                         recordedUntil: string | null;
+                        changeReasonCode: string | null;
+                        changeNote: string | null;
                     }[];
                 };
             };
@@ -29267,6 +32467,17 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        markId: string;
+                    };
+                };
+            };
             /** @description Default Response */
             201: {
                 headers: {
@@ -29342,6 +32553,8 @@ export interface operations {
                         validTo: string | null;
                         recordedAt: string;
                         recordedUntil: string | null;
+                        changeReasonCode: string | null;
+                        changeNote: string | null;
                     }[];
                 };
             };
@@ -29360,7 +32573,10 @@ export interface operations {
             content: {
                 "application/json": {
                     rawMark?: number;
-                    reason?: string;
+                    /** @description A mark-change-reason code */
+                    reasonCode: string;
+                    /** @description Required when reasonCode is 'other'. No diagnosis, allegation or third-party detail. */
+                    note?: string;
                     /** Format: date-time */
                     submittedAt?: string;
                     /** Format: date-time */
@@ -30219,6 +33435,12 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         startedAt: string;
+                        subject?: {
+                            studentName: string | null;
+                            studentNumber: string | null;
+                            moduleCode: string | null;
+                            moduleTitle: string | null;
+                        };
                     };
                 };
             };
@@ -30297,6 +33519,12 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         startedAt: string;
+                        subject?: {
+                            studentName: string | null;
+                            studentNumber: string | null;
+                            moduleCode: string | null;
+                            moduleTitle: string | null;
+                        };
                     };
                 };
             };
@@ -30367,6 +33595,12 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         startedAt: string;
+                        subject?: {
+                            studentName: string | null;
+                            studentNumber: string | null;
+                            moduleCode: string | null;
+                            moduleTitle: string | null;
+                        };
                     }[];
                 };
             };
@@ -32617,6 +35851,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
         };
     };
     getTenantsByTenantId: {
@@ -32706,6 +35958,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
         };
     };
     getTenantConfiguration: {
@@ -32753,6 +36023,152 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    replaceTenantConfigurationSectionsBySection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                section: "institution" | "calendar" | "registration" | "status-changes" | "access" | "module-selection" | "curriculum" | "assessment" | "pgr" | "admissions" | "immigration" | "privacy" | "documents" | "timetabling";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    values: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        errors?: {
+                            field: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getTenantConfigurationCatalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sections: {
+                            code: string;
+                            title: string;
+                            description: string;
+                        }[];
+                        settings: {
+                            key: string;
+                            section: string;
+                            label: string;
+                            type: {
+                                kind: "boolean" | "integer" | "text" | "choice" | "choice-list" | "date-time" | "id-list" | "time-zone";
+                                min?: number;
+                                max?: number;
+                                unit?: string;
+                                maxLength?: number;
+                                pattern?: string;
+                                patternHint?: string;
+                                options?: {
+                                    code: string;
+                                    label: string;
+                                }[];
+                                minItems?: number;
+                            };
+                            default: unknown;
+                            defaultRationale: string;
+                            purpose: string;
+                            effect: string;
+                            consequence: string;
+                            owner: string;
+                            setupDecision: boolean;
+                            checklistItem: string | null;
+                            reference: string;
+                            /** @description The value in force: the institution’s, or the product default */
+                            value: unknown;
+                            source: "institution" | "product-default" | "not-set";
+                            /** @description Who last changed it through the API, and when */
+                            lastChange: {
+                                changedBy: string;
+                                changedAt: string;
+                            } | null;
+                        }[];
+                        /** @description Stored keys the catalogue does not know; they have no effect */
+                        unrecognised: string[];
                     };
                 };
             };
@@ -34669,6 +38085,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        environmentCode: string;
+                        registered: boolean;
                         environment: {
                             deploymentEnvironmentId: string;
                             environmentCode: string;
@@ -34682,7 +38100,7 @@ export interface operations {
                             active: boolean;
                             createdAt: string;
                             updatedAt: string;
-                        };
+                        } | null;
                         releaseVersion: string;
                         imageDigest: string | null;
                         migrationVersion: string;
@@ -34695,20 +38113,6 @@ export interface operations {
                             statusCode: string;
                             defaultVariantKey: string;
                         }[];
-                    };
-                };
-            };
-            /** @description Default Response */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        type: string;
-                        title: string;
-                        status: number;
-                        detail?: string;
                     };
                 };
             };
@@ -36582,6 +39986,8 @@ export interface operations {
                         workflowInstanceId: string | null;
                         reasonCode: string | null;
                         reasonText: string | null;
+                        sourceEntityType: string | null;
+                        sourceEntityId: string | null;
                     }[];
                 };
             };
@@ -36608,15 +40014,435 @@ export interface operations {
                         tenantId: string;
                         dryRun: boolean;
                         checkedAt: string;
+                        periods: {
+                            recordClass: string;
+                            trigger: string;
+                            period: number | "permanent" | null;
+                            source: "schedule" | "product-default" | "none";
+                        }[];
                         eligible: number;
                         anonymised: number;
                         flagged: number;
                         skipped: number;
                         details: {
                             personId: string;
-                            action: "anonymised" | "flagged-for-dpo" | "skipped-award-hold";
+                            action: "anonymised" | "flagged-for-dpo" | "skipped-award-hold" | "skipped-hold" | "skipped-restriction" | "skipped-open-request" | "skipped-schedule" | "skipped-open-case";
                             reason?: string;
                         }[];
+                        classDisposals: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: "deleted" | "skipped-hold" | "skipped-restriction" | "skipped-open-request";
+                            reason?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+        };
+    };
+    getAdminRetentionPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        planId: string;
+                        statusCode: string;
+                        preparedBy: string;
+                        preparedAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        rejectedBy: string | null;
+                        rejectionReason: string | null;
+                        executedBy: string | null;
+                        executedAt: string | null;
+                        personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
+                    }[];
+                };
+            };
+        };
+    };
+    createAdminRetentionPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        planId: string;
+                        statusCode: string;
+                        preparedBy: string;
+                        preparedAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        rejectedBy: string | null;
+                        rejectionReason: string | null;
+                        executedBy: string | null;
+                        executedAt: string | null;
+                        personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+        };
+    };
+    getAdminRetentionPlansByPlanId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        planId: string;
+                        statusCode: string;
+                        preparedBy: string;
+                        preparedAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        rejectedBy: string | null;
+                        rejectionReason: string | null;
+                        executedBy: string | null;
+                        executedAt: string | null;
+                        personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+        };
+    };
+    createAdminRetentionPlansByPlanIdApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        planId: string;
+                        statusCode: string;
+                        preparedBy: string;
+                        preparedAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        rejectedBy: string | null;
+                        rejectionReason: string | null;
+                        executedBy: string | null;
+                        executedAt: string | null;
+                        personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+        };
+    };
+    createAdminRetentionPlansByPlanIdReject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        planId: string;
+                        statusCode: string;
+                        preparedBy: string;
+                        preparedAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        rejectedBy: string | null;
+                        rejectionReason: string | null;
+                        executedBy: string | null;
+                        executedAt: string | null;
+                        personIds: string[];
+                        items: {
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            personId: string;
+                            action: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+        };
+    };
+    createAdminRetentionPlansByPlanIdExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        planId: string;
+                        executedAt: string;
+                        anonymised: number;
+                        deleted: number;
+                        certificates: {
+                            personId: string;
+                            recordClass: string;
+                            entityType: string;
+                            entityId: string;
+                            certificateRef: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
                     };
                 };
             };
@@ -36708,6 +40534,20 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -36747,6 +40587,37 @@ export interface operations {
                 content: {
                     "application/json": {
                         sealId: string;
+                        sealHash: string;
+                        lastChainSeq: number;
+                        lastRecordHash: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };
@@ -36776,7 +40647,17 @@ export interface operations {
                         statusCode: string;
                         ownerId: string;
                         receivedAt: string;
+                        /** @description The statutory response date; for a complaint, the date to acknowledge it by */
                         statutoryDeadlineDate: string;
+                        processId: string;
+                        clockPausedAt: string | null;
+                        clockPauseReasonCode: string | null;
+                        pausedDays: number;
+                        extensionMonths: number;
+                        extensionReasonCode: string | null;
+                        extensionPersonInformedAt: string | null;
+                        acknowledgedAt: string | null;
+                        decided: boolean;
                     }[];
                 };
             };
@@ -36793,8 +40674,8 @@ export interface operations {
             content: {
                 "application/json": {
                     personId: string;
-                    requestTypeCode: "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection";
-                    statutoryDeadlineDate: string;
+                    requestTypeCode: "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection" | "complaint";
+                    statutoryDeadlineDate?: string;
                     ownerId: string;
                 };
             };
@@ -36808,6 +40689,132 @@ export interface operations {
                 content: {
                     "application/json": {
                         requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    getRightsRequestsByRequestId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        individualRightsRequestId: string;
+                        personId: string;
+                        requestTypeCode: string;
+                        statusCode: string;
+                        ownerId: string;
+                        receivedAt: string;
+                        /** @description The statutory response date; for a complaint, the date to acknowledge it by */
+                        statutoryDeadlineDate: string;
+                        processId: string;
+                        clockPausedAt: string | null;
+                        clockPauseReasonCode: string | null;
+                        pausedDays: number;
+                        extensionMonths: number;
+                        extensionReasonCode: string | null;
+                        extensionPersonInformedAt: string | null;
+                        acknowledgedAt: string | null;
+                        decided: boolean;
+                    } & {
+                        process: {
+                            processId: string;
+                            article: string;
+                            onDecision: string;
+                        };
+                        decision: null | {
+                            decisionId: string;
+                            decisionTypeCode: string;
+                            decisionReasonCode: string | null;
+                            exemptionCodes: string[];
+                            legalBasis: string | null;
+                            decidedBy: string;
+                            decidedAt: string;
+                        };
+                        complaintRoute: {
+                            controller: string;
+                            supervisoryAuthority: {
+                                name: string;
+                                url: string;
+                                telephone: string;
+                            };
+                            judicialRemedy: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createRightsRequestsByRequestIdAcknowledgement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };
@@ -36851,7 +40858,7 @@ export interface operations {
                 "application/json": {
                     entityType: string;
                     retentionPeriodMonths: string;
-                    triggerEventCode: string;
+                    triggerEventCode?: string;
                     description?: string;
                 };
             };
@@ -36897,6 +40904,93 @@ export interface operations {
                         hasActiveHold: boolean;
                         disposed: boolean;
                     }[];
+                };
+            };
+        };
+    };
+    createRightsRequestsByRequestIdClockPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A rights-request-clock-pause-reason code */
+                    reasonCode: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createRightsRequestsByRequestIdClockResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statutoryDeadlineDate: string;
+                    };
+                };
+            };
+        };
+    };
+    createRightsRequestsByRequestIdExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A rights-request-extension-reason code */
+                    reasonCode: string;
+                    /**
+                     * Format: date-time
+                     * @description When the person was told of the extension (within the first month)
+                     */
+                    personInformedAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statutoryDeadlineDate: string;
+                    };
                 };
             };
         };
@@ -36975,8 +41069,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    decisionTypeCode: "granted" | "partially-granted" | "refused";
+                    /** @description A complaint is upheld, partially-upheld or not-upheld; any other request granted, partially-granted or refused */
+                    decisionTypeCode: "granted" | "partially-granted" | "refused" | "upheld" | "partially-upheld" | "not-upheld";
                     legalBasis?: string;
+                    /** @description A rights-decision-reason code valid for the request type; required when refused or partially granted (Art. 12(4)) */
+                    decisionReasonCode?: string;
+                    /** @description rights-exemption-code codes (DPA 2018 Sch. 2-4); required when the reason is exemption-applies */
+                    exemptionCodes?: string[];
                 };
             };
         };
@@ -36989,6 +41088,109 @@ export interface operations {
                 content: {
                     "application/json": {
                         decisionId: string;
+                        /** @description The processing-paused restriction a granted restriction request applied */
+                        restrictionId: string | null;
+                        complaintRoute: {
+                            controller: string;
+                            supervisoryAuthority: {
+                                name: string;
+                                url: string;
+                                telephone: string;
+                            };
+                            judicialRemedy: string;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getRightsRestrictions: {
+        parameters: {
+            query: {
+                personId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        restrictions: {
+                            restrictionId: string;
+                            restrictionTypeCode: string;
+                            appliedAt: string;
+                            releases: {
+                                releaseId: string;
+                                flowCode: string;
+                                groundCode: string;
+                                releasedBy: string;
+                                releasedAt: string;
+                            }[];
+                        }[];
+                        outboundFlows: string[];
                     };
                 };
             };
@@ -37033,6 +41235,279 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody: {
+            content: {
+                "application/json": {
+                    liftReasonCode: string;
+                    /** Format: date-time */
+                    subjectInformedAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createRightsRestrictionsByRestrictionIdReleases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restrictionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description An outbound flow code (GET /rights-restrictions lists them) */
+                    flowCode: string;
+                    /** @description A restriction-release-ground code: the Art. 18(2) ground */
+                    groundCode: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        releaseId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getRightsRestrictionsRecipients: {
+        parameters: {
+            query: {
+                personId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        flowCode: string;
+                        targetSystem: string;
+                    }[];
+                };
+            };
+        };
+    };
+    getRightsRestrictionsByRestrictionIdNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restrictionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deliveryItemId: string;
+                        flowCode: string;
+                        targetSystem: string;
+                        statusCode: string;
+                        notice: string;
+                        createdAt: string;
+                        deliveredAt: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    createRestrictionNoticesByDeliveryItemIdAcceptedException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A restriction-notice-exception-reason code */
+                    reasonCode: string;
+                    /** @description The record holding the reasoning, for example rights_decision */
+                    sourceEntityType: string;
+                    /** Format: uuid */
+                    sourceEntityId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createRightsRestrictionReleasesByReleaseIdWithdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                releaseId: string;
+            };
+            cookie?: never;
+        };
         requestBody?: never;
         responses: {
             /** @description Default Response */
@@ -37044,6 +41519,20 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37115,6 +41604,58 @@ export interface operations {
                 content: {
                     "application/json": {
                         holdId: string;
+                    };
+                };
+            };
+        };
+    };
+    createRetentionHoldsByHoldIdLift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        holdId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
                     };
                 };
             };

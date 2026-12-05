@@ -15,6 +15,44 @@ resources:
   - network-policies.yaml
   - ingress.yaml
   - observability.yaml
+  - clamav.yaml
+  - bff.yaml
+  - egress-proxy.yaml
+
+# Alert rules and routing (ADR-035): one source, also mounted by compose.
+configMapGenerator:
+  # ADR-042: the VLE connector's stream, declared by the srs-nats-streams Job.
+  - name: srs-nats-streams
+    files:
+      - nats/vle-events.json
+  - name: srs-prometheus-rules
+    files:
+      - observability/rules/prometheus/srs.yml
+  - name: srs-loki-rules
+    files:
+      - observability/rules/loki/documents.yml
+      - observability/rules/loki/egress.yml
+  - name: srs-alertmanager-config
+    files:
+      - observability/alertmanager/alertmanager.yml
+  # The egress proxy (ADR-036): its configuration, the per-client allow-lists
+  # (overlays add the institution's hosts, A-21), and the cluster ranges (A-22).
+  - name: srs-egress-proxy-config
+    files:
+      - egress-proxy/squid.conf
+  - name: srs-egress-allowlist
+    files:
+      - egress-proxy/allow/api.txt
+      - egress-proxy/allow/api-smtp.txt
+      - egress-proxy/allow/worker.txt
+      - egress-proxy/allow/worker-smtp.txt
+      - egress-proxy/allow/vle-adapter.txt
+      - egress-proxy/allow/clamav.txt
+      - egress-proxy/allow/alertmanager.txt
+      - egress-proxy/allow/alertmanager-smtp.txt
+  - name: srs-egress-cluster-cidrs
+    files:
+      - cidrs.txt=egress-proxy/cluster-cidrs.txt
 
 commonLabels:
   app.kubernetes.io/part-of: revelation-srs

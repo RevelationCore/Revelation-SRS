@@ -44,6 +44,59 @@ services:
       timeout:  5s
       retries:  10
 
+  # ADR-042: the VLE connector reads VLE_EVENTS, sourced from SRS_EVENTS with
+  # only its subjects; declared from the same file as the srs-nats-streams Job.
+  # Development NATS is unauthenticated. The source waits for SRS_EVENTS, which
+  # the API creates when it connects.
+  nats-streams:
+    image: natsio/nats-box:0.14.5
+    container_name: srs-nats-streams
+    restart: "no"
+    depends_on:
+      nats:
+        condition: service_healthy
+    volumes:
+      - ../k8s/base/nats/vle-events.json:/etc/nats-streams/vle-events.json:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        nats --server nats://nats:4222 stream info VLE_EVENTS >/dev/null 2>&1
+        && nats --server nats://nats:4222 stream edit VLE_EVENTS --config /etc/nats-streams/vle-events.json --force
+        || nats --server nats://nats:4222 stream add VLE_EVENTS --config /etc/nats-streams/vle-events.json
+
+  # The same exporter the Kubernetes NATS pods run as a sidecar (ADR-035), so
+  # the JetStream consumer-lag metric exists locally too.
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:0.17.3@sha256:26c826662ac8424597cc9bdf89ea5b606eb66e3c11db9b1215c27d2076bbb01b
+    container_name: srs-nats-exporter
+    restart: unless-stopped
+    command: ["-varz", "-jsz=all", "-port", "7777", "http://nats:8222"]
+    depends_on:
+      nats:
+        condition: service_healthy
+
+  # ── ClamAV (optional, profile `scanner`; ADR-030) ─────────────────────────────
+  # For the live scanning test and for trying real scanning locally:
+  #   docker compose -f infra/compose/docker-compose.yml --profile scanner up -d clamav
+  # then DOCUMENT_SCANNER=clamd CLAMD_HOST=localhost. Images are amd64 only.
+  # Loading signatures takes a few minutes (longer under emulation).
+  clamav:
+    image: clamav/clamav:1.5
+    platform: linux/amd64
+    container_name: srs-clamav
+    profiles: ["scanner"]
+    restart: unless-stopped
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test:         ["CMD-SHELL", "clamdcheck.sh"]
+      interval:     15s
+      timeout:      10s
+      retries:      10
+      start_period: 600s
+
   # ── Temporal (development server) ─────────────────────────────────────────────
   # The official Temporal CLI dev server: server, default namespace setup and
   # Web UI in one process, persisted to a SQLite file on a named volume so
@@ -62,6 +115,7 @@ services:
       - --db-filename=/home/temporal/temporal.db
       - --namespace=srs-local
       - --ui-port=8233
+      - --metrics-port=9090   # scraped as temporal-server (ADR-035); applies when the container is recreated
     ports:
       - "7233:7233"   # gRPC frontend
       - "8233:8233"   # Web UI
@@ -110,6 +164,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # The same rules Kubernetes deploys (ADR-035).
+      - ../k8s/base/observability/rules/prometheus:/etc/prometheus/rules:ro
       - prometheus_data:/prometheus
     ports:
       - "9090:9090"
@@ -117,6 +173,22 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --web.enable-lifecycle
+
+  # ── Alertmanager (ADR-035) ────────────────────────────────────────────────────
+  # The base routing, with receivers that have no integrations: alerts are
+  # visible at http://localhost:9093 only.
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    container_name: srs-alertmanager
+    restart: unless-stopped
+    volumes:
+      - ../k8s/base/observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
 
   # ── Grafana ───────────────────────────────────────────────────────────────────
   grafana:
@@ -160,6 +232,7 @@ services:
       - loki
 
 volumes:
+  clamav_data:
   postgres_data:
   temporal_data:
   prometheus_data:

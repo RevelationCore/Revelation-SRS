@@ -26,8 +26,10 @@ import {
   reasonableAdjustments,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
+  pointInTimeWhere,
 } from '@revelation-srs/db';
-import { ConflictError, EVENT_TYPES, NotFoundError, RuleNotConfiguredError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, EVENT_TYPES, ForbiddenError, NotFoundError, RuleNotConfiguredError, ValidationError } from '@revelation-srs/domain';
 import type {
   AssessmentModuleResultRatifiedV1Payload,
   GovernanceExamBoardDataPackReadyV1Payload,
@@ -36,14 +38,17 @@ import type {
 } from '@revelation-srs/domain';
 
 import type { AwardService } from '../progression/award-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
 import { DEFAULT_RESIT_MARK_CAP, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
+import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { RuleVersionCitation } from '../rules-engine/engine.js';
 
+import { BoardAuthorityService } from './board-authority-service.js';
 import { buildRuleManifest, citedInProfiles, packHash, storeRuleManifest } from './pack-evidence.js';
 
 export interface DeferBoardInput {
@@ -157,13 +162,34 @@ interface CoveredModuleResult {
 export class BoardService {
   constructor(
     private readonly db:             Db,
-    private readonly eventBus:       IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly valueSets:      ValueSetService,
     private readonly awardService?:  AwardService,
     private readonly featureFlags?:  FeatureFlagService,
     /** For the resit mark cap applied to reassessment plans created at ratification (D-12). */
     private readonly rules?:         RulesEngine,
   ) {}
+
+  #gate: AutomatedOutcomeGate | null = null;
+  #moduleResults: ModuleResultService | null = null;
+
+  /** The pack recalculates module results held while a student's processing was paused (ADR-040 4.4, BL-625). */
+  useModuleResults(moduleResults: ModuleResultService): void {
+    this.#moduleResults = moduleResults;
+  }
+
+  /** ADR-040 4.4 (BL-615): a paused student's figures are held out of the board pack (site assessment.board-pack). */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+  }
+
+  #onRatified?: (tenantId: string, moduleRegistrationIds: string[]) => Promise<void>;
+
+  /** Called after results are ratified, with their registrations: the VLE's result snapshot (ADR-040, BL-595). Never fails a ratification. */
+  useRatificationHook(hook: (tenantId: string, moduleRegistrationIds: string[]) => Promise<void>): void {
+    this.#onRatified = hook;
+  }
 
   async createExamBoard(tenantId: string, input: CreateExamBoardInput, actorId: string): Promise<string> {
     await this.#validateBoardType(tenantId, input.boardTypeCode);
@@ -242,6 +268,11 @@ export class BoardService {
       );
     }
 
+    // The next natural run of a module result held while the student's processing
+    // was paused: recalculated before the pack's snapshot, so the pack shows it.
+    if (this.#moduleResults) {
+      await this.#moduleResults.recalculateHeld(tenantId, (await this.#getBoardRegistrations(board, tenantId)).map((r) => r.moduleRegistrationId));
+    }
     const sourceTransactionTime = clockNow();
     const dataPackId = randomUUID();
     const candidates = await this.#buildCandidateProfiles(board, tenantId, sourceTransactionTime);
@@ -249,6 +280,8 @@ export class BoardService {
     const programmeIds = [...new Set(registrations.map((r) => r.programmeId).filter((p): p is string => p !== null))];
     const cited = [...citedInProfiles(candidates), ...await this.#progressionCitations(board, tenantId)];
     let packVersion = 1;
+
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}:${examBoardId}:data-pack`}))`);
@@ -311,9 +344,9 @@ export class BoardService {
           createdAt: sourceTransactionTime,
         })));
       }
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: GovernanceExamBoardDataPackReadyV1Payload = {
         examBoardId,
         dataPackId,
@@ -322,8 +355,11 @@ export class BoardService {
         candidateCount: candidates.length,
         packVersion,
       };
-      await this.eventBus.publish(EVENT_TYPES.GOVERNANCE_EXAM_BOARD_DATA_PACK_READY, '1.0.0', tenantId, actorId, 'standard', payload);
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_BOARD_DATA_PACK_READY, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return dataPackId;
   }
@@ -485,6 +521,10 @@ export class BoardService {
     if (latest.decisionTypeCode !== 'ratify') {
       throw new ConflictError(`The board's latest decision on this pack is '${latest.decisionTypeCode}', not 'ratify'`);
     }
+    // Separation of duties (BL-065): whoever recorded the board's decision cannot also ratify it.
+    if (latest.decidedBy === actorId) {
+      throw new ForbiddenError('You recorded the board\'s decision, so someone else must ratify it');
+    }
     if (board.ratifiedAt) {
       throw new ValidationError('Exam board has already been ratified', [
         { field: 'examBoardId', message: 'Board is already ratified' },
@@ -510,28 +550,34 @@ export class BoardService {
       ]);
     }
 
-    // Stage 4: quorum guard — only enforced when flag is on
-    const quorumRequired = await this.#evaluateBooleanFlag(tenantId, 'exam-board.quorum.required', false);
-    if (quorumRequired && board.quorumCount === null) {
-      throw new ValidationError('Quorum must be recorded before ratification', [
-        { field: 'quorumCount', message: 'Record a quorum count first (POST /exam-boards/:id/quorum)' },
-      ]);
-    }
+    // BL-265 (BP-05-009 E1.1, D-05 pre-review F2/F3): a board ratifies only
+    // when its latest quorum decision found it quorate, every declared
+    // conflict is recused, and the ratifier has no conflict about a candidate.
+    // Always: the exam-board.quorum.required flag no longer turns this off.
+    const authority = new BoardAuthorityService(this.db);
+    await authority.assertQuorumMet(tenantId, examBoardId);
+    await authority.assertConflictsResolved(tenantId, examBoardId, actorId);
 
-    const coveredResults = await this.#getCoveredModuleResults(board, tenantId);
+    // A board ratifies only what was put before it: a candidate held in the pack
+    // (processing paused, ADR-040 4.4) has nothing ratified or locked, and goes to
+    // the next board that considers them with figures (BL-625).
+    const heldEnrolments = await this.#heldInPack(tenantId, pack.dataPackId);
+    const registrationEnrolment = new Map((await this.#getBoardRegistrations(board, tenantId)).map((r) => [r.moduleRegistrationId, r.enrolmentId]));
+    const coveredResults = (await this.#getCoveredModuleResults(board, tenantId))
+      .filter((r) => !heldEnrolments.has(registrationEnrolment.get(r.moduleRegistrationId) ?? ''));
     const moduleResultIds = coveredResults.map((result) => result.moduleResultId);
     const moduleRegistrationIds = coveredResults.map((result) => result.moduleRegistrationId);
-    const coveredProgressionDecisions = await this.#getCoveredProgressionDecisions(board, tenantId);
+    const coveredProgressionDecisions = (await this.#getCoveredProgressionDecisions(board, tenantId))
+      .filter((d) => !heldEnrolments.has(d.enrolmentId));
     const progressionDecisionIds = coveredProgressionDecisions.map((decision) => decision.progressionDecisionId);
     const ratifiedAt = clockNow();
     let lockedMarkCount = 0;
     let lockedProgressionCount = 0;
+    const eventIds: string[] = [];
 
     // Inputs for the reassessment plans created at ratification (D-12).
-    const registrations = await this.#getBoardRegistrations(board, tenantId);
-    const enrolmentOf = new Map(registrations.map((r) => [r.moduleRegistrationId, r.enrolmentId]));
     const ratifiedResults = coveredResults.flatMap((r) => {
-      const enrolmentId = enrolmentOf.get(r.moduleRegistrationId);
+      const enrolmentId = registrationEnrolment.get(r.moduleRegistrationId);
       return enrolmentId ? [{ moduleRegistrationId: r.moduleRegistrationId, enrolmentId, resultCode: r.resultCode }] : [];
     });
     const markCaps = await this.#resitMarkCaps(tenantId, coveredProgressionDecisions.map((d) => d.enrolmentId));
@@ -585,64 +631,51 @@ export class BoardService {
           markCapFor: (enrolmentId) => markCaps.get(enrolmentId) ?? DEFAULT_RESIT_MARK_CAP, actorId,
         });
       }
+
+      // Events commit with the ratification (ADR-038).
+      const ratifiedPayload: GovernanceExamBoardRatifiedV1Payload = {
+        examBoardId, boardTypeCode: board.boardTypeCode, academicYear: board.academicYear, ratifiedAt: ratifiedAt.toISOString(),
+        externalExaminerConfirmedAt: externalExaminerConfirmedAt?.toISOString() ?? '', packHash: expectedPackHash, // equal to pack.packHash: checked above
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_BOARD_RATIFIED, correlationId: actorId, dataClassification: 'standard', payload: ratifiedPayload as unknown as Record<string, unknown> }));
+      const lockedPayload: GovernanceRecordLockedV1Payload = {
+        examBoardId,
+        lockedEntityTypes: progressionDecisionIds.length > 0 ? ['module_result', 'mark', 'progression_decision'] : ['module_result', 'mark'],
+        lockedCount: coveredResults.length + lockedMarkCount + lockedProgressionCount,
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.GOVERNANCE_RECORD_LOCKED, correlationId: actorId, dataClassification: 'standard', payload: lockedPayload as unknown as Record<string, unknown> }));
+      for (const result of coveredResults) {
+        const payload: AssessmentModuleResultRatifiedV1Payload = {
+          moduleResultId: result.moduleResultId, moduleRegistrationId: result.moduleRegistrationId, aggregateMark: result.aggregateMark,
+          resultCode: result.resultCode, examBoardId, ratifiedAt: ratifiedAt.toISOString(),
+        };
+        eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MODULE_RESULT_RATIFIED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+      }
     });
 
-    if (!this.eventBus.isConnected()) return;
-
-    const ratifiedPayload: GovernanceExamBoardRatifiedV1Payload = {
-      examBoardId,
-      boardTypeCode: board.boardTypeCode,
-      academicYear: board.academicYear,
-      ratifiedAt: ratifiedAt.toISOString(),
-      externalExaminerConfirmedAt: externalExaminerConfirmedAt?.toISOString() ?? '',
-      packHash: pack.packHash,
-    };
-    await this.eventBus.publish(
-      EVENT_TYPES.GOVERNANCE_EXAM_BOARD_RATIFIED,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'standard',
-      ratifiedPayload,
-    );
-
-    const lockedPayload: GovernanceRecordLockedV1Payload = {
-      examBoardId,
-      lockedEntityTypes: progressionDecisionIds.length > 0
-        ? ['module_result', 'mark', 'progression_decision']
-        : ['module_result', 'mark'],
-      lockedCount: coveredResults.length + lockedMarkCount + lockedProgressionCount,
-    };
-    await this.eventBus.publish(
-      EVENT_TYPES.GOVERNANCE_RECORD_LOCKED,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'standard',
-      lockedPayload,
-    );
-
-    for (const result of coveredResults) {
-      const payload: AssessmentModuleResultRatifiedV1Payload = {
-        moduleResultId: result.moduleResultId,
-        moduleRegistrationId: result.moduleRegistrationId,
-        aggregateMark: result.aggregateMark,
-        resultCode: result.resultCode,
-        examBoardId,
-        ratifiedAt: ratifiedAt.toISOString(),
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ASSESSMENT_MODULE_RESULT_RATIFIED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
+    if (this.#onRatified) {
+      try {
+        await this.#onRatified(tenantId, moduleRegistrationIds);
+      } catch {
+        // Ratification has happened; the VLE's roster reconciliation recovers a missed snapshot.
+      }
     }
+
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   // ── Private helpers ─────────────────────────────────────────────────────────
+
+  /** The enrolments a pack held (processing paused when it was generated). */
+  async #heldInPack(tenantId: string, dataPackId: string): Promise<Set<string>> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ enrolmentId: examBoardCandidateProfiles.enrolmentId })
+      .from(examBoardCandidateProfiles).where(and(
+        eq(examBoardCandidateProfiles.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(examBoardCandidateProfiles.dataPackId, dataPackId as `${string}-${string}-${string}-${string}-${string}`),
+        sql`(${examBoardCandidateProfiles.profileData} -> 'held') IS NOT NULL`,
+      )));
+    return new Set(rows.map((r) => r.enrolmentId));
+  }
 
   async #buildCandidateProfiles(
     board: BoardRow,
@@ -661,6 +694,31 @@ export class BoardService {
     const profiles: Array<{ enrolmentId: string; personId: string; profileData: Record<string, unknown> }> = [];
     for (const [enrolmentId, rows] of byEnrolment.entries()) {
       const candidate = rows[0]!;
+      // A paused student's results, marks and recommendation are held, with no figure; the
+      // next pack after the restriction is lifted or released calculates them (site 'assessment.board-pack').
+      if (await this.#gate?.calculationHeld(tenantId, candidate.personId, 'assessment')) {
+        profiles.push({
+          enrolmentId,
+          personId: candidate.personId,
+          profileData: {
+            board: {
+              examBoardId: board.id, boardTypeCode: board.boardTypeCode, academicYear: board.academicYear,
+              academicPeriodId: board.academicPeriodId, sourceTransactionTime: sourceTransactionTime.toISOString(),
+            },
+            candidate: {
+              enrolmentId, personId: candidate.personId, studentNumber: candidate.studentNumber,
+              legalFirstName: candidate.legalFirstName, legalFamilyName: candidate.legalFamilyName,
+            },
+            held: { reasonCode: 'processing-restricted' },
+            moduleRegistrations: rows.map((row) => ({
+              moduleRegistrationId: row.moduleRegistrationId, moduleOfferingId: row.moduleOfferingId,
+              academicPeriodId: row.academicPeriodId, statusCode: row.registrationStatusCode, held: true,
+            })),
+            preBoardRecommendation: { type: 'held', reason: 'Held: processing of this student\'s data is restricted' },
+          },
+        });
+        continue;
+      }
       const registrationIds = rows.map((row) => row.moduleRegistrationId);
       const moduleOfferingIds = rows.map((row) => row.moduleOfferingId);
       const [results, markRows, adjustments, ecs, misconduct, recommendation] = await Promise.all([
@@ -775,7 +833,8 @@ export class BoardService {
           eq(enrolments.statusCode, 'enrolled'),
           inArray(moduleRegistrations.statusCode, ['registered', 'completed']),
           this.#currentAt(moduleRegistrations.recordedAt, moduleRegistrations.recordedUntil, asOf),
-          this.#currentAt(enrolments.recordedAt, enrolments.recordedUntil, asOf),
+          // Enrolment has one current version per valid period (ADR-037): the one valid at the snapshot time, as known then.
+          asOf ? pointInTimeWhere(enrolments, { validAt: asOf, recordedAt: asOf }) : enrolmentCurrent(),
           this.#currentAt(personIdentities.recordedAt, personIdentities.recordedUntil, asOf),
         )),
     );
@@ -829,7 +888,7 @@ export class BoardService {
       .from(enrolments).where(and(
         eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
         inArray(enrolments.id, [...new Set(enrolmentIds)] as Array<`${string}-${string}-${string}-${string}-${string}`>),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )));
     for (const row of rows) {
       try {

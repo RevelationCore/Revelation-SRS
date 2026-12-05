@@ -18,6 +18,8 @@ export class StubSrsAckServer {
   private readonly calls: SrsAckCall[] = [];
   private readonly failureCalls: SrsFailureCall[] = [];
   private readonly withdrawalCalls: SrsAckCall[] = [];
+  /** Replies to F-SIS-VLE-01 delivery items (ADR-040, BL-595). */
+  private readonly deliveryReplies: Array<{ deliveryItemId: string; outcome: 'applied' | 'failed'; reason?: string }> = [];
   private readonly app:   FastifyInstance;
 
   constructor() {
@@ -59,6 +61,22 @@ export class StubSrsAckServer {
         return reply.code(204).send();
       },
     );
+    this.registerDeliveryRoutes();
+  }
+
+  private registerDeliveryRoutes(): void {
+    this.app.post<{ Params: { id: string } }>('/api/v1/delivery-items/:id/acknowledge', async (request, reply) => {
+      this.deliveryReplies.push({ deliveryItemId: request.params.id, outcome: 'applied' });
+      return reply.code(204).send();
+    });
+    this.app.post<{ Params: { id: string }; Body: { reason: string } }>('/api/v1/delivery-items/:id/failure', async (request, reply) => {
+      this.deliveryReplies.push({ deliveryItemId: request.params.id, outcome: 'failed', reason: request.body.reason });
+      return reply.code(204).send();
+    });
+  }
+
+  getDeliveryReplies(): Array<{ deliveryItemId: string; outcome: 'applied' | 'failed'; reason?: string }> {
+    return [...this.deliveryReplies];
   }
 
   async start(): Promise<string> {
@@ -87,5 +105,6 @@ export class StubSrsAckServer {
     this.calls.length = 0;
     this.failureCalls.length = 0;
     this.withdrawalCalls.length = 0;
+    this.deliveryReplies.length = 0;
   }
 }

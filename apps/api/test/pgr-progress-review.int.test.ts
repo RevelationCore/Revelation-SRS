@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -220,5 +221,33 @@ describe('PGR progress review and milestones (BP-04-003)', () => {
       headers: { authorization: `Bearer ${secondTenantJwt}` },
     });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('a restricted candidate\'s CRIS milestone (ADR-040, BL-607)', () => {
+  it('is stored held with a DPO deadline, and sent as stored when the restriction is lifted', async () => {
+    const dpoJwt = await ctx.makeJwt({ sub: 'pgr-dpo', roles: ['dpo'] });
+    const student = await createPerson('Held', 'Candidate');
+    const chair = await createPerson('Held', 'Chair');
+    const enrolmentId = await createEnrolment(student);
+    const reviewId = await openReview(enrolmentId, 'upgrade');
+    await addMember(reviewId, chair, 'chair');
+    await recordEvidence(reviewId);
+    expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/reviews/${reviewId}/outcome`, headers: { authorization: `Bearer ${jwt}` }, payload: { outcomeCode: 'satisfactory' } })).statusCode).toBe(204);
+    const restriction = (await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${dpoJwt}` }, payload: { personId: student, restrictionTypeCode: 'processing-paused' } })).json<{ restrictionId: string }>();
+
+    const milestone = await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/reviews/${reviewId}/milestones`, headers: { authorization: `Bearer ${jwt}` }, payload: { milestoneTypeCode: 'upgrade', achievedDate: '2028-06-01' } });
+    expect(milestone.statusCode).toBe(201);
+    const line = async () => ((await ctx.db.execute(sql`SELECT id::text, status_code FROM integration_exchange WHERE person_id = ${student}::uuid AND exchange_type_code = 'pgr-milestone-published'`)) as unknown as Array<{ id: string; status_code: string }>)[0]!;
+    const held = await line();
+    expect(held.status_code).toBe('held');
+    const deadline = async () => ((await ctx.db.execute(sql`SELECT status_code FROM case_deadline WHERE subject_id = ${held.id}::uuid`)) as unknown as Array<{ status_code: string }>)[0]!.status_code;
+    expect(await deadline()).toBe('open');
+
+    await new Promise((r) => setTimeout(r, 5));
+    const lifted = await ctx.app.inject({ method: 'PATCH', url: `/api/v1/rights-restrictions/${restriction.restrictionId}/lift`, headers: { authorization: `Bearer ${dpoJwt}` }, payload: { liftReasonCode: 'person-withdrew', subjectInformedAt: new Date().toISOString() } });
+    expect(lifted.statusCode).toBe(204);
+    expect((await line()).status_code).toBe('sent');
+    expect(await deadline()).toBe('met');
   });
 });

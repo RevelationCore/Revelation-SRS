@@ -14,11 +14,14 @@ import {
   workflowTasks,
   type Db,
   type HesaStudentReturn,
+  type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrentSql,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
   NotFoundError,
+  RestrictionHeldError,
   ValidationError,
   type RegulatoryHesaIdAssignedV1Payload,
   type RegulatoryHesaReturnGeneratedV1Payload,
@@ -29,9 +32,10 @@ import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge
 import { GovernedReview, type ReviewDecisionResult, type ReviewEffectInput } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { StudentService } from '../students/service.js';
 import { clockNow } from '../clock.js';
+import type { RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -124,13 +128,36 @@ export class HesaService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly students: StudentService,
     exchanges?: RegulatoryExchangeService,
     private readonly workflowBridge?: WorkflowBridgeService,
     private readonly reviewExecution?: ReviewExecutionService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
+  }
+
+  #holds: RegulatoryLineHolds | null = null;
+
+  /**
+   * ADR-040 2.2 (BL-600): records of people whose processing is paused on
+   * F-SIS-HESA-01 are flagged at generation, and the return is not submitted
+   * while any is held. Never left out or altered.
+   */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
+
+  /** The records held back by a restriction: the person-level view (ADR-040 2.2). */
+  async restrictionHeldRecords(returnId: string, tenantId: string): Promise<Array<{ recordId: string; enrolmentId: string; personId: string }>> {
+    await this.#requireReturn(returnId, tenantId);
+    return this.#holds ? this.#holds.heldInHesaReturn(tenantId, returnId) : [];
+  }
+
+  async #refuseWhileHeld(returnId: string, tenantId: string): Promise<void> {
+    const held = await this.restrictionHeldRecords(returnId, tenantId);
+    if (held.length > 0) throw new RestrictionHeldError(held.length, 'This HESA return');
   }
 
   #submissionReview(): GovernedReview {
@@ -155,6 +182,7 @@ export class HesaService {
   async #applySubmissionApproval(input: ReviewEffectInput): Promise<Record<string, unknown>> {
     const context = input.context as { returnId: string; submissionReference?: string };
     const hesaReturn = await this.#requireReturn(context.returnId, input.tenantId);
+    if (hesaReturn.statusCode !== 'submitted') await this.#refuseWhileHeld(context.returnId, input.tenantId);
     // A retried effect finds the return already submitted.
     if (hesaReturn.statusCode !== 'submitted') {
       await this.markSubmitted(context.returnId, input.tenantId, context.submissionReference ?? null, input.actorId);
@@ -196,9 +224,11 @@ export class HesaService {
       ? await this.#loadRecordsByPersonId(amendmentOfId, tenantId)
       : new Map<string, typeof hesaStudentReturnRecords.$inferSelect>();
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const crosswalk = await this.#modeCrosswalk(tenantId);
+    // The event commits with the return's records (ADR-038, BL-608).
+    const generatedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       for (const source of sourceRows) {
-        const payload = mapStudentToHesa(source);
+        const payload = mapStudentToHesa(source, crosswalk.toHesa);
         const amendmentDiff = amendmentOfId
           ? diffHesaPayload(originalRecordsByPersonId.get(source.person_id)?.recordPayload, payload)
           : null;
@@ -212,14 +242,15 @@ export class HesaService {
           amendmentDiff,
         });
       }
+      await this.#holds?.flagHesaReturn(tx, tenantId, returnId, actorId);
+      return this.#publishReturnGenerated(tx, tenantId, actorId, {
+        returnId,
+        academicYear,
+        recordCount: sourceRows.length,
+        generatedAt: now.toISOString(),
+      });
     });
-
-    await this.#publishReturnGenerated(tenantId, actorId, {
-      returnId,
-      academicYear,
-      recordCount: sourceRows.length,
-      generatedAt: now.toISOString(),
-    });
+    await this.events.publishNow(tenantId, [generatedEvent]);
 
     return returnId;
   }
@@ -227,7 +258,7 @@ export class HesaService {
   async validateReturn(returnId: string, tenantId: string, actorId: string): Promise<HesaValidationResult> {
     await this.#requireReturn(returnId, tenantId);
     const records = await this.#getRecords(returnId, tenantId);
-    const result = validateHesaRecords(records);
+    const result = validateHesaRecords(records, (await this.#modeCrosswalk(tenantId)).hesaCodes);
     const now = clockNow();
 
     await withTenantContext(this.db, tenantId, async (tx) => {
@@ -271,6 +302,7 @@ export class HesaService {
 
   async generateSubmissionFile(returnId: string, tenantId: string, actorId: string): Promise<Buffer> {
     const hesaReturn = await this.#requireReturn(returnId, tenantId);
+    await this.#refuseWhileHeld(returnId, tenantId);
     if (hesaReturn.statusCode === 'draft') {
       throw new ValidationError('HESA return must be validated before a submission file can be generated');
     }
@@ -383,7 +415,8 @@ export class HesaService {
       if (!personId || !enrolmentId) continue;
 
       await this.students.updateHesaId(personId, tenantId, assignment.hesaId);
-      await withTenantContext(this.db, tenantId, async (tx) => {
+      // The event commits with the assignment (ADR-038, BL-608).
+      const assignedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
         await tx
           .update(hesaStudentReturnRecords)
           .set({ hesaId: assignment.hesaId })
@@ -397,15 +430,16 @@ export class HesaService {
           hesaId: assignment.hesaId,
           assignedBy: actorId,
         });
+        return this.#publishHesaIdAssigned(tx, tenantId, actorId, {
+          returnId,
+          enrolmentId,
+          hesaId: assignment.hesaId,
+          assignedAt: clockNow().toISOString(),
+        });
       });
+      await this.events.publishNow(tenantId, [assignedEvent]);
 
       assignmentsProcessed += 1;
-      await this.#publishHesaIdAssigned(tenantId, actorId, {
-        returnId,
-        enrolmentId,
-        hesaId: assignment.hesaId,
-        assignedAt: clockNow().toISOString(),
-      });
     }
 
     await withTenantContext(this.db, tenantId, async (tx) => {
@@ -438,7 +472,8 @@ export class HesaService {
       throw new ValidationError('A generated HESA submission file is required before marking the return submitted');
     }
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the submission (ADR-038, BL-608).
+    const submittedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
         .update(hesaSubmissions)
         .set({ submittedAt: now, submissionReference })
@@ -448,14 +483,14 @@ export class HesaService {
         .update(hesaStudentReturns)
         .set({ statusCode: 'submitted', submittedAt: now, submissionReference })
         .where(and(eq(hesaStudentReturns.id, returnId), eq(hesaStudentReturns.tenantId, tenantId)));
+      return this.#publishReturnSubmitted(tx, tenantId, actorId, {
+        returnId,
+        academicYear: hesaReturn.academicYear,
+        submissionReference,
+        submittedAt: now.toISOString(),
+      });
     });
-
-    await this.#publishReturnSubmitted(tenantId, actorId, {
-      returnId,
-      academicYear: hesaReturn.academicYear,
-      submissionReference,
-      submittedAt: now.toISOString(),
-    });
+    await this.events.publishNow(tenantId, [submittedEvent]);
   }
 
   // ── Submission approval workflow ────────────────────────────────────────────
@@ -478,6 +513,7 @@ export class HesaService {
     if (hesaReturn.statusCode === 'submitted') {
       throw new ValidationError('This HESA return has already been submitted');
     }
+    await this.#refuseWhileHeld(returnId, tenantId);
     const submissions = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.select({ id: hesaSubmissions.hesaStudentReturnId }).from(hesaSubmissions)
         .where(eq(hesaSubmissions.hesaStudentReturnId, returnId)).limit(1),
@@ -532,6 +568,9 @@ export class HesaService {
     if (instance.statusCode !== 'running') {
       throw new ValidationError(`Cannot decide a submission request in status '${instance.statusCode}'`);
     }
+    // Approval is refused while records are held back by a restriction (ADR-040 2.2); a rejection is not.
+    const returnId = (instance.context as { returnId?: string }).returnId;
+    if (decisionCode === 'approved' && returnId) await this.#refuseWhileHeld(returnId, tenantId);
     const task = await this.#findSubmissionDecisionTask(tenantId, workflowInstanceId);
     return review.decide(tenantId, {
       instance, legacyTaskId: task?.id ?? null, decisionCode, actorId, ...(reason ? { reason } : {}),
@@ -613,6 +652,24 @@ export class HesaService {
     return Promise.all(rows.map((row) => this.#toDto(row, tenantId)));
   }
 
+  /**
+   * F-05 (BL-307): the SRS mode of study to HESA MODE crosswalk, from each
+   * mode-of-study-code member's source_metadata.hesaModeOfStudy, and the codes
+   * the hesa-mode-of-study value set allows. Platform and tenant members.
+   */
+  async #modeCrosswalk(tenantId: string): Promise<{ toHesa: Map<string, string>; hesaCodes: Set<string> }> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.execute(sql`
+      SELECT vs.set_code, m.code, m.source_metadata->>'hesaModeOfStudy' AS hesa
+      FROM value_set_member m JOIN value_set vs ON vs.id = m.value_set_id
+      WHERE vs.set_code IN ('mode-of-study-code', 'hesa-mode-of-study')
+        AND (m.tenant_id IS NULL OR m.tenant_id = ${tenantId}::uuid)
+        AND (m.active_to IS NULL OR m.active_to > now())`)) as unknown as Array<{ set_code: string; code: string; hesa: string | null }>;
+    return {
+      toHesa: new Map(rows.filter((r) => r.set_code === 'mode-of-study-code' && r.hesa).map((r) => [r.code, r.hesa!])),
+      hesaCodes: new Set(rows.filter((r) => r.set_code === 'hesa-mode-of-study').map((r) => r.code)),
+    };
+  }
+
   async #loadSourceRows(tenantId: string, academicYear: string): Promise<HesaSourceRow[]> {
     return withTenantContext(this.db, tenantId, async (tx) => {
       // One row per enrolment; grouped into one HesaSourceRow per person below.
@@ -645,7 +702,7 @@ export class HesaService {
          AND pr.tenant_id = e.tenant_id
          AND pr.recorded_until IS NULL
         WHERE e.tenant_id = ${tenantId}
-          AND e.recorded_until IS NULL
+          AND ${enrolmentCurrentSql('e')}
           AND e.status_code <> 'pre-registration'
           AND e.academic_year_of_entry = ${academicYear}
         ORDER BY e.person_id, e.academic_year_of_entry
@@ -795,38 +852,38 @@ export class HesaService {
     };
   }
 
-  async #publishReturnGenerated(
+  #publishReturnGenerated(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryHesaReturnGeneratedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_HESA_RETURN_GENERATED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishReturnSubmitted(
+  #publishReturnSubmitted(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryHesaReturnSubmittedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_HESA_RETURN_SUBMITTED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_RETURN_SUBMITTED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishHesaIdAssigned(
+  #publishHesaIdAssigned(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryHesaIdAssignedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_HESA_ID_ASSIGNED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_HESA_ID_ASSIGNED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 }
 
 type HesaReturnRecord = typeof hesaStudentReturnRecords.$inferSelect;
 type HesaRecordPayload = Record<string, unknown>;
 
-function mapStudentToHesa(source: HesaSourceRow): HesaRecordPayload {
+function mapStudentToHesa(source: HesaSourceRow, modeToHesa: ReadonlyMap<string, string>): HesaRecordPayload {
   // Use the first enrolment for top-level HESA fields; all enrolments are listed under _enrolments.
   const primaryEnrolment = source.enrolments[0]!;
   return {
@@ -839,7 +896,8 @@ function mapStudentToHesa(source: HesaSourceRow): HesaRecordPayload {
     BIRTHDTE: source.date_of_birth,
     SEXID: source.gender_code,
     NATION: source.nationality_code,
-    MODE: mapMode(primaryEnrolment.mode_of_study_code),
+    // F-05 (BL-307): from the value-set crosswalk; an unmapped mode is null and fails validation.
+    MODE: modeToHesa.get(primaryEnrolment.mode_of_study_code) ?? null,
     MSTUFEE: primaryEnrolment.fee_band_code,
     YEARPRG: 1,
     QUALAID: primaryEnrolment.qualification_type_code,
@@ -851,7 +909,7 @@ function mapStudentToHesa(source: HesaSourceRow): HesaRecordPayload {
   };
 }
 
-function validateHesaRecords(records: HesaReturnRecord[]): HesaValidationResult {
+function validateHesaRecords(records: HesaReturnRecord[], hesaModeCodes: ReadonlySet<string>): HesaValidationResult {
   const errors: HesaValidationResult['errors'] = [];
   const warnings: HesaValidationResult['warnings'] = [];
 
@@ -868,8 +926,8 @@ function validateHesaRecords(records: HesaReturnRecord[]): HesaValidationResult 
       errors.push({ field: 'BIRTHDTE', enrolmentId, message: 'Student must be at least 16 years old' });
     }
 
-    if (!mode || !['01', '02', '03', '04'].includes(mode)) {
-      errors.push({ field: 'MODE', enrolmentId, message: 'Mode of study must map to a valid HESA MODE code' });
+    if (!mode || !hesaModeCodes.has(mode)) {
+      errors.push({ field: 'MODE', enrolmentId, message: 'Mode of study must map to a code in the hesa-mode-of-study value set' });
     }
 
     if (typeof year !== 'number' || year < 1) {
@@ -951,16 +1009,6 @@ function getPayloadString(payload: unknown, key: string): string | null {
   if (!payload || typeof payload !== 'object') return null;
   const value = (payload as Record<string, unknown>)[key];
   return typeof value === 'string' && value.length > 0 ? value : null;
-}
-
-function mapMode(modeOfStudyCode: string): string {
-  switch (modeOfStudyCode) {
-    case 'full-time': return '01';
-    case 'part-time': return '02';
-    case 'distance': return '03';
-    case 'sandwich': return '04';
-    default: return modeOfStudyCode;
-  }
 }
 
 function ageAt(birthDate: Date, at: Date): number {

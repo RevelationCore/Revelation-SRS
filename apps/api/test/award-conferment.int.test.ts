@@ -158,7 +158,11 @@ describe('reassessment plans', () => {
     const second = (await call('POST', `/progression-decisions/${resit}/reassessment-plans`, jwt, { planTypeCode: 'additional-attempt', moduleRegistrationId })).json<{ attemptNumber: number }>();
     expect(second.attemptNumber).toBe(3);
 
+    // A dated plan is the registry's deadline (BL-583); completing it meets it.
+    const planDeadline = async () => ((await ctx.db.execute(sql`SELECT status_code, deadline_type_code FROM case_deadline WHERE subject_id = ${first.reassessmentPlanId}::uuid`)) as unknown as Array<{ status_code: string; deadline_type_code: string }>)[0];
+    expect(await planDeadline()).toEqual({ status_code: 'open', deadline_type_code: 'reassessment-due' });
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'completed', note: 'Passed at 45, capped 40' })).json<{ statusCode: string }>().statusCode).toBe('completed');
+    expect((await planDeadline())!.status_code).toBe('met');
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'expired' })).statusCode).toBe(409);
     expect((await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<unknown[]>()).toHaveLength(3);
   });
@@ -251,3 +255,15 @@ async function seedClassificationRules(): Promise<void> {
     description: 'Standard UK HE classification boundaries',
   });
 }
+
+describe('who may confer (BL-279)', () => {
+  it('a tenant administrator may not; a conferment authority may', async () => {
+    const missing = '00000000-0000-4000-8000-000000000279';
+    const tenantAdmin = await ctx.makeJwt({ roles: ['tenant-administrator'] });
+    expect((await call('POST', `/award-recommendations/${missing}/conferment`, tenantAdmin, { confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(403);
+    const authority = await ctx.makeJwt({ sub: 'senate-delegate-2', roles: ['conferment-authority'] });
+    // Past the permission check: the recommendation does not exist.
+    expect((await call('POST', `/award-recommendations/${missing}/conferment`, authority, { confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(404);
+  });
+});
+

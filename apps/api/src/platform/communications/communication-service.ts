@@ -100,6 +100,13 @@ export class CommunicationService {
     private readonly email?: EmailService,
   ) {}
 
+  /** The person a dispatch is about, when its subject is a person or an enrolment. */
+  async #subjectPerson(tenantId: string, input: DispatchCommunicationInput): Promise<string | undefined> {
+    if (input.subjectEntityType === 'person') return input.subjectEntityId;
+    if (input.subjectEntityType === 'enrolment' && this.email) return this.email.personForEnrolment(tenantId, input.subjectEntityId);
+    return undefined;
+  }
+
   // ── Templates ───────────────────────────────────────────────────────────────
 
   async createTemplate(
@@ -130,7 +137,7 @@ export class CommunicationService {
   }
 
   async listTemplates(tenantId: string): Promise<CommunicationTemplateDto[]> {
-    const rows = await this.db
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx
       .select()
       .from(communicationTemplates)
       .where(and(
@@ -140,17 +147,24 @@ export class CommunicationService {
         ),
         eq(communicationTemplates.active, true),
       ))
-      .orderBy(communicationTemplates.templateKey, communicationTemplates.localeCode);
+      .orderBy(communicationTemplates.templateKey, communicationTemplates.localeCode));
 
     return rows.map(templateToDto);
   }
 
-  async getTemplate(templateId: string): Promise<CommunicationTemplateDto> {
-    const rows = await this.db
+  /** A platform template or one of this tenant's own; another tenant's is not found. */
+  async getTemplate(templateId: string, tenantId: string): Promise<CommunicationTemplateDto> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx
       .select()
       .from(communicationTemplates)
-      .where(eq(communicationTemplates.id, templateId as `${string}-${string}-${string}-${string}-${string}`))
-      .limit(1);
+      .where(and(
+        eq(communicationTemplates.id, templateId as `${string}-${string}-${string}-${string}-${string}`),
+        or(
+          isNull(communicationTemplates.tenantId),
+          eq(communicationTemplates.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+        ),
+      ))
+      .limit(1));
 
     if (!rows[0]) throw new NotFoundError('CommunicationTemplate', templateId);
     return templateToDto(rows[0]);
@@ -206,6 +220,17 @@ export class CommunicationService {
         templateKey:       input.templateKey,
         suppressionReason: `Channel flag '${CHANNEL_FLAGS[input.channelCode]}' is off`,
       };
+    }
+
+    // A person whose processing is paused gets nothing on any channel (BL-285,
+    // UK GDPR Art. 18) unless the DPO has released communications.
+    const personId = await this.#subjectPerson(tenantId, input);
+    if (personId && this.email && await this.email.communicationBlockedBy(tenantId, personId)) {
+      const suppressionReason = "The person's processing is restricted (UK GDPR Art. 18)";
+      const dispatchId = await this.#recordDispatch(tenantId, {
+        ...input, localeCode: resolvedLocale, statusCode: 'suppressed', suppressionReason, dispatchedBy: actorId,
+      });
+      return { dispatchId, statusCode: 'suppressed', localeCode: resolvedLocale, channelCode: input.channelCode, templateKey: input.templateKey, suppressionReason };
     }
 
     const template = await this.#resolveTemplate(
@@ -304,7 +329,7 @@ export class CommunicationService {
     fallbackLocale:  string,
   ): Promise<CommunicationTemplateDto> {
     const tenantUuid = tenantId as `${string}-${string}-${string}-${string}-${string}`;
-    const candidates = await this.db
+    const candidates = await withTenantContext(this.db, tenantId, (tx) => tx
       .select()
       .from(communicationTemplates)
       .where(and(
@@ -315,7 +340,7 @@ export class CommunicationService {
           isNull(communicationTemplates.tenantId),
           eq(communicationTemplates.tenantId, tenantUuid),
         ),
-      ));
+      )));
 
     // Priority: tenant-specific beats system; preferred locale beats fallback beats en-GB
     const localeOrder = [...new Set([preferredLocale, fallbackLocale, 'en-GB'])];

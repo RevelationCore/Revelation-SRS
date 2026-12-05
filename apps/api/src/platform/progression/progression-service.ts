@@ -11,15 +11,17 @@ import {
   progressionDecisions,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
-import { EVENT_TYPES, NotFoundError, RuleNotConfiguredError } from '@revelation-srs/domain';
+import { EVENT_TYPES, NotFoundError, RuleNotConfiguredError, CalculationHeldError } from '@revelation-srs/domain';
 import type { ProgressionDecidedV1Payload } from '@revelation-srs/domain';
 
 import { assertNotLocked } from '../assessment/lock.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { approvedCreditForYearFor } from '../curriculum/academic-exception-service.js';
 import { RuleTrace, type AppliedRuleException, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
 import { onEnrolmentChanged } from '../delivery/producers/enrolment-flows.js';
 
@@ -102,11 +104,19 @@ export interface ProgressionEvidenceDto {
 export class ProgressionService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
     /** F-SIS-CRM-01 carries the latest progression decision. */
     private readonly delivery?: DeliveryService,
   ) {}
+
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /** ADR-040 4.4 (BL-615): no progression calculation for a student whose processing is paused (site progression.evaluation). */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+  }
 
   async evaluateProgression(
     enrolmentId: string,
@@ -115,9 +125,12 @@ export class ProgressionService {
     actorId: string,
   ): Promise<string> {
     const enrolment = await this.#getEnrolment(enrolmentId, tenantId);
+    // A paused student's progression is held, not calculated (site 'progression.evaluation').
+    if (await this.#gate?.calculationHeld(tenantId, enrolment.personId, 'progression')) throw new CalculationHeldError('The progression calculation');
     const outcomes = await this.#getModuleOutcomes(enrolmentId, tenantId, academicYear);
     const rules = await this.#getProgressionRules(tenantId, enrolmentId, enrolment.programmeId, academicYear, outcomes);
-    const evidence = this.#decide(outcomes, rules);
+    const missingResults = await this.#countMissingResults(enrolmentId, tenantId, academicYear);
+    const evidence = this.#decide(outcomes, rules, missingResults);
     const { decisionCode } = evidence;
     const current = await this.#getCurrentDecision(enrolmentId, tenantId, academicYear);
     if (current) assertNotLocked(current, 'ProgressionDecision', current.progressionDecisionId);
@@ -126,6 +139,7 @@ export class ProgressionService {
     const progressionDecisionId = current?.progressionDecisionId ?? randomUUID();
     const yearOfStudy = inferYearOfStudy(enrolment.academicYearOfEntry, academicYear);
 
+    const eventIds: string[] = [];
     await withTenantContext(this.db, tenantId, async (tx) => {
       if (current) {
         await tx.update(progressionDecisions)
@@ -155,33 +169,20 @@ export class ProgressionService {
       });
       // In the decision's transaction: an evidence failure fails the decision (D-35).
       await this.#writeProgressionEvidence(tx, tenantId, progressionDecisionId, academicYear, rules, evidence);
+      // The event commits with the decision (ADR-038).
+      const payload: ProgressionDecidedV1Payload = {
+        progressionDecisionId, enrolmentId, personId: enrolment.personId, academicYear, yearOfStudy, decisionCode,
+        ...(current?.examBoardId ? { examBoardId: current.examBoardId } : {}),
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.PROGRESSION_DECIDED, partitionKey: enrolment.personId, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
+    await this.events.publishNow(tenantId, eventIds);
 
     if (this.delivery) {
       await onEnrolmentChanged(this.delivery, this.db, tenantId, {
         enrolmentId,
         changeKey: `progression:${progressionDecisionId}:${academicYear}:${decisionCode}:${now.toISOString()}`,
       }, { library: false, crm: true, accommodation: false, cms: true, itsm: false });
-    }
-
-    if (this.eventBus.isConnected()) {
-      const payload: ProgressionDecidedV1Payload = {
-        progressionDecisionId,
-        enrolmentId,
-        personId: enrolment.personId,
-        academicYear,
-        yearOfStudy,
-        decisionCode,
-        ...(current?.examBoardId ? { examBoardId: current.examBoardId } : {}),
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.PROGRESSION_DECIDED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
     }
 
     return progressionDecisionId;
@@ -309,11 +310,23 @@ export class ProgressionService {
       }).from(enrolments).where(and(
         eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);
     return rows[0];
+  }
+
+  /** Module registrations of the year still active that have no current result (G1). */
+  async #countMissingResults(enrolmentId: string, tenantId: string, academicYear: string): Promise<number> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.execute(sql`
+      SELECT count(*)::int AS n FROM module_registration r
+      JOIN module_offering o ON o.id = r.module_offering_id AND o.tenant_id = r.tenant_id
+      JOIN academic_period p ON p.id = o.academic_period_id AND p.tenant_id = r.tenant_id
+      WHERE r.tenant_id = ${tenantId}::uuid AND r.enrolment_id = ${enrolmentId}::uuid AND r.recorded_until IS NULL
+        AND r.status_code <> 'withdrawn' AND p.academic_year = ${academicYear}
+        AND NOT EXISTS (SELECT 1 FROM module_result mr WHERE mr.tenant_id = r.tenant_id AND mr.module_registration_id = r.id AND mr.recorded_until IS NULL)`)) as unknown as Array<{ n: number }>;
+    return rows[0]?.n ?? 0;
   }
 
   async #getModuleOutcomes(enrolmentId: string, tenantId: string, academicYear: string): Promise<ModuleOutcome[]> {
@@ -437,7 +450,7 @@ export class ProgressionService {
     }
   }
 
-  #decide(outcomes: ModuleOutcome[], rules: ProgressionRules): DecisionEvidence {
+  #decide(outcomes: ModuleOutcome[], rules: ProgressionRules, missingResults = 0): DecisionEvidence {
     let earnedCredits = rules.recognisedCredits;
     let compensationCredits = 0;
     let unresolvedCredits = 0;
@@ -470,9 +483,14 @@ export class ProgressionService {
     // Progression needs the credit and, where configured, a minimum number of modules passed outright.
     const passesMet = rules.minimumModulePasses === null || modulesPassed >= rules.minimumModulePasses;
     let decisionCode: string;
-    if (earnedCredits >= rules.requiredCredits && passesMet) decisionCode = 'progress';
-    else if (unresolvedCredits > 0 || outcomes.length > 0) decisionCode = 'resit';
-    else decisionCode = 'repeat-year';
+    // G1 (BL-277): missing or uncertain results defer the decision (E1.1), and
+    // no results at all is never a repeat year.
+    if (missingResults > 0 || outcomes.some((o) => o.resultCode === 'deferred')) decisionCode = 'defer';
+    // Recognised prior credit alone can meet the requirement.
+    else if (earnedCredits >= rules.requiredCredits && passesMet) decisionCode = 'progress';
+    // Nothing to judge: never a repeat year on no results.
+    else if (outcomes.length === 0) decisionCode = 'defer';
+    else decisionCode = 'resit';
 
     return { modulesPassed, earnedCredits, compensationCredits, unresolvedCredits, decisionCode };
   }

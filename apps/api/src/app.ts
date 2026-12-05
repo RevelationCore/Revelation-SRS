@@ -1,3 +1,5 @@
+import { httpServerMetrics } from '@revelation-srs/telemetry';
+import { createDocumentScanner, loadDocumentScannerConfig, type DocumentScanner } from '@revelation-srs/documents';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
@@ -5,14 +7,20 @@ import rateLimiter from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { trace } from '@opentelemetry/api';
-import { jwtPlugin, tenantContextPlugin } from '@revelation-srs/auth';
+import { assertSecureAuthConfig, jwtPlugin, jwtPluginOptions, tenantContextPlugin } from '@revelation-srs/auth';
 import { createDb } from '@revelation-srs/db';
 import type { DomainError } from '@revelation-srs/domain';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 
+import { createApiDocumentStore, type ApiDocumentStore } from './platform/documents/document-store.js';
+import { documentProblem } from './platform/documents/problems.js';
 import type { Config } from './config.js';
+import { AdjustmentProposalService } from './platform/adjustments/adjustment-proposal-service.js';
 import { AdjustmentService } from './platform/adjustments/adjustment-service.js';
+import { AdjustmentWithdrawalService } from './platform/adjustments/adjustment-withdrawal-service.js';
+import { IdentityUnmergeService } from './platform/identity/identity-unmerge-service.js';
+import { PersonRedirectResolver } from './platform/identity/person-redirects.js';
 import { AdjustmentDistributionDispatcher } from './platform/adjustments/distribution-dispatcher.js';
 import { AdjustmentTargetConfigService } from './platform/adjustments/target-config.js';
 import { AdjustmentTaskNoticeService } from './platform/adjustments/task-notices.js';
@@ -76,6 +84,9 @@ import { WorkflowInstanceService, WorkflowTaskService } from './platform/platfor
 import { DemoService } from './platform/demo/service.js';
 import { RetentionEnforcementService } from './platform/privacy/retention-service.js';
 import { RightsRequestService } from './platform/privacy/rights-request-service.js';
+import { requestVleRegistration } from './platform/delivery/producers/vle-flows.js';
+import { EventOutbox } from './platform/integration-bus/event-outbox.js';
+import { RestrictionGuard } from './platform/privacy/restriction-guard.js';
 import { NotificationService } from './platform/notifications/notification-service.js';
 import { FoiService } from './platform/regulatory/foi-service.js';
 import { HesaService } from './platform/regulatory/hesa-service.js';
@@ -120,6 +131,8 @@ import { studentRoutes } from './routes/students.js';
 import { tenantAdminRoutes } from './routes/tenant-admin.js';
 import { valueSetsRoutes } from './routes/value-sets.js';
 import { globalisationRoutes } from './routes/globalisation.js';
+import { adjustmentProposalRoutes } from './routes/adjustment-proposals.js';
+import { adjustmentWithdrawalRoutes } from './routes/adjustment-withdrawals.js';
 import { adjustmentRoutes } from './routes/adjustments.js';
 import { deliveryRoutes, inboundRoutes } from './routes/delivery.js';
 import { supportRoutes } from './routes/support.js';
@@ -146,7 +159,7 @@ import { applicationRoutes } from './routes/applications.js';
 import { applicantPortalRoutes } from './routes/applicant-portal.js';
 import { ApplicantPortalService } from './platform/admissions/applicant-portal-service.js';
 import { SupportService } from './platform/support/support-service.js';
-import { requestAccountAccess, requestAccountClosure } from './platform/delivery/producers/access.js';
+import { requestAccountAccess, requestAccountClosure, reviewLeaverAccount } from './platform/delivery/producers/access.js';
 import { StatusCaseService } from './platform/status-cases/status-case-service.js';
 import { CurriculumPublicationService } from './platform/curriculum/publication-service.js';
 import { AcademicExceptionService } from './platform/curriculum/academic-exception-service.js';
@@ -164,6 +177,12 @@ import { identityResolutionRoutes } from './routes/identity-resolution.js';
 import { pgrRoutes } from './routes/pgr.js';
 import { researchStaffRoutes } from './routes/research-staff.js';
 import { nonWorkingDayRoutes } from './routes/non-working-days.js';
+import { caseDeadlineRoutes } from './routes/case-deadlines.js';
+import { CaseDeadlineService } from './platform/cases/case-deadline-service.js';
+import { RegulatoryLineHolds } from './platform/privacy/regulatory-holds.js';
+import { RestrictionNotices } from './platform/privacy/recipients.js';
+import { AutomatedOutcomeGate } from './platform/privacy/automated-outcome-gate.js';
+import { automatedOutcomeRoutes } from './routes/automated-outcomes.js';
 import { emailRoutes, emailSimulatorRoutes } from './routes/email.js';
 import { EcDeterminationService } from './platform/circumstances/ec-determination-service.js';
 import { ResearchStaffService } from './platform/pgr/research-staff-service.js';
@@ -237,6 +256,9 @@ function classifyOperation(method: string, url: string): string {
   if (path.includes('/feature-flags') && (path.includes('/assignments') || path.includes('/evaluation-preview'))) return 'admin';
   if (path.startsWith('/integration-contracts') || path.startsWith('/integration-registrations') || path.startsWith('/integration-exchanges')) return 'admin';
 
+  // ADR-034: the wellbeing case's withdrawal hand-off is integration, not the /withdraw workflow command.
+  if (/^\/students\/[^/]+\/adjustments\/[^/]+\/withdrawal$/.test(path)) return 'integration';
+
   // Workflow — commands that trigger state machine transitions
   const WORKFLOW_ACTIONS = [
     '/transitions', '/withdraw', '/graduation',
@@ -258,12 +280,18 @@ function classifyOperation(method: string, url: string): string {
   if (m === 'PATCH' && path.includes('/publish')) return 'workflow';
   if (m === 'POST' && path.includes('/signoff')) return 'workflow';
   if (m === 'POST' && path.includes('/identity-resolution')) return 'workflow';
+  if ((m === 'POST' || m === 'PUT') && (path.includes('/identity-merges') || path.includes('/identity-unmerge-cases'))) return 'workflow';
   if ((m === 'POST' || m === 'PATCH') && path.includes('/rights-requests')) return 'workflow';
   if ((m === 'POST' || m === 'PATCH') && path.includes('/rights-restrictions')) return 'workflow';
+  if (m === 'POST' && path.includes('/rights-restriction-releases')) return 'workflow';
+  if (m === 'POST' && path.includes('/restriction-notices')) return 'workflow';
+  if (m === 'POST' && path.includes('/automated-outcomes')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-schedules')) return 'workflow';
   if (m === 'POST' && path.includes('/retention-assignments')) return 'workflow';
+  if (m === 'POST' && path.includes('/retention-holds')) return 'workflow';
   if (m === 'POST' && path.includes('/audit-review')) return 'workflow';
   if (m === 'POST' && path.includes('/data-pack')) return 'workflow';
+  if (m === 'POST' && (path.includes('/adjustment-proposals') || path.includes('/adjustment-migration-batches') || path.includes('/adjustment-withdrawals'))) return 'workflow';
 
   // Reporting — regulatory submission data and read-only compliance extracts
   if (path.includes('/regulatory/')) return 'reporting';
@@ -287,8 +315,10 @@ function classifyOperation(method: string, url: string): string {
  */
 export async function buildApp(
   config: Config,
-  overrides: { eventBus?: IntegrationBusPublisher; temporalGateway?: TemporalGateway } = {},
+  overrides: { eventBus?: IntegrationBusPublisher; temporalGateway?: TemporalGateway; documentScanner?: DocumentScanner } = {},
 ): Promise<FastifyInstance> {
+  assertSecureAuthConfig('srs-api', config.nodeEnv, config);
+
   const serializers = {
     req(req: { method: string; url: string; headers: Record<string, string | string[] | undefined> }) {
       return {
@@ -312,7 +342,12 @@ export async function buildApp(
         },
     genReqId: () => crypto.randomUUID(),
     disableRequestLogging: false,
+    // Behind the ingress, req.ip is otherwise the ingress pod, and every
+    // per-IP limit becomes one budget shared by all callers (BL-168).
+    trustProxy: config.trustProxy ?? false,
   });
+  // ADR-035: request durations by route template, served on the metrics port.
+  httpServerMetrics(fastify);
 
   // Inject OTel traceId into every Fastify log line for log-trace correlation.
   fastify.addHook('onRequest', (req, _reply, done) => {
@@ -340,14 +375,27 @@ export async function buildApp(
 
   // - Platform infrastructure -
 
-  const db         = createDb(config.databaseUrl);
+  const db         = createDb(config.databaseUrl, {
+    statementTimeoutMs:         config.dbStatementTimeoutMs ?? 30_000,
+    idleInTransactionTimeoutMs: config.dbIdleInTransactionTimeoutMs ?? 60_000,
+  });
   const audit      = new AuditService(db);
-  const rules      = new RulesEngine(db);
+  const rules      = new RulesEngine(db, { nodeEnv: config.nodeEnv, log: fastify.log });
   const valueSets  = new ValueSetService(db);
-  const eventBus   = overrides.eventBus ?? new IntegrationBusPublisher(config.natsUrl);
+  const eventBus   = overrides.eventBus ?? new IntegrationBusPublisher(config.natsUrl, { streamMaxAgeDays: config.eventStreamMaxAgeDays });
+  // ADR-030: every upload is scanned before it is stored. The configuration
+  // is explicit: clamd by default, noop only in development and test.
+  const documentStore = createApiDocumentStore(
+    db,
+    overrides.documentScanner ?? createDocumentScanner(config.nodeEnv, config.documentScanner ?? loadDocumentScannerConfig()),
+    fastify.log,
+  );
+  fastify.decorate('documentStore', documentStore);
   const featureFlags = new FeatureFlagService(db);
   const triggerRules = new TriggerRuleEvaluator(db, featureFlags);
-  const workflowBridge = new WorkflowBridgeService(db, audit, eventBus);
+  // The one outbox for domain events (ADR-038); services enqueue through it.
+  const events = new EventOutbox(db, eventBus);
+  const workflowBridge = new WorkflowBridgeService(db, audit, events);
 
   // Live Temporal execution (ADR-024). Off unless TEMPORAL_EXECUTION_ENABLED
   // is set; then the rollout flag picks which new reviews use it.
@@ -376,44 +424,93 @@ export async function buildApp(
     graceSeconds: config.temporalReconcileGraceSeconds ?? 15,
     batchSize: 50,
   });
+  // Art. 18 restrictions stop outbound flows about the person (BL-285).
+  const restrictionGuard = new RestrictionGuard(db);
+  const caseDeadlines = new CaseDeadlineService(db, events, audit);
+  // ADR-040 2.1 (BL-599): a restricted person's line in a per-person regulator exchange is held.
+  const regulatoryHolds = new RegulatoryLineHolds(db, restrictionGuard, caseDeadlines);
   const deliveries = new DeliveryService(db, eventBus, valueSets, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Delivery item not yet published; it stays due for the reconcile loop');
-  });
-  const students   = new StudentService(db, valueSets, workflowBridge, deliveries, reviewExecution);
+  }, restrictionGuard);
+  const students   = new StudentService(db, valueSets, workflowBridge, deliveries, reviewExecution, events);
   students.registerWorkflowEffects(reviewActivities);
-  const enrolments = new EnrolmentService(db, eventBus, valueSets, triggerRules, deliveries);
-  const catalogue  = new CatalogueService(db, eventBus, valueSets);
+  const enrolments = new EnrolmentService(db, events, valueSets, triggerRules, deliveries);
+  const catalogue  = new CatalogueService(db, events, valueSets);
   const calendar   = new CalendarService(db);
   const selectionWindows = new SelectionWindowService(db);
   const timetables = new TimetableService(db, valueSets);
-  const registrations = new ModuleRegistrationService(db, eventBus, rules, selectionWindows, workflowBridge, reviewExecution, deliveries);
+  const registrations = new ModuleRegistrationService(db, events, rules, selectionWindows, workflowBridge, reviewExecution, deliveries);
   registrations.registerWorkflowEffects(reviewActivities);
   const tenantAdmin = new TenantAdminService(db);
   const assessmentComponents = new AssessmentComponentService(db, valueSets);
-  const moduleResults = new ModuleResultService(db, eventBus, rules);
-  const marks = new MarkService(db, eventBus, rules, moduleResults, featureFlags);
+  const moduleResults = new ModuleResultService(db, events, rules);
+  // ADR-040 4 (BL-603): automated outcomes meet the person's restrictions in one gate.
+  const automatedOutcomeGate = new AutomatedOutcomeGate(db, workflowBridge, reviewExecution);
+  automatedOutcomeGate.registerWorkflowEffects(reviewActivities);
+  const marks = new MarkService(db, events, rules, moduleResults, featureFlags);
+  marks.useAutomatedOutcomeGate(automatedOutcomeGate);
+  moduleResults.useAutomatedOutcomeGate(automatedOutcomeGate);
   const moderation = new ModerationService(db);
   const adjustmentDispatcher = new AdjustmentDistributionDispatcher(db, eventBus, (err, context) => {
     fastify.log.warn({ err, ...context }, 'Adjustment instruction not yet published; it stays due for the reconcile loop');
   });
   const adjustmentTargets = new AdjustmentTargetConfigService(db, valueSets);
-  const adjustments = new AdjustmentService(db, eventBus, valueSets, adjustmentDispatcher, adjustmentTargets);
+  const adjustments = new AdjustmentService(db, events, valueSets, adjustmentDispatcher, adjustmentTargets, documentStore, audit, restrictionGuard);
   const businessCases = new BusinessCaseService(db);
   const auditReview = new AuditReviewService(db, businessCases);
-  const identityResolution = new IdentityResolutionService(db, businessCases);
-  const engagementOutcomes = new EngagementOutcomeService(db, eventBus);
-  const exceptionalCircumstances = new ExceptionalCircumstancesService(db, eventBus);
-  const misconduct = new MisconductService(db, valueSets, eventBus);
-  const progression = new ProgressionService(db, eventBus, rules, deliveries);
-  const awards      = new AwardService(db, eventBus, rules, enrolments);
+  const identityResolution = new IdentityResolutionService(db, businessCases, audit, deliveries, events);
+  fastify.decorate('identityUnmergeService', new IdentityUnmergeService(db, businessCases, audit, deliveries, events));
+  // ADR-031 items 6 and 9 (BL-356): old, merged-away ids are resolved at the edge.
+  const personRedirects = new PersonRedirectResolver(db);
+  fastify.decorate('personRedirectResolver', personRedirects);
+  fastify.addHook('preHandler', async (request, reply) => {
+    if (!request.tenantId || !request.user) return;
+    // A token naming a merged person reads the survivor; self-service routes keep using srsPersonId.
+    if (request.user.srsPersonId) {
+      const survivor = await personRedirects.current(request.tenantId, request.user.srsPersonId);
+      if (survivor) {
+        request.user.srsPersonIdAsIssued = request.user.srsPersonId;
+        request.user.srsPersonId = survivor;
+        request.log.info({ srsPersonIdAsIssued: request.user.srsPersonIdAsIssued, srsPersonId: survivor }, 'Token person id resolved to merge survivor');
+      }
+    }
+    // A staff route naming a merged-away person: GET is redirected, a write is refused, never silently redirected.
+    const personId = (request.params as Record<string, unknown> | undefined)?.['personId'];
+    if (typeof personId !== 'string') return;
+    const survivor = await personRedirects.current(request.tenantId, personId);
+    if (!survivor) return;
+    const problem = {
+      type: 'https://srs.example.com/errors/person-merged', title: 'Person merged', status: request.method === 'GET' ? 307 : 409,
+      detail: `This person was merged into ${survivor}; use that id`, instance: request.url, survivorPersonId: survivor,
+    };
+    if (request.method === 'GET') {
+      await reply.code(307).header('Location', request.url.split(personId).join(survivor)).type('application/problem+json').send(problem);
+      return;
+    }
+    await reply.code(409).type('application/problem+json').send(problem);
+  });
+  const engagementOutcomes = new EngagementOutcomeService(db, events);
+  const exceptionalCircumstances = new ExceptionalCircumstancesService(db, events);
+  const misconduct = new MisconductService(db, valueSets, events);
+  const progression = new ProgressionService(db, events, rules, deliveries);
+  const awards      = new AwardService(db, events, rules, enrolments);
   const conferment = new ConfermentService(db, valueSets, enrolments, awards);
+  conferment.useCaseDeadlines(caseDeadlines);
   // Rendered with pdfmake and signed by the configured signer (Phase 3 D-20).
-  const awardDocuments = new AwardDocumentService(db, valueSets, businessCases, signerFromEnv(), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
+  const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, signerFromEnv(), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
   const graduation = new GraduationService(db);
-  const boards = new BoardService(db, eventBus, valueSets, awards, featureFlags, rules);
-  const boardAuthority = new BoardAuthorityService(db);
+  const boards = new BoardService(db, events, valueSets, awards, featureFlags, rules);
+  // ADR-040 4.4 (BL-615): calculations about a paused student are held.
+  for (const s of [progression, awards, boards]) s.useAutomatedOutcomeGate(automatedOutcomeGate);
+  // A module result held while processing was paused is recalculated by the next pack (BL-625).
+  boards.useModuleResults(moduleResults);
+  // The VLE learns of ratified results from its own ledger flow (ADR-040, BL-595).
+  boards.useRatificationHook(async (tenantId, ids) => {
+    for (const id of ids) await requestVleRegistration(deliveries, db, tenantId, id);
+  });
+  const boardAuthority = new BoardAuthorityService(db, valueSets);
   const hear        = new HearService(db);
-  const corrections = new CorrectionService(db, eventBus, marks, moduleResults, progression, valueSets, businessCases);
+  const corrections = new CorrectionService(db, events, marks, moduleResults, progression, valueSets, businessCases);
   const runtimeDeployment = {
     environmentCode: config.deploymentEnvironmentCode,
     releaseVersion: config.releaseVersion,
@@ -429,16 +526,20 @@ export async function buildApp(
   const workflowDefinitions = new WorkflowDefinitionService(db);
   const workflowInstances = new WorkflowInstanceService(db);
   const workflowTasks = new WorkflowTaskService(db);
-  const moduleSelection = new ModuleSelectionService(db, eventBus, rules, workflowBridge, registrations, selectionWindows, timetables, reviewExecution);
+  const moduleSelection = new ModuleSelectionService(db, events, rules, workflowBridge, registrations, selectionWindows, timetables, reviewExecution);
   const bindingChanges = new BindingChangeService(db, valueSets, enrolments, moduleSelection);
   const notificationService = new NotificationService(db);
   // Registration is blocked by right to study and, if the tenant chooses, a tuition hold (Phase 3 D-17, D-18).
   const rightToStudy = new RightToStudyService(db, valueSets, notificationService);
   const financialRegistration = new FinancialRegistrationService(db, valueSets, enrolments, businessCases, deliveries);
-  const registrationPeriods = new RegistrationPeriodService(db, valueSets, eventBus, composeBlockers(rightToStudy, financialRegistration));
+  // ADR-040 4 (BL-625): an SLC confirmation arranging financial registration is an automated outcome.
+  financialRegistration.useAutomatedOutcomeGate(automatedOutcomeGate);
+  const registrationPeriods = new RegistrationPeriodService(db, valueSets, events, composeBlockers(rightToStudy, financialRegistration));
+  registrationPeriods.useCaseDeadlines(caseDeadlines);
   fastify.decorate('rightToStudyService', rightToStudy);
   fastify.decorate('financialRegistrationService', financialRegistration);
   moduleSelection.registerWorkflowEffects(reviewActivities);
+  moduleSelection.useAutomatedOutcomeGate(automatedOutcomeGate);
   const workflowResponsibilities = new WorkflowResponsibilityService(db);
   const workflowBuilder = new WorkflowBuilderService(db, workflowResponsibilities);
   const workflowEscalation = new WorkflowEscalationService(db, workflowBridge);
@@ -448,19 +549,23 @@ export async function buildApp(
   const localeService   = new LocaleService(db, audit);
   const currencyService = new CurrencyService(db, audit);
   // Only the fake mail server ships as an email transport (config.emailTransport).
-  const emailService    = new EmailService(db, new FakeEmailTransport(db), config.emailFromAddress ?? 'registry@revelation.example.ac.uk');
+  const emailService    = new EmailService(db, new FakeEmailTransport(db), config.emailFromAddress ?? 'registry@revelation.example.ac.uk', restrictionGuard);
   const communications  = new CommunicationService(db, localeService, featureFlags, emailService);
   const adjustmentTaskNotices = new AdjustmentTaskNoticeService(db, adjustments, adjustmentTargets, communications, config.adminAppUrl, deliveries);
-  const ucas = new UcasService(db, valueSets, eventBus, enrolments, regulatoryExchanges, admissions, featureFlags, workflowBridge, reviewExecution, applications);
+  const ucas = new UcasService(db, valueSets, events, enrolments, regulatoryExchanges, admissions, featureFlags, workflowBridge, reviewExecution, applications);
   // UCAS outbound decisions and results mapped to conditions (Phase 3 D-14, D-15).
   const ucasOutbox = new UcasDecisionOutbox(db, regulatoryExchanges);
   applications.useUcasOutbox(ucasOutbox);
   ucas.useDecisionOutbox(ucasOutbox);
+  ucas.useRestrictionHolds(regulatoryHolds);
+  ucasOutbox.useRestrictionHolds(regulatoryHolds);
   const ucasResults = new UcasResultsService(db, applications, regulatoryExchanges);
   fastify.decorate('ucasDecisionOutbox', ucasOutbox);
   fastify.decorate('ucasResultsService', ucasResults);
-  const hesa = new HesaService(db, eventBus, students, regulatoryExchanges, workflowBridge, reviewExecution);
-  const slc = new SlcService(db, eventBus, valueSets, enrolments, regulatoryExchanges, workflowBridge, reviewExecution);
+  const hesa = new HesaService(db, events, students, regulatoryExchanges, workflowBridge, reviewExecution);
+  hesa.useRestrictionHolds(regulatoryHolds);
+  const slc = new SlcService(db, events, valueSets, enrolments, regulatoryExchanges, workflowBridge, reviewExecution);
+  slc.useRestrictionHolds(regulatoryHolds);
   // An SLC tuition-fee-loan confirmation arranges that year's financial registration (D-18).
   slc.onNotification(async (tenantId, notification, actorId) => {
     const loanType = (notification.rawPayload?.['loanType'] as string | undefined) ?? 'tuition-fee';
@@ -470,21 +575,40 @@ export async function buildApp(
       : academicYearOf(notification.effectiveDate);
     await financialRegistration.applySlcTuitionLoan(tenantId, notification.enrolmentId, academicYear, actorId);
   });
-  const casCases = new CasCaseService(db, eventBus, regulatoryExchanges);
-  const ukvi = new UkviService(db, eventBus, valueSets, rules, regulatoryExchanges, workflowBridge, reviewExecution, casCases);
+  const casCases = new CasCaseService(db, events, regulatoryExchanges);
+  const ukvi = new UkviService(db, events, valueSets, rules, regulatoryExchanges, workflowBridge, reviewExecution, casCases);
+  casCases.useRestrictionHolds(regulatoryHolds);
+  ukvi.useRestrictionHolds(regulatoryHolds);
   // A visa status change means the right to study is checked again; it is never inferred from the update (D-17).
   ukvi.onVisaStatus((tenantId, personId, statusCode, actorId) =>
     rightToStudy.markRecheckRequired(tenantId, personId, `UKVI visa status changed to ${statusCode}`, actorId));
-  const ofs = new OfsService(db, eventBus, workflowBridge, reviewExecution);
+  const ofs = new OfsService(db, events, workflowBridge, reviewExecution);
   // ADR-024 Stage 6a: approvals that change a record, applied by the worker on Temporal-run reviews.
   for (const service of [ucas, hesa, slc, ofs]) service.registerWorkflowEffects(reviewActivities);
   const regulatoryCollectionService = new RegulatoryCollectionService(db);
+  regulatoryCollectionService.useRestrictionHolds(regulatoryHolds);
   const foi = new FoiService(db, valueSets);
-  const examEntries = new ExamEntryService(db, eventBus, regulatoryExchanges, adjustments);
+  foi.useCaseDeadlines(caseDeadlines);
+  const examEntries = new ExamEntryService(db, events, regulatoryExchanges, adjustments);
+  examEntries.useRestrictionHolds(regulatoryHolds);
+  // ADR-033 (BL-378): case-less adjustments, approved by a second person.
+  const adjustmentProposals = new AdjustmentProposalService(db, adjustments, valueSets, featureFlags, workflowBridge, examEntries, reviewExecution, fastify.log);
+  adjustmentProposals.registerWorkflowEffects(reviewActivities);
+  fastify.decorate('adjustmentProposalService', adjustmentProposals);
+  // ADR-034 (BL-408): early withdrawals of manual, migrated and legacy adjustments.
+  const adjustmentWithdrawals = new AdjustmentWithdrawalService(db, adjustments, valueSets, workflowBridge, examEntries, reviewExecution, fastify.log);
+  adjustmentWithdrawals.registerWorkflowEffects(reviewActivities);
+  fastify.decorate('adjustmentWithdrawalService', adjustmentWithdrawals);
+  // ADR-034 item 7: an ended enrolment ends its adjustments (the worker sweep is the guarantee).
+  enrolments.onTerminalStatus((tenantId) => adjustmentWithdrawals.withdrawForEndedEnrolments(tenantId));
   const pgrSupervision = new SupervisionService(db, businessCases, regulatoryExchanges, deliveries);
   const pgrProgressReview = new ProgressReviewService(db, businessCases, regulatoryExchanges, valueSets);
   const pgrExamination = new ExaminationService(db, businessCases, valueSets);
+  pgrExamination.useCaseDeadlines(caseDeadlines);
   const pgrCompletion = new CompletionService(db, businessCases, pgrExamination, pgrSupervision, awards, regulatoryExchanges);
+  // BL-607: CRIS lines are held like the regulator exchanges' and, once released, sent as stored.
+  for (const s of [pgrSupervision, pgrProgressReview, pgrCompletion]) s.useRestrictionHolds(regulatoryHolds);
+  for (const t of ['pgr-supervision-published', 'pgr-milestone-published', 'pgr-candidature-closed']) regulatoryHolds.sendAsStored(t);
 
   // Decorate the Fastify instance so plugins and routes can access shared services
   fastify.decorate('config',          config);
@@ -523,6 +647,7 @@ export async function buildApp(
   const inboundRecords = new InboundRecordService(db, valueSets);
   const support = new SupportService(db, valueSets, deliveries);
   const statusCases = new StatusCaseService(db, valueSets, enrolments, businessCases, rules);
+  statusCases.useCaseDeadlines(caseDeadlines);
   // An approved leaver closure ends the institutional account after the grace period (D-19).
   statusCases.onLeaverClosure(async (tenantId, closure) => {
     const enrolment = await enrolments.getEnrolment(closure.enrolmentId, tenantId);
@@ -558,7 +683,7 @@ export async function buildApp(
   fastify.decorate('applicationService', applications);
   // A person bound to an application gets an applicant account (D-38, D-39).
   applications.useAccountRequests((tenantId, personId, changeKey) => requestAccountAccess(deliveries, db, tenantId, { personId, changeKey }));
-  fastify.decorate('applicantPortalService', new ApplicantPortalService(db, applications, valueSets));
+  fastify.decorate('applicantPortalService', new ApplicantPortalService(db, applications, valueSets, documentStore));
   fastify.decorate('employmentService', employment);
   fastify.decorate('businessCaseService', businessCases);
   fastify.decorate('identityResolutionService', identityResolution);
@@ -586,6 +711,8 @@ export async function buildApp(
   fastify.decorate('reviewExecutionService', reviewExecution);
   fastify.decorate('reviewActivitiesService', reviewActivities);
   fastify.decorate('workflowReconciler', workflowReconciler);
+  fastify.decorate('eventOutbox', events);
+  fastify.decorate('caseDeadlineService', caseDeadlines);
   fastify.addHook('onClose', async () => {
     if (temporalGateway instanceof SdkTemporalGateway) await temporalGateway.close();
   });
@@ -604,7 +731,7 @@ export async function buildApp(
   fastify.decorate('progressReviewService', pgrProgressReview);
   fastify.decorate('examinationService', pgrExamination);
   pgrExamination.useAccountRequests((tenantId, personId, changeKey) => requestAccountAccess(deliveries, db, tenantId, { personId, changeKey }));
-  fastify.decorate('researchStaffService', new ResearchStaffService(db, pgrProgressReview, pgrExamination));
+  fastify.decorate('researchStaffService', new ResearchStaffService(db, pgrProgressReview, pgrExamination, documentStore));
   fastify.decorate('completionService', pgrCompletion);
   fastify.decorate('localeService',       localeService);
   fastify.decorate('currencyService',     currencyService);
@@ -615,9 +742,30 @@ export async function buildApp(
   fastify.decorate('demoService', demo);
 
   const retentionService = new RetentionEnforcementService(db, audit);
-  const rightsRequestService = new RightsRequestService(db, businessCases);
+  retentionService.useNotices(deliveries, events);
+  const rightsRequestService = new RightsRequestService(db, businessCases, [deliveries, adjustments, regulatoryHolds, automatedOutcomeGate], events);
+  const restrictionNotices = new RestrictionNotices(db, deliveries);
+  rightsRequestService.useCaseDeadlines(caseDeadlines, valueSets);
+  rightsRequestService.useRecipientNotices(restrictionNotices);
   fastify.decorate('retentionService', retentionService);
   fastify.decorate('rightsRequestService', rightsRequestService);
+  // BL-186 (BP-02-012 step 8): an approved leaver closure assigns the
+  // institution's retention schedules to the record.
+  statusCases.onLeaverClosure(async (tenantId, closure, actorId) => retentionService.assignLeaverRetention(tenantId, closure.personId, actorId));
+  // SME-38 (BL-186): a leaver's account is kept limited while an appeal,
+  // complaint or ombudsman case is open, and ends after it closes.
+  const leaverAccountFor = (tenantId: string, personId: string, changeKey: string) => reviewLeaverAccount(deliveries, db, tenantId, personId, changeKey);
+  rightsRequestService.onHoldChanged(async (tenantId, entityId, changeKey) => {
+    const enrolment = await enrolments.getEnrolment(entityId, tenantId).catch(() => null);
+    await leaverAccountFor(tenantId, enrolment?.personId ?? entityId, changeKey);
+  });
+  corrections.onAppealChanged(async (tenantId, enrolmentId, changeKey) => {
+    const enrolment = await enrolments.getEnrolment(enrolmentId, tenantId);
+    if (enrolment) await leaverAccountFor(tenantId, enrolment.personId, changeKey);
+  });
+  fastify.decorate('restrictionNotices', restrictionNotices);
+  fastify.decorate('automatedOutcomeGate', automatedOutcomeGate);
+  fastify.decorate('restrictionGuard', restrictionGuard);
 
   const nonRegistration = new NonRegistrationService(db, valueSets, businessCases, statusCases, notificationService);
   registrationPeriods.onLapse(nonRegistration);
@@ -654,16 +802,22 @@ export async function buildApp(
     keyGenerator: (req) => req.tenantId ?? req.ip,
   });
 
-  await fastify.register(jwtPlugin, {
-    secret:  config.jwtSecret,
-    ...(config.keycloakJwksUrl ? { jwksUrl: config.keycloakJwksUrl } : {}),
-  });
+  await fastify.register(jwtPlugin, jwtPluginOptions(config, 'srs-api'));
   await fastify.register(tenantContextPlugin);
 
   // - Global error handler -
 
   fastify.setErrorHandler((err, req, reply) => {
-    const error = err as Error & Partial<DomainError> & { statusCode?: number; fields?: unknown };
+    // ADR-030: the document store's errors, mapped once here rather than by each caller.
+    const doc = documentProblem(err);
+    if (doc) {
+      if (doc.retryAfter) void reply.header('Retry-After', String(doc.retryAfter));
+      void reply.code(doc.status).send({
+        type: `https://srs.example.com/errors/${doc.type}`, title: doc.title, status: doc.status, detail: doc.detail, instance: req.url, correlationId: req.id,
+      });
+      return;
+    }
+    const error = err as Error & Partial<DomainError> & { statusCode?: number; fields?: unknown; retryAfterSeconds?: number };
     const isDomain = typeof error.code === 'string' && typeof error.statusCode === 'number';
     const status   = isDomain ? error.statusCode! : (error.statusCode ?? 500);
 
@@ -671,11 +825,14 @@ export async function buildApp(
       req.log.error({ err }, 'Unhandled error');
     }
 
+    // A 503 domain error (ServiceUnavailableError) says what is unavailable; any other 5xx stays generic.
+    const unavailable = isDomain && status === 503;
+    if (unavailable && error.retryAfterSeconds) void reply.header('Retry-After', String(error.retryAfterSeconds));
     void reply.code(status).send({
       type:          `https://srs.example.com/errors/${isDomain ? error.code : 'internal-error'}`,
-      title:         status >= 500 ? 'Internal Server Error' : error.message,
+      title:         status >= 500 && !unavailable ? 'Internal Server Error' : error.message,
       status,
-      detail:        status < 500 ? error.message : 'An unexpected error occurred',
+      detail:        status < 500 || unavailable ? error.message : 'An unexpected error occurred',
       instance:      req.url,
       correlationId: req.id,
       ...(isDomain && error.fields
@@ -756,6 +913,11 @@ export async function buildApp(
       ['/adjustments',               'adjustments'],
       ['/adjustment-tasks',          'adjustments'],
       ['/adjustment-targets',        'adjustments'],
+      ['/adjustment-proposals',      'adjustments'],
+      ['/adjustment-migration-batches', 'adjustments'],
+      ['/adjustment-withdrawals',    'adjustments'],
+      ['/identity-merges',           'governance'],
+      ['/identity-unmerge-cases',    'governance'],
       ['/delivery-',                 'integration-registry'],
       ['/inbound',                   'integration-registry'],
       ['/support-',                  'students'],
@@ -796,8 +958,13 @@ export async function buildApp(
       ['/identity-resolution',       'governance'],
       ['/rights-requests',           'governance'],
       ['/rights-restrictions',       'governance'],
+      ['/rights-restriction-releases', 'governance'],
+      ['/case-deadlines',            'governance'],
+      ['/restriction-notices',       'governance'],
+      ['/automated-outcomes',        'governance'],
       ['/retention-schedules',       'governance'],
       ['/retention-assignments',     'governance'],
+      ['/retention-holds',           'governance'],
       ['/audit-review',              'governance'],
       ['/exam-boards',               'governance'],
       ['/exam-entry',                'governance'],
@@ -880,6 +1047,8 @@ export async function buildApp(
   await fastify.register(healthRoutes);
   await fastify.register(valueSetsRoutes,           { prefix: '/api/v1' });
   await fastify.register(adjustmentRoutes,          { prefix: '/api/v1' });
+  await fastify.register(adjustmentProposalRoutes,  { prefix: '/api/v1' });
+  await fastify.register(adjustmentWithdrawalRoutes, { prefix: '/api/v1' });
   await fastify.register(deliveryRoutes,            { prefix: '/api/v1' });
   await fastify.register(inboundRoutes,             { prefix: '/api/v1' });
   await fastify.register(supportRoutes,             { prefix: '/api/v1' });
@@ -896,7 +1065,10 @@ export async function buildApp(
   await fastify.register(applicationRoutes,         { prefix: '/api/v1' });
   await fastify.register(applicantPortalRoutes,     { prefix: '/api/v1' });
   await fastify.register(engagementOutcomeRoutes,   { prefix: '/api/v1' });
-  await fastify.register(engagementProxyRoutes,     { prefix: '/api/v1' });
+  await fastify.register(engagementProxyRoutes,     {
+    prefix: '/api/v1',
+    ...(config.engagementProxyTimeoutMs !== undefined ? { timeoutMs: config.engagementProxyTimeoutMs } : {}),
+  });
   await fastify.register(circumstancesRoutes,       { prefix: '/api/v1' });
   await fastify.register(examBoardRoutes,           { prefix: '/api/v1' });
   await fastify.register(boardAuthorityRoutes,      { prefix: '/api/v1' });
@@ -906,6 +1078,8 @@ export async function buildApp(
   await fastify.register(pgrRoutes,                 { prefix: '/api/v1' });
   await fastify.register(researchStaffRoutes,       { prefix: '/api/v1' });
   await fastify.register(nonWorkingDayRoutes,       { prefix: '/api/v1' });
+  await fastify.register(caseDeadlineRoutes,        { prefix: '/api/v1' });
+  await fastify.register(automatedOutcomeRoutes,    { prefix: '/api/v1' });
   await fastify.register(emailRoutes,               { prefix: '/api/v1' });
   if ((config.emailTransport ?? 'fake') === 'fake') {
     await fastify.register(emailSimulatorRoutes,    { prefix: '/api/v1' });
@@ -957,6 +1131,7 @@ export async function buildApp(
 // Fastify module augmentation for decorated properties
 declare module 'fastify' {
   interface FastifyInstance {
+    documentStore: ApiDocumentStore;
     db:               ReturnType<typeof createDb>;
     config:           Config;
     audit:            AuditService;
@@ -992,6 +1167,10 @@ declare module 'fastify' {
     markService: MarkService;
     moderationService: ModerationService;
     adjustmentService: AdjustmentService;
+    adjustmentProposalService: AdjustmentProposalService;
+    adjustmentWithdrawalService: AdjustmentWithdrawalService;
+    personRedirectResolver: PersonRedirectResolver;
+    identityUnmergeService: IdentityUnmergeService;
     adjustmentDispatcher: AdjustmentDistributionDispatcher;
     adjustmentTargetConfigService: AdjustmentTargetConfigService;
     adjustmentTaskNoticeService: AdjustmentTaskNoticeService;
@@ -1029,6 +1208,10 @@ declare module 'fastify' {
     reviewExecutionService: ReviewExecutionService;
     reviewActivitiesService: ReviewActivitiesService;
     workflowReconciler: WorkflowReconciler;
+    eventOutbox:          EventOutbox;
+    caseDeadlineService:  CaseDeadlineService;
+    restrictionNotices:   RestrictionNotices;
+    automatedOutcomeGate: AutomatedOutcomeGate;
     featureFlagService: FeatureFlagService;
     environmentService: EnvironmentService;
     ucasService:        UcasService;
@@ -1051,6 +1234,7 @@ declare module 'fastify' {
     demoService:          DemoService;
     retentionService:     RetentionEnforcementService;
     rightsRequestService: RightsRequestService;
+    restrictionGuard:     RestrictionGuard;
     notificationService:  NotificationService;
   }
   interface FastifyContextConfig {

@@ -19,6 +19,16 @@ const ConditionSchema = Type.Object({
   dueDate: Nullable(Type.String()), statusCode: Type.String(), evidenceRef: Nullable(Type.String()),
   resolvedBy: Nullable(Type.String()), resolvedAt: Nullable(Type.String()), resolutionNote: Nullable(Type.String()),
 });
+const RetrospectiveEffectSchema = Type.Object({
+  slcFunded: Type.Boolean(), sponsored: Type.Boolean(),
+  feeLiabilities: Type.Array(Type.Object({ academicYear: Type.String(), statusCode: Type.String(), feeBandCode: Nullable(Type.String()) })),
+  notes: Type.Array(Type.String()),
+});
+const RetrospectiveProposalSchema = Type.Object({
+  decisionReason: Type.String(), effectiveDate: Type.String(), returnDate: Nullable(Type.String()),
+  daysBack: Type.Integer(), limitDays: Type.Integer(), effect: RetrospectiveEffectSchema,
+});
+
 const CaseSchema = Type.Object({
   statusCaseId: Type.String(), businessCaseId: Type.String(), enrolmentId: Type.String(), personId: Type.String(),
   caseTypeCode: Type.String(), initiatedByCode: Type.String(), reasonCategoryCode: Nullable(Type.String()),
@@ -33,6 +43,11 @@ const CaseSchema = Type.Object({
   relatedCaseId: Nullable(Type.String()), institutionalOutcomeRef: Nullable(Type.String()), statusCode: Type.String(),
   decidedBy: Nullable(Type.String()), decidedAt: Nullable(Type.String()), decisionReason: Nullable(Type.String()),
   approvedEffectiveDate: Nullable(Type.String()), approvedReturnDate: Nullable(Type.String()),
+  rescindedAt: Nullable(Type.String()), rescindedBy: Nullable(Type.String()), rescindReason: Nullable(Type.String()),
+  retrospectiveReasonCode: Nullable(Type.String()), retrospectiveProposedBy: Nullable(Type.String()), retrospectiveProposedAt: Nullable(Type.String()),
+  retrospectiveProposal: Type.Union([RetrospectiveProposalSchema, Type.Null()]),
+  retrospectiveConfirmedBy: Nullable(Type.String()), retrospectiveConfirmedAt: Nullable(Type.String()),
+  retrospectiveConfirmerRoles: Type.Array(Type.String()),
   enrolmentStatusTransitionId: Nullable(Type.String()), createdBy: Type.String(), createdAt: Type.String(),
   assessments: Type.Array(Type.Object({
     assessmentId: Type.String(), assessorRoleCode: Type.String(), outcomeCode: Type.String(),
@@ -93,6 +108,25 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const forStudent = !hasPermission(request.user.roles, 'status-case:write');
     const options = await fastify.statusCaseService.requestOptions(request.tenantId, enrolmentId, forStudent);
     await reply.send({ ...options, returnFrom: options.returnFrom ? { ...options.returnFrom, outstandingConditions: options.returnFrom.outstandingConditions.map(conditionToWire) } : null });
+  });
+
+  // ADR-037 item 2 (BL-566): recorded changes not yet in effect, e.g. "from 1 January: intermitting".
+  fastify.get('/enrolments/:enrolmentId/pending-changes', {
+    schema: {
+      params: Type.Object({ enrolmentId: Type.String() }),
+      response: { 200: Type.Array(Type.Object({
+        effectiveFrom: Type.String(), statusCode: Type.String(), programmeId: Nullable(Type.String()), modeOfStudyCode: Type.String(),
+        studyIntensityPercent: Type.Union([Type.Integer(), Type.Null()]),
+        changes: Type.Record(Type.String(), Type.Object({ from: Type.Unknown(), to: Type.Unknown() })),
+        recordedAt: Type.String(), changeKind: Nullable(Type.String()), scheduledEffectId: Nullable(Type.String()),
+      })), 403: ErrorSchema, 404: ErrorSchema },
+    },
+    preHandler: [requireAnyPermission('status-case:read', 'status-case:request:own')],
+  }, async (request, reply) => {
+    const { enrolmentId } = request.params as { enrolmentId: string };
+    await assertEnrolmentAccess(fastify, request, enrolmentId, 'status-case:read');
+    const pending = await fastify.enrolmentService.pendingChanges(enrolmentId, request.tenantId);
+    await reply.send(pending.map((p) => ({ ...p, effectiveFrom: p.effectiveFrom.toISOString(), recordedAt: p.recordedAt.toISOString() })));
   });
 
   fastify.post('/enrolments/:enrolmentId/status-cases', {
@@ -190,6 +224,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
         decisionCode: Type.Union([Type.Literal('approved'), Type.Literal('rejected')]),
         reason: Type.String({ minLength: 1, maxLength: 2000 }),
         effectiveDate: Type.Optional(DateString), returnDate: Type.Optional(DateString),
+        retrospectiveReasonCode: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
       }),
       response: { 200: CaseSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
     },
@@ -197,8 +232,54 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
   }, async (request, reply) => {
     const { statusCaseId } = request.params as { statusCaseId: string };
     const decided = await fastify.statusCaseService.decide(request.tenantId, statusCaseId, request.body as never, request.user.sub);
-    await audit(fastify, request, statusCaseId, 'update', `Case ${decided.statusCode}`);
+    const held = decided.statusCode === 'requested' && decided.retrospectiveProposedBy === request.user.sub;
+    await audit(fastify, request, statusCaseId, 'update', held ? 'Retrospective approval proposed; a second decider must confirm' : `Case ${decided.statusCode}`);
     await reply.send(caseToWire(decided));
+  });
+
+  // BL-216 (SME-30): how far back a date is against the limit, and its funding effect, before deciding.
+  fastify.get('/status-cases/:statusCaseId/retrospective-check', {
+    schema: {
+      params: Type.Object({ statusCaseId: Type.String() }),
+      querystring: Type.Object({ effectiveDate: DateString }),
+      response: { 200: Type.Object({ daysBack: Type.Integer(), limitDays: Type.Integer(), beyondLimit: Type.Boolean(), effect: RetrospectiveEffectSchema }), 404: ErrorSchema },
+    },
+    preHandler: [requirePermission('status-case:decide')],
+  }, async (request, reply) => {
+    const { statusCaseId } = request.params as { statusCaseId: string };
+    const { effectiveDate } = request.query as { effectiveDate: string };
+    await reply.send(await fastify.statusCaseService.retrospectiveCheck(request.tenantId, statusCaseId, effectiveDate));
+  });
+
+  // BL-216: someone else, in a role the institution names (statusCase.retrospectiveConfirmerRoles), confirms an approval dated beyond the limit.
+  fastify.post('/status-cases/:statusCaseId/retrospective-confirmation', {
+    schema: {
+      params: Type.Object({ statusCaseId: Type.String() }),
+      response: { 200: CaseSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+    },
+    // Seeing the case is the floor; the service checks the confirmer roles.
+    preHandler: [requirePermission('status-case:read')],
+  }, async (request, reply) => {
+    const { statusCaseId } = request.params as { statusCaseId: string };
+    const confirmed = await fastify.statusCaseService.confirmRetrospective(request.tenantId, statusCaseId, { actorId: request.user.sub, roles: request.user.roles });
+    await audit(fastify, request, statusCaseId, 'update', 'Retrospective approval confirmed by a second decider');
+    await reply.send(caseToWire(confirmed));
+  });
+
+  // ADR-037 item 6 (BL-565): an approved change is rescinded before it takes effect.
+  fastify.post('/status-cases/:statusCaseId/rescission', {
+    schema: {
+      params: Type.Object({ statusCaseId: Type.String() }),
+      body: Type.Object({ reason: Type.String({ minLength: 1, maxLength: 2000 }) }),
+      response: { 200: CaseSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+    },
+    preHandler: [requirePermission('status-case:decide')],
+  }, async (request, reply) => {
+    const { statusCaseId } = request.params as { statusCaseId: string };
+    const { reason } = request.body as { reason: string };
+    const rescinded = await fastify.statusCaseService.rescind(request.tenantId, statusCaseId, reason, request.user.sub);
+    await audit(fastify, request, statusCaseId, 'update', 'Approved change rescinded before it took effect');
+    await reply.send(caseToWire(rescinded));
   });
 
   fastify.post('/status-cases/:statusCaseId/withdrawal', {
@@ -242,6 +323,9 @@ function caseToWire(c: StatusCaseDto) {
   return {
     ...c,
     decidedAt: c.decidedAt?.toISOString() ?? null,
+    rescindedAt: c.rescindedAt?.toISOString() ?? null,
+    retrospectiveProposedAt: c.retrospectiveProposedAt?.toISOString() ?? null,
+    retrospectiveConfirmedAt: c.retrospectiveConfirmedAt?.toISOString() ?? null,
     createdAt: c.createdAt.toISOString(),
     assessments: c.assessments.map((a) => ({ ...a, assessedAt: a.assessedAt.toISOString() })),
     conditions: c.conditions.map(conditionToWire),

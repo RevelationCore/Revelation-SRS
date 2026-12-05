@@ -8,7 +8,7 @@ import {
   setHandler,
 } from '@temporalio/workflow';
 
-import type { auditActivities } from '../activities/audit.activities.js';
+import type { auditActivities, WorkflowEventMetadata } from '../activities/audit.activities.js';
 import {
   REVIEW_COMMAND_SIGNAL,
   REVIEW_COMMAND_UPDATE,
@@ -35,7 +35,7 @@ export interface RecordAuditWorkflowInput {
   event:        string;
   actorId?:     string;
   occurredAt:   string;
-  metadata?:    Record<string, unknown>;
+  metadata?:    WorkflowEventMetadata;
 }
 
 export async function recordAuditWorkflow(input: RecordAuditWorkflowInput): Promise<void> {

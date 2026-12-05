@@ -29,7 +29,8 @@
 #        bao secrets enable -path=kv kv-v2
 #   6. Write secrets:
 #        bao kv put kv/srs/keycloak client_secret=<value>
-#        bao kv put kv/srs/nats nkey_seed=<value>
+#        node infra/scripts/provision-nats-identities.mjs prints the six NATS identities (ADR-042):
+#        bao kv put kv/srs/nats/<api|worker|wellbeing|attendance|vle-adapter> nkey_seed=<value>
 #        bao kv put kv/srs/temporal-db username=temporal password=<value>
 #        bao kv put kv/srs/vle-adapter api_key=<value>
 #   7. Apply policies and roles (see ConfigMap below).
@@ -49,10 +50,11 @@ data:
     path "database/creds/srs-api" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/keycloak" {
+    path "kv/data/srs/nats/api" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    # BL-184: the key for the public verification IP hash.
+    path "kv/data/srs/api/public-verify" {
       capabilities = ["read"]
     }
 
@@ -60,7 +62,7 @@ data:
     path "database/creds/srs-worker" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/worker" {
       capabilities = ["read"]
     }
 
@@ -68,7 +70,11 @@ data:
     path "database/creds/srs-wellbeing" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/wellbeing" {
+      capabilities = ["read"]
+    }
+    # ADR-029: the key for the hand-offs' client assertions.
+    path "kv/data/srs/wellbeing/service-client" {
       capabilities = ["read"]
     }
 
@@ -76,7 +82,7 @@ data:
     path "database/creds/srs-attendance" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/attendance" {
       capabilities = ["read"]
     }
 
@@ -84,10 +90,31 @@ data:
     path "database/creds/srs-adapter" {
       capabilities = ["read"]
     }
-    path "kv/data/srs/nats" {
+    path "kv/data/srs/nats/vle-adapter" {
       capabilities = ["read"]
     }
     path "kv/data/srs/vle-adapter" {
+      capabilities = ["read"]
+    }
+    # ADR-032: the connector's own client key for calls to core.
+    path "kv/data/srs/vle-connector/service-client" {
+      capabilities = ["read"]
+    }
+
+  # ADR-026: each BFF reads its own client secret and session keys, and the shared srs-bff database role.
+  policy-admin-bff.hcl: |
+    path "database/creds/srs-bff" {
+      capabilities = ["read"]
+    }
+    path "kv/data/srs/bff/admin" {
+      capabilities = ["read"]
+    }
+
+  policy-portal-bff.hcl: |
+    path "database/creds/srs-bff" {
+      capabilities = ["read"]
+    }
+    path "kv/data/srs/bff/portal" {
       capabilities = ["read"]
     }
 
@@ -104,7 +131,7 @@ data:
 
     NAMESPACE=revelation-srs
 
-    for svc in api worker wellbeing attendance temporal; do
+    for svc in api worker wellbeing attendance temporal admin-bff portal-bff; do
       echo "Applying policy: srs-${svc}"
       bao policy write "srs-${svc}" - < /dev/stdin <<POLICY
     $(cat "/etc/openbao-policies/policy-${svc}.hcl")
@@ -117,7 +144,7 @@ data:
     POLICY
 
     # Create Kubernetes auth roles (TTL 1h; max 24h)
-    for svc in api worker wellbeing attendance temporal; do
+    for svc in api worker wellbeing attendance temporal admin-bff portal-bff; do
       echo "Creating Kubernetes auth role: srs-${svc}"
       bao write "auth/kubernetes/role/srs-${svc}" \
         bound_service_account_names="srs-${svc}" \
@@ -145,5 +172,15 @@ data:
         default_ttl=1h \
         max_ttl=24h
     done
+
+    # Secrets the platform generates itself: created when absent, never
+    # overwritten (rotation is a deliberate `bao kv put`), never printed.
+    # BL-184: the key for the public verification IP hash, 64 hex characters.
+    if bao kv get -field=ip_key kv/srs/api/public-verify >/dev/null 2>&1; then
+      echo "kv/srs/api/public-verify already set"
+    else
+      echo "Generating kv/srs/api/public-verify"
+      bao kv put kv/srs/api/public-verify ip_key="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" >/dev/null
+    fi
 
     echo "OpenBao policy and role setup complete."

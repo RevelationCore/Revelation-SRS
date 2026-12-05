@@ -13,7 +13,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { pino } from 'pino';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import type {
@@ -21,8 +21,6 @@ import type {
   AdjustmentDistributionWithdrawalRequestedV1Payload,
   CatalogueModuleUpdatedV1Payload,
   DomainEventEnvelope,
-  EnrolmentModuleRegisteredV1Payload,
-  StudentEnrolledV1Payload,
 } from '@revelation-srs/domain';
 
 import { VleEventConsumer } from '../src/consumers/vle-event-consumer.js';
@@ -38,7 +36,8 @@ import { HttpVleClient } from '../src/vle-client/client.js';
 import type { VlePlatformDriver } from '../src/vle-platforms/driver.js';
 import { StubVleDriver } from '../src/vle-platforms/stub-driver.js';
 
-import { startTestApp, type TestVleApp } from './helpers/test-app.js';
+import { personMergedNotice, personUnmergedNotice, registrationSnapshot, vleDeliveryItem } from './helpers/vle-delivery-items.js';
+import { startTestApp, type TestVleApp, staticTokens } from './helpers/test-app.js';
 
 const log = pino({ level: 'silent' });
 const TENANT = '00000000-0000-0000-0000-000000000001';
@@ -84,19 +83,16 @@ function envelope<T>(type: string, payload: T): DomainEventEnvelope<T> {
 function consumer(opts: { driver?: VlePlatformDriver | null; logger?: typeof log } = {}): VleEventConsumer {
   return new VleEventConsumer('nats://unused', ctx.db, TENANT, opts.logger ?? log, {
     vleClient:    new HttpVleClient(ctx.stubVleBaseUrl),
-    srsAckClient: new HttpSrsAcknowledgementClient(ctx.stubSrsAckBaseUrl, 'test-token'),
+    srsAckClient: new HttpSrsAcknowledgementClient(ctx.stubSrsAckBaseUrl, staticTokens, ctx.tenantId),
     ...(opts.driver === null ? {} : { platformDriver: opts.driver ?? new StubVleDriver(ctx.stubVleBaseUrl) }),
   });
 }
 
 interface Student { personId: string; enrolmentId: string }
 
-async function enrolStudent(c: VleEventConsumer): Promise<Student> {
-  const s = { personId: randomUUID(), enrolmentId: randomUUID() };
-  await c.dispatch(envelope('srs.student.enrolled', {
-    ...s, academicYear: '2026/27', modeOfStudy: 'full-time',
-  } satisfies StudentEnrolledV1Payload));
-  return s;
+/** A student; the connector learns of them from their first registration snapshot (ADR-040, BL-595). */
+function enrolStudent(_c: VleEventConsumer): Promise<Student> {
+  return Promise.resolve({ personId: randomUUID(), enrolmentId: randomUUID() });
 }
 
 /** Create a VLE course for a module and register the student on it; returns the VLE course id. */
@@ -105,10 +101,7 @@ async function registerOnNewCourse(c: VleEventConsumer, s: Student, code: string
   await c.dispatch(envelope('srs.catalogue.module-updated', {
     moduleId, code, title: `${code} module`, creditValue: 20, effectiveDate: '2026-09-01',
   } satisfies CatalogueModuleUpdatedV1Payload));
-  await c.dispatch(envelope('srs.enrolment.module-registered', {
-    enrolmentId: s.enrolmentId, moduleRegistrationId: randomUUID(), moduleId,
-    moduleOfferingId: randomUUID(), academicPeriodId: randomUUID(), registrationDate: '2026-09-20',
-  } satisfies EnrolmentModuleRegisteredV1Payload));
+  await c.dispatch(vleDeliveryItem(TENANT, registrationSnapshot({ enrolmentId: s.enrolmentId, personId: s.personId, moduleId })));
   const [row] = await ctx.db.select({ vleCourseId: courseMap.vleCourseId }).from(courseMap)
     .where(and(eq(courseMap.tenantId, TENANT), eq(courseMap.moduleId, moduleId)));
   return row!.vleCourseId;
@@ -197,9 +190,6 @@ describe('Stage 5 — applying distribution-requested', () => {
     const s = await enrolStudent(c);
     const course = await registerOnNewCourse(c, s, 'MAT101');
     const other: Student = { personId: s.personId, enrolmentId: randomUUID() };
-    await c.dispatch(envelope('srs.student.enrolled', {
-      ...other, academicYear: '2026/27', modeOfStudy: 'part-time',
-    } satisfies StudentEnrolledV1Payload));
     const otherCourse = await registerOnNewCourse(c, other, 'MAT900');
 
     await c.dispatch(envelope(REQUESTED, requested(s)));
@@ -421,3 +411,43 @@ describe('Stage 5 — coverage as courses and assessments change', () => {
     expect(result).toMatchObject({ driftCount: 0, repairedCount: 0 });
   });
 });
+
+describe('person-merged notices on F-SIS-VLE-01 (ADR-031 item 7, BL-358; ADR-040)', () => {
+  it('moves the merged person\'s VLE mappings to the survivor, once', async () => {
+    const c = consumer();
+    const merged = await enrolStudent(c);
+    await registerOnNewCourse(c, merged, 'MRG101');
+    const survivorPersonId = randomUUID();
+    const mergeId = randomUUID();
+    const notice = personMergedNotice(TENANT, { mergeId, survivorPersonId, mergedPersonId: merged.personId });
+    const event = () => ({ ...notice, id: randomUUID() });
+
+    await c.dispatch(event());
+    const maps = await ctx.db.select({ personId: enrolmentMap.personId }).from(enrolmentMap).where(eq(enrolmentMap.enrolmentId, merged.enrolmentId));
+    expect(maps.length).toBeGreaterThan(0);
+    expect(maps.every((m) => m.personId === survivorPersonId)).toBe(true);
+    const students = await ctx.db.select({ personId: studentEnrolmentMap.personId }).from(studentEnrolmentMap).where(eq(studentEnrolmentMap.enrolmentId, merged.enrolmentId));
+    expect(students.map((s) => s.personId)).toEqual([survivorPersonId]);
+
+    const count = async () => ((await ctx.db.execute(sql`SELECT count(*)::int AS n FROM vle_connector.person_merge_move WHERE merge_id = ${mergeId}::uuid`)) as unknown as Array<{ n: number }>)[0]!.n;
+    const moved = await count();
+    expect(moved).toBeGreaterThanOrEqual(2);
+    await c.dispatch(event());
+    expect(await count()).toBe(moved);
+  });
+
+  it('a person-unmerged notice moves the mappings back (BL-359)', async () => {
+    const c = consumer();
+    const merged = await enrolStudent(c);
+    await registerOnNewCourse(c, merged, 'UNM101');
+    const survivorPersonId = randomUUID();
+    const mergeId = randomUUID();
+    await c.dispatch(personMergedNotice(TENANT, { mergeId, survivorPersonId, mergedPersonId: merged.personId }));
+    await c.dispatch(personUnmergedNotice(TENANT, { mergeId, survivorPersonId, restoredPersonId: merged.personId }));
+    expect(ctx.stubSrsAck.getDeliveryReplies().filter((r) => r.outcome === 'applied').length).toBeGreaterThanOrEqual(3);
+    const maps = await ctx.db.select({ personId: enrolmentMap.personId }).from(enrolmentMap).where(eq(enrolmentMap.enrolmentId, merged.enrolmentId));
+    expect(maps.length).toBeGreaterThan(0);
+    expect(maps.every((m) => m.personId === merged.personId)).toBe(true);
+  });
+});
+

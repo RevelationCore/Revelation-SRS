@@ -173,7 +173,7 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
         body: EcBody,
         response: { 201: Type.Object({ exceptionalCircumstancesId: Type.String(), determinationId: Type.Optional(Type.String()) }), 404: ErrorSchema, 422: ErrorSchema },
       },
-      preHandler: [requirePermission('circumstances:write')],
+      preHandler: [requireAnyPermission('circumstances:write', 'circumstances:record-determined')]  // ADR-029: or the wellbeing service,
     },
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
@@ -240,7 +240,13 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
         tenantId: request.tenantId,
         entityType: 'exceptional_circumstances',
         entityId: ecId,
-        afterValue: body,
+        // The coded fields only: the notes stay on the EC record (BL-489).
+        afterValue: {
+          ...(body.moduleOfferingId !== undefined ? { moduleOfferingId: body.moduleOfferingId } : {}),
+          ...(body.outcomeCode !== undefined ? { outcomeCode: body.outcomeCode } : {}),
+          ...(body.determinationDate !== undefined ? { determinationDate: body.determinationDate } : {}),
+          ...(body.notes !== undefined ? { notesChanged: true } : {}),
+        },
         actionType: 'update',
         actorType: 'user',
         actorId: request.user.sub,

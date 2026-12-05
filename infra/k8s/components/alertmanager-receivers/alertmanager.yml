@@ -1,0 +1,51 @@
+# Alert routing for staging and production (ADR-035 item 8): the base routing
+# tree, unchanged (check:k8s compares them), with receivers that post to the
+# institution's endpoints. Each URL is read from a file mounted from Secret
+# srs-alertmanager-receivers, so no endpoint or token is in the repository.
+# A webhook suits most paging and chat tools directly or through their
+# Alertmanager adapter. Every webhook goes through the egress proxy's
+# alertmanager listener; its hosts go in alertmanager.txt (ADR-036). An institution that wants email or another
+# integration replaces the receiver here (adoption checklist A-3, A-18 and A-19).
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: platform-oncall
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  # Order matters: a matching child route replaces the parent's receiver, so
+  # the on-call gets security alerts only through the last, catch-all route.
+  routes:
+    - matchers: ['alertname="Watchdog"']
+      receiver: watchdog
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+    # Security alerts go to the security team and, by continuing, to the on-call too (SME-2).
+    - matchers: ['severity="security"']
+      receiver: srs-security
+      continue: true
+    - receiver: platform-oncall
+
+receivers:
+  - name: platform-oncall
+    webhook_configs:
+      - url_file: /etc/alertmanager/receivers/platform-oncall-url
+        send_resolved: true
+        http_config:
+          proxy_url: http://srs-egress-proxy:3132
+  - name: srs-security
+    webhook_configs:
+      - url_file: /etc/alertmanager/receivers/srs-security-url
+        send_resolved: true
+        http_config:
+          proxy_url: http://srs-egress-proxy:3132
+  # A dead man's switch service that raises its own alarm when the heartbeat stops.
+  - name: watchdog
+    webhook_configs:
+      - url_file: /etc/alertmanager/receivers/watchdog-url
+        send_resolved: false
+        http_config:
+          proxy_url: http://srs-egress-proxy:3132

@@ -10,7 +10,7 @@ import {
   type WorkflowCommand,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, EVENT_TYPES, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import {
   REVIEW_EXECUTION_CONTRACT_VERSION,
   reviewWorkflowId,
@@ -21,9 +21,10 @@ import {
 import { and, eq, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../audit/service.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 
 import type { FeatureFlagService } from './feature-flag-service.js';
-import { enqueueWorkflowEvent, type WorkflowEventOutbox } from './workflow-event-outbox.js';
+import { STARTER_CANNOT_DECIDE } from './workflow-responsibility-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -116,7 +117,7 @@ export class ReviewExecutionService {
   constructor(
     private readonly db: Db,
     private readonly audit: AuditService,
-    private readonly outbox: WorkflowEventOutbox,
+    private readonly outbox: EventOutbox,
     private readonly featureFlags: FeatureFlagService,
     private readonly settings: TemporalExecutionSettings,
     private readonly gateway: TemporalGateway | null,
@@ -220,9 +221,9 @@ export class ReviewExecutionService {
       }).returning({ id: workflowTasks.id });
       const taskId = taskRows[0]!.id;
 
-      const assignedEvent = await enqueueWorkflowEvent(tx, {
+      const assignedEvent = await this.outbox.enqueue(tx, {
         tenantId: input.tenantId,
-        eventType: EVENT_TYPES.WORKFLOW_TASK_ASSIGNED,
+        type: EVENT_TYPES.WORKFLOW_TASK_ASSIGNED,
         correlationId: workflowInstanceId,
         payload: {
           workflowInstanceId,
@@ -348,6 +349,10 @@ export class ReviewExecutionService {
 
       if (['completed', 'cancelled'].includes(row.task.statusCode) || row.instance.statusCode !== 'running') {
         throw new ConflictError('This review is already closed');
+      }
+      // BL-654 (ADR-043 floor F1): whoever started a review does not decide it.
+      if (input.commandType === 'decision' && row.instance.startedBy === input.actorId) {
+        throw new ForbiddenError(STARTER_CANNOT_DECIDE);
       }
 
       if (input.commandType === 'decision' && row.task.dueAt && !row.task.escalatedAt) {

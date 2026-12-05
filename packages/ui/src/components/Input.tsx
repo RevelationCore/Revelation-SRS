@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { Children, cloneElement, forwardRef, isValidElement, useId } from 'react';
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 
 const FIELD_BASE = [
@@ -79,7 +79,7 @@ export const Checkbox = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInp
 
 interface LabelledFieldProps {
   label:        string;
-  htmlFor:      string;
+  htmlFor?:     string;
   required?:    boolean;
   error?:       string;
   hint?:        string;
@@ -88,19 +88,34 @@ interface LabelledFieldProps {
 
 /** Label + control + error/hint wrapper for controls not driven by react-hook-form's registration object (see form/Field.tsx for that case). */
 export function LabelledField({ label, htmlFor, required, error, hint, children }: LabelledFieldProps) {
+  const generatedId = useId();
+  const controlId = htmlFor ?? generatedId;
+  const hintId = hint ? `${controlId}-hint` : undefined;
+  const errorId = error ? `${controlId}-error` : undefined;
+  const controls = Children.map(children, (child) => {
+    if (!isValidElement<InputHTMLAttributes<HTMLInputElement>>(child)) return child;
+    const describedBy = [child.props['aria-describedby'], hintId, errorId].filter(Boolean).join(' ');
+    return cloneElement(child, {
+      id: controlId,
+      'aria-describedby': describedBy || undefined,
+      'aria-invalid': error ? true : child.props['aria-invalid'],
+      'aria-required': required || child.props['aria-required'],
+      required: required || child.props.required,
+    });
+  });
   return (
     <div className="space-y-1">
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-neutral-700">
+      <label htmlFor={controlId} className="block text-sm font-medium text-neutral-700">
         {label}
         {required && <span className="ml-0.5 text-danger-600" aria-hidden="true">*</span>}
       </label>
-      {children}
+      {controls}
+      {hint && <p id={hintId} className="text-xs text-neutral-500">{hint}</p>}
       {error && (
-        <p id={`${htmlFor}-error`} role="alert" className="text-xs text-danger-600">
+        <p id={errorId} role="alert" className="text-xs text-danger-600">
           {error}
         </p>
       )}
-      {!error && hint && <p className="text-xs text-neutral-500">{hint}</p>}
     </div>
   );
 }

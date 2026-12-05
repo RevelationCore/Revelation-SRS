@@ -105,7 +105,9 @@ an option if an institution needs separate retention, quotas or operator access.
   publishes saved workflow events.
 - Workflow events now go through `workflow_event_outbox`, so they survive a NATS
   outage. Other services still publish directly; a platform-wide outbox is a
-  separate piece of work.
+  separate piece of work. *Superseded 2026-11-30: ADR-038 renamed the table
+  `event_outbox` and made it the one outbox for every domain event; no service
+  publishes directly now (BL-571, guarded by BL-572).*
 - Integration tests need Docker for both PostgreSQL and the Temporal dev server;
   workflow unit tests use the SDK's time-skipping test server.
 - Not yet done: production Worker Versioning, a load test against the API's

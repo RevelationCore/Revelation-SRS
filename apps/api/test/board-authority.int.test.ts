@@ -4,10 +4,13 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
+// BL-065: the ratifier is not the person who recorded the decision.
+let ratifierJwt: string;
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
+  ratifierJwt = await ctx.makeJwt({ sub: 'board-ratifier', roles: ['exam-board-chair'] });
 }, 120_000);
 
 afterAll(async () => {
@@ -102,8 +105,15 @@ describe('Board authority & ratification (BPR-D11)', () => {
       url: `/api/v1/board-decisions/${decisionId}/ratification`,
       headers: { authorization: `Bearer ${jwt}` },
     });
-    expect(ratification.statusCode).toBe(201);
-    const { ratificationRecordId } = ratification.json<{ ratificationRecordId: string }>();
+    // The person who recorded the decision cannot ratify it (BL-065).
+    expect(ratification.statusCode).toBe(403);
+    const ratified = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/board-decisions/${decisionId}/ratification`,
+      headers: { authorization: `Bearer ${ratifierJwt}` },
+    });
+    expect(ratified.statusCode).toBe(201);
+    const { ratificationRecordId } = ratified.json<{ ratificationRecordId: string }>();
 
     const publish = await ctx.app.inject({
       method: 'PATCH',
@@ -119,6 +129,21 @@ describe('Board authority & ratification (BPR-D11)', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(publishAgain.statusCode).toBe(422);
+  });
+
+  it('refuses a bad conflict declaration plainly, not as a server error (BL-517)', async () => {
+    const examBoardId = await createBoard(await createAcademicPeriod('BA517'));
+    const declare = (payload: Record<string, unknown>, board = examBoardId) => ctx.app.inject({
+      method: 'POST', url: `/api/v1/exam-boards/${board}/conflicts`, headers: { authorization: `Bearer ${jwt}` }, payload,
+    });
+    const badType = await declare({ conflictTypeCode: 'not-a-type' });
+    expect(badType.statusCode, badType.body).toBe(422);
+    expect(badType.json()).toMatchObject({ detail: 'Choose a conflict type from the list.', errors: [{ field: 'conflictTypeCode' }] });
+    const badCandidate = await declare({ conflictTypeCode: 'family', enrolmentId: 'not-a-uuid' });
+    expect(badCandidate.statusCode, badCandidate.body).toBe(422);
+    expect(badCandidate.json()).toMatchObject({ errors: [{ field: 'enrolmentId' }] });
+    expect((await declare({ conflictTypeCode: 'family' }, '00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
+    expect((await declare({ conflictTypeCode: 'family' }, 'not-a-board')).statusCode).toBe(404);
   });
 
   it('rejects a ratification record request for a non-ratify decision', async () => {
@@ -138,7 +163,7 @@ describe('Board authority & ratification (BPR-D11)', () => {
     const ratification = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/board-decisions/${decisionId}/ratification`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ratifierJwt}` },
     });
     expect(ratification.statusCode).toBe(422);
   });

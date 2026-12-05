@@ -12,3 +12,12 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+
+  # Alerts are evaluated by Prometheus and routed by Alertmanager; Grafana only shows them (ADR-035).
+  - name: Alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    jsonData:
+      implementation: prometheus
+      handleGrafanaManagedAlerts: false

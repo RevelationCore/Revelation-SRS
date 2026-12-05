@@ -8,7 +8,8 @@ import type { Permission } from '@revelation-srs/domain';
 import { ApiError } from '../api/client.js';
 import {
   type StatusCase, type StatusCaseCondition,
-  getStatusCase, assessStatusCase, addStatusCaseCondition, resolveStatusCaseCondition, decideStatusCase, withdrawStatusCase,
+  getStatusCase, assessStatusCase, addStatusCaseCondition, resolveStatusCaseCondition, decideStatusCase, withdrawStatusCase, rescindStatusCase, checkRetrospective, confirmRetrospective,
+  type RetrospectiveCheck, type RetrospectiveEffect,
 } from '../api/statusCases.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { userHasAnyPermission } from '../auth/RequirePermission.js';
@@ -28,6 +29,7 @@ function message(err: unknown, fallback: string): string {
 export function StatusCaseDetailPage() {
   const creditStatuses = useCodes('recognised_credit', 'status_code');
   const caseTypes = useCodes('student_status_case', 'case_type_code');
+  const roleLabels = useCodes('case_deadline', 'owner_role_code');
   const { statusCaseId } = useParams<{ statusCaseId: string }>();
   const { roles, user } = useAuth();
   const [found, setFound] = useState<StatusCase | null>(null);
@@ -101,6 +103,11 @@ export function StatusCaseDetailPage() {
                 {found.approvedEffectiveDate && ` (effective ${found.approvedEffectiveDate}${found.approvedReturnDate ? `, return ${found.approvedReturnDate}` : ''})`}
               </p>
             )}
+            {found.rescindedAt && (
+              <p className="mt-2 text-sm">
+                Rescinded before it took effect by {found.rescindedBy} on {new Date(found.rescindedAt).toLocaleDateString('en-GB')}: {found.rescindReason}
+              </p>
+            )}
           </CardBody>
         </Card>
 
@@ -143,10 +150,33 @@ export function StatusCaseDetailPage() {
           </CardBody>
         </Card>
 
+        {open && found.retrospectiveProposal && (
+          <Card>
+            <CardHeader
+              title="Waiting for a second decider"
+              description={`Approval dated ${found.retrospectiveProposal.effectiveDate}, ${found.retrospectiveProposal.daysBack} days ago, which is beyond this institution's ${found.retrospectiveProposal.limitDays}-day limit for back-dated changes. Someone other than the proposer and the person who opened the case must confirm it before the enrolment changes. This institution has set who may confirm (statusCase.retrospectiveConfirmerRoles): ${found.retrospectiveConfirmerRoles.map((r) => roleLabels.label(r)).join(', ')}.`}
+            />
+            <CardBody>
+              <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
+                <Fact label="Proposed by">{found.retrospectiveProposedBy}{found.retrospectiveProposedAt ? ` on ${new Date(found.retrospectiveProposedAt).toLocaleDateString('en-GB')}` : ''}</Fact>
+                <Fact label="Reason for the earlier date">{found.retrospectiveReasonCode ? <CodeLabel entity="student_status_case" field="retrospective_reason_code" code={found.retrospectiveReasonCode} /> : '—'}</Fact>
+                <Fact label="Decision reason">{found.retrospectiveProposal.decisionReason}</Fact>
+              </dl>
+              <EffectNotes effect={found.retrospectiveProposal.effect} />
+              {roles.some((r) => found.retrospectiveConfirmerRoles.includes(r)) && (found.retrospectiveProposedBy === user?.sub || found.createdBy === user?.sub
+                ? <StatusNotice>You proposed this approval or opened the case, so someone else must confirm it.</StatusNotice>
+                : <div className="mt-3"><Button onClick={() => void act(() => confirmRetrospective(found.statusCaseId))}>Confirm approval</Button></div>)}
+            </CardBody>
+          </Card>
+        )}
         {open && can('status-case:decide') && (
           found.createdBy === user?.sub
             ? <StatusNotice>You opened this case, so someone else must decide it.</StatusNotice>
             : <DecisionCard found={found} onSubmit={(body) => act(() => decideStatusCase(found.statusCaseId, body))} />
+        )}
+        {found.statusCode === 'approved' && found.caseTypeCode !== 'leaver-closure' && can('status-case:decide')
+          && found.approvedEffectiveDate !== null && found.approvedEffectiveDate > new Date().toISOString().slice(0, 10) && (
+          <RescindCard effectiveDate={found.approvedEffectiveDate} onSubmit={(reason) => act(() => rescindStatusCase(found.statusCaseId, reason))} />
         )}
         {open && can('status-case:write') && (
           <div><Button variant="secondary" size="sm" onClick={() => void act(() => withdrawStatusCase(found.statusCaseId))}>Close case without a decision</Button></div>
@@ -270,16 +300,25 @@ function ConditionForm({ onSubmit }: { onSubmit: (body: { conditionTypeCode: str
   );
 }
 
-function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string }) => Promise<boolean> }) {
+function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string }) => Promise<boolean> }) {
   const [decision, setDecision] = useState<'approved' | 'rejected'>('approved');
   const [reason, setReason] = useState('');
   const [effective, setEffective] = useState(found.requestedEffectiveDate);
+  const [retroReason, setRetroReason] = useState('');
+  const [check, setCheck] = useState<RetrospectiveCheck | null>(null);
+  useEffect(() => {
+    if (decision !== 'approved' || !/^\d{4}-\d{2}-\d{2}$/.test(effective) || found.caseTypeCode === 'leaver-closure') { setCheck(null); return; }
+    let live = true;
+    void checkRetrospective(found.statusCaseId, effective).then((c) => { if (live) setCheck(c); }).catch(() => { if (live) setCheck(null); });
+    return () => { live = false; };
+  }, [decision, effective, found.statusCaseId, found.caseTypeCode]);
+  const beyond = decision === 'approved' && check?.beyondLimit === true;
   const [returnDate, setReturnDate] = useState(found.expectedReturnDate ?? '');
   const interruption = found.caseTypeCode === 'interruption';
   const concerns = found.assessments.filter((a) => a.outcomeCode === 'concerns').length;
   return (
     <Card>
-      <CardHeader title="Decide" description="Approving applies the change to the enrolment; if the enrolment refuses it, the case stays open." />
+      <CardHeader title="Decide" description="Approving records the change on the enrolment from the effective date: a date that has passed takes effect at once, a later one on the day (it can be rescinded until then). If the enrolment refuses the change, the case stays open." />
       <CardBody>
         {concerns > 0 && <p className="mb-3 text-sm text-neutral-700">{concerns} reviewer(s) raised concerns.</p>}
         <form className="grid grid-cols-1 gap-3 items-end md:grid-cols-4" onSubmit={(e) => {
@@ -288,6 +327,7 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
             decisionCode: decision, reason: reason.trim(),
             ...(decision === 'approved' && effective ? { effectiveDate: effective } : {}),
             ...(decision === 'approved' && interruption && returnDate ? { returnDate } : {}),
+            ...(beyond && retroReason ? { retrospectiveReasonCode: retroReason } : {}),
           });
         }}>
           <LabelledField label="Decision" htmlFor="case-decision">
@@ -303,12 +343,61 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
               <Input id="case-return" type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
             </LabelledField>
           )}
+          {beyond && (
+            <LabelledField label="Reason for the earlier date" htmlFor="case-retro-reason" required>
+              <CodeSelect entity="student_status_case" field="retrospective_reason_code" id="case-retro-reason" value={retroReason} onChange={setRetroReason} emptyLabel="Choose a reason" />
+            </LabelledField>
+          )}
           <LabelledField label="Reason" htmlFor="case-reason" required>
             <Input id="case-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
           </LabelledField>
-          <Button type="submit" disabled={!reason.trim() || (decision === 'approved' && interruption && !returnDate)}>Record decision</Button>
+          <Button type="submit" disabled={!reason.trim() || (decision === 'approved' && interruption && !returnDate) || (beyond && !retroReason)}>
+            {beyond ? 'Propose for confirmation' : 'Record decision'}
+          </Button>
+        </form>
+        {decision === 'approved' && check && check.daysBack > 0 && (
+          <div className={`mt-3 rounded border px-3 py-2 text-sm ${beyond ? 'border-warning-200 bg-warning-50' : 'border-neutral-200 bg-neutral-50'}`} role="status">
+            <p>
+              This date is {check.daysBack} days ago. This institution allows {check.limitDays} days back (statusCase.retrospectiveLimitDays)
+              {beyond ? ': beyond that, a reason is needed and a second person who can decide status cases must confirm before the enrolment changes.' : '.'}
+            </p>
+            <EffectNotes effect={check.effect} />
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/** ADR-037 item 6: an approved change can be undone before its effective date; after it, a new case is needed. */
+function RescindCard({ effectiveDate, onSubmit }: { effectiveDate: string; onSubmit: (reason: string) => Promise<boolean> }) {
+  const [reason, setReason] = useState('');
+  return (
+    <Card>
+      <CardHeader
+        title="Rescind before it takes effect"
+        description={`This change is approved but does not take effect until ${effectiveDate}. Rescinding it puts the enrolment back as it was from that date and cancels what would have happened on the day (status, notifications to other systems). After that date it can only be changed by a new case.`}
+      />
+      <CardBody>
+        <form className="grid grid-cols-1 gap-3 items-end md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); void onSubmit(reason.trim()).then((ok) => { if (ok) setReason(''); }); }}>
+          <div className="md:col-span-3">
+            <LabelledField label="Reason" htmlFor="rescind-reason" required>
+              <Input id="rescind-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+            </LabelledField>
+          </div>
+          <Button type="submit" variant="secondary" disabled={!reason.trim()}>Rescind change</Button>
         </form>
       </CardBody>
     </Card>
+  );
+}
+
+/** What dating a change back does to funding and reporting (SME-30), shown before approving and confirming. */
+function EffectNotes({ effect }: { effect: RetrospectiveEffect }) {
+  if (effect.notes.length === 0) return null;
+  return (
+    <ul className="mt-2 list-disc pl-5 text-sm text-neutral-700">
+      {effect.notes.map((n) => <li key={n}>{n}</li>)}
+    </ul>
   );
 }

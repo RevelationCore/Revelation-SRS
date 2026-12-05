@@ -28,7 +28,17 @@ to NATS will accumulate in the JetStream stream until the consumer catches up.
 
 ## Scenario B — NATS consumer lag accumulating
 
-Check the consumer lag in Grafana (`NatsConsumerLag` alert threshold: 1000 messages).
+Check the consumer lag in Grafana (`jetstream_consumer_num_pending`; the `NatsConsumerLag` alert fires above 1000 messages for 5 minutes). `EventsDeadLettered` fires when a consumer gives up on an event, and `OutboxBacklogOld` when an outbox row has waited over 15 minutes.
+
+`OutboxBacklogOld` names the outbox in its `outbox` label:
+
+| `outbox` | What waits | Where to look |
+|---|---|---|
+| `event` | Domain events, workflow events included (ADR-038) | `event_outbox`: rows with `published_at` null; `last_error` says why. Events for one partition key wait behind its oldest unpublished row, so one stuck student holds back only that student. Usually NATS is down: restore it and the reconcile loop sends them |
+| `adjustment_distribution` | Adjustment instructions to target systems | `adjustment_distribution` rows not yet published |
+| `delivery` | Delivery ledger items (ADR-034) | `delivery_item` rows due and not yet published |
+| `scheduled_effect` | Effective-dated enrolment changes that have taken effect but whose effects (person status, triggers, delivery flows, the status event) are not yet applied (ADR-037) | `scheduled_effect` rows with `effective_at` passed and `applied_at` and `cancelled_at` null; `attempts` and `last_error` say why. The reconcile loop applies them; a change stays recorded either way |
+
 
 ```bash
 # NATS monitoring endpoint
@@ -83,10 +93,19 @@ curl -X POST -H "Authorization: Bearer <token>" \
 
 ---
 
+## Egress denied
+
+`EgressDenied` fires when the egress proxy refuses a connection (ADR-036). The alert names the client (`api`, `worker`, `vle-adapter`, `clamav` or `alertmanager`) and the host.
+
+1. Check the host against [the egress register](../integrations/egress-register.md).
+2. **A host the deployment does use** (for example, a new VLE host after `VLE_ENDPOINT_URL` changed): add it to that client's allow-list in the overlay (`srs-egress-allowlist`, `<client>.txt`, one exact name per line) and roll out. Never add it to another client's list.
+3. **A host the deployment does not use:** treat it as a possible compromise or a misconfigured tenant endpoint. Follow [08 — Security Incident](08-security-incident.md); the proxy refused the connection, so nothing left the cluster.
+4. In Loki: `{app="srs-egress-proxy"} | json | event="egress.request" | status=~"TCP_DENIED.*"`.
+
 ## Post-recovery verification
 
 After restoring adapter connectivity:
 1. Consumer lag returns to 0 within a few minutes.
 2. No new DLQ messages.
 3. Re-run integration validation from the demo validator: `pnpm demo:validate`.
-4. Check Grafana `IntegrationDeadLetterQueueNonEmpty` alert is resolved.
+4. Check that `EventsDeadLettered`, `NatsConsumerLag` and `OutboxBacklogOld` have resolved in Alertmanager (or Grafana's alert view).

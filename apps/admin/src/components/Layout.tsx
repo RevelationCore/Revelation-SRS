@@ -2,14 +2,15 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   LayoutDashboard, Users, ListChecks, GraduationCap, Activity, Landmark,
-  BarChart3, Settings, Server, Clock, LogOut, ShieldCheck, Inbox, HeartHandshake, Mail,
+  BarChart3, Settings, Server, Clock, LogOut, ShieldCheck, Inbox, HeartHandshake, Mail, AlarmClock,
 } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { useAuth } from '../auth/AuthContext.js';
 import { getDisplayName, SkipLink } from '@revelation-srs/ui';
 import { DemoBanner } from './DemoBanner.js';
 import { userHasAnyPermission } from '../auth/RequirePermission.js';
 import type { Permission } from '@revelation-srs/domain';
+import { api } from '../api/client.js';
 
 // ── Nav primitives ────────────────────────────────────────────────────────────
 
@@ -79,6 +80,43 @@ function SectionLabel({ icon: Icon, children }: { icon?: ComponentType<{ classNa
   );
 }
 
+/**
+ * The Deadlines item, with the count of the caller's deadlines needing
+ * attention (ADR-041): fetched on load and every 60 seconds.
+ */
+function DeadlinesNavItem() {
+  const [count, setCount] = useState<{ count: number; missed: number } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => api.get<{ count: number; missed: number }>('/api/v1/case-deadlines/attention-count')
+      .then((c) => { if (live) setCount(c); }).catch(() => undefined);
+    void load();
+    const timer = setInterval(() => void load(), 60_000);
+    return () => { live = false; clearInterval(timer); };
+  }, []);
+  return (
+    <NavLink
+      to="/deadlines"
+      className={({ isActive }) =>
+        `flex items-center gap-2.5 px-3 py-1.5 text-sm rounded-md transition-colors ${
+          isActive ? 'bg-primary-50 text-primary-700 font-medium' : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+        }`
+      }
+    >
+      <AlarmClock className="h-4 w-4 shrink-0" />
+      Deadlines
+      {count && count.count > 0 && (
+        <span
+          className={`ml-auto rounded-full px-1.5 text-xs font-medium ${count.missed > 0 ? 'bg-danger-600 text-white' : 'bg-warning-100 text-warning-800'}`}
+          aria-label={count.missed > 0 ? `${count.count} need attention, ${count.missed} missed` : `${count.count} need attention`}
+        >
+          {count.count}
+        </span>
+      )}
+    </NavLink>
+  );
+}
+
 // ── Sidebar nav ───────────────────────────────────────────────────────────────
 
 function Sidebar({ onLogout, displayName, roles }: { onLogout: () => void; displayName: string | null; roles: string[] }) {
@@ -109,9 +147,9 @@ function Sidebar({ onLogout, displayName, roles }: { onLogout: () => void; displ
   const canViewOperations = can('environment:read', 'integration:read', 'adjustment:fulfil', 'delivery:fulfil', 'email-simulator:use');
   const canViewModeration = can('mark:write');
   const canViewRegulatoryCollections = can('regulatory:write');
-  const canViewIdentityResolution = can('identity:manage');
-  const canViewRightsRequests = can('identity:manage', 'retention:enforce');
-  const canViewAuditReview = can('audit-log:read');
+  const canViewIdentityResolution = can('identity-resolution:read', 'identity:manage');
+  const canViewRightsRequests = can('rights-request:manage', 'retention:enforce');
+  const canViewAuditReview = can('audit-review:manage');
   const canViewPgrSupervision = can('pgr-case:read');
   const canViewAdjustmentCases = can('adjustment-case:read:all');
   const canViewWellbeing = can('disability:read', 'mental-health-case:read', 'early-warning:read');
@@ -135,6 +173,7 @@ function Sidebar({ onLogout, displayName, roles }: { onLogout: () => void; displ
         {(can('clearing:decide') || can('clearing:review')) && <NavItem to="/clearing" label="Clearing" icon={Inbox} />}
         {canViewStudents && <NavItem to="/students" label="Students" icon={Users} />}
         {canViewTasks && <NavItem to="/tasks" label="Tasks" end icon={ListChecks} />}
+        {can('case-deadline:read') && <DeadlinesNavItem />}
         {can('email:read') && <NavItem to="/email" label="Email" icon={Mail} />}
         {canViewModuleSelectionProposals && <NavItem to="/module-selection-proposals" label="Module selection" end icon={ListChecks} />}
         {canViewModuleRegistrationRequests && <NavItem to="/module-registration-requests" label="Registration requests" end icon={ListChecks} />}
@@ -276,7 +315,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {/* Content area — offset by sidebar width */}
       <div className="flex flex-col flex-1 ml-56 min-w-0 overflow-hidden">
         <DemoBanner />
-        <main id="main-content" className="flex-1 min-h-0 overflow-y-auto px-8 py-8 max-w-6xl w-full">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 overflow-y-auto px-8 py-8 max-w-6xl w-full">
           {children}
         </main>
       </div>

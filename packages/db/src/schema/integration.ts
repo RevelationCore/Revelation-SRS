@@ -80,6 +80,10 @@ export const integrationExchanges = pgTable('integration_exchange', {
   receivedAt:                 timestamp('received_at', { withTimezone: true }),
   sentAt:                     timestamp('sent_at',     { withTimezone: true }),
   createdAt:                  timestamp('created_at',  { withTimezone: true }).notNull().defaultNow(),
+  /** The person the line is about, for a per-person regulator exchange (ADR-040 2.1). */
+  personId:                   uuid('person_id'),
+  /** The processing restriction holding the line (status 'held'). */
+  heldByRestrictionId:        uuid('held_by_restriction_id'),
 });
 // UNIQUE (tenant_id, integration_registration_id, idempotency_key) enforced in migration DDL
 

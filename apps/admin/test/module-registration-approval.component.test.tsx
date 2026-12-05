@@ -7,12 +7,13 @@ import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
 import { ModuleRegistrationRequestsPage } from '../src/pages/ModuleRegistrationRequestsPage.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 
 const pendingRequest = {
   workflowInstanceId: 'wf-001', workflowTaskId: 'task-001', statusCode: 'running',
   context: { actionType: 'register', enrolmentId: 'enrolment-001', moduleOfferingId: 'offering-001' },
   startedAt: '2026-08-01T00:00:00Z',
+  subject: { studentName: 'Alice Demo', studentNumber: 'SN0000002', moduleCode: 'CS101', moduleTitle: 'Programming' },
 };
 
 describe('module registration/approval workflow — registry approval', () => {
@@ -20,8 +21,22 @@ describe('module registration/approval workflow — registry approval', () => {
     server.use(http.get(`${API}/api/v1/module-registration-requests`, () => HttpResponse.json([pendingRequest])));
     const { container } = renderWithProviders(<ModuleRegistrationRequestsPage />, { roles: ['registry-administrator'] });
     expect(await screen.findByText('Registration')).toBeVisible();
-    expect(screen.getByText('enrolment-001')).toBeVisible();
+    // BL-525: names, not ids.
+    expect(screen.getByText('Alice Demo (SN0000002)')).toBeVisible();
+    expect(screen.getByText('CS101 Programming')).toBeVisible();
+    expect(screen.queryByText('enrolment-001')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Decide' }));
+    expect(screen.getByRole('textbox', { name: 'Reason (optional)' })).toBeVisible();
     await expectNoA11yViolations(container);
+  });
+
+  it('says when the student or module cannot be found, rather than showing an id', async () => {
+    server.use(http.get(`${API}/api/v1/module-registration-requests`, () => HttpResponse.json([{
+      ...pendingRequest, subject: { studentName: null, studentNumber: null, moduleCode: null, moduleTitle: null },
+    }])));
+    renderWithProviders(<ModuleRegistrationRequestsPage />, { roles: ['registry-administrator'] });
+    expect(await screen.findByText('Student record not found')).toBeVisible();
+    expect(screen.getByText('Module not found')).toBeVisible();
   });
 
   it('approved: deciding approve submits the decision and the request drops off the list', async () => {

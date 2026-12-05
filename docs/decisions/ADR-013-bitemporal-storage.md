@@ -1,6 +1,6 @@
 # ADR-013: Bitemporal Storage Pattern
 
-**Status**: Accepted
+**Status**: Accepted; amended by [ADR-037](ADR-037-effective-dated-changes-as-valid-time-split-versions.md) (several transaction-current rows per id, split by valid time, with an exclusion constraint; `UPDATE` may set only `recorded_until`, enforced by a trigger)
 **Date**: 2026-06-04
 
 ## Context

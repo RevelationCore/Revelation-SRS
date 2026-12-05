@@ -7,7 +7,7 @@ import {
 import { ApiError } from '../api/client.js';
 import { type ProgrammeSummary, listProgrammes } from '../api/applications.js';
 import type { Enrolment } from '../api/enrolments.js';
-import { type OpenStatusCaseInput, type StatusCase, type StatusCaseType, listEnrolmentStatusCases, openStatusCase } from '../api/statusCases.js';
+import { type OpenStatusCaseInput, type PendingEnrolmentChange, type StatusCase, type StatusCaseType, listEnrolmentStatusCases, listPendingEnrolmentChanges, openStatusCase } from '../api/statusCases.js';
 import { EnrolmentScoped } from '../components/EnrolmentScoped.js';
 import { useValueSet } from '../hooks/useValueSet.js';
 import { CaseStatusBadge } from './StatusCasesPage.js';
@@ -24,11 +24,15 @@ export function StatusCasesTab({ personId, canOpen }: { personId: string; canOpe
 function EnrolmentStatusCases({ enrolment, canOpen }: { enrolment: Enrolment; canOpen: boolean }) {
   const enrolmentStatuses = useCodes('enrolment', 'status_code');
   const [cases, setCases] = useState<StatusCase[] | null>(null);
+  const [pending, setPending] = useState<PendingEnrolmentChange[]>([]);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
 
   const load = useCallback(async () => {
-    try { setCases(await listEnrolmentStatusCases(enrolment.enrolmentId)); } catch (err) { setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to load status cases'); }
+    try {
+      const [found, upcoming] = await Promise.all([listEnrolmentStatusCases(enrolment.enrolmentId), listPendingEnrolmentChanges(enrolment.enrolmentId)]);
+      setCases(found); setPending(upcoming);
+    } catch (err) { setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to load status cases'); }
   }, [enrolment.enrolmentId]);
   useEffect(() => { void load(); }, [load]);
 
@@ -41,10 +45,22 @@ function EnrolmentStatusCases({ enrolment, canOpen }: { enrolment: Enrolment; ca
     <Card>
       <CardHeader
         title="Status changes"
-        description={`Enrolment status: ${enrolmentStatuses.label(enrolment.statusCode)}. Interruptions, suspensions, returns, withdrawals, transfers and leaver closures go through a case; the enrolment changes only when the case is approved.`}
+        description={`Enrolment status today: ${enrolmentStatuses.label(enrolment.statusCode)}. Interruptions, suspensions, returns, withdrawals, transfers and leaver closures go through a case. An approved change takes effect on its effective date: until then it is shown below as coming, and can be rescinded from its case.`}
       />
       <CardBody>
         <div className="flex flex-col gap-4">
+          {pending.length > 0 && (
+            <div className="rounded border border-primary-200 bg-primary-50 px-3 py-2 text-sm" role="status">
+              <p className="font-medium">Changes recorded but not yet in effect</p>
+              <ul className="mt-1 list-disc pl-5">
+                {pending.map((p) => (
+                  <li key={p.effectiveFrom}>
+                    From {new Date(p.effectiveFrom).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}: {pendingSummary(p, enrolmentStatuses.label)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {actionError && <p className="text-sm text-danger-600" role="alert">{actionError}</p>}
           {cases.length === 0 ? <p className="text-sm text-neutral-600">No status cases for this enrolment.</p> : (
             <Table>
@@ -184,4 +200,15 @@ function OpenCaseForm({ approvedBreaks, onSubmit }: { approvedBreaks: StatusCase
       <Button type="submit" disabled={incomplete}>Open case</Button>
     </form>
   );
+}
+
+/** "status intermitting", "programme and mode of study change" — what a pending change does, in words. */
+function pendingSummary(p: PendingEnrolmentChange, statusLabel: (code: string) => string): string {
+  const parts: string[] = [];
+  if (p.changes['statusCode']) parts.push(`status ${statusLabel(String(p.changes['statusCode'].to))}`);
+  if (p.changes['programmeId']) parts.push('programme changes');
+  if (p.changes['modeOfStudyCode']) parts.push('mode of study changes');
+  if (p.changes['studyIntensityPercent']) parts.push(`study intensity ${String(p.changes['studyIntensityPercent'].to)}%`);
+  if (p.changes['feeStatusCode']) parts.push('fee status changes');
+  return parts.length > 0 ? parts.join(', ') : 'a recorded change';
 }

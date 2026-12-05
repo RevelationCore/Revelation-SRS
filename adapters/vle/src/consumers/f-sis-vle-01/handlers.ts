@@ -1,18 +1,18 @@
 /**
  * F-SIS-VLE-01 — Course Provisioning Flow handlers.
  *
- * These handlers translate SRS domain events into VLE write operations.
+ * These handlers make VLE write operations. The catalogue event arrives as a
+ * domain event (it carries no person data); the registration handlers are
+ * called by delivery-handler.ts for each F-SIS-VLE-01 snapshot from the SRS
+ * delivery ledger (ADR-040, BL-595), not from domain events.
  * All handlers receive a HandlerContext that carries the active DB transaction
  * and an optional VleClient.  When vleClient is undefined (e.g. canWrite is
  * false) the handler performs the local DB update only and skips the VLE call.
  *
- * Event → handler mapping:
- *   srs.catalogue.module-updated          → handleModuleUpdated
- *   srs.student.enrolled                  → handleStudentEnrolled
- *   srs.student.status-changed            → handleStudentStatusChanged
- *   srs.enrolment.module-registered       → handleModuleRegistered
- *   srs.enrolment.module-registration-withdrawn  → handleModuleRegistrationWithdrawn
- *   srs.enrolment.module-registration-completed  → handleModuleRegistrationCompleted
+ *   srs.catalogue.module-updated              → handleModuleUpdated
+ *   snapshot, registration not yet in the VLE  → handleModuleRegistered
+ *   snapshot, registration withdrawn          → handleModuleRegistrationWithdrawn
+ *   snapshot, registration completed          → handleModuleRegistrationCompleted
  */
 
 import type { DomainEventEnvelope } from '@revelation-srs/domain';
@@ -22,22 +22,17 @@ import type {
   EnrolmentModuleRegisteredV1Payload,
   EnrolmentModuleRegistrationCompletedV1Payload,
   EnrolmentModuleRegistrationWithdrawnV1Payload,
-  StudentEnrolledV1Payload,
-  StudentStatusChangedV1Payload,
 } from '@revelation-srs/domain';
-import { and, eq } from 'drizzle-orm';
 
 import type { VleTx } from '../../db/client.js';
-import { enrolmentMap } from '../../db/schema/enrolment-map.js';
 import type { VleClient } from '../../vle-client/client.js';
 import type { VlePlatformDriver } from '../../vle-platforms/driver.js';
 import { syncPersonAccommodations } from '../f-sis-vle-02/accommodation-sync.js';
 import { personHasMappedAdjustments } from '../f-sis-vle-02/adjustment-map-repository.js';
 
-import { toVleAccessState } from './access-state.js';
 import { getCourseMapping, upsertCourseMapping } from './course-map-repository.js';
 import { getEnrolmentMapping, updateEnrolmentStatus, upsertEnrolmentMapping } from './enrolment-map-repository.js';
-import { getPersonIdForEnrolment, upsertStudentEnrolment } from './student-enrolment-repository.js';
+import { getPersonIdForEnrolment } from './student-enrolment-repository.js';
 
 export interface HandlerContext {
   tx:        VleTx;
@@ -63,63 +58,6 @@ export async function handleModuleUpdated(
   } else {
     log.debug({ moduleId }, 'F-SIS-VLE-01: module-updated — vleClient unavailable, skipping VLE write');
   }
-}
-
-// ── student.enrolled ──────────────────────────────────────────────────────────
-
-export async function handleStudentEnrolled(
-  envelope: DomainEventEnvelope<StudentEnrolledV1Payload>,
-  ctx:      HandlerContext,
-): Promise<void> {
-  const { personId, enrolmentId } = envelope.payload;
-  const { tx, tenantId, log } = ctx;
-
-  await upsertStudentEnrolment(tx, tenantId, enrolmentId, personId);
-  log.debug({ personId, enrolmentId }, 'F-SIS-VLE-01: student.enrolled → enrolment map seeded');
-}
-
-// ── student.status-changed ────────────────────────────────────────────────────
-
-export async function handleStudentStatusChanged(
-  envelope: DomainEventEnvelope<StudentStatusChangedV1Payload>,
-  ctx:      HandlerContext,
-): Promise<void> {
-  const { enrolmentId, newStatus } = envelope.payload ?? {};
-  const { tx, tenantId, vleClient, log } = ctx;
-
-  if (!enrolmentId || !newStatus) {
-    log.warn({ eventId: envelope.id }, 'F-SIS-VLE-01: status-changed — missing payload fields, skipping');
-    return;
-  }
-
-  const vleStatus = toVleAccessState(newStatus);
-
-  // Find all module registrations for this enrolment and update each one.
-  const rows = await tx
-    .select()
-    .from(enrolmentMap)
-    .where(and(eq(enrolmentMap.tenantId, tenantId), eq(enrolmentMap.enrolmentId, enrolmentId)));
-
-  if (rows.length === 0) {
-    log.debug({ enrolmentId, newStatus }, 'F-SIS-VLE-01: status-changed — no module registrations found, skipping');
-    return;
-  }
-
-  for (const row of rows) {
-    if (vleClient) {
-      await vleClient.updateEnrolmentStatus({
-        moduleId:             row.moduleId,
-        moduleRegistrationId: row.moduleRegistrationId,
-        statusCode:           vleStatus,
-      });
-    }
-    await updateEnrolmentStatus(tx, tenantId, row.moduleRegistrationId, vleStatus);
-  }
-
-  log.debug(
-    { enrolmentId, newStatus, vleStatus, count: rows.length },
-    'F-SIS-VLE-01: status-changed → VLE enrolment statuses updated',
-  );
 }
 
 // ── enrolment.module-registered ───────────────────────────────────────────────

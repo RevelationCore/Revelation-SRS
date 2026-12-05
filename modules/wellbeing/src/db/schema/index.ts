@@ -11,3 +11,4 @@ export * from './event-tracking.js';
 export * from './audit-log.js';
 export * from './srs-handoff.js';
 export * from './srs-ec-handoff.js';
+export * from './person-restriction.js';

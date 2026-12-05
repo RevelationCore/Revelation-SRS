@@ -537,6 +537,11 @@ describe('Registration/withdrawal change requests', () => {
     });
     expect(pending.statusCode).toBe(200);
     expect(pending.json<Array<{ workflowInstanceId: string }>>().some(r => r.workflowInstanceId === workflowInstanceId)).toBe(true);
+    // BL-525: the decider sees who and what, not ids.
+    const queued = pending.json<Array<{ workflowInstanceId: string; subject?: Record<string, string | null> }>>().find(r => r.workflowInstanceId === workflowInstanceId);
+    expect(queued?.subject).toMatchObject({ moduleCode: 'CR102', moduleTitle: 'Change Request Module B' });
+    expect(queued?.subject?.['studentName']).toBe('Cara Request');
+    expect(queued?.subject?.['studentNumber']).toEqual(expect.any(String));
 
     const decide = await ctx.app.inject({
       method: 'POST', url: `/api/v1/module-registration-requests/${workflowInstanceId}/decision`,
@@ -568,6 +573,11 @@ describe('Registration/withdrawal change requests', () => {
     });
     expect(withdrawRequest.statusCode).toBe(202);
     const { workflowInstanceId: withdrawalWorkflowId } = withdrawRequest.json<{ workflowInstanceId: string }>();
+    // A withdrawal names the module through its registration.
+    const queuedWithdrawal = (await ctx.app.inject({
+      method: 'GET', url: '/api/v1/module-registration-requests', headers: { authorization: `Bearer ${tutorJwt}` },
+    })).json<Array<{ workflowInstanceId: string; subject?: Record<string, string | null> }>>().find(r => r.workflowInstanceId === withdrawalWorkflowId);
+    expect(queuedWithdrawal?.subject).toMatchObject({ moduleCode: 'CR102' });
 
     const decideWithdrawal = await ctx.app.inject({
       method: 'POST', url: `/api/v1/module-registration-requests/${withdrawalWorkflowId}/decision`,

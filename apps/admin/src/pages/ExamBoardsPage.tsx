@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthContext.js';
+import { userHasAnyPermission } from '../auth/RequirePermission.js';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -14,6 +16,8 @@ import {
 } from '@revelation-srs/ui';
 
 export function ExamBoardsPage() {
+  const { roles } = useAuth();
+  const canCreate = userHasAnyPermission(roles, ['exam-board:write']);
   const { members: boardTypes } = useValueSet('exam_board', 'board_type_code');
   const [boards,     setBoards]     = useState<ExamBoard[]>([]);
   const [loading,    setLoading]    = useState(true);
@@ -47,15 +51,17 @@ export function ExamBoardsPage() {
 
   return (
     <div>
-      <PageHeader title="Exam boards" actions={<Button onClick={() => setShowCreate(true)}>New board</Button>} />
+      <PageHeader title="Exam boards" actions={canCreate && <Button onClick={() => setShowCreate(true)}>New board</Button>} />
 
       <form onSubmit={handleFilter} className="mb-4 flex items-center gap-3">
+        <LabelledField label="Academic year" htmlFor="board-year">
         <Input
           value={yearFilter}
           onChange={(e) => setYearFilter(e.target.value)}
           placeholder="Academic year (e.g. 2025/26)"
           className="min-w-52 w-auto"
         />
+        </LabelledField>
         <Button type="submit">Filter</Button>
         {yearFilter && (
           <Button type="button" variant="secondary" onClick={() => { setYearFilter(''); void load(); }}>
@@ -102,7 +108,7 @@ export function ExamBoardsPage() {
                       to={`/exam-boards/${b.examBoardId}`}
                       className="text-sm text-primary-600 hover:text-primary-800"
                     >
-                      Open →
+                      Open<span className="sr-only"> <CodeLabel entity="exam_board" field="board_type_code" code={b.boardTypeCode} /> board, {b.academicYear}{b.meetingDate ? `, ${new Date(b.meetingDate).toLocaleDateString('en-GB')}` : ''}</span> →
                     </Link>
                   </TableCell>
                 </TableRow>

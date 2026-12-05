@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
 
+import { wellbeingServiceJwt } from './helpers/adjustments.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 interface CapturedEvent {
@@ -143,7 +144,7 @@ describe('Marks', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 62, reason: 'moderation correction' },
+      payload: { rawMark: 62, reasonCode: 'moderation', note: 'Second marker agreed 62' },
     });
     expect(patch.statusCode).toBe(204);
 
@@ -153,21 +154,41 @@ describe('Marks', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(history.statusCode).toBe(200);
+    // The reason is a code, and the note is kept on the version the correction made (BL-489).
     expect(history.json<Array<{ rawMark: number; recordedUntil: string | null }>>())
       .toMatchObject([
-        { rawMark: 52 },
-        { rawMark: 62, recordedUntil: null },
+        { rawMark: 52, changeReasonCode: null, changeNote: null },
+        { rawMark: 62, recordedUntil: null, changeReasonCode: 'moderation', changeNote: 'Second marker agreed 62' },
       ]);
 
     const evt = capturedEvents.find((event) => event.type === 'srs.assessment.mark-updated');
     expect(evt).toBeDefined();
     expect(evt?.classification).toBe('personal');
-    expect(evt?.payload).toMatchObject({
-      markId,
-      previousMark: 52,
-      newMark: 62,
-      reason: 'moderation correction',
+    expect(evt?.payload).toMatchObject({ markId, previousMark: 52, newMark: 62, reasonCode: 'moderation' });
+    expect(JSON.stringify(evt?.payload)).not.toContain('Second marker');
+
+    // The audit row carries the code, never the note.
+    const audit = await ctx.db.execute(sql`
+      SELECT reason_code, reason_text, after_value FROM audit_record
+      WHERE entity_type = 'mark' AND entity_id = ${markId}::uuid AND action_type = 'update'
+    `) as unknown as Array<{ reason_code: string | null; reason_text: string | null; after_value: unknown }>;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ reason_code: 'moderation', after_value: { rawMark: 62, reasonCode: 'moderation' } });
+    expect(JSON.stringify(audit[0])).not.toContain('Second marker');
+  });
+
+  it('refuses a correction without a known reason code, or the old free-text reason (BL-489)', async () => {
+    const fixture = await createAssessmentFixture('MRK107');
+    const markId = await ingestMark(fixture, 52);
+    const patch = (payload: Record<string, unknown>) => ctx.app.inject({
+      method: 'PATCH', url: `/api/v1/marks/${markId}`, headers: { authorization: `Bearer ${jwt}` }, payload,
     });
+
+    expect((await patch({ rawMark: 60 })).statusCode).toBe(400);
+    expect((await patch({ rawMark: 60, reason: 'typed reason' })).statusCode).toBe(400);
+    expect((await patch({ rawMark: 60, reasonCode: 'not-a-reason' })).statusCode).toBe(422);
+    expect((await patch({ rawMark: 60, reasonCode: 'other' })).statusCode).toBe(422);
+    expect((await patch({ rawMark: 60, reasonCode: 'other', note: 'Recount at the student\'s request' })).statusCode).toBe(204);
   });
 
   it('preserves an existing late penalty when correcting only the raw mark', async () => {
@@ -192,7 +213,7 @@ describe('Marks', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 80, reason: 'entered mark correction' },
+      payload: { rawMark: 80, reasonCode: 'entry-error' },
     });
     expect(patch.statusCode).toBe(204);
 
@@ -225,9 +246,27 @@ describe('Marks', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 55 },
+      payload: { rawMark: 55, reasonCode: 'entry-error' },
     });
     expect(patch.statusCode).toBe(403);
+  });
+
+  it('refuses a new mark on a ratified registration and stores nothing (BL-269)', async () => {
+    const fixture = await createAssessmentFixture('MRKLOCK');
+    await ingestMark(fixture, 50);
+    // Ratification locks the result and the marks.
+    await ctx.db.execute(sql`UPDATE module_result SET locked = true WHERE module_registration_id = ${fixture.moduleRegistrationId} AND recorded_until IS NULL`);
+    await ctx.db.execute(sql`UPDATE mark SET locked = true WHERE module_registration_id = ${fixture.moduleRegistrationId} AND recorded_until IS NULL`);
+    const count = async () => ((await ctx.db.execute(sql`SELECT count(*)::int AS n FROM mark WHERE module_registration_id = ${fixture.moduleRegistrationId}`)) as unknown as Array<{ n: number }>)[0]!.n;
+    const before = await count();
+
+    const late = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/module-registrations/${fixture.moduleRegistrationId}/marks`, headers: { authorization: `Bearer ${jwt}` },
+      payload: { assessmentComponentId: fixture.assessmentComponentId, rawMark: 70, attemptNumber: 2 },
+    });
+    expect(late.statusCode).toBe(409);
+    expect(late.json<{ type: string }>().type).toMatch(/record-locked$/);
+    expect(await count()).toBe(before);
   });
 
   it('does not expose marks through another tenant', async () => {
@@ -250,6 +289,33 @@ interface AssessmentFixture {
   moduleRegistrationId: string;
   assessmentComponentId: string;
 }
+
+describe('a late penalty for a restricted student (ADR-040 4, BL-603)', () => {
+  it('stands without the penalty until a module tutor approves it; approval applies it as a penalty review', async () => {
+    const fixture = await createAssessmentFixture('MRK-GATE');
+    await createLatePenaltyRule(5);
+    const dpoJwt = await ctx.makeJwt({ sub: 'mark-dpo', roles: ['dpo'] });
+    const tutorJwt = await ctx.makeJwt({ sub: 'mark-tutor', roles: ['module-tutor'] });
+    expect((await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${dpoJwt}` }, payload: { personId: fixture.personId, restrictionTypeCode: 'no-automated-decision' } })).statusCode).toBe(201);
+
+    const ingest = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/module-registrations/${fixture.moduleRegistrationId}/marks`, headers: { authorization: `Bearer ${jwt}` },
+      payload: { assessmentComponentId: fixture.assessmentComponentId, rawMark: 70, attemptNumber: 1, submittedAt: '2027-10-03T09:00:00.000Z', dueAt: '2027-10-01T09:00:00.000Z' },
+    });
+    expect(ingest.statusCode).toBe(201);
+    const markId = ingest.json<{ markId: string }>().markId;
+    const mark = async () => (await ctx.app.inject({ method: 'GET', url: `/api/v1/module-registrations/${fixture.moduleRegistrationId}/marks`, headers: { authorization: `Bearer ${jwt}` } }))
+      .json<Array<{ markId: string; adjustedMark: number; penaltyApplied: boolean }>>().find((m) => m.markId === markId);
+    expect(await mark()).toMatchObject({ adjustedMark: 70, penaltyApplied: false });
+
+    const [outcome] = (await ctx.app.inject({ method: 'GET', url: `/api/v1/automated-outcomes?personId=${fixture.personId}`, headers: { authorization: `Bearer ${tutorJwt}` } }))
+      .json<Array<{ outcomeId: string; siteCode: string; statusCode: string; proposed: { penaltyPercent: number } }>>();
+    expect(outcome).toMatchObject({ siteCode: 'assessment.late-penalty', statusCode: 'in-review', proposed: { penaltyPercent: 10 } });
+    const decided = await ctx.app.inject({ method: 'POST', url: `/api/v1/automated-outcomes/${outcome!.outcomeId}/decision`, headers: { authorization: `Bearer ${tutorJwt}` }, payload: { decisionCode: 'approved' } });
+    expect(decided.statusCode, decided.body).toBe(200);
+    expect(await mark()).toMatchObject({ adjustedMark: 60, penaltyApplied: true });
+  });
+});
 
 async function createAssessmentFixture(code: string): Promise<AssessmentFixture> {
   const student = await ctx.app.inject({
@@ -372,8 +438,8 @@ async function insertDeadlineExtension(enrolmentId: string, personId: string): P
   const adjustment = await ctx.app.inject({
     method: 'POST',
     url: `/api/v1/students/${personId}/adjustments`,
-    headers: { authorization: `Bearer ${jwt}` },
-    payload: {
+    headers: { authorization: `Bearer ${await wellbeingServiceJwt(ctx)}` },
+    payload: { sourceCaseId: randomUUID(), 
       enrolmentId,
       adjustmentTypeCode: 'deadline-extension',
       scopeCode: 'coursework',

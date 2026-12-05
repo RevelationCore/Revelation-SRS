@@ -140,11 +140,11 @@ function EvidenceSection({
                 <CodeLabel entity="wellbeing.adjustment_case_evidence" field="evidence_type_code" code={e.evidenceTypeCode} />
                 <div className="flex gap-3">
                   <button type="button" onClick={() => void handleDownload(e.id, e.evidenceTypeCode)} className="text-primary-600 hover:underline">
-                    Download
+                    Download<span className="sr-only"> <CodeLabel entity="wellbeing.adjustment_case_evidence" field="evidence_type_code" code={e.evidenceTypeCode} /></span>
                   </button>
                   {isOpen && (
                     <button type="button" onClick={() => void handleRemove(e.id)} className="text-danger-600 hover:underline">
-                      Remove
+                      Remove<span className="sr-only"> <CodeLabel entity="wellbeing.adjustment_case_evidence" field="evidence_type_code" code={e.evidenceTypeCode} /></span>
                     </button>
                   )}
                 </div>

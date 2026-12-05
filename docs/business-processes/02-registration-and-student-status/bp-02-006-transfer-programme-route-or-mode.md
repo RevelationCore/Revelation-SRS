@@ -193,7 +193,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | New transfer workflow/event and credit-mapping entity required? | Product/data owners | Open |
+| OQ-1 | New transfer workflow/event and credit-mapping entity required? | Product/data owners | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — no new entity: the workflow is the `transfer` status case, credit mapping is `recognised_credit` of type `internal-transfer` approved by a second person (D-32), and a change of intensity is a transfer (D-31); the missing domain event is BL-227; see [delegate review of BP-02-006 to 009](../delegate-reviews/review-bp-02-006-009.md) (Q1) |
 
 ## Sources
 

@@ -74,7 +74,7 @@ describe('End-to-end: mark → ratify → amend', () => {
       method:  'PATCH',
       url:     `/api/v1/marks/${fixture.markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 60 },
+      payload: { rawMark: 60, reasonCode: 'marking-error' },
     });
     expect(blockedUpdate.statusCode).toBe(403);
 
@@ -174,7 +174,7 @@ describe('End-to-end: mark → ratify → amend', () => {
       method:  'PATCH',
       url:     `/api/v1/marks/${fixture.markId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 70 },
+      payload: { rawMark: 70, reasonCode: 'marking-error' },
     });
     expect(blockedAgain.statusCode).toBe(403);
 

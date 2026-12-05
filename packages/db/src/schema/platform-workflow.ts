@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { tenants } from './tenant.js';
 
@@ -232,14 +232,30 @@ export const workflowOperationReceipts = pgTable('workflow_operation_receipt', {
   createdAt:          timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.tenantId, t.operationKey] })]);
 
-export const workflowEventOutbox = pgTable('workflow_event_outbox', {
+/**
+ * The one transactional outbox for domain events (ADR-038, BL-570; migration
+ * 0026 renamed it from workflow_event_outbox). A row is written in the
+ * transaction that made the change and published after it commits; the id
+ * is the event id. Per-target ledgers (adjustment_distribution,
+ * delivery_item) remain their own outboxes.
+ */
+export const eventOutbox = pgTable('event_outbox', {
   id:                 uuid('id').primaryKey().defaultRandom(),
   tenantId:           uuid('tenant_id').notNull().references(() => tenants.id),
+  /** Publish order (identity). */
+  seq:                bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
   eventType:          text('event_type').notNull(),
   eventVersion:       text('event_version').notNull(),
+  /** The catalogue's ordering key (for example the personId); the tenant id when it gives none. */
+  partitionKey:       text('partition_key').notNull(),
   correlationId:      text('correlation_id').notNull(),
+  causationId:        text('causation_id'),
   dataClassification: text('data_classification').notNull().default('standard'),
   payload:            jsonb('payload').notNull().$type<Record<string, unknown>>().default({}),
+  /** The final subject token for a consumer-addressed event. */
+  subjectSuffix:      text('subject_suffix'),
+  occurredAt:         timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  validAt:            timestamp('valid_at', { withTimezone: true }).notNull().defaultNow(),
   createdAt:          timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   publishedAt:        timestamp('published_at', { withTimezone: true }),
   publishAttempts:    integer('publish_attempts').notNull().default(0),
@@ -331,7 +347,7 @@ export type WorkflowTask = typeof workflowTasks.$inferSelect;
 export type WorkflowDecisionAudit = typeof workflowDecisionAudits.$inferSelect;
 export type WorkflowCommand = typeof workflowCommands.$inferSelect;
 export type WorkflowOperationReceipt = typeof workflowOperationReceipts.$inferSelect;
-export type WorkflowEventOutboxRow = typeof workflowEventOutbox.$inferSelect;
+export type EventOutboxRow = typeof eventOutbox.$inferSelect;
 export type FeatureFlag = typeof featureFlags.$inferSelect;
 export type FeatureFlagVariant = typeof featureFlagVariants.$inferSelect;
 export type FeatureFlagAssignment = typeof featureFlagAssignments.$inferSelect;

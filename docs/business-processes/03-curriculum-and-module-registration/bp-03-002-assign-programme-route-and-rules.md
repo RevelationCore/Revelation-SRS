@@ -182,7 +182,7 @@ sequenceDiagram
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
 | OQ-1 | Enrolment currently has programme but no explicit route/rule-set FK; add a binding entity? | Data architect | **Resolved** (2026-08-02) — `enrolment_curriculum_binding` added; see [docs/architecture/module-selection-rules.md](../../architecture/module-selection-rules.md) |
-| OQ-2 | How are recognised-credit/diet exceptions represented? | Product/data owner | Open — RPL/recognised-credit modelling is not yet implemented; the current design (`module_group.min_modules`/`min_credits`) covers diet composition and count/credit exceptions via approver decision (BR-4/A5b of BP-03-004) but not formal RPL credit transfer |
+| OQ-2 | How are recognised-credit/diet exceptions represented? | Product/data owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — built (D-32, D-33): `recognised_credit` per enrolment (RPCL, RPEL, transfer-in, internal transfer, exemption) and rule exceptions (waiver, variation), each proposed and approved by different people; the RPL cap is BL-500 (A-69) and approvers per rule family BL-501 (A-83); see [delegate review of BP-03](../delegate-reviews/review-bp-03-001-007.md) |
 
 ## Sources
 

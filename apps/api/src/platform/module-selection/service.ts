@@ -24,6 +24,7 @@ import {
   workflowTasks,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   ConflictError,
@@ -36,7 +37,7 @@ import type {
   EnrolmentModuleSelectionProposalSubmittedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import { GovernedReview, deterministicUuid } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
@@ -47,6 +48,7 @@ import type { RulesEngine } from '../rules-engine/engine.js';
 import type { TimetableService } from '../timetabling/timetable-service.js';
 import { DEFAULT_CLASH_POLICY, clashBetween, clashPolicyFrom, describeClash } from '../timetabling/clash-detector.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 
 import type { SelectionWindowService } from './window-service.js';
 import { type JointHonoursRule, evaluateJointHonours } from './joint-honours.js';
@@ -55,6 +57,8 @@ import { DEFAULT_REPEAT_RULE, type RepeatRule, failedModuleIds, groupMembership,
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
 const APPROVAL_WORKFLOW_CODE = 'module-selection-approval';
+/** The automated-outcome site for confirming a valid proposal (automated-outcome-register.ts). */
+export const SELECTION_AUTO_CONFIRMATION = 'selection.auto-confirmation';
 const APPROVAL_DECISION_STEP_KEY = 'approve-or-reject-selection';
 const APPROVAL_GATEWAY_KEY = 'G01';
 
@@ -189,9 +193,28 @@ export interface ModuleGroupDto {
  * See docs/architecture/module-selection-rules.md.
  */
 export class ModuleSelectionService {
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /**
+   * ADR-040 4 (BL-603): auto-confirmation passes the automated-outcome gate;
+   * a reviewer's approval confirms the proposal, as the reviewer.
+   */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+    gate.registerSite(SELECTION_AUTO_CONFIRMATION, async ({ tenantId, outcome, actorId }) => {
+      const proposalId = String(outcome.proposed['proposalId']);
+      const current = await this.#getCurrentProposalRow(proposalId, tenantId);
+      if (current.statusCode === 'confirmed') return;
+      if (current.statusCode !== 'validated') throw new ConflictError(`The proposal is now ${current.statusCode}; it cannot be confirmed from this review`);
+      await this.#transitionProposal(current, tenantId, { statusCode: 'validated', decisionAuthorityCode: 'registry-administrator', decidedAt: clockNow() }, clockNow());
+      await this.#confirmProposal(tenantId, proposalId, actorId, { enforceCapacity: true });
+    });
+  }
+
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
     private readonly workflowBridge: WorkflowBridgeService,
     private readonly moduleRegistrations: ModuleRegistrationService,
@@ -373,25 +396,21 @@ export class ModuleSelectionService {
     const returnedByAllocation = proposal.statusCode === 'returned' && proposal.decisionAuthorityCode === 'allocation';
     const ranked = windowCheck.open && windowCheck.window?.allocationModeCode === 'ranked' && !returnedByAllocation
       && !(await this.#allocationApplied(tenantId, windowCheck.window.id));
-    await this.#transitionProposal(proposal, tenantId, { statusCode: 'submitted', submittedAt: now, ...lateFields }, now);
+    const submitted: EnrolmentModuleSelectionProposalSubmittedV1Payload = {
+      enrolmentId: proposal.enrolmentId,
+      moduleSelectionProposalId: proposalId,
+      academicPeriodId: proposal.academicPeriodId,
+      statusCode: 'submitted',
+    };
+    await this.#transitionProposal(proposal, tenantId, { statusCode: 'submitted', submittedAt: now, ...lateFields }, now, {
+      type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_SUBMITTED, actorId, payload: submitted as unknown as Record<string, unknown>,
+    });
 
     // Validate the set made of fixed items and each slot's first (or allocated) choice; alternatives are checked on their own.
     const effective = await this.#effectiveItems(tenantId, proposalId, items);
     const validation = await this.#validateSelection(tenantId, proposal, enrolment, effective);
     for (const [itemId, ms] of await this.#checkAlternatives(tenantId, proposal.enrolmentId, items, effective)) validation.itemMessages.set(itemId, ms);
     await this.#persistItemValidation(tenantId, validation.itemMessages);
-
-    if (this.eventBus.isConnected()) {
-      const payload: EnrolmentModuleSelectionProposalSubmittedV1Payload = {
-        enrolmentId: proposal.enrolmentId,
-        moduleSelectionProposalId: proposalId,
-        academicPeriodId: proposal.academicPeriodId,
-        statusCode: 'submitted',
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_SUBMITTED, '1.0.0', tenantId, actorId, 'personal', payload,
-      );
-    }
 
     const updated = await this.#getCurrentProposalRow(proposalId, tenantId);
 
@@ -419,8 +438,21 @@ export class ModuleSelectionService {
       return (await this.getProposal(proposalId, tenantId))!;
     }
 
-    // Fully valid: confirm automatically (A4).
+    // Fully valid: confirm automatically (A4), unless a restriction stops an
+    // automated outcome for the student; then a person decides (ADR-040 4, BL-603).
     const validated = await this.#getCurrentProposalRow(proposalId, tenantId);
+    if (this.#gate) {
+      const gate = this.#gate;
+      const decision = await withTenantContext(this.db, tenantId, (tx) => gate.decide(tx, {
+        tenantId, personId: enrolment.personId, siteCode: SELECTION_AUTO_CONFIRMATION, family: 'selection', decisionRoleCode: 'registry-administrator',
+        subject: { type: 'module_selection_proposal', id: proposalId }, proposed: { proposalId, outcome: 'confirmed', rule: 'BP-03-004 A4: valid with capacity' },
+      }));
+      if (decision.kind !== 'apply') {
+        await this.#transitionProposal(validated, tenantId, { statusCode: 'validated' }, clockNow());
+        await gate.startReviews(tenantId);
+        return (await this.getProposal(proposalId, tenantId))!;
+      }
+    }
     await this.#transitionProposal(validated, tenantId, {
       statusCode: 'validated',
       decisionAuthorityCode: 'automatic',
@@ -516,17 +548,14 @@ export class ModuleSelectionService {
       throw new ValidationError(`Cannot decide a proposal in status '${proposal.statusCode}'`);
     }
 
-    if (this.eventBus.isConnected()) {
-      const payload: EnrolmentModuleSelectionProposalDecidedV1Payload = {
-        enrolmentId: proposal.enrolmentId,
-        moduleSelectionProposalId: proposalId,
-        statusCode: decisionCode,
-        decisionAuthorityCode: 'registry-administrator',
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_DECIDED, '1.0.0', tenantId, actorId, 'personal', payload,
-      );
-    }
+    // The decision event commits with the decided version (ADR-038, BL-608).
+    const decided: EnrolmentModuleSelectionProposalDecidedV1Payload = {
+      enrolmentId: proposal.enrolmentId,
+      moduleSelectionProposalId: proposalId,
+      statusCode: decisionCode,
+      decisionAuthorityCode: 'registry-administrator',
+    };
+    const decidedEvent = { type: EVENT_TYPES.ENROLMENT_MODULE_SELECTION_PROPOSAL_DECIDED, actorId, payload: decided as unknown as Record<string, unknown> };
 
     if (decisionCode === 'approved') {
       await this.#transitionProposal(proposal, tenantId, {
@@ -534,7 +563,7 @@ export class ModuleSelectionService {
         decisionAuthorityCode: 'registry-administrator',
         decisionReason: reason,
         decidedAt: clockNow(),
-      }, clockNow());
+      }, clockNow(), decidedEvent);
       return this.#confirmProposal(tenantId, proposalId, actorId);
     }
 
@@ -543,7 +572,7 @@ export class ModuleSelectionService {
       decisionAuthorityCode: 'registry-administrator',
       decisionReason: reason,
       decidedAt: clockNow(),
-    }, clockNow());
+    }, clockNow(), decidedEvent);
     return (await this.getProposal(proposalId, tenantId))!;
   }
 
@@ -1728,9 +1757,11 @@ export class ModuleSelectionService {
       lateSubmittedBy: string;
     }>,
     validFrom: Date,
+    /** Commits with the new version (ADR-038, BL-608). */
+    event?: { type: string; actorId: string; payload: Record<string, unknown> },
   ): Promise<void> {
     const now = clockNow();
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(moduleSelectionProposals).set({ recordedUntil: now }).where(
         and(
           eq(moduleSelectionProposals.id, current.id as Uuid),
@@ -1761,7 +1792,10 @@ export class ModuleSelectionService {
         recordedAt:             now,
         recordedUntil:          null,
       });
+      if (!event) return [];
+      return [await this.events.enqueue(tx, { tenantId, type: event.type, correlationId: event.actorId, dataClassification: 'personal', payload: event.payload })];
     });
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   async #listItems(tenantId: string, proposalId: string): Promise<ProposalItemDto[]> {
@@ -1815,7 +1849,7 @@ export class ModuleSelectionService {
         and(
           eq(enrolments.id, enrolmentId as Uuid),
           eq(enrolments.tenantId, tenantId as Uuid),
-          isNull(enrolments.recordedUntil),
+          enrolmentCurrent(),
         ),
       ).limit(1),
     );

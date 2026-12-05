@@ -17,7 +17,7 @@
         "newMark": {
           "type": "number"
         },
-        "reason": {
+        "reasonCode": {
           "type": "string"
         },
         "actorId": {
@@ -29,6 +29,7 @@
         "moduleRegistrationId",
         "previousMark",
         "newMark",
+        "reasonCode",
         "actorId"
       ],
       "additionalProperties": false

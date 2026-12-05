@@ -182,7 +182,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Canonical evidence retention and automated-biometric governance? | DPO/security owner | Open |
+| OQ-1 | Canonical evidence retention and automated-biometric governance? | DPO/security owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the DPO, with the Head of UKVI compliance) — for sponsored students the documents are kept for the sponsorship plus one year (UKVI Document 2, para 2.7); for unsponsored students the outcome record is kept and document images are disposed of 6 months after the check (SME-29, BL-547); no automated or biometric provider is enabled without a DPIA, an Art. 9 condition and a non-biometric route of equal standing (A-80); see [delegate review of BP-02-001 to 005](../delegate-reviews/review-bp-02-001-005.md) (Q2) and [SME delegate decisions, 2026-11-28](../../decisions/sme-delegate-decisions-2026-11-28.md) (SME-29) |
 
 ## Sources
 
