@@ -42,7 +42,7 @@ export function ModulesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [currentEnrolment?.enrolmentId, refreshKey],
   );
-  const { data: timetable, loading: tLoading } = useApiData(currentEnrolment ? fetchTimetable : null);
+  const { data: timetable, loading: tLoading, error: tError } = useApiData(currentEnrolment ? fetchTimetable : null);
 
   const fetchRequests = useCallback(
     () => personId ? getMyModuleRegistrationRequests(personId) : Promise.reject(new Error('')),
@@ -70,7 +70,7 @@ export function ModulesPage() {
   };
 
   const loading = eLoading || rLoading || tLoading;
-  const error   = eError ?? rError;
+  const error   = eError ?? rError ?? tError;
 
   if (loading) {
     return <div className="flex justify-center py-16"><Spinner size="lg" label={t('status.loading')} /></div>;
@@ -81,7 +81,7 @@ export function ModulesPage() {
       <PageHeader
         title={t('portal.nav.modules')}
         description={currentEnrolment ? `Academic year ${currentEnrolment.academicYearOfEntry}` : undefined}
-        actions={
+        actions={currentEnrolment &&
           <div className="flex items-center gap-2">
             <Link to="/modules/select">
               <Button variant="secondary">{t('portal.moduleSelection.heading')}</Button>
@@ -121,8 +121,8 @@ export function ModulesPage() {
         </Card>
       )}
 
-      {!error && registrations?.length === 0 && (
-        <EmptyState title="No module registrations found for the current enrolment." />
+      {!error && (!registrations || registrations.length === 0) && (
+        <EmptyState title={currentEnrolment ? "No module registrations found for the current enrolment." : "You do not have an enrolment yet."} />
       )}
 
       {registrations && registrations.length > 0 && (
