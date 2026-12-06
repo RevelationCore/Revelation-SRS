@@ -12,6 +12,7 @@ import {
 import {
   ConflictError,
   NotFoundError,
+  RuleNotConfiguredError,
   ValidationError,
   SETTINGS_CATALOGUE,
   changedSettings,
@@ -74,8 +75,13 @@ export interface AcademicRuleDto {
   recordedUntil: Date | null;
 }
 
+/** Reads a programme's pass mark, to keep a resit cap from being set below it (SME-59). */
+export interface PassMarkReader {
+  getPassMark(ctx: { tenantId: string; programmeId: string; asOfDate?: Date }): Promise<number>;
+}
+
 export class TenantAdminService {
-  constructor(private readonly db: Db) {}
+  constructor(private readonly db: Db, private readonly rules?: PassMarkReader) {}
 
   async createTenant(input: CreateTenantInput): Promise<string> {
     if (input.configuration) assertValidConfiguration(input.configuration);
@@ -248,6 +254,7 @@ export class TenantAdminService {
   }
 
   async createAcademicRule(tenantId: string, input: CreateAcademicRuleInput): Promise<string> {
+    await this.#assertCapRule(tenantId, input.ruleTypeCode, input.ruleValue, input.programmeId ?? null, input.validFrom ?? clockNow());
     if (input.programmeId) await this.#ensureProgrammeExists(input.programmeId, tenantId);
 
     const academicRuleId = randomUUID();
@@ -307,6 +314,11 @@ export class TenantAdminService {
     input: UpdateAcademicRuleInput,
   ): Promise<void> {
     if (input.programmeId) await this.#ensureProgrammeExists(input.programmeId, tenantId);
+    const before = await this.getAcademicRule(academicRuleId, tenantId);
+    if (before) {
+      await this.#assertCapRule(tenantId, input.ruleTypeCode ?? before.ruleTypeCode, input.ruleValue ?? before.ruleValue,
+        input.programmeId ?? before.programmeId, input.validFrom ?? clockNow());
+    }
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       const currentRows = await tx
@@ -369,6 +381,35 @@ export class TenantAdminService {
         )
         .orderBy(academicRules.recordedAt),
     );
+  }
+
+  /**
+   * SME-59 (BL-180): a resit cap is a whole mark from 0 to 100 and never
+   * below the programme's pass mark in force on its valid-from date (such a
+   * cap makes the reassessment impossible to pass); a repeat-stage cap is a
+   * mark or null (uncapped by decision).
+   */
+  async #assertCapRule(tenantId: string, ruleTypeCode: string, value: Record<string, unknown>, programmeId: string | null, validFrom: Date): Promise<void> {
+    if (ruleTypeCode !== 'resit-mark-cap' && ruleTypeCode !== 'repeat-stage-mark-cap') return;
+    const cap = value['cap'];
+    const isMark = typeof cap === 'number' && Number.isFinite(cap) && cap >= 0 && cap <= 100;
+    if (ruleTypeCode === 'repeat-stage-mark-cap') {
+      if (cap !== null && !isMark) throw new ValidationError('A repeat-stage mark cap is a mark from 0 to 100, or null for no cap', [{ field: 'ruleValue.cap', message: 'A mark from 0 to 100, or null' }]);
+      return;
+    }
+    if (!isMark) throw new ValidationError('A resit mark cap is a mark from 0 to 100', [{ field: 'ruleValue.cap', message: 'A mark from 0 to 100' }]);
+    if (!this.rules) return;
+    let passMark: number;
+    try {
+      passMark = await this.rules.getPassMark({ tenantId, programmeId: programmeId ?? '', asOfDate: validFrom });
+    } catch (err) {
+      if (err instanceof RuleNotConfiguredError) return; // No pass mark in force yet: nothing to compare against.
+      throw err;
+    }
+    if (cap < passMark) {
+      const message = `A resit mark cap of ${cap} is below the pass mark of ${passMark} in force from that date, so the reassessment could not be passed`;
+      throw new ValidationError(message, [{ field: 'ruleValue.cap', message: `Must be at least the pass mark (${passMark})` }]);
+    }
   }
 
   async #ensureProgrammeExists(programmeId: string, tenantId: string): Promise<void> {

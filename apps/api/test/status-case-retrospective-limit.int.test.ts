@@ -16,7 +16,13 @@ let deciderA: string;
 let deciderB: string;
 let admin: string;
 const DAY = 86_400_000;
-const daysAgo = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(Date.now() - n * DAY));
+/** The London calendar date n days before today, by calendar days (subtracting n × 24 h crosses a clock change near midnight). */
+const daysAgo = (n: number) => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+};
 
 beforeAll(async () => {
   ctx = await startTestApp();

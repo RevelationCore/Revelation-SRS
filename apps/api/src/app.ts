@@ -441,7 +441,7 @@ export async function buildApp(
   const timetables = new TimetableService(db, valueSets);
   const registrations = new ModuleRegistrationService(db, events, rules, selectionWindows, workflowBridge, reviewExecution, deliveries);
   registrations.registerWorkflowEffects(reviewActivities);
-  const tenantAdmin = new TenantAdminService(db);
+  const tenantAdmin = new TenantAdminService(db, rules);
   const assessmentComponents = new AssessmentComponentService(db, valueSets);
   const moduleResults = new ModuleResultService(db, events, rules);
   // ADR-040 4 (BL-603): automated outcomes meet the person's restrictions in one gate.

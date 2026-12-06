@@ -2741,6 +2741,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exam-boards/{boardId}/reassessment-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Students on the board left without a reassessment plan because a cap rule is not set (SME-59) */
+        get: operations["getExamBoardsByBoardIdReassessmentExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exam-boards/{boardId}/ratification": {
         parameters: {
             query?: never;
@@ -20809,6 +20826,37 @@ export interface operations {
                         status: number;
                         detail?: string;
                     };
+                };
+            };
+        };
+    };
+    getExamBoardsByBoardIdReassessmentExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        progressionDecisionId: string;
+                        enrolmentId: string;
+                        decisionCode: "resit" | "repeat-year";
+                        studentName: string | null;
+                        studentNumber: string | null;
+                        ruleTypeCode: "resit-mark-cap" | "repeat-stage-mark-cap";
+                        ruleSet: boolean;
+                        reason: string;
+                    }[];
                 };
             };
         };

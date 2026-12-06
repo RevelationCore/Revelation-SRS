@@ -6,12 +6,14 @@ import {
   type ExamBoardDataPack,
   type ExamEntry,
   type PackVerification,
+  type ReassessmentException,
   generateDataPack,
   generateExamEntries,
   getCandidateProfile,
   getDataPack,
   getExamBoard,
   listExamEntries,
+  listReassessmentExceptions,
   ratifyExamBoard,
   signOffExternalExaminer,
   verifyDataPack,
@@ -863,7 +865,42 @@ function SignoffTab({
         )}
         </CardBody>
       </Card>
+      {board.ratifiedAt && canRatify && <ReassessmentExceptionsCard boardId={boardId} />}
     </div>
+  );
+}
+
+/**
+ * SME-59 (BL-180): students whose resit or repeat-year decision has no
+ * reassessment plan because their programme's cap rule is not set. Nothing
+ * is guessed: registry sets the rule, then creates the plans.
+ */
+function ReassessmentExceptionsCard({ boardId }: { boardId: string }) {
+  const [rows, setRows] = useState<ReassessmentException[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    listReassessmentExceptions(boardId)
+      .then(setRows)
+      .catch((err: unknown) => setError(err instanceof ApiError ? (err.detail ?? err.message) : 'The students without a reassessment plan could not be loaded.'));
+  }, [boardId]);
+  if (error) return <p role="alert" className="text-sm text-danger-600">{error}</p>;
+  if (!rows || rows.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader
+        title="Students without a reassessment plan"
+        description="Their resit or repeat-year decision is ratified, but no reassessment was created because their programme had no mark cap rule. Set the rule under Academic rules, then create each student’s reassessment from their record; they stay listed until it exists."
+      />
+      <CardBody>
+        <ul className="space-y-1 text-sm text-neutral-800">
+          {rows.map((r) => (
+            <li key={r.progressionDecisionId}>
+              <span className="font-medium">{r.studentName ?? 'Student'}{r.studentNumber ? ` (${r.studentNumber})` : ''}</span>: {r.reason}.
+            </li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   );
 }
 

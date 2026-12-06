@@ -22,7 +22,9 @@ import {
   moduleResults,
   personIdentities,
   persons,
+  programmes,
   progressionDecisions,
+  reassessmentPlans,
   reasonableAdjustments,
   type Db,
   withTenantContext,
@@ -42,7 +44,7 @@ import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
-import { DEFAULT_RESIT_MARK_CAP, type ModulePlanType, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
+import { type ModulePlanType, type ReassessmentCaps, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
 import { clockNow } from '../clock.js';
 import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
@@ -159,6 +161,20 @@ interface CoveredModuleResult {
   moduleRegistrationId: string;
   aggregateMark: number;
   resultCode: string;
+}
+
+/** A ratified decision left without a reassessment plan because a cap rule is not set (SME-59). */
+export interface ReassessmentException {
+  progressionDecisionId: string;
+  enrolmentId:           string;
+  decisionCode:          'resit' | 'repeat-year';
+  studentName:           string | null;
+  studentNumber:         string | null;
+  /** The cap rule the plan needs. */
+  ruleTypeCode:          'resit-mark-cap' | 'repeat-stage-mark-cap';
+  /** Whether that rule is now set (registry can create the plan), or still missing. */
+  ruleSet:               boolean;
+  reason:                string;
 }
 
 export class BoardService {
@@ -580,7 +596,7 @@ export class BoardService {
       const enrolmentId = registrationEnrolment.get(r.moduleRegistrationId);
       return enrolmentId ? [{ moduleRegistrationId: r.moduleRegistrationId, enrolmentId, resultCode: r.resultCode }] : [];
     });
-    const markCaps = await this.#resitMarkCaps(tenantId, coveredProgressionDecisions.map((d) => d.enrolmentId));
+    const markCaps = await this.#reassessmentCaps(tenantId, coveredProgressionDecisions.map((d) => d.enrolmentId));
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(examBoards)
@@ -628,7 +644,7 @@ export class BoardService {
 
         await planReassessmentsAtRatification(tx, tenantId, {
           decisions: coveredProgressionDecisions, results: ratifiedResults,
-          markCapFor: (enrolmentId) => markCaps.get(enrolmentId) ?? DEFAULT_RESIT_MARK_CAP, actorId,
+          capsFor: (enrolmentId) => markCaps.get(enrolmentId) ?? { resit: undefined, repeatStage: undefined }, actorId,
           modulePlanType: (await readTenantSettings(tx, tenantId)).value<ModulePlanType>('progression.reassessment.modulePlanType'),
         });
       }
@@ -881,9 +897,66 @@ export class BoardService {
     }));
   }
 
-  /** The resit mark cap for each enrolment's programme, from the rules engine (default 40). */
-  async #resitMarkCaps(tenantId: string, enrolmentIds: string[]): Promise<Map<string, number>> {
-    const caps = new Map<string, number>();
+  /**
+   * SME-59 (BL-180), with BL-181: the students on a ratified board whose
+   * resit or repeat-year decision has no reassessment plan, which happens when
+   * their programme's cap rule was not set at ratification. Registry sets the
+   * rule, then creates the plans; a student leaves the list once a plan exists.
+   */
+  async reassessmentExceptions(examBoardId: string, tenantId: string): Promise<ReassessmentException[]> {
+    const t = tenantId as `${string}-${string}-${string}-${string}-${string}`;
+    const rows = await withTenantContext(this.db, tenantId, async (tx) => {
+      const decisions = await tx.select({ id: progressionDecisions.id, enrolmentId: progressionDecisions.enrolmentId, decisionCode: progressionDecisions.decisionCode })
+        .from(progressionDecisions).where(and(
+          eq(progressionDecisions.tenantId, t), eq(progressionDecisions.examBoardId, examBoardId as typeof t),
+          inArray(progressionDecisions.decisionCode, ['resit', 'repeat-year']), isNull(progressionDecisions.recordedUntil),
+        ));
+      if (decisions.length === 0) return [];
+      const planned = new Set((await tx.select({ decision: reassessmentPlans.progressionDecisionId }).from(reassessmentPlans).where(and(
+        eq(reassessmentPlans.tenantId, t), inArray(reassessmentPlans.progressionDecisionId, decisions.map((d) => d.id as typeof t)),
+        sql`${reassessmentPlans.statusCode} <> 'cancelled'`,
+      ))).map((r) => r.decision));
+      const open = decisions.filter((d) => !planned.has(d.id));
+      if (open.length === 0) return [];
+      const people = await tx.select({
+        enrolmentId: enrolments.id, studentNumber: persons.studentNumber, first: personIdentities.legalFirstName, family: personIdentities.legalFamilyName,
+        programmeTitle: programmes.title,
+      }).from(enrolments)
+        .innerJoin(persons, eq(persons.id, enrolments.personId))
+        .leftJoin(personIdentities, and(eq(personIdentities.personId, persons.id), isNull(personIdentities.recordedUntil)))
+        .leftJoin(programmes, and(eq(programmes.id, enrolments.programmeId), isNull(programmes.recordedUntil)))
+        .where(and(eq(enrolments.tenantId, t), inArray(enrolments.id, open.map((d) => d.enrolmentId as typeof t)), enrolmentCurrent()));
+      return open.map((d) => ({ ...d, person: people.find((p) => p.enrolmentId === d.enrolmentId) }));
+    });
+    if (rows.length === 0) return [];
+    const caps = await this.#reassessmentCaps(tenantId, rows.map((r) => r.enrolmentId));
+    const out: ReassessmentException[] = [];
+    for (const r of rows) {
+      const c = caps.get(r.enrolmentId) ?? { resit: undefined, repeatStage: undefined };
+      const ruleTypeCode = r.decisionCode === 'repeat-year' ? 'repeat-stage-mark-cap' as const : 'resit-mark-cap' as const;
+      const ruleSet = (ruleTypeCode === 'repeat-stage-mark-cap' ? c.repeatStage : c.resit) !== undefined;
+      const programme = r.person?.programmeTitle ?? 'this programme';
+      const what = ruleTypeCode === 'resit-mark-cap' ? 'Resit mark cap' : 'Repeat-stage mark cap';
+      // A student stays listed until a plan exists, so setting the rule never hides them.
+      out.push({
+        progressionDecisionId: r.id, enrolmentId: r.enrolmentId, decisionCode: r.decisionCode as 'resit' | 'repeat-year',
+        studentName: r.person?.first ? `${r.person.first} ${r.person.family ?? ''}`.trim() : null,
+        studentNumber: r.person?.studentNumber ?? null,
+        ruleTypeCode, ruleSet,
+        reason: ruleSet ? `${what} now set: create the reassessment from the student’s record` : `${what} not set for ${programme}`,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * SME-59 (BL-180): the resit and repeat-stage caps for each enrolment's
+   * programme, from its rules. `undefined` means the rule is not set and no
+   * built-in default may be used (production): the plan is not created and the
+   * student is listed for the board (reassessmentExceptions).
+   */
+  async #reassessmentCaps(tenantId: string, enrolmentIds: string[]): Promise<Map<string, ReassessmentCaps>> {
+    const caps = new Map<string, ReassessmentCaps>();
     if (!this.rules || enrolmentIds.length === 0) return caps;
     const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: enrolments.id, programmeId: enrolments.programmeId })
       .from(enrolments).where(and(
@@ -891,13 +964,15 @@ export class BoardService {
         inArray(enrolments.id, [...new Set(enrolmentIds)] as Array<`${string}-${string}-${string}-${string}-${string}`>),
         enrolmentCurrent(),
       )));
+    const unset = async <T>(f: () => Promise<T>): Promise<T | undefined> => {
+      try { return await f(); } catch (err) { if (err instanceof RuleNotConfiguredError) return undefined; throw err; }
+    };
     for (const row of rows) {
-      try {
-        caps.set(row.id, await this.rules.getResitMarkCap({ tenantId, programmeId: row.programmeId ?? '' }));
-      } catch (err) {
-        if (!(err instanceof RuleNotConfiguredError)) throw err;
-        caps.set(row.id, DEFAULT_RESIT_MARK_CAP);
-      }
+      const ctx = { tenantId, programmeId: row.programmeId ?? '' };
+      caps.set(row.id, {
+        resit: await unset(() => this.rules!.resolveResitMarkCap(ctx)),
+        repeatStage: await unset(() => this.rules!.resolveRepeatStageMarkCap(ctx)),
+      });
     }
     return caps;
   }

@@ -36,6 +36,26 @@ const pack = {
 /** The board's current pack (D-36): decisions are made on it and cite its hash. */
 const currentPack = () => http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/data-pack`, () => HttpResponse.json(pack));
 
+describe('students without a reassessment plan (BL-180, SME-59)', () => {
+  it('lists them on a ratified board, with what to do, and stays quiet when there are none', async () => {
+    server.use(
+      http.get(`${API}/api/v1/exam-boards/${BOARD_ID}`, () => HttpResponse.json({ ...board, ratifiedAt: '2026-06-02T10:00:00Z' })),
+      currentPack(),
+      http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/data-packs/:id/verification`, () => HttpResponse.json({ status: 'verified', superseded: false, decisions: [] })),
+      http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/reassessment-exceptions`, () => HttpResponse.json([{
+        progressionDecisionId: 'pd-1', enrolmentId: 'e-1', decisionCode: 'resit', studentName: 'Alice Demo', studentNumber: 'SN0000002',
+        ruleTypeCode: 'resit-mark-cap', ruleSet: false, reason: 'Resit mark cap not set for MSc Data Science',
+      }])),
+    );
+    const { container } = renderWithProviders(<Routes><Route path="/exam-boards/:boardId" element={<ExamBoardDetailPage />} /></Routes>, { roles: ['exam-board-chair'], route: ROUTE });
+    await screen.findByRole('heading', { name: /progression/i });
+    await userEvent.click(screen.getByRole('tab', { name: 'Sign-off & ratify' }));
+    expect(await screen.findByRole('heading', { name: 'Students without a reassessment plan' })).toBeVisible();
+    expect(screen.getByText(/Alice Demo \(SN0000002\)/).closest('li')).toHaveTextContent('Resit mark cap not set for MSc Data Science');
+    await expectNoA11yViolations(container);
+  });
+});
+
 describe('board ratification prerequisites', () => {
   it.each(['missing-pack', 'missing-decision', 'old-decision'])('disables ratification for %s', async state => {
     server.use(...baseHandlers());

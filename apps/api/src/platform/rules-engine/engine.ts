@@ -10,6 +10,7 @@ export type RuleTypeCode =
   | 'late-penalty-rate'
   | 'late-penalty-cap'
   | 'resit-mark-cap'
+  | 'repeat-stage-mark-cap'
   | 'compensation-threshold'
   | 'compensation-credit-limit'
   | 'condonement-threshold'
@@ -46,6 +47,7 @@ export const RULE_TYPE_DOMAIN: Record<RuleTypeCode, RuleDomain> = {
   'late-penalty-rate':              'assessment',
   'late-penalty-cap':               'assessment',
   'resit-mark-cap':                 'assessment',
+  'repeat-stage-mark-cap':          'assessment',
   'compensation-threshold':         'progression',
   'compensation-credit-limit':      'progression',
   'condonement-threshold':          'progression',
@@ -367,6 +369,32 @@ export class RulesEngine {
   async getResitMarkCap(ctx: RuleContext, trace?: RuleTrace): Promise<number> {
     const rule = await this.getRule<{ cap: number }>(ctx, 'resit-mark-cap', 'default', trace);
     return rule.cap;
+  }
+
+  /**
+   * SME-59 (BL-180): the cap for a resit, from the programme's rule; with no
+   * rule, the programme's pass mark as a built-in default (demo, development
+   * and test only). Throws RuleNotConfiguredError in production with no rule,
+   * so the caller creates no plan and lists the student, never a guess.
+   */
+  async resolveResitMarkCap(ctx: RuleContext, trace?: RuleTrace): Promise<number> {
+    try {
+      return await this.getResitMarkCap(ctx, trace);
+    } catch (err) {
+      if (!(err instanceof RuleNotConfiguredError)) throw err;
+      const passMark = (await this.getRuleOrDefault<{ mark: number }>(ctx, 'pass-mark', 'undergraduate-default', { mark: 40 }, trace)).mark;
+      return this.builtInDefault(ctx, 'resit-mark-cap', 'default', passMark, trace);
+    }
+  }
+
+  /**
+   * SME-59: the cap for a repeated stage, from its own rule ({ cap: number |
+   * null }, null meaning uncapped by decision); with no rule, uncapped as a
+   * built-in default (demo, development and test only, the SME-21 starter
+   * value). Throws RuleNotConfiguredError in production with no rule.
+   */
+  async resolveRepeatStageMarkCap(ctx: RuleContext, trace?: RuleTrace): Promise<number | null> {
+    return (await this.getRuleOrDefault<{ cap: number | null }>(ctx, 'repeat-stage-mark-cap', 'default', { cap: null }, trace)).cap;
   }
 
   async getClassificationBoundaries(ctx: RuleContext, trace?: RuleTrace): Promise<Array<{ code: string; minimumMark: number }>> {

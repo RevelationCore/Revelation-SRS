@@ -38180,6 +38180,117 @@
         }
       }
     },
+    "/api/v1/exam-boards/{boardId}/reassessment-exceptions": {
+      "get": {
+        "operationId": "getExamBoardsByBoardIdReassessmentExceptions",
+        "summary": "Students on the board left without a reassessment plan because a cap rule is not set (SME-59)",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "boardId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "progressionDecisionId",
+                      "enrolmentId",
+                      "decisionCode",
+                      "studentName",
+                      "studentNumber",
+                      "ruleTypeCode",
+                      "ruleSet",
+                      "reason"
+                    ],
+                    "properties": {
+                      "progressionDecisionId": {
+                        "type": "string"
+                      },
+                      "enrolmentId": {
+                        "type": "string"
+                      },
+                      "decisionCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "resit"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "repeat-year"
+                            ]
+                          }
+                        ]
+                      },
+                      "studentName": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "studentNumber": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "ruleTypeCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "resit-mark-cap"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "repeat-stage-mark-cap"
+                            ]
+                          }
+                        ]
+                      },
+                      "ruleSet": {
+                        "type": "boolean"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/exam-boards/{boardId}/ratification": {
       "post": {
         "operationId": "createExamBoardsByBoardIdRatification",

@@ -235,7 +235,10 @@ export class MarkService {
       // under a locked result (BL-269), and refuse as a locked record.
       await withTenantContext(this.db, tenantId, async (tx) => {
         // Its event too, if not yet published: the mark never stood.
-        await tx.execute(sql`DELETE FROM event_outbox WHERE id = ANY(${eventIds}::uuid[]) AND published_at IS NULL`);
+        // Each id bound on its own: a bound JS array is expanded into a list, not an array (BL-180 finding).
+        if (eventIds.length > 0) {
+          await tx.execute(sql`DELETE FROM event_outbox WHERE id IN (${sql.join(eventIds.map((id) => sql`${id}::uuid`), sql`, `)}) AND published_at IS NULL`);
+        }
         await tx.execute(sql`DELETE FROM mark_calculation_evidence WHERE mark_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
         await tx.execute(sql`DELETE FROM mark WHERE id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
         // A penalty kept for review goes with it: there is no mark to apply it to.
@@ -624,14 +627,9 @@ export class MarkService {
     if (!resitCapEnabled) return partial;
 
     const ctx = { tenantId, programmeId: registration.programmeId ?? '' };
-    let cap: number;
-    try {
-      cap = await this.rules.getResitMarkCap(ctx, partial.trace);
-    } catch (err) {
-      if (!(err instanceof RuleNotConfiguredError)) throw err;
-      // No resit cap configured: the UK HE convention of 40, recorded as a built-in default (D-35).
-      cap = await this.rules.builtInDefault(ctx, 'resit-mark-cap', 'default', 40, partial.trace);
-    }
+    // SME-59: the programme's rule; with none, its pass mark as a built-in
+    // default (demo, development and test), refused in production (D-35).
+    const cap = await this.rules.resolveResitMarkCap(ctx, partial.trace);
     if (Number.isFinite(cap) && currentMark > cap) {
       return { ...partial, adjustedMark: cap, resitCapApplied: true, resitCapMark: cap };
     }

@@ -194,6 +194,15 @@
     "selectable": true
    },
    {
+    "code": "repeat-stage-mark-cap",
+    "displayLabel": "Repeat stage mark cap",
+    "description": null,
+    "sortOrder": 250,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
     "code": "compensation-threshold",
     "displayLabel": "Compensation threshold",
     "description": null,

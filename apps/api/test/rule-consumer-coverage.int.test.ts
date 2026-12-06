@@ -57,6 +57,14 @@ const RULES: Record<string, [string, Record<string, unknown>, 'programme' | 'ten
   'ukvi-attendance-threshold':      ['default', { maxUnauthorisedAbsences: 3 }, 'tenant'],
 };
 
+/**
+ * Rule types read when a reassessment plan is created, whose value then
+ * reaches the result as the plan's cap (source 'reassessment-plan', see the
+ * D-43b test below), not as a cited version. award-conferment.int.test.ts
+ * checks the configured repeat-stage cap reaches the plan (BL-180, SME-59).
+ */
+const CITED_THROUGH_PLAN: string[] = ['repeat-stage-mark-cap'];
+
 describe('Rule consumer coverage (Phase 5 D-35)', () => {
   const versionOf = new Map<string, string>();
   const cited: Citation[] = [];
@@ -121,10 +129,10 @@ describe('Rule consumer coverage (Phase 5 D-35)', () => {
   }, 120_000);
 
   it('classifies every rule type it covers', () => {
-    expect(Object.keys(RULES).sort()).toEqual([...NON_SELECTION].sort());
+    expect([...Object.keys(RULES), ...CITED_THROUGH_PLAN].sort()).toEqual([...NON_SELECTION].sort());
   });
 
-  it.each(NON_SELECTION)('a calculation cites the configured %s version', (type) => {
+  it.each(NON_SELECTION.filter((t) => !CITED_THROUGH_PLAN.includes(t)))('a calculation cites the configured %s version', (type) => {
     const versionId = versionOf.get(type)!;
     expect(cited.find((c) => c.ruleTypeCode === type && c.versionId === versionId), `${type} version ${versionId} not cited`).toBeDefined();
   });
