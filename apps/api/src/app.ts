@@ -925,6 +925,7 @@ export async function buildApp(
       ['/curriculum-publications',   'catalogue'],
       ['/recognised-credits',        'enrolments'],
       ['/curriculum-binding-changes', 'module-selection'],
+      ['/curriculum-binding-exceptions', 'module-selection'],
       ['/registration-periods',      'enrolments'],
       ['/registration-confirmations', 'enrolments'],
       ['/non-registration-cases', 'enrolments'],

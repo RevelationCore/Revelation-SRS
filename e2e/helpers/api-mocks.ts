@@ -196,6 +196,15 @@ export async function mockApiRoutes(page: Page): Promise<void> {
       await route.fulfill({ json: MOCK.settingsCatalogue });
       return;
     }
+    // Object-shaped, with one student so the Programme rules page renders its list (BL-264).
+    if (/\/curriculum-binding-exceptions(\?.*)?$/.test(url)) {
+      await route.fulfill({ json: { total: 1, items: [{
+        enrolmentId: MOCK.enrolment.enrolmentId, personId: MOCK.student.personId, programmeId: 'prog-001', programmeCode: MOCK.enrolment.programmeCode,
+        academicYearOfEntry: '2025-26', enrolmentStatusCode: 'enrolled', reasonCode: 'ambiguous', ruleSetCodes: ['MAIN', 'PATHWAY'],
+        detail: 'More than one programme rule set matches this enrolment equally (MAIN, PATHWAY); the registry must bind the student',
+      }] } });
+      return;
+    }
     if (/\/locale-config$/.test(url)) {
       await route.fulfill({ json: MOCK.localeConfig });
       return;

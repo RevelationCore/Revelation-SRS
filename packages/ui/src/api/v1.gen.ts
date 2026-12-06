@@ -6490,6 +6490,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/curriculum-binding-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCurriculumBindingExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/curriculum-binding-changes": {
         parameters: {
             query?: never;
@@ -35516,6 +35532,41 @@ export interface operations {
                         title: string;
                         status: number;
                         detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    getCurriculumBindingExceptions: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        total: number;
+                        items: {
+                            enrolmentId: string;
+                            personId: string;
+                            programmeId: string;
+                            programmeCode: string | null;
+                            academicYearOfEntry: string;
+                            enrolmentStatusCode: string;
+                            reasonCode: "no-rule-set" | "route-needed" | "ambiguous";
+                            ruleSetCodes: string[];
+                            detail: string;
+                        }[];
                     };
                 };
             };

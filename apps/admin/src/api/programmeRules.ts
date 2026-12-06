@@ -21,6 +21,12 @@ export const createDietGroup = (body: {
 }) => api.post<{ moduleGroupId: string }>('/api/v1/module-groups', body);
 export const addDietGroupMember = (moduleGroupId: string, body: { moduleId: string; isDefault?: boolean; isNonCondonable?: boolean }) =>
   api.post(`/api/v1/module-groups/${moduleGroupId}/members`, body);
+/** A student automatic binding refused (BP-03-002 E3.1, BL-264): the registry binds them by hand. */
+export interface BindingException {
+  enrolmentId: string; personId: string; programmeId: string; programmeCode: string | null; academicYearOfEntry: string;
+  enrolmentStatusCode: string; reasonCode: 'no-rule-set' | 'route-needed' | 'ambiguous'; ruleSetCodes: string[]; detail: string;
+}
+export const listBindingExceptions = () => api.get<{ total: number; items: BindingException[] }>('/api/v1/curriculum-binding-exceptions');
 export const getCurriculumBinding = (enrolmentId: string) => api.get<CurriculumBinding>(`/api/v1/enrolment-curriculum-bindings/${enrolmentId}`);
 
 /** A change to one student's binding (D-11): applied at once, or proposed for a programme approver. */

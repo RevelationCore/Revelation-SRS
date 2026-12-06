@@ -429,6 +429,38 @@ export function moduleSelectionProposalsRoutes(fastify: FastifyInstance): void {
     },
   );
 
+  // Students automatic binding would refuse (BP-03-002 E3.1, BL-264): the
+  // registry's curriculum data-quality list, cleared by binding the student.
+  fastify.get(
+    '/curriculum-binding-exceptions',
+    {
+      schema: {
+        querystring: Type.Object({ limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })) }),
+        response: {
+          200: Type.Object({
+            total: Type.Integer(),
+            items: Type.Array(Type.Object({
+              enrolmentId: Type.String(),
+              personId: Type.String(),
+              programmeId: Type.String(),
+              programmeCode: Type.Union([Type.String(), Type.Null()]),
+              academicYearOfEntry: Type.String(),
+              enrolmentStatusCode: Type.String(),
+              reasonCode: Type.Union([Type.Literal('no-rule-set'), Type.Literal('route-needed'), Type.Literal('ambiguous')]),
+              ruleSetCodes: Type.Array(Type.String()),
+              detail: Type.String(),
+            })),
+          }),
+        },
+      },
+      preHandler: [requirePermission('curriculum-binding:read')],
+    },
+    async (request, reply) => {
+      const { limit } = request.query as { limit?: number };
+      await reply.send(await fastify.moduleSelectionService.listUnresolvedBindings(request.tenantId, limit));
+    },
+  );
+
   const BindingChangeSchema = Type.Object({
     curriculumBindingChangeId: Type.String(), enrolmentId: Type.String(),
     programmeRouteId: Type.Union([Type.String(), Type.Null()]), programmeRuleSetId: Type.String(),

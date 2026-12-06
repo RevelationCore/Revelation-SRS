@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   enrolmentCurriculumBindings,
   enrolments,
@@ -14,6 +14,7 @@ import {
   moduleSelectionProposals,
   programmeRoutes,
   programmeRuleSets,
+  programmes,
   reassessmentPlans,
   moduleAllocationResults,
   moduleAllocationRuns,
@@ -51,6 +52,7 @@ import { clockNow } from '../clock.js';
 import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 
 import type { SelectionWindowService } from './window-service.js';
+import { bindingStopMessage, resolveAutomaticBinding, type BindingStopReason } from './binding-resolution.js';
 import { type JointHonoursRule, evaluateJointHonours } from './joint-honours.js';
 import { DEFAULT_REPEAT_RULE, type RepeatRule, failedModuleIds, groupMembership, repeatRequirements, repeatRuleFrom } from './repeat-requirements.js';
 
@@ -133,8 +135,21 @@ interface CurrentEnrolment {
   enrolmentId: string;
   personId: string;
   programmeId: string | null;
+  academicYearOfEntry: string;
   modeOfStudyCode: string;
   studyIntensityPercent: number | null;
+}
+
+export interface UnresolvedBindingDto {
+  enrolmentId: string;
+  personId: string;
+  programmeId: string;
+  programmeCode: string | null;
+  academicYearOfEntry: string;
+  enrolmentStatusCode: string;
+  reasonCode: BindingStopReason;
+  ruleSetCodes: string[];
+  detail: string;
 }
 
 export interface CurriculumBindingDto {
@@ -658,6 +673,57 @@ export class ModuleSelectionService {
         recordedUntil:         null,
       });
       return bindingId;
+    });
+  }
+
+  /**
+   * The curriculum data-quality list (BP-03-002 E3.1, BL-264): students who
+   * could choose modules but have no binding, and whom automatic binding
+   * would refuse. Derived from the data, so it empties itself once the
+   * registry binds the student or fixes the rule sets.
+   */
+  async listUnresolvedBindings(tenantId: string, limit = 200): Promise<{ total: number; items: UnresolvedBindingDto[] }> {
+    const now = clockNow();
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const unbound = await tx.select({
+        enrolmentId: enrolments.id,
+        personId: enrolments.personId,
+        programmeId: enrolments.programmeId,
+        academicYearOfEntry: enrolments.academicYearOfEntry,
+        statusCode: enrolments.statusCode,
+      }).from(enrolments).where(and(
+        eq(enrolments.tenantId, tenantId as Uuid),
+        enrolmentCurrent(),
+        isNotNull(enrolments.programmeId),
+        inArray(enrolments.statusCode, ['enrolled', 'pre-registration']),
+        sql`NOT EXISTS (SELECT 1 FROM enrolment_curriculum_binding b WHERE b.tenant_id = ${enrolments.tenantId} AND b.enrolment_id = ${enrolments.id} AND b.recorded_until IS NULL)`,
+      )).orderBy(enrolments.academicYearOfEntry, enrolments.id);
+      if (unbound.length === 0) return { total: 0, items: [] };
+
+      const programmeIds = [...new Set(unbound.map((e) => e.programmeId!))];
+      const ruleSets = await tx.select().from(programmeRuleSets).where(and(
+        eq(programmeRuleSets.tenantId, tenantId as Uuid),
+        inArray(programmeRuleSets.programmeId, programmeIds as Uuid[]),
+        isNull(programmeRuleSets.recordedUntil),
+      ));
+      const programmeRows = await tx.select({ id: programmes.id, code: programmes.code }).from(programmes).where(and(
+        eq(programmes.tenantId, tenantId as Uuid),
+        inArray(programmes.id, programmeIds as Uuid[]),
+        isNull(programmes.recordedUntil),
+      ));
+      const codeOf = new Map<string, string>(programmeRows.map((p) => [p.id, p.code]));
+
+      const items: UnresolvedBindingDto[] = [];
+      for (const e of unbound) {
+        const resolution = resolveAutomaticBinding(ruleSets.filter((r) => r.programmeId === e.programmeId), e.academicYearOfEntry, now);
+        if (resolution.kind === 'bound') continue;
+        items.push({
+          enrolmentId: e.enrolmentId, personId: e.personId, programmeId: e.programmeId!, programmeCode: codeOf.get(e.programmeId!) ?? null,
+          academicYearOfEntry: e.academicYearOfEntry, enrolmentStatusCode: e.statusCode,
+          reasonCode: resolution.reason, ruleSetCodes: resolution.ruleSetCodes, detail: bindingStopMessage(resolution.reason, resolution.ruleSetCodes),
+        });
+      }
+      return { total: items.length, items: items.slice(0, limit) };
     });
   }
 
@@ -1400,24 +1466,26 @@ export class ModuleSelectionService {
         ),
       ),
     );
-    if (ruleSetRows.length === 0) {
-      throw new ValidationError('No programme rule set is configured for this enrolment\'s programme');
+    const now = clockNow();
+    // Deterministic precedence on route, entry year and validity; stops
+    // rather than guess, and the registry sees it on the unresolved list (BL-264).
+    const resolution = resolveAutomaticBinding(ruleSetRows, enrolment.academicYearOfEntry, now);
+    if (resolution.kind === 'stopped') {
+      throw new ValidationError(bindingStopMessage(resolution.reason, resolution.ruleSetCodes));
     }
-    // Prefer a tenant/programme-wide default (no route, no entry-year); fall back to the first match.
-    const defaultRuleSet = ruleSetRows.find((r) => !r.programmeRouteId && !r.entryAcademicYear) ?? ruleSetRows[0]!;
+    const ruleSet = resolution.ruleSet;
 
     const bindingId = randomUUID();
-    const now = clockNow();
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(enrolmentCurriculumBindings).values({
         versionId:              randomUUID(),
         id:                     bindingId,
         tenantId:               tenantId as Uuid,
         enrolmentId:            enrolment.enrolmentId as Uuid,
-        programmeRouteId:       defaultRuleSet.programmeRouteId as Uuid | null,
-        programmeRuleSetId:     defaultRuleSet.id as Uuid,
+        programmeRouteId:       ruleSet.programmeRouteId as Uuid | null,
+        programmeRuleSetId:     ruleSet.id as Uuid,
         decisionAuthorityCode:  'automatic',
-        decisionReason:         'Automatically bound to the default programme rule set at first module selection proposal',
+        decisionReason:         `Automatically bound to rule set ${ruleSet.ruleSetCode} (${ruleSet.entryAcademicYear ? `entry ${ruleSet.entryAcademicYear}` : 'all cohorts'}) at first module selection proposal`,
         validFrom:              now,
         validTo:                null,
         recordedAt:             now,
@@ -1425,7 +1493,7 @@ export class ModuleSelectionService {
       });
     });
     void actorId;
-    return defaultRuleSet.id;
+    return ruleSet.id;
   }
 
   async #academicYear(tenantId: string, academicPeriodId: string): Promise<string | null> {
@@ -1843,6 +1911,7 @@ export class ModuleSelectionService {
         enrolmentId: enrolments.id,
         personId: enrolments.personId,
         programmeId: enrolments.programmeId,
+        academicYearOfEntry: enrolments.academicYearOfEntry,
         modeOfStudyCode: enrolments.modeOfStudyCode,
         studyIntensityPercent: enrolments.studyIntensityPercent,
       }).from(enrolments).where(
