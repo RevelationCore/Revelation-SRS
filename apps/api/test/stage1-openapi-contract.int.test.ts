@@ -105,7 +105,7 @@ const STUB_CONFIG: Config = {
   deploymentEnvironmentCode: 'local',
   releaseVersion:            '1.0.0',
   imageDigest:               undefined,
-  migrationVersion:          '0001_security_and_tenant_isolation',
+  migrationVersion:          '0003_rights_retention_and_progression',
   jwtSecret:                 'test-secret',
   keycloakJwksUrl:           undefined,
   corsOrigins:               ['*'],

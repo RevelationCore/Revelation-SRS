@@ -3,7 +3,7 @@
 -- Migrations run as the owner (srs, MIGRATION_DATABASE_URL). The API and the
 -- other services connect as srs_api (DATABASE_URL), which inherits srs_app:
 -- not a superuser, not the owner, no BYPASSRLS, so row-level security applies.
--- The core migration 0001_security_and_tenant_isolation grants srs_app its
+-- The core migration 0001_security_identity_and_adjustments (section 0001_security_and_tenant_isolation) grants srs_app its
 -- table privileges; it creates srs_app too when this script has not run.
 --
 -- Runs only when the data directory is first initialised. For an existing

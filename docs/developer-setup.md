@@ -210,7 +210,7 @@ If port 3000, 5432, or 4222 is already in use, stop the conflicting service or e
 Run `pnpm build` once to compile shared packages before starting watch mode.
 
 **`pnpm migrate` fails with `relation ... already exists` (42P07)**
-The local database was created before the core migrations were squashed into `0000_baseline` on 2026-11-19, so the baseline is being applied over the old tables. Rebuild the local database. This deletes its data, including Keycloak's, which re-imports the realm when it starts:
+The local database was part-way through a core migration history that has since been squashed (into `0000_baseline` on 2026-11-19; `0001`–`0044` into `0001`–`0003` on 2026-12-06), so a squashed file is being applied over tables it already has. A database that had applied every migration before a squash is unaffected: each squashed file keeps the timestamp of the last original it holds, so there is nothing new to run. Rebuild the local database. This deletes its data, including Keycloak's, which re-imports the realm when it starts:
 
 ```bash
 docker stop srs-keycloak

@@ -157,7 +157,7 @@ export class AuditService {
 
     // A tenant's rows are written in that tenant's context; the platform
     // (NULL-tenant) chain only outside any tenant context (see the RLS
-    // policies in migration 0001_security_and_tenant_isolation).
+    // policies in migration 0001_security_identity_and_adjustments, originally 0001_security_and_tenant_isolation).
     if (outerTx) await write(outerTx);
     else if (tenantId) await withTenantContext(this.db, tenantId, write);
     else await this.db.transaction(write);

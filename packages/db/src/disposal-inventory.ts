@@ -137,7 +137,7 @@ export const DISPOSAL_INVENTORY: readonly DisposalEntry[] = [
     disposal: { action: 'scrub', set: { decision_reason: 'null', source_description: 'token' } }, kept: { credit_value: 'A number of credits' } },
   { table: 'rule_exception', link: { by: 'enrolment' }, recordClass: 'student-record',
     disposal: { action: 'scrub', set: { decision_reason: 'null', description: 'token' } }, kept: { variation_value: 'The rule variation granted, as values' } },
-  { table: 'student_status_case', link: person(), recordClass: 'student-record', disposal: { action: 'scrub', set: { decision_reason: 'null', rescind_reason: 'null' } } },
+  { table: 'student_status_case', link: person(), recordClass: 'student-record', disposal: { action: 'scrub', set: { decision_reason: 'null', rescind_reason: 'null', retrospective_proposal: 'null' } } },
   { table: 'student_application', link: person(), recordClass: 'student-record',
     disposal: { action: 'scrub', set: { recommendation_reason: 'null', source_reference: 'token' } } },
   { table: 'exceptional_circumstances', link: person(), recordClass: 'student-record', disposal: { action: 'scrub', set: { notes: 'null' } } },
