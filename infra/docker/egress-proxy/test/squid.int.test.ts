@@ -8,7 +8,7 @@
  * target answers on each under several names.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect as tcp } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -33,6 +33,9 @@ beforeAll(async () => {
     'python:3.12-alpine', 'python', '-m', 'http.server', '443');
 
   const dir = mkdtempSync(join(tmpdir(), 'egress-allow-'));
+  // mkdtemp makes the directory 0700: on Linux, Squid (the proxy user) could not
+  // read the bind-mounted lists and refused every request. macOS file sharing hid it.
+  chmodSync(dir, 0o755);
   const lists: Record<string, string> = {
     'api.txt': 'allowed.example.test\nincluster.example.test\n172.31.250.10\n',
     'worker.txt': 'other.example.test\n',

@@ -69,6 +69,7 @@ const PAGES: [string, string | RegExp][] = [
 // Routes the default staff session may not open; each is visited as the role that may (BL-287).
 const ROLES_FOR: Record<string, string[]> = {
   '/governance/audit-review': ['dpo'],
+  '/governance/rights-requests': ['dpo'], // the data-protection team's (BL-481)
 };
 
 test.describe('Admin — authenticated page rendering and axe scans', () => {

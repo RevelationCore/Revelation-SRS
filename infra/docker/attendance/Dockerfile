@@ -15,6 +15,12 @@ RUN pnpm --filter @revelation-srs/attendance deploy --prod --ignore-scripts /out
 # ── Stage 2: production image ──────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS runtime
 
+# Take Debian security fixes the upstream node image has not picked up yet
+# (Trivy fails the build on fixed HIGH or CRITICAL findings).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # Non-root user
 RUN groupadd --system srs && useradd --system --gid srs srs
 # The runtime needs only node: drop the bundled npm, npx and corepack (and their advisories).
