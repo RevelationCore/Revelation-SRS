@@ -1,6 +1,6 @@
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { RuleVersionsPanel } from '../components/RuleVersionsPanel.js';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
   type Adjustment,

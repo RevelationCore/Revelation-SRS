@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import type { ComponentType } from 'react';
 import { Landmark, Rows3, Globe, Ruler, Workflow, Flag, Plug, Archive } from 'lucide-react';
 import type { Permission } from '@revelation-srs/domain';

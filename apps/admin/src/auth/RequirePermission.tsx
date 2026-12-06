@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 import { hasPermission, type Permission, type Role } from '@revelation-srs/domain';
 import { Spinner } from '@revelation-srs/ui';
 

@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { expect, it } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
 import { StudentDetailPage } from '../src/pages/StudentDetailPage.js';

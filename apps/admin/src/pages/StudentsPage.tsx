@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import { type CreateStudentInput, type StudentSummary, createStudent, listStudents } from '../api/students.js';
 import { Spinner } from '../components/Spinner.js';
 import { ApiError } from '../api/client.js';

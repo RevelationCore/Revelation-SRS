@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { matchRoutes, useLocation } from 'react-router-dom';
+import { matchRoutes, useLocation } from 'react-router';
 
 /** Keep navigation discoverable even while a lazy page is loading. */
 export function RouteAnnouncement({ titles }: { titles: Record<string, string> }) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { PageHeader, Tabs, TabsList, TabsTrigger, TabsContent } from '@revelation-srs/ui';
 
 import { useAuth } from '../auth/AuthContext.js';

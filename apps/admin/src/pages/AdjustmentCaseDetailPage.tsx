@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Select, LabelledField, Badge, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Spinner, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, CodeSelect,
 } from '@revelation-srs/ui';

@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Select, Spinner, Problem, Badge, CodeBadge, CodeLabel, CodeSelect,

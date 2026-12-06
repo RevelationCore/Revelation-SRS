@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { BarChart3, ClipboardList, Unlock } from 'lucide-react';
 import { PageHeader } from '@revelation-srs/ui';
 

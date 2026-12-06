@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import type { ComponentType } from 'react';
 import { ClipboardCheck, Server, Plug } from 'lucide-react';
 import type { Permission } from '@revelation-srs/domain';

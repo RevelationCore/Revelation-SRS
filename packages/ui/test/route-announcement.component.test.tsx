@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Link } from 'react-router-dom';
+import { MemoryRouter, Link } from 'react-router';
 import { expect, it } from 'vitest';
 import { RouteAnnouncement } from '../src/components/RouteAnnouncement.js';
 

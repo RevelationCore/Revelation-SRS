@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import {
   Card, CardHeader, CardBody, Button, Badge, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, useCodes,
 } from '@revelation-srs/ui';

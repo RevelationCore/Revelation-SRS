@@ -1,7 +1,7 @@
 import { RouteAnnouncement } from '@revelation-srs/ui';
 import { ROUTE_TITLES } from './route-titles.js';
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/AuthContext.js';
 import { RequireRole } from './auth/RequireRole.js';
 import { RequirePermission } from './auth/RequirePermission.js';

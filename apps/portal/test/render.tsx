@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { initI18n } from '@revelation-srs/ui';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../test/msw-server.mjs';
