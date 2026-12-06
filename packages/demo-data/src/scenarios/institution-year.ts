@@ -110,6 +110,7 @@ import { deterministicId } from '../generators/ids.js';
 import { STORY_MARKERS } from '../story-markers.js';
 import type { ScenarioManifest } from '../types.js';
 import { batchInsert } from '../utils/batch.js';
+import { publishRatifiedBoards } from '../utils/publish-results.js';
 
 export const manifest: ScenarioManifest = {
   slug:             'institution-year',
@@ -772,6 +773,8 @@ async function loadBoards(db: Db, tenantId: string): Promise<void> {
     }
     await batchInsert(db, externalExaminerSignoffs, signoffs);
   }
+  // Students see ratified results once the registry publishes them (BL-470).
+  await publishRatifiedBoards(db, tenantId);
 }
 
 // ─── Phase: progression ───────────────────────────────────────────────────────

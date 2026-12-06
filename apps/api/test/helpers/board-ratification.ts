@@ -1,3 +1,5 @@
+import { sql } from 'drizzle-orm';
+
 import type { TestApp } from './test-app.js';
 
 type InjectResponse = Awaited<ReturnType<TestApp['app']['inject']>>;
@@ -41,4 +43,24 @@ export async function ratifyThroughDecision(ctx: TestApp, token: string, examBoa
   // the decision ratifies it.
   const ratifier = await ctx.makeJwt({ sub: 'board-ratifier', roles: ['exam-board-chair'] });
   return ctx.app.inject({ method: 'POST', url: `/api/v1/exam-boards/${examBoardId}/ratification`, headers: { authorization: `Bearer ${ratifier}` }, payload: { packHash: pack.packHash } });
+}
+
+/**
+ * Publishes a ratified board's results to students (BL-470): the registry
+ * makes a ratification record from the board's latest ratify decision, then
+ * publishes it. Returns the first response that is not a success, or the
+ * publication's response.
+ */
+export async function publishBoardResults(ctx: TestApp, examBoardId: string): Promise<InjectResponse> {
+  const [decision] = await ctx.db.execute(sql`
+    SELECT id::text AS id FROM exam_board_decision
+    WHERE exam_board_id = ${examBoardId}::uuid AND decision_type_code = 'ratify'
+    ORDER BY decided_at DESC LIMIT 1`) as unknown as Array<{ id: string }>;
+  if (!decision) throw new Error(`Exam board ${examBoardId} has no ratify decision`);
+  // Separation of duties (BL-065): not the person who recorded the decision.
+  const headers = { authorization: `Bearer ${await ctx.makeJwt({ sub: 'results-publisher', roles: ['exam-board-chair'] })}` };
+  const record = await ctx.app.inject({ method: 'POST', url: `/api/v1/board-decisions/${decision.id}/ratification`, headers });
+  if (record.statusCode !== 201) return record;
+  const { ratificationRecordId } = record.json<{ ratificationRecordId: string }>();
+  return ctx.app.inject({ method: 'PATCH', url: `/api/v1/ratification-records/${ratificationRecordId}/publish`, headers });
 }
