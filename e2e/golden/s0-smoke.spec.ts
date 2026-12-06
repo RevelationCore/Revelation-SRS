@@ -110,8 +110,9 @@ test.describe('S0 golden — admin student record (PERSON_ENROLLED)', () => {
     await page.goto(`${ADMIN_URL}/students/${GOLDEN_IDS.PERSON_GRADUATED}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 10_000 });
     // Enrolment status is on the Enrolments tab; the header shows the person's lifecycle status.
+    // Case-insensitive: the code shows until the value-set label ("Withdrawn") loads.
     await page.getByRole('tab', { name: 'Enrolments' }).click();
-    await expect(page.getByText('graduated', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^graduated$/i).first()).toBeVisible();
   });
 
   test('intermitting student record shows intermitting status', async ({ page }) => {
@@ -119,7 +120,7 @@ test.describe('S0 golden — admin student record (PERSON_ENROLLED)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 10_000 });
     // Enrolment status is on the Enrolments tab; the header shows the person's lifecycle status.
     await page.getByRole('tab', { name: 'Enrolments' }).click();
-    await expect(page.getByText('intermitting', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^intermitting$/i).first()).toBeVisible();
   });
 
   test('withdrawn student record shows withdrawn status', async ({ page }) => {
@@ -127,7 +128,7 @@ test.describe('S0 golden — admin student record (PERSON_ENROLLED)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 10_000 });
     // Enrolment status is on the Enrolments tab; the header shows the person's lifecycle status.
     await page.getByRole('tab', { name: 'Enrolments' }).click();
-    await expect(page.getByText('withdrawn', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^withdrawn$/i).first()).toBeVisible();
   });
 });
 
