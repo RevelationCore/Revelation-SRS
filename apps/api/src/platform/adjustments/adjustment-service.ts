@@ -367,8 +367,6 @@ export class AdjustmentService {
       await this.dispatcher.dispatchTenant(tenantId);
       return result;
     }
-    const { adjustmentId } = result;
-
     // Instruct each target. Failures leave the rows due; the worker's
     // reconcile loop republishes them.
     await this.dispatcher.dispatchTenant(tenantId);

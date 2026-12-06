@@ -16,6 +16,7 @@
     "modules/**/*.ts",
     "e2e/**/*.ts",
     "tutorials/**/*.ts",
+    "infra/docker/**/*.ts",
     "playwright.config.ts",
     "playwright.golden.config.ts",
     "playwright.uat.config.ts",

@@ -696,6 +696,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # The schema re-exports the documents tables, which load the telemetry
+      # package's build output: build what the db package depends on first.
+      - run: pnpm --filter "@revelation-srs/db^..." build
       - run: pnpm --filter @revelation-srs/db migrate
       # Component tests serve test/fixtures/value-sets.json in place of the API;
       # it must match what the migrations define.

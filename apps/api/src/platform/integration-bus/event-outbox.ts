@@ -4,6 +4,8 @@ import { Ajv, type ValidateFunction } from 'ajv';
 import addFormatsModule from 'ajv-formats';
 import { and, asc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
+import { clockNow } from '../clock.js';
+
 import type { IntegrationBusPublisher } from './publisher.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -89,7 +91,7 @@ export class EventOutbox {
     const fromPayload = keyField ? payload[keyField] : undefined;
     const partitionKey = input.partitionKey ?? (typeof fromPayload === 'string' && fromPayload ? fromPayload : input.tenantId);
     const catalogueClass = entry?.dataClass && DATA_CLASSES.has(entry.dataClass) ? entry.dataClass as DataClassification : undefined;
-    const now = new Date();
+    const now = clockNow();
     const rows = await tx.insert(eventOutbox).values({
       tenantId: input.tenantId as Uuid,
       eventType: type,
