@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "id": "module-registration",
+  "journeyId": "AJ-18",
+  "title": "A module choice becomes a registration",
+  "scope": "A short adaptation of AJ-18 using Alice and Registry from the existing module-selection demo scenario. Covers one optional-module request, staff approval and the student outcome. Does not claim to demonstrate the full Northbridge diet, capacity, prerequisite or downstream integration narrative. Live recording requires a prepared synthetic scenario with CS101 available to Alice and no other pending Alice/CS101 request. Rehearsal revision 2 adds visible navigation, three selectable options, student and staff sample requests, smooth cursor guidance and deliberate reading pauses. These richer simulator screens do not claim to reproduce every current live SRS field.",
+  "characters": [
+    {
+      "id": "alice",
+      "name": "Alice",
+      "role": "Student",
+      "portrait": "student",
+      "colour": "#376c61",
+      "app": "portal",
+      "username": "alice.demo",
+      "voice": "Samantha",
+      "providerVoice": "coral"
+    },
+    {
+      "id": "registry",
+      "name": "Alex",
+      "role": "Registry colleague",
+      "portrait": "staff",
+      "colour": "#595687",
+      "app": "admin",
+      "username": "registry",
+      "voice": "Daniel",
+      "providerVoice": "onyx"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "choose",
+      "title": "Choose an optional module",
+      "characterId": "alice",
+      "tab": "modules",
+      "readiness": "ready",
+      "narration": "I am Alice. I start in My modules, where I can see my study plan and outstanding requests. To explore another module, I follow the Add module link. The next page lets me compare the available options before making a choice.",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/modules"
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "role",
+            "role": "heading",
+            "name": "My modules"
+          },
+          "pauseAfter": 2
+        },
+        {
+          "action": "click",
+          "target": {
+            "by": "role",
+            "role": "link",
+            "name": "Add module"
+          },
+          "cue": 0.32,
+          "pauseAfter": 4
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "role",
+            "role": "row",
+            "name": "CS101"
+          },
+          "pauseAfter": 2
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Review the module choice",
+      "characterId": "alice",
+      "tab": "modules",
+      "readiness": "ready",
+      "narration": "There are several modules to choose from. I compare their titles, credits and teaching period. I choose Introduction to Computer Science, CS101. Selecting Add module opens a confirmation prompt, so I can review my choice before sending it.",
+      "steps": [
+        {
+          "action": "click",
+          "target": {
+            "by": "role",
+            "role": "button",
+            "name": "Add module",
+            "withinText": "CS101"
+          },
+          "cue": 0.4,
+          "pauseAfter": 4
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "role",
+            "role": "button",
+            "name": "Confirm"
+          },
+          "pauseAfter": 3
+        }
+      ]
+    },
+    {
+      "id": "request",
+      "title": "Submit a request",
+      "characterId": "alice",
+      "tab": "modules",
+      "readiness": "ready",
+      "narration": "I check the confirmation prompt and choose Confirm. The application returns me to My modules and confirms that my request was submitted. My new request is listed alongside my earlier sample requests. Awaiting approval means I am not registered for this module yet.",
+      "steps": [
+        {
+          "action": "click",
+          "target": {
+            "by": "role",
+            "role": "button",
+            "name": "Confirm",
+            "withinText": "CS101"
+          },
+          "cue": 0.12,
+          "pauseAfter": 4
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "text",
+            "name": "Registration request submitted. It is awaiting staff approval before it takes effect."
+          },
+          "pauseAfter": 2
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "role",
+            "role": "heading",
+            "name": "Pending requests"
+          },
+          "focus": true,
+          "pauseAfter": 3
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "title": "Find Alice’s request in the queue",
+      "characterId": "registry",
+      "tab": "requests",
+      "readiness": "ready",
+      "narration": "Now we switch to Alex in Registry, using a separate staff account. The queue contains requests from several students. I find Alice’s request for CS101 and check both the student and module before making a decision.",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/module-registration-requests"
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "role",
+            "role": "row",
+            "name": "Alice",
+            "hasText": "CS101"
+          },
+          "cue": 0.35,
+          "focus": true,
+          "pauseAfter": 5
+        }
+      ]
+    },
+    {
+      "id": "approve",
+      "title": "Registry reviews the request",
+      "characterId": "registry",
+      "tab": "requests",
+      "readiness": "ready",
+      "narration": "I open Decide on Alice’s request. After reviewing the details, I select Approve. The request leaves the pending queue, while the other students’ requests remain. We will return to Alice to check that the registration has taken effect.",
+      "steps": [
+        {
+          "action": "click",
+          "target": {
+            "by": "role",
+            "role": "button",
+            "name": "Decide",
+            "withinText": "CS101",
+            "rowText": "Alice"
+          },
+          "cue": 0.08,
+          "pauseAfter": 3
+        },
+        {
+          "action": "click",
+          "target": {
+            "by": "role",
+            "role": "button",
+            "name": "Approve",
+            "withinText": "CS101",
+            "rowText": "Alice"
+          },
+          "cue": 0.38,
+          "pauseAfter": 4
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "role",
+            "role": "row",
+            "name": "Alice",
+            "hasText": "CS101"
+          },
+          "state": "hidden",
+          "pauseAfter": 3
+        }
+      ]
+    },
+    {
+      "id": "outcome",
+      "title": "Return to the student",
+      "characterId": "alice",
+      "tab": "modules",
+      "readiness": "ready",
+      "narration": "Back in Alice’s original tab, I refresh My modules to see the latest decision. CS101 now appears under Registered modules. The other sample requests are still pending. We have followed the whole journey: choose a module, submit a request, receive approval, and check the confirmed registration.",
+      "steps": [
+        {
+          "action": "reload",
+          "cue": 0.1,
+          "pauseAfter": 4
+        },
+        {
+          "action": "assert",
+          "target": {
+            "by": "role",
+            "role": "row",
+            "name": "CS101"
+          },
+          "focus": true,
+          "pauseAfter": 5
+        }
+      ]
+    }
+  ]
+}

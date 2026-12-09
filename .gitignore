@@ -56,3 +56,6 @@ tutorials/output/
 
 # pnpm evaluate: local session state and application log
 .revelation-evaluate/
+
+# Local Demo Studio projects, recordings and narration
+tools/demo-studio/.data/

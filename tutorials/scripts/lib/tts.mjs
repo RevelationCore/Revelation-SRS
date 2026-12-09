@@ -29,6 +29,7 @@ export function hasTtsCredentials(config = readTtsConfig()) {
 async function synthesizeOpenAi(text, outFile, config) {
   const response = await fetch('https://api.openai.com/v1/audio/speech', {
     method: 'POST',
+    signal: config.signal,
     headers: {
       Authorization: `Bearer ${config.apiKey}`,
       'Content-Type': 'application/json',
@@ -38,6 +39,8 @@ async function synthesizeOpenAi(text, outFile, config) {
       voice: config.voice || 'alloy',
       input: text,
       response_format: 'mp3',
+      ...(config.instructions ? { instructions: config.instructions } : {}),
+      ...(config.speed !== undefined ? { speed: config.speed } : {}),
     }),
   });
   if (!response.ok) {
@@ -49,8 +52,9 @@ async function synthesizeOpenAi(text, outFile, config) {
 
 async function synthesizeElevenLabs(text, outFile, config) {
   const voiceId = config.voice || 'pNInz6obpgDQGcFmaJgB'; // "Adam" — a default ElevenLabs voice id
-  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
     method: 'POST',
+    signal: config.signal,
     headers: {
       'xi-api-key': config.apiKey,
       'Content-Type': 'application/json',
@@ -59,6 +63,7 @@ async function synthesizeElevenLabs(text, outFile, config) {
     body: JSON.stringify({
       text,
       model_id: config.model || 'eleven_multilingual_v2',
+      ...(config.voiceSettings ? { voice_settings: config.voiceSettings } : {}),
     }),
   });
   if (!response.ok) {

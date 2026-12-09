@@ -1,0 +1,4 @@
+export function portrait(kind = 'student', colour = '#376c61') {
+  if (!/^#[a-f\d]{6}$/i.test(colour)) colour = '#376c61';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="32" fill="${colour}"/><circle cx="80" cy="64" r="34" fill="#e8bb97"/><path d="M24 160v-20c0-35 25-46 56-46s56 11 56 46v20" fill="${kind === 'staff' ? '#e6e9f1' : '#dfb866'}"/><path d="M46 62c-12-47 74-58 69 4-18-6-31-16-36-27-8 17-19 22-33 23" fill="#343133"/><circle cx="68" cy="66" r="3" fill="#343133"/><circle cx="93" cy="66" r="3" fill="#343133"/><path d="M71 81q9 8 18 0" fill="none" stroke="#825544" stroke-width="3" stroke-linecap="round"/>${kind === 'staff' ? '<path d="M59 59h19v15H59zm25 0h19v15H84zm-6 5h6" fill="none" stroke="#343133" stroke-width="3"/>' : ''}</svg>`;
+}
