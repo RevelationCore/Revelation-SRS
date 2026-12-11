@@ -507,6 +507,17 @@
       "realmRoles":  ["registry-administrator", "tenant-administrator"]
     },
     {
+      "username":    "pgrdirector",
+      "email":       "pgrdirector@demo.srs",
+      "firstName":   "DEMO PGR",
+      "lastName":    "Director",
+      "enabled":     true,
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "Demo-2026!", "temporary": false }],
+      "attributes":  { "tenant_id": ["00000000-0000-0000-0000-000000000001"], "personaId": ["persona-02-0000-4000-8000-000000000007"] },
+      "realmRoles":  ["pgr-director"]
+    },
+    {
       "username": "service-account-srs-wellbeing-svc-00000000-0000-0000-0000-000000000001",
       "enabled": true,
       "serviceAccountClientId": "srs-wellbeing-svc-00000000-0000-0000-0000-000000000001",

@@ -5,10 +5,12 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
+let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
+  director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -95,7 +97,7 @@ describe('PGR progress review and milestones (BP-04-003)', () => {
     const outcome = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/reviews/${reviewId}/outcome`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { outcomeCode: 'satisfactory' },
     });
     expect(outcome.statusCode).toBe(204);
@@ -133,7 +135,7 @@ describe('PGR progress review and milestones (BP-04-003)', () => {
     const outcome = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/reviews/${reviewId}/outcome`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { outcomeCode: 'satisfactory' },
     });
     expect(outcome.statusCode).toBe(422);
@@ -158,7 +160,7 @@ describe('PGR progress review and milestones (BP-04-003)', () => {
     const outcome = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/reviews/${reviewId}/outcome`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { outcomeCode: 'satisfactory' },
     });
     expect(outcome.statusCode).toBe(422);
@@ -173,7 +175,7 @@ describe('PGR progress review and milestones (BP-04-003)', () => {
     const secondOutcome = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/reviews/${reviewId}/outcome`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { outcomeCode: 'satisfactory' },
     });
     expect(secondOutcome.statusCode).toBe(204);
@@ -233,7 +235,7 @@ describe('a restricted candidate\'s CRIS milestone (ADR-040, BL-607)', () => {
     const reviewId = await openReview(enrolmentId, 'upgrade');
     await addMember(reviewId, chair, 'chair');
     await recordEvidence(reviewId);
-    expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/reviews/${reviewId}/outcome`, headers: { authorization: `Bearer ${jwt}` }, payload: { outcomeCode: 'satisfactory' } })).statusCode).toBe(204);
+    expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/reviews/${reviewId}/outcome`, headers: { authorization: `Bearer ${director}` }, payload: { outcomeCode: 'satisfactory' } })).statusCode).toBe(204);
     const restriction = (await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${dpoJwt}` }, payload: { personId: student, restrictionTypeCode: 'processing-paused' } })).json<{ restrictionId: string }>();
 
     const milestone = await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/reviews/${reviewId}/milestones`, headers: { authorization: `Bearer ${jwt}` }, payload: { milestoneTypeCode: 'upgrade', achievedDate: '2028-06-01' } });

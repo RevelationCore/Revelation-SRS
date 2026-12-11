@@ -5,10 +5,12 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
+let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
+  director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -103,7 +105,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${caseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
     expect(decide.statusCode).toBe(204);
@@ -135,7 +137,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${caseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
     expect(decide.statusCode).toBe(422);
@@ -149,7 +151,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${caseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
     expect(decide.statusCode).toBe(422);
@@ -166,7 +168,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${caseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'return', reasonText: 'Needs a co-supervisor' },
     });
     expect(decide.statusCode).toBe(204);
@@ -181,7 +183,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     const secondDecide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${caseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
     expect(secondDecide.statusCode).toBe(422);
@@ -199,7 +201,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${firstCaseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
 
@@ -209,7 +211,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     const secondDecide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${secondCaseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
     expect(secondDecide.statusCode).toBe(204);
@@ -263,6 +265,46 @@ describe('PGR supervision and research context (BP-03-007)', () => {
       payload: { decisionTypeCode: 'approve' },
     });
     expect(decide.statusCode).toBe(403);
+  });
+
+  it('separation of duties: registry cannot approve, nor can a director who nominated or checked a nominee (BL-466)', async () => {
+    const student = await createPerson('Separate', 'Candidate');
+    const first = await createPerson('Separate', 'Principal');
+    const second = await createPerson('Separate', 'Second');
+    const enrolmentId = await createEnrolment(student);
+    const caseId = await openCase(enrolmentId);
+    await recordEligibility(caseId, await nominate(caseId, first, 'principal'));
+    const decide = (as: string) => ctx.app.inject({
+      method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/decision`, headers: { authorization: `Bearer ${as}` }, payload: { decisionTypeCode: 'approve' },
+    });
+
+    // A registry administrator holds pgr-case:write but no longer pgr-case:decide.
+    expect((await decide(await ctx.makeJwt({ sub: 'registry-other', roles: ['registry-administrator'] }))).statusCode).toBe(403);
+
+    // A director who nominated a supervisor cannot approve the team.
+    const nominatingDirector = await ctx.makeJwt({ sub: 'director-nominator', roles: ['pgr-director', 'pgr-administrator'] });
+    const n2 = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations`, headers: { authorization: `Bearer ${nominatingDirector}` }, payload: { personId: second, roleDetailCode: 'additional' },
+    });
+    expect(n2.statusCode).toBe(201);
+    const nominationId2 = n2.json<{ nominationId: string }>().nominationId;
+    // A director who recorded an eligibility check cannot either.
+    const checkingDirector = await ctx.makeJwt({ sub: 'director-checker', roles: ['pgr-director', 'pgr-administrator'] });
+    expect((await ctx.app.inject({
+      method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId2}/eligibility-check`, headers: { authorization: `Bearer ${checkingDirector}` },
+    })).statusCode).toBe(204);
+    const [checked] = await ctx.db.execute(sql`SELECT eligibility_checked_by FROM pgr_supervisor_nomination WHERE id = ${nominationId2}`) as unknown as Array<{ eligibility_checked_by: string }>;
+    expect(checked!.eligibility_checked_by).toBe('director-checker');
+
+    for (const as of [nominatingDirector, checkingDirector]) {
+      const refused = await decide(as);
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json<{ detail: string }>().detail).toMatch(/someone else must approve/);
+    }
+    expect((await ctx.app.inject({ method: 'GET', url: `/api/v1/pgr/supervision-cases/${caseId}`, headers: { authorization: `Bearer ${jwt}` } })).json<{ statusCode: string }>().statusCode).toBe('proposed');
+
+    // A director who did neither approves.
+    expect((await decide(director)).statusCode).toBe(204);
   });
 
   it('does not expose supervision cases across tenants', async () => {

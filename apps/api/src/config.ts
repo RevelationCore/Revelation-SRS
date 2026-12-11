@@ -169,7 +169,7 @@ export function loadConfig(): Config {
     deploymentEnvironmentCode: process.env['SRS_ENVIRONMENT_CODE'] ?? process.env['NODE_ENV'] ?? 'local',
     releaseVersion: process.env['SRS_RELEASE_VERSION'] ?? process.env['npm_package_version'] ?? '0.0.0',
     imageDigest: optional('SRS_IMAGE_DIGEST'),
-    migrationVersion: process.env['SRS_MIGRATION_VERSION'] ?? '0003_rights_retention_and_progression',
+    migrationVersion: process.env['SRS_MIGRATION_VERSION'] ?? '0004_pgr_supervision_eligibility_checker',
     jwtSecret:       process.env['JWT_SECRET'] ?? DEFAULT_DEV_JWT_SECRET,  // development and test only (assertSecureAuthConfig)
     keycloakJwksUrl: optional('KEYCLOAK_JWKS_URL'),
     ...tokenEnv(),

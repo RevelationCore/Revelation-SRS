@@ -9,7 +9,7 @@ import {
   type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
@@ -200,7 +200,7 @@ export class SupervisionService {
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(pgrSupervisorNominations)
-        .set({ eligibilityCheckedAt: clockNow() })
+        .set({ eligibilityCheckedAt: clockNow(), eligibilityCheckedBy: actorId })
         .where(and(
           eq(pgrSupervisorNominations.id, nominationId as Uuid),
           eq(pgrSupervisorNominations.tenantId, tenantId as Uuid),
@@ -237,6 +237,13 @@ export class SupervisionService {
       }
       if (nominations.some((n) => !n.eligibilityCheckedAt)) {
         throw new ValidationError('Every nominated supervisor must have a recorded eligibility check before approval');
+      }
+      // Separation of duties (BP-03-007 step 6, BL-466): whoever nominated a
+      // supervisor or recorded their eligibility check cannot approve the team.
+      const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ nominatedBy: pgrSupervisorNominations.nominatedBy, checkedBy: pgrSupervisorNominations.eligibilityCheckedBy })
+        .from(pgrSupervisorNominations).where(and(eq(pgrSupervisorNominations.tenantId, tenantId as Uuid), eq(pgrSupervisorNominations.supervisionCaseId, supervisionCaseId as Uuid))));
+      if (rows.some((r) => r.nominatedBy === actorId || r.checkedBy === actorId)) {
+        throw new ForbiddenError('You nominated a supervisor on this case or recorded an eligibility check, so someone else must approve it');
       }
     }
 

@@ -4,10 +4,12 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
+let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
+  director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -70,7 +72,7 @@ async function ratifyExamination(enrolmentId: string, outcomeCode: string, corre
   await ctx.app.inject({
     method: 'POST',
     url: `/api/v1/pgr/examinations/${examinationCaseId}/examiners/approve`,
-    headers: { authorization: `Bearer ${jwt}` },
+    headers: { authorization: `Bearer ${director}` },
   });
   await ctx.app.inject({
     method: 'POST',
@@ -87,7 +89,7 @@ async function ratifyExamination(enrolmentId: string, outcomeCode: string, corre
   const outcome = await ctx.app.inject({
     method: 'POST',
     url: `/api/v1/pgr/examinations/${examinationCaseId}/outcome`,
-    headers: { authorization: `Bearer ${jwt}` },
+    headers: { authorization: `Bearer ${director}` },
     payload: { outcomeCode, ...(correctionsDeadline ? { correctionsDeadline } : {}) },
   });
   expect(outcome.statusCode).toBe(201);
@@ -124,7 +126,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${supervisionCaseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
 
@@ -142,7 +144,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     const missingDeposit = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/complete`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
     });
     expect(missingDeposit.statusCode).toBe(422);
 
@@ -157,7 +159,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     const complete = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/complete`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
     });
     expect(complete.statusCode).toBe(204);
 
@@ -256,7 +258,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/complete`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
     });
 
     const moduleTutorJwt = await ctx.makeJwt({ roles: ['module-tutor'] });

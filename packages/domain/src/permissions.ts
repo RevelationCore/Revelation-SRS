@@ -323,7 +323,7 @@ export const PERMISSION_ROLES = {
   'pgr-report:submit:own':               ['pgr-examiner'] as Role[],
   'pgr-case:read:own':                   ['student'] as Role[],
   'pgr-case:write':                      ['pgr-administrator', 'registry-administrator'] as Role[],
-  'pgr-case:decide':                     ['pgr-director', 'registry-administrator'] as Role[],
+  'pgr-case:decide':                     ['pgr-director'] as Role[],  // BL-466: not registry, who nominate (BP-03-007, BP-05-010)
   'award:confer:research':               ['pgr-director', 'registry-administrator'] as Role[],
   // Award recommendation and conferment (BPR-D14): the board recommends,
   // a delegated authority who is not the recommender confers.

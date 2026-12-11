@@ -29,6 +29,13 @@
       "when": 1785000092000,
       "tag": "0003_rights_retention_and_progression",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1785000093000,
+      "tag": "0004_pgr_supervision_eligibility_checker",
+      "breakpoints": true
     }
   ]
 }

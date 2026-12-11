@@ -4,10 +4,12 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
+let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
+  director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -68,7 +70,7 @@ describe('PGR student self-service views', () => {
     await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${supervisionCaseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
 

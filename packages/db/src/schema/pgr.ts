@@ -50,6 +50,7 @@ export const pgrSupervisorNominations = pgTable('pgr_supervisor_nomination', {
   contractualStatusCode:  text('contractual_status_code'),           // set for external/collaborative supervisors
   accessLevelCode:        text('access_level_code'),
   eligibilityCheckedAt:   timestamp('eligibility_checked_at', { withTimezone: true }),
+  eligibilityCheckedBy:   text('eligibility_checked_by'),            // BL-466: the checker may not approve
   nominatedBy:            text('nominated_by').notNull(),
   nominatedAt:            timestamp('nominated_at', { withTimezone: true }).notNull().defaultNow(),
 });
