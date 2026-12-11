@@ -31154,7 +31154,9 @@
                   "offer": {
                     "type": "object",
                     "required": [
-                      "offerTypeCode"
+                      "offerTypeCode",
+                      "termsVersion",
+                      "offerLetterRef"
                     ],
                     "properties": {
                       "offerTypeCode": {
@@ -31230,6 +31232,16 @@
                             }
                           }
                         }
+                      },
+                      "termsVersion": {
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "offerLetterRef": {
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "type": "string"
                       }
                     }
                   }
@@ -31519,7 +31531,8 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "reason"
+                  "reason",
+                  "offerLetterRef"
                 ],
                 "properties": {
                   "reason": {
@@ -31531,6 +31544,16 @@
                     "type": "string"
                   },
                   "modeOfStudyCode": {
+                    "type": "string"
+                  },
+                  "offerLetterRef": {
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "termsVersion": {
+                    "minLength": 1,
+                    "maxLength": 50,
                     "type": "string"
                   },
                   "offerTypeCode": {
@@ -32921,7 +32944,8 @@
                   "offer": {
                     "type": "object",
                     "required": [
-                      "offerTypeCode"
+                      "offerTypeCode",
+                      "termsVersion"
                     ],
                     "properties": {
                       "offerTypeCode": {
@@ -32970,6 +32994,16 @@
                             }
                           }
                         }
+                      },
+                      "termsVersion": {
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "offerLetterRef": {
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "type": "string"
                       }
                     }
                   }

@@ -84,6 +84,11 @@ export const admissionsOffers = pgTable('admissions_offer', {
   /** Who replied, and where (D-39): value set offer-response-channel-code. */
   respondedBy:        text('responded_by'),
   responseChannelCode: text('response_channel_code'),
+  /** BL-195 (CMA182): the terms version and offer letter of this version, and what the applicant accepted. */
+  termsVersion:           text('terms_version'),
+  offerLetterRef:         text('offer_letter_ref'),
+  acceptedTermsVersion:   text('accepted_terms_version'),
+  acceptedOfferLetterRef: text('accepted_offer_letter_ref'),
   /** BL-193: why and by whom the institution withdrew the offer; an accepted offer's withdrawal is proposed and approved by two people. */
   withdrawalReasonCode: text('withdrawal_reason_code'),
   withdrawalNote:       text('withdrawal_note'),

@@ -53,6 +53,13 @@ export interface OfferTerms {
   conditions?: Array<{ conditionTypeCode: string; description: string; requiredValue?: string; matchCriteria?: ConditionMatchCriteria }>;
 }
 
+/**
+ * BL-195 (BP-01 pre-review F5, delegate review C5; CMA182): the terms and
+ * conditions version an offer is made under and the offer letter sent, so
+ * the pre-contract information given is on record for each offer version.
+ */
+export interface OfferDocuments { termsVersion: string; offerLetterRef: string }
+
 /** Structured criteria a UCAS result is matched against (D-15). Without them a result is only suggested for review. */
 export interface ConditionMatchCriteria { qualificationTypeCode: string; subject?: string; minimumGrade: string; gradeScale: string }
 
@@ -221,7 +228,7 @@ export class ApplicationService {
 
   // ── Decide and manage the offer (BP-01-003) ────────────────────────────────
 
-  async decide(tenantId: string, applicationId: string, input: { decisionCode: 'offer' | 'reject'; reason?: string; offer?: OfferTerms }, actorId: string): Promise<ApplicationDto> {
+  async decide(tenantId: string, applicationId: string, input: { decisionCode: 'offer' | 'reject'; reason?: string; offer?: OfferTerms & OfferDocuments }, actorId: string): Promise<ApplicationDto> {
     const app = await this.#app(tenantId, applicationId);
     if (app.statusCode !== 'recommended') throw new ConflictError('An application is decided after a recommendation');
     if (app.recommendedBy === actorId) throw new ConflictError('The person who recommended an application cannot decide it');
@@ -243,6 +250,7 @@ export class ApplicationService {
         tenantId: tenantId as Uuid, applicationId: app.id, version: 1, programmeId: route.programmeId, intakeCode: route.intakeCode,
         modeOfStudyCode: route.modeOfStudyCode, feeStatusBasisCode: input.offer!.feeStatusBasisCode ?? null,
         offerTypeCode: input.offer!.offerTypeCode, expiresOn: input.offer!.expiresOn ?? null, decidedBy: actorId,
+        termsVersion: input.offer!.termsVersion, offerLetterRef: input.offer!.offerLetterRef,
       }).returning();
       await this.#insertConditions(tx, tenantId, offer!.id, input.offer!.conditions ?? []);
       await tx.update(studentApplications).set({ statusCode: 'offered', updatedAt: clockNow() }).where(eq(studentApplications.id, app.id));
@@ -259,7 +267,7 @@ export class ApplicationService {
    * a later review by someone else stands in for the separation of duties.
    */
   async clearingFastPath(tenantId: string, applicationId: string, input: {
-    callReference: string; reason: string; offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; expiresOn?: string; feeStatusBasisCode?: string; conditions?: OfferTerms['conditions'] };
+    callReference: string; reason: string; offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; expiresOn?: string; feeStatusBasisCode?: string; conditions?: OfferTerms['conditions']; termsVersion: string; offerLetterRef?: string };
   }, actorId: string): Promise<{ application: ApplicationDto; offerId: string }> {
     const app = await this.#app(tenantId, applicationId);
     if (!app.personId) throw new ConflictError('Confirm the applicant identity before deciding');
@@ -282,6 +290,8 @@ export class ApplicationService {
         tenantId: tenantId as Uuid, applicationId: app.id, version: 1, programmeId: app.programmeId!, intakeCode: app.intakeCode!,
         modeOfStudyCode: app.modeOfStudyCode!, feeStatusBasisCode: input.offer.feeStatusBasisCode ?? null,
         offerTypeCode: input.offer.offerTypeCode, expiresOn: input.offer.expiresOn ?? null, decidedBy: actorId,
+        // BL-195: a verbal Clearing offer's record is the call until the letter follows.
+        termsVersion: input.offer.termsVersion, offerLetterRef: input.offer.offerLetterRef ?? `clearing-call:${input.callReference}`,
       }).returning();
       await this.#insertConditions(tx, tenantId, offer!.id, input.offer.conditions ?? []);
       await tx.update(studentApplications).set({
@@ -312,12 +322,14 @@ export class ApplicationService {
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(admissionsOffers).set({
       statusCode: input.responseCode === 'accept' ? 'accepted' : 'declined', responseCode: input.responseCode,
       responseSourceAt: sourceAt, respondedAt: clockNow(), respondedBy: by.respondedBy, responseChannelCode: by.channelCode,
+      // BL-195: what the applicant accepted.
+      ...(input.responseCode === 'accept' ? { acceptedTermsVersion: offer.termsVersion, acceptedOfferLetterRef: offer.offerLetterRef } : {}),
     }).where(eq(admissionsOffers.id, offer.id)).returning());
     return row!;
   }
 
   /** An authorised change: a new offer version supersedes the old one; conditions carry over unless replaced. */
-  async changeOffer(tenantId: string, offerId: string, input: Partial<OfferTerms> & { reason: string; programmeId?: string; modeOfStudyCode?: string }, actorId: string): Promise<AdmissionsOffer> {
+  async changeOffer(tenantId: string, offerId: string, input: Partial<OfferTerms> & { reason: string; programmeId?: string; modeOfStudyCode?: string; offerLetterRef: string; termsVersion?: string }, actorId: string): Promise<AdmissionsOffer> {
     const offer = await this.#offer(tenantId, offerId);
     if (!['made', 'accepted'].includes(offer.statusCode)) throw new ConflictError(`An offer that is ${offer.statusCode} cannot be changed`);
     if (input.programmeId) await this.#requireProgramme(tenantId, input.programmeId);
@@ -341,6 +353,9 @@ export class ApplicationService {
         // An accepted offer stays accepted through an authorised change.
         statusCode: offer.statusCode, responseCode: offer.responseCode, responseSourceAt: offer.responseSourceAt, respondedAt: offer.respondedAt,
         decidedBy: actorId, changeReason: input.reason,
+        // BL-195: the new version has its own letter; the terms carry over unless changed. What was accepted stays what was accepted.
+        termsVersion: input.termsVersion ?? offer.termsVersion, offerLetterRef: input.offerLetterRef,
+        acceptedTermsVersion: offer.acceptedTermsVersion, acceptedOfferLetterRef: offer.acceptedOfferLetterRef,
       }).returning();
       await this.#insertConditions(tx, tenantId, created!.id, conditions);
       await this.#queueForUcas(tx, tenantId, changeRegistration, changeApp, terms.offerTypeCode === 'conditional' ? 'offer-conditional' : 'offer-unconditional',

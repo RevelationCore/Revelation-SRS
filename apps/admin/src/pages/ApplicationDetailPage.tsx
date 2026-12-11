@@ -433,6 +433,8 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
   const [offerType, setOfferType] = useState<'conditional' | 'unconditional'>('conditional');
   const [expiresOn, setExpiresOn] = useState('');
   const [conditions, setConditions] = useState<ConditionInput[]>([{ conditionTypeCode: '', description: '' }]);
+  const [termsVersion, setTermsVersion] = useState('');
+  const [offerLetterRef, setOfferLetterRef] = useState('');
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -443,6 +445,7 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
         offer: {
           offerTypeCode: offerType, ...(expiresOn ? { expiresOn } : {}),
           ...(offerType === 'conditional' ? { conditions: cleanConditions(conditions) } : {}),
+          termsVersion: termsVersion.trim(), offerLetterRef: offerLetterRef.trim(),
         },
       });
   }
@@ -469,6 +472,12 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
                   <LabelledField label="Expires on" htmlFor="offer-expires">
                     <Input id="offer-expires" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
                   </LabelledField>
+                  <LabelledField label="Terms and conditions version" htmlFor="offer-terms" required>
+                    <Input id="offer-terms" value={termsVersion} onChange={(e) => setTermsVersion(e.target.value)} />
+                  </LabelledField>
+                  <LabelledField label="Offer letter reference" htmlFor="offer-letter" required>
+                    <Input id="offer-letter" value={offerLetterRef} onChange={(e) => setOfferLetterRef(e.target.value)} />
+                  </LabelledField>
                 </>
               ) : (
                 <div className="md:col-span-2">
@@ -481,7 +490,7 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
             {decision === 'offer' && offerType === 'conditional' && (
               <ConditionsEditor conditions={conditions} onChange={setConditions} idPrefix="decision-condition" />
             )}
-            <div><Button type="submit">{decision === 'offer' ? 'Make offer' : 'Reject application'}</Button></div>
+            <div><Button type="submit" disabled={decision === 'offer' && (!termsVersion.trim() || !offerLetterRef.trim())}>{decision === 'offer' ? 'Make offer' : 'Reject application'}</Button></div>
           </form>
         )}
       </CardBody>
@@ -507,6 +516,7 @@ function OfferCard({ offer, programmeName, canDecide, canReceive, act }: {
       <CardBody>
         <div className="flex flex-col gap-4">
           {offer.changeReason && <p className="text-sm text-neutral-600">Changed: {offer.changeReason}</p>}
+          {offer.termsVersion && <p className="text-sm text-neutral-600">Terms {offer.termsVersion} · letter {offer.offerLetterRef}{offer.acceptedTermsVersion ? ` · accepted terms ${offer.acceptedTermsVersion} (letter ${offer.acceptedOfferLetterRef})` : ''}</p>}
           {offer.responseCode && (
             <p className="text-sm">Applicant {offer.responseCode === 'accept' ? 'accepted' : 'declined'}{offer.responseSourceAt ? ` on ${new Date(offer.responseSourceAt).toLocaleString('en-GB')}` : ''}.</p>
           )}
@@ -738,6 +748,8 @@ function ChangeOfferForm({ offer, onChange, onWithdraw, onApproveWithdrawal }: {
   const [offerType, setOfferType] = useState(offer.offerTypeCode);
   const [expiresOn, setExpiresOn] = useState(offer.expiresOn ?? '');
   const [replaceConditions, setReplaceConditions] = useState(false);
+  const [changeLetterRef, setChangeLetterRef] = useState('');
+  const [changeTermsVersion, setChangeTermsVersion] = useState(offer.termsVersion ?? '');
   const [conditions, setConditions] = useState<ConditionInput[]>(
     offer.conditions.map((c) => ({ conditionTypeCode: c.conditionTypeCode, description: c.description, ...(c.requiredValue ? { requiredValue: c.requiredValue } : {}) })),
   );
@@ -788,6 +800,7 @@ function ChangeOfferForm({ offer, onChange, onWithdraw, onApproveWithdrawal }: {
       e.preventDefault();
       void onChange({
         reason: reason.trim(), offerTypeCode: offerType, ...(expiresOn ? { expiresOn } : {}),
+        offerLetterRef: changeLetterRef.trim(), ...(changeTermsVersion.trim() ? { termsVersion: changeTermsVersion.trim() } : {}),
         ...(replaceConditions ? { conditions: offerType === 'conditional' ? cleanConditions(conditions) : [] } : offerType === 'unconditional' ? { conditions: [] } : {}),
       }).then((ok) => { if (ok) setOpen(false); });
     }}>
@@ -802,6 +815,12 @@ function ChangeOfferForm({ offer, onChange, onWithdraw, onApproveWithdrawal }: {
         <LabelledField label="Reason for the change" htmlFor={`change-reason-${offer.id}`} required>
           <Textarea id={`change-reason-${offer.id}`} rows={1} value={reason} onChange={(e) => setReason(e.target.value)} />
         </LabelledField>
+        <LabelledField label="Terms and conditions version" htmlFor={`change-terms-${offer.id}`}>
+          <Input id={`change-terms-${offer.id}`} value={changeTermsVersion} onChange={(e) => setChangeTermsVersion(e.target.value)} />
+        </LabelledField>
+        <LabelledField label="New offer letter reference" htmlFor={`change-letter-${offer.id}`} required>
+          <Input id={`change-letter-${offer.id}`} value={changeLetterRef} onChange={(e) => setChangeLetterRef(e.target.value)} />
+        </LabelledField>
       </div>
       {offerType === 'conditional' && (
         <>
@@ -813,7 +832,7 @@ function ChangeOfferForm({ offer, onChange, onWithdraw, onApproveWithdrawal }: {
         </>
       )}
       <div className="flex gap-2">
-        <Button type="submit" disabled={!reason.trim()}>Save new version</Button>
+        <Button type="submit" disabled={!reason.trim() || !changeLetterRef.trim()}>Save new version</Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
       </div>
     </form>

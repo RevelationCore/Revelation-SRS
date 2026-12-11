@@ -18209,6 +18209,8 @@ export interface operations {
                                 gradeScale: string;
                             };
                         }[];
+                        termsVersion: string;
+                        offerLetterRef: string;
                     };
                 };
             };
@@ -18358,6 +18360,8 @@ export interface operations {
                     reason: string;
                     programmeId?: string;
                     modeOfStudyCode?: string;
+                    offerLetterRef: string;
+                    termsVersion?: string;
                     offerTypeCode?: "conditional" | "unconditional";
                     expiresOn?: string;
                     conditions?: {
@@ -19037,6 +19041,8 @@ export interface operations {
                             description: string;
                             requiredValue?: string;
                         }[];
+                        termsVersion: string;
+                        offerLetterRef?: string;
                     };
                 };
             };

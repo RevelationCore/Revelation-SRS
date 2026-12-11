@@ -28,7 +28,7 @@ const config: Config = {
   deploymentEnvironmentCode: 'local',
   releaseVersion:            '1.0.0',
   imageDigest:               undefined,
-  migrationVersion:          '0007_offer_withdrawal_authority',
+  migrationVersion:          '0008_offer_terms_version',
   jwtSecret:                 'generation-only',
   keycloakJwksUrl:           undefined,
   corsOrigins:               ['*'],

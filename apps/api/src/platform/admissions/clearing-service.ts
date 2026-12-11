@@ -48,7 +48,8 @@ export interface ClearingCallInput {
   intakeCode: string;
   modeOfStudyCode: string;
   declarations: ClearingDeclarations;
-  offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; feeStatusBasisCode?: string; conditions?: Array<{ conditionTypeCode: string; description: string; requiredValue?: string }> };
+  /** BL-195: termsVersion is the terms and conditions version the offer is made under; offerLetterRef defaults to the call. */
+  offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; feeStatusBasisCode?: string; conditions?: Array<{ conditionTypeCode: string; description: string; requiredValue?: string }>; termsVersion: string; offerLetterRef?: string };
 }
 
 export interface ClearingReviewDto {

@@ -42,7 +42,7 @@ async function confirmedApplicant(ref: string, first: string): Promise<{ applica
   })).json<{ id: string; personId: string }>();
   await call('POST', `/applications/${app.id}/assessments`, selectorJwt, { assessmentTypeCode: 'academic', outcomeCode: 'meets', evidenceRef: 'ucas:quals', evidenceVersion: '1' });
   await call('POST', `/applications/${app.id}/recommendation`, registryJwt, { recommendationCode: 'offer', reason: 'Meets criteria' });
-  const offer = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' } }))
+  const offer = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional' } }))
     .json<{ offers: Array<{ id: string }> }>().offers[0]!;
   await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
   expect((await call('POST', `/admissions-offers/${offer.id}/confirmation`, selectorJwt, { decisionCode: 'confirmed' })).statusCode).toBe(200);
