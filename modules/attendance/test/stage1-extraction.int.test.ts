@@ -17,6 +17,7 @@ import { EVENT_TYPES } from '@revelation-srs/domain';
 import { AttendanceEventConsumer } from '../src/consumers/consumer.js';
 import { SrsEngagementOutcomeStubClient } from '../src/srs/srs-engagement-outcome-client.js';
 
+import { approvePolicy } from './helpers/policy.js';
 import { startTestApp, type TestAttendanceApp } from './helpers/test-db.js';
 
 let ctx: TestAttendanceApp;
@@ -148,7 +149,6 @@ describe('Stage 1 — policy evaluation and SRS outcome handoff', () => {
         policyCode: 'test-policy',
         versionNumber: 1,
         displayName: 'Test Non-Engagement Policy',
-        statusCode: 'approved',
         validFrom: '2026-01-01T00:00:00.000Z',
         evidenceWindowDays: 30,
         minimumExpectedEvents: 1,
@@ -159,7 +159,7 @@ describe('Stage 1 — policy evaluation and SRS outcome handoff', () => {
       },
     });
     expect(res.statusCode).toBe(201);
-    policyVersionId = res.json<{ policyVersionId: string }>().policyVersionId;
+    policyVersionId = await approvePolicy(ctx, res.json<{ policyVersionId: string }>().policyVersionId);
   });
 
   it('evaluates the policy, raises an alert, and hands the outcome off to SRS', async () => {

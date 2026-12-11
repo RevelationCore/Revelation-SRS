@@ -261,8 +261,11 @@ export const PERMISSION_ROLES = {
   'engagement:observation:create':      ['module-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:observation:correct':     ['module-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:timeline:read':           ['personal-tutor', 'engagement-officer', 'registry-administrator'] as Role[],
-  'engagement:policy:read':             ['engagement-officer', 'registry-administrator', 'tenant-administrator'] as Role[],
-  'engagement:policy:manage':           ['tenant-administrator'] as Role[],
+  'engagement:policy:read':             ['engagement-officer', 'registry-administrator', 'tenant-administrator', 'regulatory-officer'] as Role[],
+  // BL-468, SME-70: drafts are created by registry or tenant administrators and
+  // approved by the compliance role; the service also refuses a draft's author.
+  'engagement:policy:manage':           ['registry-administrator', 'tenant-administrator'] as Role[],
+  'engagement:policy:approve':          ['regulatory-officer'] as Role[],
   'engagement:evaluation:run':          ['engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:alert:read':              ['personal-tutor', 'engagement-officer', 'registry-administrator'] as Role[],
   'engagement:case:read':               ['personal-tutor', 'engagement-officer', 'registry-administrator'] as Role[],

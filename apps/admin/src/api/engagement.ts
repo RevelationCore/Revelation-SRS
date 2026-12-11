@@ -58,6 +58,10 @@ export const getInterventionCase = (caseId: string) =>
 export function createEngagementPolicy(body: Record<string, unknown>) {
   return api.post<EngagementPolicy>('/api/v1/engagement/policies', body);
 }
+/** BL-468: approve a draft as someone other than its author. */
+export function approveEngagementPolicy(policyVersionId: string) {
+  return api.post<EngagementPolicy>(`/api/v1/engagement/policies/${policyVersionId}/approve`, {});
+}
 export function triageAlert(alertId: string, body: Record<string, unknown>) {
   return idempotentPost<{ interventionCaseId: string | null; created: boolean }>(
     `/api/v1/engagement/alerts/${alertId}/triage`, body,

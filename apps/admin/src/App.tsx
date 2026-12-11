@@ -89,7 +89,7 @@ const DocumentVerificationPage = lazy(() => import('./pages/DocumentVerification
 const CurriculumPublicationsPage = lazy(() => import('./pages/CurriculumPublicationsPage.js').then((m) => ({ default: m.CurriculumPublicationsPage })));
 const CurriculumPublicationDetailPage = lazy(() => import('./pages/CurriculumPublicationsPage.js').then((m) => ({ default: m.CurriculumPublicationDetailPage })));
 
-const ENGAGEMENT_ROLES = ['module-tutor', 'personal-tutor', 'engagement-officer', 'registry-administrator', 'tenant-administrator'];
+const ENGAGEMENT_ROLES = ['module-tutor', 'personal-tutor', 'engagement-officer', 'registry-administrator', 'tenant-administrator', 'regulatory-officer'];
 const ADMIN_PERMISSIONS = [
   'config:read',
   'globalisation:read',

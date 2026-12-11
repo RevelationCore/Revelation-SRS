@@ -20,6 +20,7 @@ import { AttendanceEventConsumer } from '../src/consumers/consumer.js';
 import type { SrsEngagementOutcomeClient, SubmitEngagementOutcomeInput } from '../src/srs/srs-engagement-outcome-client.js';
 import type { ValueSetClient } from '../src/srs/srs-value-set-client.js';
 
+import { approvePolicy } from './helpers/policy.js';
 import { startTestApp, type TestAttendanceApp } from './helpers/test-db.js';
 
 class AcceptingValueSets implements ValueSetClient {
@@ -90,12 +91,12 @@ async function absentStudent(): Promise<{ personId: string; enrolmentId: string;
   const policy = await ctx.app.inject({
     method: 'POST', url: '/api/v1/engagement/policies', headers: { authorization: `Bearer ${adminJwt}` },
     payload: {
-      policyCode: `AO-POLICY-${++policyNumber}`, versionNumber: 1, displayName: 'AO', statusCode: 'approved', validFrom: '2027-09-01T00:00:00.000Z',
+      policyCode: `AO-POLICY-${++policyNumber}`, versionNumber: 1, displayName: 'AO', validFrom: '2027-09-01T00:00:00.000Z',
       evidenceWindowDays: 14, minimumExpectedEvents: 1, minimumAbsenceCount: 1, minimumAbsenceRate: 1, severityCode: 'medium', reviewDeadlineDays: 5,
     },
   });
   expect(policy.statusCode, policy.body).toBe(201);
-  return { personId, enrolmentId, policyVersionId: policy.json<{ policyVersionId: string }>().policyVersionId };
+  return { personId, enrolmentId, policyVersionId: await approvePolicy(ctx, policy.json<{ policyVersionId: string }>().policyVersionId) };
 }
 
 const evaluate = (s: { personId: string; enrolmentId: string; policyVersionId: string }) => ctx.app.inject({

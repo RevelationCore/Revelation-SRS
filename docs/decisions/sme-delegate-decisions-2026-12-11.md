@@ -2,13 +2,13 @@
 
 > Status: Decided (2026-12-11); open to ratification
 > Date: 2026-12-11
-> Context: BL-281, from the BP-06 pre-review (G7) and delegate review (G7, N06-2, condition C6: "Its qualification must be valid for the programme and the outcome"): which qualification may be conferred on a research completion. Separation of duties and the conferment authority are already decided ([SME-23](sme-delegate-decisions-2026-11-28.md#sme-23-who-confers-awards)) and are not revisited.
+> Context: SME-69: BL-281, from the BP-06 pre-review (G7) and delegate review (G7, N06-2, condition C6: "Its qualification must be valid for the programme and the outcome"): which qualification may be conferred on a research completion. Separation of duties and the conferment authority are already decided ([SME-23](sme-delegate-decisions-2026-11-28.md#sme-23-who-confers-awards)) and are not revisited. SME-70: BL-468, from the BP-04 delegate review (N1, condition C2: "An engagement policy cannot be approved by its author"): which roles approve an engagement policy.
 > Made by: the AI SME delegate (`~/.claude/agents/sme-decision-maker.md`), under the product owner's delegation. No named person has approved, signed off or confirmed anything in this record. Each decision names the role that may ratify or overturn it.
-> Numbering: SME-69, continuing [SME-68](sme-delegate-decisions-2026-12-05.md).
+> Numbering: SME-69 and SME-70, continuing [SME-68](sme-delegate-decisions-2026-12-05.md).
 
-Roles taken: UK HE academic registrar; head of a doctoral college (research degree regulations and quality).
+Roles taken: UK HE academic registrar; head of a doctoral college (research degree regulations and quality) for SME-69; UKVI Student-route compliance lead, with the information security lead, for SME-70.
 
-Work may proceed before ratification. New checklist item: A-101.
+Work may proceed before ratification. New checklist items: A-101, A-102.
 
 ## Sources consulted
 
@@ -19,12 +19,17 @@ Work may proceed before ratification. New checklist item: A-101.
 | OfS, [Sector-recognised standards](https://www.officeforstudents.org.uk/media/6813/sector-recognised-standards.pdf) | Current version (search summary read 2026-12-11): research master's degrees (MRes, MPhil) at level 7, not typically credit rated | Members and levels |
 | QAA, Frameworks for Higher Education Qualifications of UK Degree-Awarding Bodies, second edition | February 2024 (as read for SME-55): FHEQ levels 4 to 8; FQHEIS tied to SCQF 7 to 12 | `scqfLevel` attribute |
 | University regulations naming an MPhil as an outcome of a PhD examination (for example [Nottingham Trent](https://www.ntu.ac.uk/about-us/teaching/academic-development-and-quality/quality-management/quality-handbook/section-4-postgraduate-taught-and-research-awards-requirements)) | Search summary read 2026-12-11 | Lower award |
+| Code (SME-70) | Same working tree, 2026-12-11: `packages/domain/src/permissions.ts` lines 264-265 (`engagement:policy:read`: engagement-officer, registry-administrator, tenant-administrator; `engagement:policy:manage`: tenant-administrator) and line 209 (`cas:approve`: regulatory-officer); `modules/attendance/src/services/engagement-policy-service.ts` lines 64-95 (`createPolicy` accepts `statusCode: 'approved'` and sets `approvedBy` to the creating actor) and 225-229 (only `approved` versions are evaluated); `modules/attendance/src/routes/engagement.ts` lines 300-313; `apps/admin/src/pages/EngagementPage.tsx` (policy tab gated on `engagement:policy:read` / `:manage`); `packages/demo-data/src/generators/engagement.ts` line 179 (demo inserts its policy directly) | SME-70 |
+| [BP-04 delegate review](../business-processes/delegate-reviews/review-bp-04-001-006.md) | 2026-11-28: N1, C1, C2, F3; names the UKVI compliance lead as checker for C1 and C2 | SME-70 |
+| Home Office, [Student sponsor guidance](https://www.gov.uk/government/publications/student-sponsor-guidance), Document 2: Sponsorship duties | Collection page checked 2026-12-11; content as read by the delegate review and A-31 (10/2026), including the academic engagement policy duty and s.7.27 (intervention within 60 days, 30 for remote study) | SME-70 |
+| `docs/business-processes/terminology-and-conventions.md` | Working tree, line 40: "UKVI Compliance Officer" is a human institutional role | SME-70: mapping it to `regulatory-officer`, the role that alone holds `cas:prepare` and `cas:approve` |
 
 ## Summary
 
 | ID | Question | Decision | Kind |
 |---|---|---|---|
 | SME-69 | Which qualification may be conferred on a research completion | The qualification is the programme's configured research award, from a new platform value set `award-qualification-code` whose members carry FHEQ level and route. It must be active, of route `research`, and at the programme's FHEQ level; the outcome must still be a completable pass. Anything missing refuses. A lower award (for example MPhil on a PhD) is refused until a new outcome is built (backlog) | Product decision; organisation fact (A-101) |
+| SME-70 | Who approves an engagement policy version, and who drafts it | `engagement:policy:approve` is held by `regulatory-officer` only; `engagement:policy:manage` (draft) by `registry-administrator` and `tenant-administrator`; `regulatory-officer` gains `engagement:policy:read`. The approver may never be the draft's author | Product decision; organisation fact (A-102) |
 
 ## SME-69: Which qualification may be conferred on a research completion
 
@@ -70,10 +75,45 @@ Decided by the AI SME delegate (role: UK HE academic registrar, with the head of
   - New: taught awards use `award-qualification-code` with `route = taught` (replaces free-text `BSc`, `MEng`), with the programme's named award checked at conferment. Feature, Progression, P3, M.
 - **Ratification.** Work may proceed before ratification.
 
+## SME-70: Who approves an engagement policy
+
+Decided by the AI SME delegate (role: UKVI Student-route compliance lead, with the information security lead) on 2026-12-11, under the product owner's delegation. Ratifiable by: the Academic Registrar, with the institution's UKVI compliance lead (the delegate review's named checker for C2).
+
+- **Question.** BL-468; BP-04 delegate review N1 and condition C2. Today the creator of a policy version may create it as `approved`, and is recorded as its approver. The policy's thresholds decide who is flagged at risk, which feeds Student-route reporting and withdrawal, so one person can set and approve them. Engineering will add `engagement:policy:approve` and `POST /engagement/policies/:policyVersionId/approve`, refusing (403, separation of duties) the draft's author. Which roles hold the new permission, and does `engagement:policy:manage` change?
+- **Kind.** Product decision (default role mapping). Which named people hold the roles is an organisation fact (A-102).
+- **Decision.**
+  1. `engagement:policy:approve`: `regulatory-officer` only.
+  2. `engagement:policy:manage` (create a draft version): `registry-administrator` and `tenant-administrator` (adds `registry-administrator`). Create always makes a `draft`; `statusCode` is no longer accepted on create, or a value other than `draft` is refused (422).
+  3. `engagement:policy:read`: add `regulatory-officer`, so the approver can see what it approves.
+  4. Approval is refused (403) when the approver is the draft's `actorId`, whatever roles that person holds, and (422) when the version is not `draft`. The C1 limits (BL-250: 60 days, 30 remote, guidance version recorded) are checked at approval, not only at drafting. An approved version is not edited; a change is a new draft.
+  5. No role holds both `manage` and `approve` by default. The service check, not the role split, is the control: one person granted both roles still cannot approve their own draft.
+- **Rationale and evidence.**
+  - The policy is an academic policy owned by the registry, but its thresholds are where an institution most often fails its sponsor duty (Document 2, academic engagement policy; s.7.27). The independent check C2 asks for is a compliance check, and `regulatory-officer` is the product's compliance role: it alone prepares and approves CAS requests (`permissions.ts` lines 208-209), and A-31 already gives the UKVI compliance lead the threshold check.
+  - `registry-administrator` drafts because the registry writes and maintains the attendance and engagement policy; today only `tenant-administrator`, an IT configuration role, can, which leaves an academic policy in IT hands. `tenant-administrator` keeps drafting for initial set-up.
+  - `tenant-administrator` does not approve: it configures the platform and could otherwise approve thresholds it entered under another account.
+  - `engagement-officer` does not approve: it works the alerts and cases the thresholds produce, and holds `engagement:evaluation:run`; approving the rules that set its own caseload is a conflict.
+  - `registry-administrator` does not approve: it is a broad, many-holder role and now drafts; leaving approval with it would make the second person a colleague in the same team holding the same role, which meets the letter of C2 but not its purpose.
+  - Institutions with no sponsor licence still need an independent approver; `regulatory-officer` (statutory returns, HESA) is a suitable second line there too.
+- **Options rejected.**
+  - *Approve held by `registry-administrator` and `regulatory-officer`:* most registry staff could approve each other's drafts; weak independence.
+  - *Approve held by `tenant-administrator`:* an IT role approving academic and compliance thresholds.
+  - *New role `engagement-policy-approver`:* not needed; `regulatory-officer` fits and a new role adds a set-up step for no added control.
+  - *Keep `manage` with `tenant-administrator` only:* the policy owner cannot draft.
+  - *Allow self-approval when only one holder exists:* defeats C2.
+- **Configuration point.** The role-to-person mapping in the identity provider. The permission-to-role mapping is a product default, not tenant-configurable; the author check cannot be switched off.
+- **Safe default and adoption checklist.** Until the institution assigns `regulatory-officer` to someone other than the policy authors, no engagement policy version can be approved and so none is evaluated (only approved versions are). That is fail-closed and visible: the institution cannot go live with engagement monitoring until A-102 is done, which A-31 already requires before go-live.
+- **Consequences (backlog-ready lines, returned to the caller; the backlog was not edited).**
+  - BL-468 (refined): add `engagement:policy:approve` (`regulatory-officer`); add `registry-administrator` to `engagement:policy:manage` and `regulatory-officer` to `engagement:policy:read`; create always `draft`; approve route with author refusal (403) and non-draft refusal (422); audit event for approval; tests for self-approval refused, a second person approving, and a person holding both roles refused on their own draft. Improvement, Engagement, P1, S.
+  - New: admin Engagement page policy tab shows drafts with an Approve action for `engagement:policy:approve` holders, hidden on the user's own drafts. Feature, Engagement / admin UI, P2, S.
+  - New: report of existing approved engagement policy versions whose `approvedBy` equals `actorId` (approved by their author before BL-468), so the institution can re-approve them as new versions. Improvement, Engagement, P2, XS.
+  - BL-250 (note): apply the C1 limits at approval as well as drafting. No new row.
+- **Ratification.** Work may proceed before ratification.
+
 ## Adoption checklist
 
-Added to the [institution adoption checklist](../product/institution-adoption-checklist.md) as A-101.
+Added to the [institution adoption checklist](../product/institution-adoption-checklist.md) as A-101 and A-102.
 
 | ID | Institution supplies | Safe default until then |
 |---|---|---|
 | A-101 | For each research programme (and each version in force for current candidates), the research award it leads to under its regulations; any research qualifications it awards that are not seeded, with their FHEQ level; the seeded ones it does not award, to hide | No programme has a research award, so no research award can be conferred |
+| A-102 | The people who hold `regulatory-officer` and so approve engagement policy versions (at least one who does not draft policies), and the people who hold `registry-administrator` or `tenant-administrator` and draft them (SME-70) | No policy version can be approved, so none is evaluated and no student is flagged |

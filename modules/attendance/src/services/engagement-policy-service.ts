@@ -9,7 +9,7 @@ import { outcomeRestriction } from '../projections/restriction.js';
 import { findPersonIdByEnrolmentId } from '../repositories/projection-repository.js';
 import type { SrsEngagementOutcomeClient } from '../srs/srs-engagement-outcome-client.js';
 
-import { CalculationHeldError, NotFoundError, ValidationError } from './engagement-service.js';
+import { CalculationHeldError, ConflictError, NotFoundError, SeparationOfDutiesError, ValidationError } from './engagement-service.js';
 import type { LocalEventSink } from './engagement-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -24,9 +24,14 @@ export const AT_RISK_SITE = 'engagement.at-risk';
 /** On an alert's explanation: at-risk waits for the person who triages the alert. */
 export const AT_RISK_REFERRED = 'referred-to-triage';
 
+/**
+ * BL-468 (BP-04 delegate review N1, C2): a policy version is always created
+ * as a draft. It is approved by a separate call, by someone with
+ * engagement:policy:approve who is not its author (approvePolicy).
+ */
 export interface CreateEngagementPolicyInput {
   policyCode: string; versionNumber: number; displayName: string;
-  statusCode: 'draft' | 'approved'; validFrom: string; validTo?: string;
+  validFrom: string; validTo?: string;
   applicability?: Record<string, unknown>; evidenceWindowDays: number;
   minimumExpectedEvents: number; minimumAbsenceCount: number;
   minimumAbsenceRate: number; severityCode: 'low' | 'medium' | 'high';
@@ -80,19 +85,50 @@ export class EngagementPolicyService {
       tx.insert(engagementPolicyVersions).values({
         versionId: randomUUID(), id: randomUUID(), tenantId: tenantId as Uuid,
         policyCode: input.policyCode, versionNumber: input.versionNumber, displayName: input.displayName,
-        statusCode: input.statusCode, applicability: input.applicability ?? {},
+        statusCode: 'draft', applicability: input.applicability ?? {},
         evidenceWindow: { durationDays: input.evidenceWindowDays },
         alertRules: {
           minimumExpectedEvents: input.minimumExpectedEvents, minimumAbsenceCount: input.minimumAbsenceCount,
           minimumAbsenceRate: input.minimumAbsenceRate, severityCode: input.severityCode,
         },
         reviewDeadline: { durationDays: input.reviewDeadlineDays },
-        approvedBy: input.statusCode === 'approved' ? actorId : null,
-        approvedAt: input.statusCode === 'approved' ? now : null,
+        approvedBy: null, approvedAt: null,
         actorId, validFrom, validTo, recordedAt: now, recordedUntil: null,
       }).returning(),
     );
     return this.#policy(rows[0]!);
+  }
+
+  /**
+   * Approve a draft policy version (BL-468). The approval is a new recorded
+   * version of the same policy version (ADR-013): the draft is closed and the
+   * approved version, with a new policyVersionId, replaces it. The author of
+   * the draft may not approve it, whatever roles they hold.
+   */
+  async approvePolicy(tenantId: string, policyVersionId: string, actorId: string): Promise<EngagementPolicyDto> {
+    const row = await withAttendanceTenantContext(this.db, tenantId, async (tx) => {
+      const [draft] = await tx.select().from(engagementPolicyVersions).where(and(
+        eq(engagementPolicyVersions.tenantId, tenantId as Uuid),
+        eq(engagementPolicyVersions.versionId, policyVersionId as Uuid),
+        isNull(engagementPolicyVersions.recordedUntil),
+      )).limit(1).for('update');
+      if (!draft) throw new NotFoundError(`Engagement policy version ${policyVersionId} not found`);
+      if (draft.statusCode !== 'draft') throw new ValidationError(`Engagement policy version ${policyVersionId} is ${draft.statusCode}, not draft`);
+      if (draft.actorId === actorId) {
+        throw new SeparationOfDutiesError('An engagement policy is approved by someone other than its author');
+      }
+      const now = new Date();
+      const closed = await tx.update(engagementPolicyVersions).set({ recordedUntil: now }).where(and(
+        eq(engagementPolicyVersions.versionId, draft.versionId), isNull(engagementPolicyVersions.recordedUntil),
+      )).returning({ versionId: engagementPolicyVersions.versionId });
+      if (closed.length !== 1) throw new ConflictError(`Engagement policy version ${policyVersionId} changed while it was being approved`);
+      const [approved] = await tx.insert(engagementPolicyVersions).values({
+        ...draft, versionId: randomUUID(), statusCode: 'approved',
+        approvedBy: actorId, approvedAt: now, actorId, recordedAt: now, recordedUntil: null,
+      }).returning();
+      return approved!;
+    });
+    return this.#policy(row);
   }
 
   async listPolicies(tenantId: string, policyCode?: string): Promise<EngagementPolicyDto[]> {

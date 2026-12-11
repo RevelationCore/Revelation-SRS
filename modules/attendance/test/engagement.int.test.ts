@@ -19,6 +19,7 @@ import { AttendanceEventConsumer } from '../src/consumers/consumer.js';
 import type { LocalEngagementEvent } from '../src/services/engagement-service.js';
 import type { ValueSetClient } from '../src/srs/srs-value-set-client.js';
 
+import { approvePolicy, POLICY_APPROVER_ROLE, POLICY_APPROVER_SUB } from './helpers/policy.js';
 import { startTestApp, type TestAttendanceApp } from './helpers/test-db.js';
 
 /** Rejects only the one known-bad code the original core value-set config disallowed. */
@@ -336,7 +337,7 @@ describe('Attendance and engagement Increment D', () => {
     expect(rejected.statusCode).toBe(404);
     const forbiddenPolicy = await ctx.app.inject({
       method: 'POST', url: '/api/v1/engagement/policies',
-      headers: { authorization: `Bearer ${registryJwt}` }, payload: policyPayload('FORBIDDEN', 1, 'approved'),
+      headers: { authorization: `Bearer ${engagementOfficerJwt}` }, payload: policyPayload('FORBIDDEN', 1),
     });
     expect(forbiddenPolicy.statusCode).toBe(403);
     const forbiddenAlerts = await ctx.app.inject({
@@ -344,6 +345,73 @@ describe('Attendance and engagement Increment D', () => {
       headers: { authorization: `Bearer ${studentJwt}` },
     });
     expect(forbiddenAlerts.statusCode).toBe(403);
+  });
+
+  // BL-468 (BP-04 delegate review N1, C2): a policy is created as a draft and
+  // approved by someone other than its author, through its own permission.
+  describe('policy approval', () => {
+    const approveAs = (jwt: string, policyVersionId: string) => ctx.app.inject({
+      method: 'POST', url: `/api/v1/engagement/policies/${policyVersionId}/approve`,
+      headers: { authorization: `Bearer ${jwt}` },
+    });
+
+    it('refuses to create a policy already approved', async () => {
+      const res = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${tenantAdminJwt}` },
+        payload: { ...policyPayload('SELF-APPROVED', 1), statusCode: 'approved' },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('creates a draft with no approver, whoever creates it', async () => {
+      const res = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${tenantAdminJwt}` }, payload: policyPayload('DRAFT-ONLY', 1),
+      });
+      expect(res.statusCode).toBe(201);
+      expect(res.json()).toMatchObject({ statusCode: 'draft', approvedBy: null, approvedAt: null });
+    });
+
+    it('refuses the author, even holding the approve permission', async () => {
+      const author = ctx.makeJwt({ sub: 'policy-author-468', roles: ['tenant-administrator', POLICY_APPROVER_ROLE] });
+      const created = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${author}` }, payload: policyPayload('AUTHOR-APPROVES', 1),
+      });
+      expect(created.statusCode).toBe(201);
+      const res = await approveAs(author, created.json<{ policyVersionId: string }>().policyVersionId);
+      expect(res.statusCode).toBe(403);
+      expect(res.json<{ type: string }>().type).toContain('separation-of-duties');
+    });
+
+    it('SME-70: only regulatory-officer approves; registry may now draft', async () => {
+      const created = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${registryJwt}` }, payload: policyPayload('REGISTRY-DRAFT', 1),
+      });
+      expect(created.statusCode).toBe(201);
+      const draft = created.json<{ policyVersionId: string }>().policyVersionId;
+      for (const jwt of [engagementOfficerJwt, tenantAdminJwt, ctx.makeJwt({ sub: 'other-registry-468', roles: ['registry-administrator'] })]) {
+        expect((await approveAs(jwt, draft)).statusCode).toBe(403);
+      }
+    });
+
+    it('approves as a second person, replacing the draft, and only once', async () => {
+      const draft = await createPolicy('SECOND-PERSON', 1, 'draft');
+      const approvedId = await approvePolicy(ctx, draft);
+      expect(approvedId).not.toBe(draft);
+      const listed = await ctx.app.inject({
+        method: 'GET', url: '/api/v1/engagement/policies?policyCode=SECOND-PERSON',
+        headers: { authorization: `Bearer ${tenantAdminJwt}` },
+      });
+      expect(listed.json()).toEqual([expect.objectContaining({
+        policyVersionId: approvedId, statusCode: 'approved', approvedBy: POLICY_APPROVER_SUB,
+      })]);
+      const approver = ctx.makeJwt({ sub: POLICY_APPROVER_SUB, roles: [POLICY_APPROVER_ROLE] });
+      expect((await approveAs(approver, approvedId)).statusCode).toBe(422);
+      expect((await approveAs(approver, draft)).statusCode).toBe(404);
+    });
   });
 });
 
@@ -544,9 +612,9 @@ async function createObservation(expectedEventId: string, sourceEventId: string)
   return response.json<{ observationId: string }>().observationId;
 }
 
-function policyPayload(policyCode: string, versionNumber: number, statusCode: 'draft' | 'approved') {
+function policyPayload(policyCode: string, versionNumber: number) {
   return {
-    policyCode, versionNumber, displayName: `${policyCode} v${versionNumber}`, statusCode,
+    policyCode, versionNumber, displayName: `${policyCode} v${versionNumber}`,
     validFrom: '2027-09-01T00:00:00.000Z', evidenceWindowDays: 14,
     minimumExpectedEvents: 1, minimumAbsenceCount: 1, minimumAbsenceRate: 1,
     severityCode: 'medium', reviewDeadlineDays: 5,
@@ -559,10 +627,11 @@ async function createPolicy(
   const response = await ctx.app.inject({
     method: 'POST', url: '/api/v1/engagement/policies',
     headers: { authorization: `Bearer ${tenantAdminJwt}` },
-    payload: policyPayload(policyCode, versionNumber, statusCode),
+    payload: policyPayload(policyCode, versionNumber),
   });
   expect(response.statusCode).toBe(201);
-  return response.json<{ policyVersionId: string }>().policyVersionId;
+  const draftVersionId = response.json<{ policyVersionId: string }>().policyVersionId;
+  return statusCode === 'approved' ? approvePolicy(ctx, draftVersionId) : draftVersionId;
 }
 
 function evaluationPayload(fixture: Fixture, policyVersionId: string) {

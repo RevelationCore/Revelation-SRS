@@ -52,3 +52,39 @@ test('shows approved policy versions to tenant administrators', async ({ page })
   await expect(page.getByText('DEMO - Academic engagement review')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New policy version' })).toBeVisible();
 });
+
+// BL-468, SME-70: a policy version is created as a draft and approved by a
+// regulatory officer who is not its author; the API refuses the author.
+test.describe('policy approval', () => {
+  const draft = {
+    policyVersionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', policyCode: 'DRAFT-ENGAGEMENT', versionNumber: 2,
+    displayName: 'Draft engagement review', statusCode: 'draft',
+    validFrom: '2026-09-01T00:00:00Z', validTo: null, alertRules: {}, evidenceWindow: {},
+  };
+
+  test('creates a draft, not an approved version', async ({ page }) => {
+    await page.route('**/api/v1/engagement/policies', async (route) => {
+      if (route.request().method() === 'POST') {
+        expect(route.request().postDataJSON()).not.toHaveProperty('statusCode', 'approved');
+        await route.fulfill({ status: 201, json: draft });
+      } else await route.fallback();
+    });
+    await page.goto(`${ADMIN}/engagement`);
+    await page.getByRole('tab', { name: /Policies/ }).click();
+    await page.getByRole('button', { name: 'New policy version' }).click();
+    await expect(page.getByRole('button', { name: 'Create draft version' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
+  });
+
+  test('lets a regulatory officer approve a draft and explains a refusal', async ({ page }) => {
+    await injectAdminAuth(page, ['regulatory-officer']);
+    await page.route('**/api/v1/engagement/policies', route => route.fulfill({ json: [draft] }));
+    await page.route(`**/api/v1/engagement/policies/${draft.policyVersionId}/approve`, route => route.fulfill({
+      status: 403, json: { type: 'https://srs.example.com/errors/separation-of-duties', title: 'An engagement policy is approved by someone other than its author', status: 403 },
+    }));
+    await page.goto(`${ADMIN}/engagement`);
+    await page.getByRole('tab', { name: /Policies/ }).click();
+    await page.getByRole('button', { name: 'Approve DRAFT-ENGAGEMENT version 2' }).click();
+    await expect(page.getByRole('alert')).toContainText('someone other than the person who created it');
+  });
+});

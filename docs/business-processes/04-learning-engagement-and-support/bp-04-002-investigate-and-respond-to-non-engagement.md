@@ -60,7 +60,7 @@ This process turns a non-engagement signal into a governed case: an engagement o
 ## Preconditions
 
 1. Canonical person, programme/period and source identifiers are available where applicable.
-2. The current policy/rule version and decision authority are configured.
+2. The current policy/rule version and decision authority are configured. An engagement policy version is drafted by a registry or tenant administrator and is used only once a `regulatory-officer` who did not draft it has approved it (BL-468, SME-70; adoption checklist A-102).
 3. Required interfaces use stable identifiers, provenance and reconciliation controls.
 
 ## Trigger
