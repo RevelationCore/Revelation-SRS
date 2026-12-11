@@ -551,6 +551,10 @@ export class StatusCaseService {
     if (type === 'leaver-closure') {
       for (const listener of this.#leaverClosureListeners) await listener(tenantId, { enrolmentId: row.enrolmentId, personId: row.personId, statusCaseId: row.id, decidedAt: now }, actorId);
     }
+    // BL-219: a returning student is registered for the year they return in.
+    if (type === 'return') {
+      for (const listener of this.#returnListeners) await listener(tenantId, { enrolmentId: row.enrolmentId, statusCaseId: row.id, effectiveDate }, actorId);
+    }
     return this.getCase(tenantId, statusCaseId);
   }
 
@@ -649,6 +653,13 @@ export class StatusCaseService {
   /** Something that follows an approved leaver closure, such as ending the institutional account (D-19). */
   onLeaverClosure(listener: (tenantId: string, closure: { enrolmentId: string; personId: string; statusCaseId: string; decidedAt: Date }, actorId: string) => Promise<unknown>): void {
     this.#leaverClosureListeners.push(listener);
+  }
+
+  #returnListeners: Array<(tenantId: string, approved: { enrolmentId: string; statusCaseId: string; effectiveDate: string }, actorId: string) => Promise<unknown>> = [];
+
+  /** Something that follows an approved return, such as the year's registration (BL-219). */
+  onReturnApproved(listener: (tenantId: string, approved: { enrolmentId: string; statusCaseId: string; effectiveDate: string }, actorId: string) => Promise<unknown>): void {
+    this.#returnListeners.push(listener);
   }
 
   // ── internals ──────────────────────────────────────────────────────────────

@@ -43,15 +43,15 @@ beforeAll(async () => {
 
 afterAll(async () => { await ctx?.teardown(); });
 
-async function call(method: 'GET' | 'POST', url: string, jwt: string, payload?: Record<string, unknown>) {
+async function call(method: 'GET' | 'POST' | 'PATCH', url: string, jwt: string, payload?: Record<string, unknown>) {
   return ctx.app.inject({ method, url: `/api/v1${url}`, headers: { authorization: `Bearer ${jwt}` }, ...(payload ? { payload } : {}) });
 }
 
-async function student(name: string): Promise<{ personId: string; enrolmentId: string; jwt: string }> {
+async function student(name: string, academicYearOfEntry = '2026-27'): Promise<{ personId: string; enrolmentId: string; jwt: string }> {
   const person = await call('POST', '/students', registryJwt, { legalFirstName: name, legalFamilyName: 'Status' });
   const personId = person.json<{ personId: string }>().personId;
   const enrolment = await call('POST', '/enrolments', registryJwt, {
-    personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21',
+    personId, modeOfStudyCode: 'full-time', academicYearOfEntry, startDate: '2026-09-21',
   });
   expect(enrolment.statusCode).toBe(201);
   const enrolmentId = enrolment.json<{ enrolmentId: string }>().enrolmentId;
@@ -109,6 +109,33 @@ describe('interruption and return', () => {
     expect((await call('POST', `/status-case-conditions/${conditionId}/resolution`, registryJwt, { statusCode: 'met', evidenceRef: 'occ-health:REF-1' })).statusCode).toBe(200);
     expect((await decide(back.statusCaseId, 'approved')).json<Case>().statusCode).toBe('approved');
     expect((await enrolmentStatus(s.enrolmentId)).statusCode).toBe('enrolled');
+  });
+
+  // BL-219 (BP-02 pre-review F8): a period opened while the student was
+  // interrupted leaves them out; approving the return registers them for it.
+  it('registers a returning student in the year\'s registration period, once', async () => {
+    const academicYear = `${Y}-${String((Y + 1) % 100).padStart(2, '0')}`;
+    const s = await student('Ret', `${Y - 1}-${String(Y % 100).padStart(2, '0')}`);
+    const brk = await open(s.enrolmentId, s.jwt, {
+      caseTypeCode: 'interruption', reasonCategoryCode: 'personal', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-09-21`,
+    });
+    expect((await decide(brk.statusCaseId, 'approved')).statusCode).toBe(200);
+
+    const admin = await ctx.makeJwt({ sub: 'sc-terms-admin', roles: ['tenant-administrator'] });
+    expect((await call('PATCH', '/tenant/configuration', admin, { registrationTermsVersion: 'RET.1' })).statusCode).toBe(200);
+    const period = await call('POST', '/registration-periods', registryJwt, { academicYear, opensAt: `${Y}-01-01T00:00:00Z`, closesAt: `${Y + 2}-01-01T00:00:00Z` });
+    expect(period.statusCode, period.body).toBe(201);
+    const periodId = period.json<{ periodId: string }>().periodId;
+    const confirmationsFor = async () => (await call('GET', `/registration-periods/${periodId}/confirmations`, registryJwt))
+      .json<Array<{ enrolmentId: string; statusCode: string }>>().filter((c) => c.enrolmentId === s.enrolmentId);
+    expect(await confirmationsFor()).toEqual([]);
+
+    const back = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'return', requestedEffectiveDate: `${Y}-09-21` });
+    expect((await decide(back.statusCaseId, 'approved')).statusCode).toBe(200);
+    expect(await confirmationsFor()).toEqual([expect.objectContaining({ statusCode: 'pending' })]);
+    // Refreshing the period does not add a second one.
+    expect((await call('POST', `/registration-periods/${periodId}/refresh`, registryJwt)).statusCode).toBeLessThan(300);
+    expect(await confirmationsFor()).toHaveLength(1);
   });
 
   it('whoever opened a case cannot decide it', async () => {

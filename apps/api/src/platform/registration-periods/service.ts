@@ -166,6 +166,46 @@ export class RegistrationPeriodService {
     });
   }
 
+  /**
+   * BL-219 (BP-02 pre-review F8): a student returning from interruption is
+   * registered for the year they return in. Interrupted students are left out
+   * when a period opens, so if the year's annual period already exists (open
+   * or closed) the returner gets a pending confirmation in it; confirming it
+   * creates the year's fee liability as for anyone else. In a closed period
+   * only the registry can confirm it (assisted). With no period yet, opening
+   * one includes them, as they are enrolled again. Returns the confirmation
+   * created, or null when there was nothing to do.
+   */
+  async registerReturn(tenantId: string, enrolmentId: string, effectiveDate: string): Promise<ReenrolmentConfirmation | null> {
+    const year = Number(effectiveDate.slice(0, 4));
+    const startYear = Number(effectiveDate.slice(5, 7)) >= 8 ? year : year - 1;
+    const academicYear = `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const [enrolment] = await tx.select().from(enrolments)
+        .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1);
+      if (!enrolment || enrolment.academicYearOfEntry >= academicYear) return null;
+      const periods = await tx.select().from(reenrolmentPeriods).where(and(
+        eq(reenrolmentPeriods.tenantId, tenantId as Uuid), eq(reenrolmentPeriods.academicYear, academicYear),
+        eq(reenrolmentPeriods.periodTypeCode, 'annual'),
+        or(isNull(reenrolmentPeriods.programmeId), enrolment.programmeId ? eq(reenrolmentPeriods.programmeId, enrolment.programmeId) : sql`false`),
+      ));
+      // The programme's own period if there is one, else the institution-wide one.
+      const period = periods.find((p) => p.programmeId !== null) ?? periods[0];
+      if (!period) return null;
+      const [existing] = await tx.select({ id: reenrolmentConfirmations.id }).from(reenrolmentConfirmations).where(and(
+        eq(reenrolmentConfirmations.tenantId, tenantId as Uuid), eq(reenrolmentConfirmations.enrolmentId, enrolment.id),
+        eq(reenrolmentConfirmations.reenrolmentPeriodId, period.id), isNull(reenrolmentConfirmations.recordedUntil),
+      )).limit(1);
+      if (existing) return null;
+      const now = clockNow();
+      const [row] = await tx.insert(reenrolmentConfirmations).values({
+        versionId: randomUUID(), id: randomUUID(), tenantId: tenantId as Uuid, enrolmentId: enrolment.id,
+        reenrolmentPeriodId: period.id, statusCode: 'pending', validFrom: now, recordedAt: now,
+      }).returning();
+      return row!;
+    });
+  }
+
   async listPeriods(tenantId: string): Promise<PeriodDto[]> {
     const periods = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(reenrolmentPeriods)
       .where(eq(reenrolmentPeriods.tenantId, tenantId as Uuid)).orderBy(desc(reenrolmentPeriods.opensAt)));

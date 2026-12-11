@@ -656,6 +656,8 @@ export async function buildApp(
       decidedAt: closure.decidedAt, changeKey: `leaver-closure:${closure.statusCaseId}`,
     });
   });
+  // BL-219: a returning student is registered for the year they return in.
+  statusCases.onReturnApproved((tenantId, approved) => registrationPeriods.registerReturn(tenantId, approved.enrolmentId, approved.effectiveDate));
   const curriculumPublications = new CurriculumPublicationService(db);
   const academicExceptions = new AcademicExceptionService(db, valueSets, enrolments);
   const employment = new EmploymentService(db, valueSets, support);
