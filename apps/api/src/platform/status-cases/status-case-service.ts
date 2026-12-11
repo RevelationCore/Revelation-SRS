@@ -462,8 +462,10 @@ export class StatusCaseService {
     }
 
     // Advice the decision depends on (BP-02-006 steps 3-4; Phase 1 decisions, risk 1).
-    const assessments = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(statusCaseAssessments)
-      .where(eq(statusCaseAssessments.statusCaseId, row.id)));
+    // BL-459 (BP-02 delegate review N2, R8): the decider's own advice never
+    // satisfies a gate; it must come from someone else.
+    const assessments = (await withTenantContext(this.db, tenantId, (tx) => tx.select().from(statusCaseAssessments)
+      .where(eq(statusCaseAssessments.statusCaseId, row.id)))).filter((a) => a.assessedBy !== actorId);
     if (type === 'transfer' && row.destinationProgrammeId
       && !assessments.some((a) => a.assessorRoleCode === 'destination-academic' && a.outcomeCode === 'supports')) {
       throw new ConflictError('A transfer to another programme needs the destination programme\'s support before it is approved');

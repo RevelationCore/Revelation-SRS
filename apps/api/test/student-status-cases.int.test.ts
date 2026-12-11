@@ -244,6 +244,43 @@ describe('sponsored students', () => {
     })).statusCode).toBe(200);
     expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
   });
+
+  // BL-459 (BP-02 delegate review N2): a decider cannot satisfy a gate with
+  // their own advice; the same advice from someone else does.
+  it('ignores compliance advice recorded by the decider', async () => {
+    const s = await student('Own');
+    await ctx.db.execute(sql`
+      INSERT INTO ukvi_visa_status (id, tenant_id, enrolment_id, cas_reference, status_code, effective_date, valid_from)
+      VALUES (gen_random_uuid(), ${ctx.tenantId}, ${s.enrolmentId}, 'CAS-OWN-1', 'active', '2026-09-01', now())
+    `);
+    const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, deciderJwt, {
+      assessorRoleCode: 'compliance', outcomeCode: 'supports',
+    })).statusCode).toBe(200);
+    const refused = await decide(w.statusCaseId, 'approved');
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/UKVI compliance advice/);
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, registryJwt, {
+      assessorRoleCode: 'compliance', outcomeCode: 'supports',
+    })).statusCode).toBe(200);
+    expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
+  });
+
+  it('ignores destination support recorded by the decider of a transfer', async () => {
+    const s = await student('OwnT');
+    const programme = await call('POST', '/programmes', registryJwt, { code: 'TDP-OWN', title: 'Own Destination', fheqLevel: 6, creditTotal: 360 });
+    const t = await open(s.enrolmentId, s.jwt, {
+      caseTypeCode: 'transfer', requestedEffectiveDate: `${Y}-02-01`,
+      destinationProgrammeId: programme.json<{ programmeId: string }>().programmeId,
+    });
+    const both = await ctx.makeJwt({ sub: 'registry-officer-2', roles: ['registry-administrator', 'programme-approver'] });
+    expect((await call('POST', `/status-cases/${t.statusCaseId}/assessments`, both, {
+      assessorRoleCode: 'destination-academic', outcomeCode: 'supports',
+    })).statusCode).toBe(200);
+    const refused = await decide(t.statusCaseId, 'approved', both);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/destination programme's support/);
+  });
 });
 
 describe('access and failure', () => {

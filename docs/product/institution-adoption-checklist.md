@@ -118,7 +118,7 @@ From the [institution-confirmations review](../business-processes/delegate-revie
 
 | ID | What the institution supplies | Who | When | Safe default until then | How the product enforces it |
 |---|---|---|---|---|---|
-| A-49 | At least two holders of `status-case:decide` (registry officer grade), plus a deputy (D-1) (N-A1) | Academic registrar | Before status cases are used | Only `registry-administrator` holds it and the opener cannot decide; with one holder, cases they open wait | Not enforced |
+| A-49 | At least two holders of `status-case:decide` (registry officer grade), plus a deputy (D-1) (N-A1) | Academic registrar | Before status cases are used | Only `registry-administrator` holds it and the opener cannot decide; with one holder, cases they open wait. Advice the decider recorded does not satisfy the transfer or sponsored-student gates (BL-459) | Not enforced |
 | A-50 | Contacts named in the visa and funding notices: the international advice team and the student funding team (D-2) (N-A2) | Head of international compliance; student funding manager | Before go-live | Notices name "your international student advice team" and "your student funding team" | Not enforced |
 | A-51 | Who decides fraud-based award revocation (D-4) (N-A3) | Academic registrar | Before any revocation | Revocation needs a decision by a different registry officer; fraud cases wait for that decision | Not enforced |
 | A-52 | The UK GDPR Article 10 condition and appropriate policy document for fraud flags, and who holds the flag permission (D-6) (N-A4) | DPO; head of admissions | Before the fraud flag is used | Nobody holds the flag permission once BL-188 ships; until then, record it as a scope note | Not enforced |

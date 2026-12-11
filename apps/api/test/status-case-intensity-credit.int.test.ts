@@ -8,11 +8,14 @@ let ctx: TestApp;
 let f: ReturnType<typeof selectionFixtures>;
 let proposer: string;
 let decider: string;
+let academic: string;
 
 beforeAll(async () => {
   ctx = await startTestApp();
   proposer = await ctx.makeJwt({ sub: 'sc-proposer', roles: ['registry-administrator'] });
   decider = await ctx.makeJwt({ sub: 'sc-decider', roles: ['programme-approver', 'registry-administrator'] });
+  // BL-459: the destination's support comes from someone other than the decider.
+  academic = await ctx.makeJwt({ sub: 'sc-destination-academic', roles: ['programme-approver'] });
   f = selectionFixtures(ctx, { staff: await ctx.makeJwt(), admin: await ctx.makeJwt({ roles: ['tenant-administrator'] }) });
 }, 120_000);
 
@@ -85,7 +88,7 @@ describe('Transfer credit mapping', () => {
     const { enrolmentId } = await f.student(programmeId);
 
     const c = await openTransfer(enrolmentId, { destinationProgrammeId: destination });
-    await f.inject('POST', `/api/v1/status-cases/${c.statusCaseId}/assessments`, { assessorRoleCode: 'destination-academic', outcomeCode: 'supports' }, decider);
+    await f.inject('POST', `/api/v1/status-cases/${c.statusCaseId}/assessments`, { assessorRoleCode: 'destination-academic', outcomeCode: 'supports' }, academic);
     const credit = await f.inject('POST', `/api/v1/enrolments/${enrolmentId}/recognised-credits`, {
       recognitionTypeCode: 'internal-transfer', moduleId: core.moduleId, statusCaseId: c.statusCaseId, sourceDescription: 'Passed equivalent core module', creditValue: 20, academicYear: '2026-27',
     }, proposer);
