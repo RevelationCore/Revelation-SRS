@@ -814,7 +814,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         }),
         response: { 201: Type.Object({ declarationId: Type.String() }) },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:write')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:write')],
     },
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
@@ -858,7 +858,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
           })),
         },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:read')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:read')],
     },
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
@@ -897,7 +897,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         body:     Type.Object({ notes: Type.Union([Type.String(), Type.Null()]) }),
         response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:write')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:write')],
     },
     async (request, reply) => {
       const { personId, declarationId } = request.params as { personId: string; declarationId: string };
@@ -925,7 +925,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         params:   Type.Object({ personId: Type.String(), declarationId: Type.String() }),
         response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:write')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:write')],
     },
     async (request, reply) => {
       const { personId, declarationId } = request.params as { personId: string; declarationId: string };

@@ -177,8 +177,12 @@ export const PERMISSION_ROLES = {
   'calendar:read':                      ['student', 'module-tutor', 'registry-administrator', 'tenant-administrator', 'integration-service'] as Role[],
   'calendar:write':                     ['registry-administrator', 'tenant-administrator'] as Role[],
   'disability:read:own':                ['student'] as Role[],
-  'disability:read':                    ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'dpo', 'registry-administrator'] as Role[],
-  'disability:write':                   ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'registry-administrator'] as Role[],
+  // Disability-support cases in the wellbeing module (notes, DSA entitlement, evidence): disability-service roles only (BL-493, D-44 C6).
+  'disability:read':                    ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'dpo'] as Role[],
+  'disability:write':                   ['wellbeing-advisor', 'wellbeing-mental-health-advisor'] as Role[],
+  // The core HESA disability declaration on the student record, which registry keeps (BL-493).
+  'disability-status:read':             ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'dpo', 'registry-administrator'] as Role[],
+  'disability-status:write':            ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'registry-administrator'] as Role[],
   'exam-board:write':                   ['registry-administrator'] as Role[],
   'circumstances:read:own':             ['student'] as Role[],
   'circumstances:read':                 ['registry-administrator', 'wellbeing-advisor', 'ec-case-officer'] as Role[],

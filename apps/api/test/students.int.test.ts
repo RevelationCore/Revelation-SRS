@@ -1,3 +1,4 @@
+import { hasPermission } from '@revelation-srs/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -565,6 +566,15 @@ describe('POST /api/v1/students/:id/addresses', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+describe('the HESA disability declaration is registry\'s; disability-support cases are not (BL-493)', () => {
+  it('registry holds disability-status:* but not the wellbeing disability:* permissions', () => {
+    expect(hasPermission(['registry-administrator'], 'disability-status:read')).toBe(true);
+    expect(hasPermission(['registry-administrator'], 'disability-status:write')).toBe(true);
+    expect(hasPermission(['registry-administrator'], 'disability:read')).toBe(false);
+    expect(hasPermission(['registry-administrator'], 'disability:write')).toBe(false);
+  });
+});
 
 describe('POST /api/v1/students/:id/disability-declarations', () => {
   let personId: string;

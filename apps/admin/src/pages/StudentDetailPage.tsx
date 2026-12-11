@@ -129,7 +129,7 @@ export function StudentDetailPage() {
   const canRatify = userHasAnyPermission(roles, ['exam-board:ratify']);
   const canReadCas = userHasAnyPermission(roles, ['cas:read']);
   const canWriteCas = userHasAnyPermission(roles, ['cas:prepare']);
-  const canReadDisability = userHasAnyPermission(roles, ['disability:read']);
+  const canReadDisability = userHasAnyPermission(roles, ['disability-status:read']);  // the HESA declaration; support cases need disability:read (BL-493)
   const canReadAdjustments = userHasAnyPermission(roles, ['adjustment:read:all']);
   const canWriteAdjustments = userHasAnyPermission(roles, ['adjustment:write']);
   const canReadCircumstances = userHasAnyPermission(roles, ['circumstances:read']);
