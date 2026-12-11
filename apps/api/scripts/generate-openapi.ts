@@ -28,7 +28,7 @@ const config: Config = {
   deploymentEnvironmentCode: 'local',
   releaseVersion:            '1.0.0',
   imageDigest:               undefined,
-  migrationVersion:          '0005_research_award_conferment',
+  migrationVersion:          '0006_condition_evidence_verification',
   jwtSecret:                 'generation-only',
   keycloakJwksUrl:           undefined,
   corsOrigins:               ['*'],

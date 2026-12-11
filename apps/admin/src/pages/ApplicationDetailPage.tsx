@@ -10,7 +10,7 @@ import {
   type ApplicationDetail, type ConditionInput, type EnrolmentConversion, type Offer, type OfferCondition,
   confirmSuggestedMet, convertToEnrolment, getEnrolmentConversion,
   getApplication, confirmIdentity, routeApplication, recordAssessment, recommendApplication, decideApplication,
-  recordOfferResponse, changeOffer, withdrawOffer, confirmOffer, recordConditionEvidence, decideCondition,
+  recordOfferResponse, changeOffer, withdrawOffer, confirmOffer, recordConditionEvidence, verifyConditionEvidence, decideCondition,
 } from '../api/applications.js';
 import { type CasCase, listCasCaseWorklist, openCasCaseForApplication } from '../api/casCases.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -572,6 +572,11 @@ function ConditionsTable({ conditions, offerOpen, canDecide, canReceive, act, of
               {c.evidence.length === 0 ? 'None' : c.evidence.map((e) => (
                 <div key={e.id}>
                   {provenances.label(e.provenanceCode)}: {e.evidenceRef}{e.reportedValue ? ` = ${e.reportedValue}` : ''} {e.verified ? '(verified)' : '(unverified)'}
+                  {!e.verified && offerOpen && canReceive && c.statusCode === 'pending' && (
+                    <Button size="sm" variant="ghost" className="ml-1" onClick={() => void act(() => verifyConditionEvidence(e.id))}>
+                      Verify<span className="sr-only"> evidence {e.evidenceRef} for {c.description}</span>
+                    </Button>
+                  )}
                   {e.matchOutcomeCode && <span className="ml-1 font-medium">· <CodeLabel entity="condition_evidence" field="match_outcome_code" code={e.matchOutcomeCode} /></span>}
                   {e.embargoedUntil && <span className="ml-1 text-warning-700">· embargoed until {e.embargoedUntil}</span>}
                 </div>
@@ -602,7 +607,6 @@ function ConditionActions({ condition, canDecide, canReceive, act, idPrefix }: {
   const [provenance, setProvenance] = useState('');
   const [evidenceRef, setEvidenceRef] = useState('');
   const [reportedValue, setReportedValue] = useState('');
-  const [verified, setVerified] = useState(false);
   const [status, setStatus] = useState<'met' | 'waived' | 'unmet'>('met');
   const [note, setNote] = useState('');
 
@@ -619,7 +623,7 @@ function ConditionActions({ condition, canDecide, canReceive, act, idPrefix }: {
       <form className="flex flex-col items-end gap-2" onSubmit={(e) => {
         e.preventDefault();
         void act(() => recordConditionEvidence(condition.id, {
-          provenanceCode: provenance, evidenceRef: evidenceRef.trim(), verified,
+          provenanceCode: provenance, evidenceRef: evidenceRef.trim(),
           ...(reportedValue.trim() ? { reportedValue: reportedValue.trim() } : {}),
         })).then((ok) => { if (ok) setMode(''); });
       }}>
@@ -635,9 +639,7 @@ function ConditionActions({ condition, canDecide, canReceive, act, idPrefix }: {
         <LabelledField label="Reported value" htmlFor={`${idPrefix}-value`}>
           <Input id={`${idPrefix}-value`} value={reportedValue} onChange={(e) => setReportedValue(e.target.value)} />
         </LabelledField>
-        <label className="flex items-center gap-2 text-sm" htmlFor={`${idPrefix}-verified`}>
-          <Checkbox id={`${idPrefix}-verified`} checked={verified} onChange={(e) => setVerified(e.target.checked)} /> Verified at source
-        </label>
+        <p className="max-w-xs text-right text-xs text-neutral-500">Recorded as unverified. Verify it separately; whoever verifies it cannot also decide the condition met.</p>
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={!provenance || !evidenceRef.trim()}>Record evidence</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setMode('')}>Cancel</Button>

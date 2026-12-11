@@ -43,6 +43,13 @@
       "when": 1785000094000,
       "tag": "0005_research_award_conferment",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1785000095000,
+      "tag": "0006_condition_evidence_verification",
+      "breakpoints": true
     }
   ]
 }

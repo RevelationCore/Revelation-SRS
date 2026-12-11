@@ -71,7 +71,7 @@ Evidence or examination results become available for a conditional offer.
 
 1. **Admissions System** freeze the offer and condition versions being tested.
 2. **Admissions Officer** receive results or applicant evidence and record their provenance.
-3. **Qualification/Results Service** verify authenticity and map evidence to each condition.
+3. **Qualification/Results Service** verify authenticity and map evidence to each condition. Evidence staff record is unverified until someone verifies it as a separate action, which records who verified it; UCAS results arrive verified by the feed. A condition is decided met only on evidence verified by someone other than the decider (BL-191).
 4. **Admissions System** record met, waived, unmet or pending per condition with authority.
 5. **Admissions Officer** make the overall confirmation decision including authorised alternatives.
 6. **Admissions System** publish and reconcile the outcome with the applicant channel.

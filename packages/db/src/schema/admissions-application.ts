@@ -111,6 +111,9 @@ export const conditionEvidence = pgTable('condition_evidence', {
   evidenceRef:    text('evidence_ref').notNull(),
   reportedValue:  text('reported_value'),
   verified:       boolean('verified').notNull().default(false),
+  /** BL-191: who verified it (a separate action, or the trusted feed that sent it), and when. */
+  verifiedBy:     text('verified_by'),
+  verifiedAt:     timestamp('verified_at', { withTimezone: true }),
   receivedBy:     text('received_by').notNull(),
   receivedAt:     timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
   /** What the matcher suggested (D-15); a person still decides the condition. */

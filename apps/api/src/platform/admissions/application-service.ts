@@ -365,14 +365,35 @@ export class ApplicationService {
 
   // ── Conditions and confirmation (BP-01-004) ────────────────────────────────
 
-  async recordEvidence(tenantId: string, conditionId: string, input: { provenanceCode: string; evidenceRef: string; reportedValue?: string; verified?: boolean }, actorId: string): Promise<ConditionEvidence> {
+  /**
+   * Records evidence against a condition. BL-191 (BP-01 pre-review F1): staff
+   * evidence is always recorded unverified; it is verified by a separate
+   * action (verifyEvidence). Only a trusted feed (UCAS results) records
+   * evidence as verified, naming itself as the verifier.
+   */
+  async recordEvidence(tenantId: string, conditionId: string, input: { provenanceCode: string; evidenceRef: string; reportedValue?: string }, actorId: string): Promise<ConditionEvidence> {
     const condition = await this.#condition(tenantId, conditionId);
     await this.#code(tenantId, 'condition_evidence', 'provenance_code', input.provenanceCode);
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(conditionEvidence).values({
       tenantId: tenantId as Uuid, conditionId: condition.id, provenanceCode: input.provenanceCode, evidenceRef: input.evidenceRef,
-      reportedValue: input.reportedValue ?? null, verified: input.verified ?? false, receivedBy: actorId,
+      reportedValue: input.reportedValue ?? null, verified: false, receivedBy: actorId,
     }).returning());
     return row!;
+  }
+
+  /** BL-191: verify recorded evidence, as its own action, recording who verified it. */
+  async verifyEvidence(tenantId: string, evidenceId: string, actorId: string): Promise<ConditionEvidence> {
+    const [evidence] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(conditionEvidence)
+      .where(and(eq(conditionEvidence.tenantId, tenantId as Uuid), eq(conditionEvidence.id, evidenceId as Uuid))).limit(1));
+    if (!evidence) throw new NotFoundError('ConditionEvidence', evidenceId);
+    if (evidence.verified) throw new ConflictError('This evidence is already verified');
+    const condition = await this.#condition(tenantId, evidence.conditionId);
+    if (condition.statusCode !== 'pending') throw new ConflictError(`The condition is already ${condition.statusCode}`);
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(conditionEvidence)
+      .set({ verified: true, verifiedBy: actorId, verifiedAt: clockNow() })
+      .where(and(eq(conditionEvidence.id, evidence.id), eq(conditionEvidence.verified, false))).returning());
+    if (!row) throw new ConflictError('This evidence is already verified');
+    return row;
   }
 
   async decideCondition(tenantId: string, conditionId: string, input: { statusCode: 'met' | 'waived' | 'unmet'; note?: string }, actorId: string): Promise<OfferCondition> {
@@ -383,6 +404,10 @@ export class ApplicationService {
     if (input.statusCode === 'met') {
       const evidence = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(conditionEvidence).where(eq(conditionEvidence.conditionId, condition.id)));
       if (!evidence.some((e) => e.verified)) throw new ConflictError('A condition is met only on verified evidence (BP-01-004 step 3)');
+      // BL-191: verification and decision are separate; the decider's own verification does not count.
+      if (!evidence.some((e) => e.verified && e.verifiedBy !== actorId)) {
+        throw new ConflictError('You verified the evidence for this condition, so someone else must decide it met');
+      }
     }
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(offerConditions).set({
       statusCode: input.statusCode, decidedBy: actorId, decidedAt: clockNow(), decisionNote: input.note ?? null,

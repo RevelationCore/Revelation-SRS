@@ -44,6 +44,9 @@ export interface ConditionEvidence {
   evidenceRef: string;
   reportedValue: string | null;
   verified: boolean;
+  /** BL-191: who verified it (a separate action, or the trusted feed that sent it). */
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
   receivedBy: string;
   receivedAt: string;
   /** What the UCAS results matcher suggested (D-15); a person still decides. */
@@ -121,8 +124,11 @@ export const withdrawOffer = (offerId: string) => api.post(`/api/v1/admissions-o
 export const confirmOffer = (offerId: string, body: { decisionCode: 'confirmed' | 'confirmed-alternative' | 'unsuccessful'; alternativeProgrammeId?: string; reason?: string }) =>
   api.post(`/api/v1/admissions-offers/${offerId}/confirmation`, body);
 
-export const recordConditionEvidence = (conditionId: string, body: { provenanceCode: string; evidenceRef: string; reportedValue?: string; verified?: boolean }) =>
+export const recordConditionEvidence = (conditionId: string, body: { provenanceCode: string; evidenceRef: string; reportedValue?: string }) =>
   api.post(`/api/v1/offer-conditions/${conditionId}/evidence`, body);
+/** BL-191: verifying evidence is its own action; whoever verifies cannot also decide the condition met. */
+export const verifyConditionEvidence = (evidenceId: string) =>
+  api.post(`/api/v1/condition-evidence/${evidenceId}/verification`, {});
 export const decideCondition = (conditionId: string, body: { statusCode: 'met' | 'waived' | 'unmet'; note?: string }) =>
   api.post(`/api/v1/offer-conditions/${conditionId}/decision`, body);
 

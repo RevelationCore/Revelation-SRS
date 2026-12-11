@@ -115,8 +115,11 @@ export function applicationRoutes(fastify: FastifyInstance): void {
 
   action('/offer-conditions/:id/evidence', 'application:receive', Type.Object({
     provenanceCode: Type.String(), evidenceRef: Type.String({ minLength: 1, maxLength: 200 }),
-    reportedValue: Type.Optional(Type.String({ maxLength: 200 })), verified: Type.Optional(Type.Boolean()),
+    reportedValue: Type.Optional(Type.String({ maxLength: 200 })),
   }), (r, id) => fastify.applicationService.recordEvidence(r.tenantId, id, r.body as never, r.user.sub), () => ['offer_condition', 'Evidence recorded']);
+  // BL-191: verifying evidence is its own action; staff evidence is always recorded unverified.
+  action('/condition-evidence/:id/verification', 'application:receive', Type.Object({}),
+    (r, id) => fastify.applicationService.verifyEvidence(r.tenantId, id, r.user.sub), () => ['condition_evidence', 'Evidence verified']);
   action('/offer-conditions/:id/decision', 'offer:decide', Type.Object({
     statusCode: Type.Union([Type.Literal('met'), Type.Literal('waived'), Type.Literal('unmet')]), note: Type.Optional(Type.String({ maxLength: 2000 })),
   }), (r, id) => fastify.applicationService.decideCondition(r.tenantId, id, r.body as never, r.user.sub), () => ['offer_condition', 'Condition decided']);

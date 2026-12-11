@@ -113,7 +113,18 @@ describe('offers, conditions and confirmation', () => {
     const [academic, language] = offer.conditions.sort((a, b) => a.description.localeCompare(b.description));
     // Met needs verified evidence.
     expect((await call('POST', `/offer-conditions/${academic!.id}/decision`, selectorJwt, { statusCode: 'met' })).statusCode).toBe(409);
-    await call('POST', `/offer-conditions/${academic!.id}/evidence`, connectorJwt, { provenanceCode: 'ucas-results', evidenceRef: 'ucas:results:2027', reportedValue: 'AAA', verified: true });
+    // BL-191: staff evidence is recorded unverified, whatever the caller says, and verified as its own action.
+    const evidence = (await call('POST', `/offer-conditions/${academic!.id}/evidence`, connectorJwt, { provenanceCode: 'ucas-results', evidenceRef: 'ucas:results:2027', reportedValue: 'AAA', verified: true }))
+      .json<{ id: string; verified: boolean }>();
+    expect(evidence.verified).toBe(false);
+    expect((await call('POST', `/offer-conditions/${academic!.id}/decision`, selectorJwt, { statusCode: 'met' })).statusCode).toBe(409);
+    const verified = await call('POST', `/condition-evidence/${evidence.id}/verification`, officerJwt, {});
+    expect(verified.json()).toMatchObject({ verified: true, verifiedBy: 'admissions-officer-1' });
+    expect((await call('POST', `/condition-evidence/${evidence.id}/verification`, officerJwt, {})).statusCode).toBe(409);
+    // The person who verified the evidence cannot also decide the condition met.
+    const own = await call('POST', `/offer-conditions/${academic!.id}/decision`, officerJwt, { statusCode: 'met' });
+    expect(own.statusCode).toBe(409);
+    expect(own.json<{ detail: string }>().detail).toMatch(/someone else must decide/);
     expect((await call('POST', `/offer-conditions/${academic!.id}/decision`, selectorJwt, { statusCode: 'met' })).json<Condition>().statusCode).toBe('met');
     // A waiver needs its authority and reason.
     expect((await call('POST', `/offer-conditions/${language!.id}/decision`, selectorJwt, { statusCode: 'waived' })).statusCode).toBe(422);

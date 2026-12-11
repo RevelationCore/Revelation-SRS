@@ -949,6 +949,7 @@ export async function buildApp(
       ['/api/v1/applications',       'admissions'],  // anchored: UCAS has /regulatory/ucas/applications
       ['/admissions-offers',         'admissions'],
       ['/offer-conditions',          'admissions'],
+      ['/condition-evidence',        'admissions'],
       ['/reassessment-plans',        'progression'],
       ['/progression-decisions',     'progression'],
       ['/work-limits',               'tenant-admin'],
