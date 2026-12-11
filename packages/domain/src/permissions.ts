@@ -324,12 +324,12 @@ export const PERMISSION_ROLES = {
   'pgr-case:read:own':                   ['student'] as Role[],
   'pgr-case:write':                      ['pgr-administrator', 'registry-administrator'] as Role[],
   'pgr-case:decide':                     ['pgr-director'] as Role[],  // BL-466: not registry, who nominate (BP-03-007, BP-05-010)
-  'award:confer:research':               ['pgr-director', 'registry-administrator', 'conferment-authority'] as Role[],  // BL-436; BL-545 removes the others (SME-23)
+  'award:confer:research':               ['conferment-authority'] as Role[],  // SME-23, BL-436, BL-545
   // Award recommendation and conferment (BPR-D14): the board recommends,
   // a delegated authority who is not the recommender confers.
   'award:recommend':                     ['exam-board-chair', 'registry-administrator'] as Role[],
   // G5 (BL-279): not tenant-administrator, an IT role with no academic authority.
-  'award:confer':                        ['registry-administrator', 'conferment-authority'] as Role[],
+  'award:confer':                        ['conferment-authority'] as Role[],  // SME-23, BL-545
   // Reassessment plans follow a ratified progression decision.
   'reassessment:read':                   ['registry-administrator', 'exam-board-chair', 'exam-board-member', 'module-tutor', 'personal-tutor'] as Role[],
   'reassessment:write':                  ['registry-administrator'] as Role[],

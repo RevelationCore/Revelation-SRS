@@ -5,12 +5,14 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
-let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
+let director: string;
+let conferrer: string;  // award:confer:research is the conferment authority's alone (SME-23, BL-545)  // pgr-case:decide is the PGR Director's alone (BL-466)
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
   director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
+  conferrer = await ctx.makeJwt({ sub: 'conferment-00', roles: ['conferment-authority'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -177,7 +179,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     const confer = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${conferrer}` },
       payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(confer.statusCode).toBe(201);
@@ -192,7 +194,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     const duplicateAward = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${conferrer}` },
       payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(duplicateAward.statusCode).toBe(422);
@@ -242,7 +244,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     const confer = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${conferrer}` },
       payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(confer.statusCode).toBe(422);

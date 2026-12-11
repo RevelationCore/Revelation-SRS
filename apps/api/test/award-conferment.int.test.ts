@@ -18,7 +18,7 @@ beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt({ sub: 'registry-admin-1' });
   chairJwt = await ctx.makeJwt({ sub: 'board-chair-1', roles: ['exam-board-chair'] });
-  conferrerJwt = await ctx.makeJwt({ sub: 'senate-delegate-1', roles: ['registry-administrator'] });
+  conferrerJwt = await ctx.makeJwt({ sub: 'senate-delegate-1', roles: ['conferment-authority'] });
   await seedClassificationRules();
 }, 120_000);
 
@@ -54,7 +54,7 @@ describe('award recommendation and conferment', () => {
     })).statusCode).toBe(409);
 
     // The recommender cannot confer.
-    const chairAsConferrer = await ctx.makeJwt({ sub: 'board-chair-1', roles: ['registry-administrator'] });
+    const chairAsConferrer = await ctx.makeJwt({ sub: 'board-chair-1', roles: ['conferment-authority'] });
     expect((await call('POST', `/award-recommendations/${recommendation.recommendationId}/conferment`, chairAsConferrer, {
       confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07',
     })).statusCode).toBe(409);
@@ -282,6 +282,15 @@ async function seedClassificationRules(): Promise<void> {
 }
 
 describe('who may confer (BL-279)', () => {
+  it('only the conferment authority confers: registry and the PGR director get 403 on both conferment routes (SME-23, BL-545)', async () => {
+    const registry = await ctx.makeJwt({ sub: 'registry-no-confer', roles: ['registry-administrator'] });
+    const director = await ctx.makeJwt({ sub: 'director-no-confer', roles: ['pgr-director'] });
+    for (const as of [registry, director]) {
+      expect((await call('POST', `/award-recommendations/${randomUUID()}/conferment`, as, { confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(403);
+      expect((await call('POST', `/pgr/completions/${randomUUID()}/award`, as, { qualificationCode: 'PhD', awardDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(403);
+    }
+  });
+
   it('a tenant administrator may not; a conferment authority may', async () => {
     const missing = '00000000-0000-4000-8000-000000000279';
     const tenantAdmin = await ctx.makeJwt({ roles: ['tenant-administrator'] });

@@ -181,10 +181,10 @@ it — genuinely finished, not just calculated.
 
 | Role | What they can do here |
 |---|---|
-| `registry-administrator` | Runs progression evaluation (`progression:write`); `award:recommend` and `award:confer` (never both on the same award); reassessment plans, documents and graduation |
+| `registry-administrator` | Runs progression evaluation (`progression:write`); `award:recommend`; reassessment plans, documents and graduation. Does not confer awards (SME-23, BL-545) |
 | `exam-board-chair` | `exam-board:ratify` for board ratification; `award:recommend` to record the board's award recommendation |
-| `tenant-administrator` | `award:confer` as a delegated conferment authority |
-| `pgr-director` | `award:confer:research`, for research-degree conferral through the PGR completion case |
+| `conferment-authority` | `award:confer` and `award:confer:research`: confers taught awards on a board's recommendation and research awards on a completed PGR case, never as the recommender, the completion recorder or the outcome ratifier, citing the delegated authority (SME-23) |
+| `pgr-director` | `pgr-case:decide`: approves supervisory teams and examination outcomes and records completion; does not confer |
 | `student` | Reads their own HEAR and award documents; answers their own graduation invitation |
 
 Every capability in this domain outside PGR completion is reachable only

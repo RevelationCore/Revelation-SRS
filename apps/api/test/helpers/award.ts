@@ -26,7 +26,7 @@ export interface ConferResult {
  */
 export async function conferViaBoard(ctx: TestApp, input: ConferViaBoardInput): Promise<ConferResult> {
   const recommender = input.recommenderJwt ?? await ctx.makeJwt({ sub: 'test-board-chair', roles: ['exam-board-chair'] });
-  const conferrer = input.conferrerJwt ?? await ctx.makeJwt({ sub: 'test-conferment-delegate', roles: ['registry-administrator'] });
+  const conferrer = input.conferrerJwt ?? await ctx.makeJwt({ sub: 'test-conferment-delegate', roles: ['conferment-authority'] });  // SME-23, BL-545
 
   const rec = await ctx.app.inject({
     method: 'POST',
