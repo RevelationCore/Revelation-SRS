@@ -3,6 +3,7 @@
  * signer, whose key no one holds custody of, only in development and test;
  * OpenBao transit by default anywhere else; refuse where nothing is issued.
  */
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,5 +69,26 @@ describe('document signer configuration', () => {
     writeFileSync(file, 'renewed\n');
     await expect(signer.activeKey('t')).rejects.toThrow(/OpenBao key lookup failed/);
     expect(seen).toEqual(['first', 'renewed']);
+  });
+
+  it('OpenBao transit signs with the key version it looked up, so a rotation in between cannot mislabel the signature (BL-683)', async () => {
+    const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/keys/')) return Promise.resolve(Response.json({ data: { latest_version: 3, keys: { '3': { public_key: pem } } } }));
+      bodies.push(JSON.parse(init?.body as string) as Record<string, unknown>);
+      // Rotated meanwhile: a server ignoring key_version would answer with v4.
+      return Promise.resolve(Response.json({ data: { signature: bodies[0]?.['key_version'] === 3 ? 'vault:v3:c2ln' : 'vault:v4:c2ln' } }));
+    }));
+    const signer = new OpenBaoTransitSigner('http://bao', 'tok');
+    const payload = { issueId: 'i', contentHash: 'c', pdfSha256: 'p', verificationCode: 'v' };
+    await expect(signer.sign('t', payload)).resolves.toMatchObject({ algorithm: 'ES256' });
+    expect(bodies[0]).toMatchObject({ key_version: 3, marshaling_algorithm: 'jws' });
+
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url.includes('/keys/')
+      ? Response.json({ data: { latest_version: 3, keys: { '3': { public_key: pem } } } })
+      : Response.json({ data: { signature: 'vault:v4:c2ln' } }))));
+    await expect(signer.sign('t', payload)).rejects.toThrow(/another key version than v3/);
   });
 });

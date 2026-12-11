@@ -58,6 +58,8 @@ export interface StartTestAppOptions {
   eventBus?: IntegrationBusPublisher;
   /** Replace the no-op scanner, to test infected or unavailable scans (ADR-030). */
   documentScanner?: DocumentScanner;
+  /** Replace the local-key document signer, to test another (BL-683: OpenBao transit). */
+  documentSigner?: Config['documentSigner'];
   /** Enable live Temporal execution against this server (the rollout flag still applies). */
   temporal?: {
     address: string;
@@ -131,6 +133,7 @@ export async function startTestApp(opts: StartTestAppOptions = {}): Promise<Test
     ...(opts.attendance?.timeoutMs !== undefined ? { engagementProxyTimeoutMs: opts.attendance.timeoutMs } : {}),
     ...(opts.trustProxy !== undefined ? { trustProxy: opts.trustProxy } : {}),
     corsOrigins:      ['http://localhost:5173'],
+    ...(opts.documentSigner ? { documentSigner: opts.documentSigner } : {}),
   };
 
   const app = await buildApp(config, { eventBus: opts.eventBus, ...(opts.documentScanner ? { documentScanner: opts.documentScanner } : {}) });

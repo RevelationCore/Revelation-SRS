@@ -94,7 +94,8 @@ export class LocalKeySigner implements DocumentSigner {
 /**
  * OpenBao transit (production): the private key never leaves OpenBao. The
  * key is `srs-documents-<tenantId>`, created by the institution as an
- * ecdsa-p256 transit key. Untested here against a live OpenBao.
+ * ecdsa-p256 transit key. Tested against a real OpenBao dev server in
+ * document-signer-openbao.int.test.ts (BL-683).
  */
 export class OpenBaoTransitSigner implements DocumentSigner {
   readonly provider = 'openbao-transit' as const;
@@ -108,23 +109,33 @@ export class OpenBaoTransitSigner implements DocumentSigner {
   #token(): string { return typeof this.token === 'string' ? this.token : this.token(); }
 
   async activeKey(tenantId: string): Promise<{ keyId: string; publicKeyPem: string }> {
+    const { keyId, publicKeyPem } = await this.#latest(tenantId);
+    return { keyId, publicKeyPem };
+  }
+
+  /** The key's latest version and its public half. */
+  async #latest(tenantId: string): Promise<{ version: number; keyId: string; publicKeyPem: string }> {
     const res = await fetchWithTimeout(`${this.address}/v1/${this.mount}/keys/${keyName(tenantId)}`, { headers: { 'X-Vault-Token': this.#token() } });
     if (!res.ok) throw new Error(`OpenBao key lookup failed (${res.status})`);
     const body = await res.json() as { data: { latest_version: number; keys: Record<string, { public_key: string }> } };
     const pem = body.data.keys[String(body.data.latest_version)]!.public_key;
-    return { keyId: keyIdFor(pem), publicKeyPem: pem };
+    return { version: body.data.latest_version, keyId: keyIdFor(pem), publicKeyPem: pem };
   }
 
   async sign(tenantId: string, payload: SignedPayload): Promise<SignatureResult> {
-    const { keyId } = await this.activeKey(tenantId);
+    const { version, keyId } = await this.#latest(tenantId);
     const header = { alg: 'ES256', kid: keyId, typ: 'srs-document+jws', b64: true };
     const { protectedHeader, data } = signingInput(header, payload);
+    // key_version pins the version whose public key named the kid: a rotation
+    // between the lookup and the signing would otherwise sign with a key the
+    // header does not name (BL-683).
     const res = await fetchWithTimeout(`${this.address}/v1/${this.mount}/sign/${keyName(tenantId)}/sha2-256`, {
       method: 'POST', headers: { 'X-Vault-Token': this.#token(), 'content-type': 'application/json' },
-      body: JSON.stringify({ input: data.toString('base64'), marshaling_algorithm: 'jws' }),
+      body: JSON.stringify({ input: data.toString('base64'), marshaling_algorithm: 'jws', key_version: version }),
     });
     if (!res.ok) throw new Error(`OpenBao signing failed (${res.status})`);
-    const signed = (await res.json() as { data: { signature: string } }).data.signature; // vault:v1:<base64url>
+    const signed = (await res.json() as { data: { signature: string } }).data.signature; // vault:v<n>:<base64url>
+    if (!signed.startsWith(`vault:v${version}:`)) throw new Error(`OpenBao signed with another key version than v${version}`);
     return { keyId, algorithm: 'ES256', jws: `${protectedHeader}..${signed.split(':').at(-1)!}` };
   }
 }
