@@ -1,6 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { enrolments, persons, staffAssignments, type Db, withTenantContext, enrolmentCurrent } from '@revelation-srs/db';
+import { and, eq } from 'drizzle-orm';
+import { asAtWhere, enrolments, persons, staffAssignments, type Db, withTenantContext, enrolmentCurrent } from '@revelation-srs/db';
 
+import { clockNow } from '../../clock.js';
 import type { DeliveryService } from '../delivery-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -35,7 +36,8 @@ export async function requestResearchPortalSnapshot(
         eq(staffAssignments.enrolmentId, enrolmentId as Uuid),
         eq(staffAssignments.tenantId, tenantId as Uuid),
         eq(staffAssignments.assignmentTypeCode, 'supervisor'),
-        isNull(staffAssignments.recordedUntil),
+        // The team in effect now: an ended assignment is not sent as current (BL-465).
+        asAtWhere(staffAssignments, clockNow()),
       ));
     return { ...enrolment, team };
   });

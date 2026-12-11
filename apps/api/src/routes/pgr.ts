@@ -363,14 +363,21 @@ export function pgrRoutes(fastify: FastifyInstance): void {
     '/enrolments/:enrolmentId/supervision',
     {
       schema: {
-        params:   Type.Object({ enrolmentId: Type.String() }),
+        params:      Type.Object({ enrolmentId: Type.String() }),
+        querystring: Type.Object({
+          asAt:    Type.Optional(Type.String({ format: 'date-time', description: 'The team in effect at this time, as currently recorded (default now)' })),
+          history: Type.Optional(Type.Boolean({ description: 'Every assignment, current and ended, with its validFrom and validTo (BL-465)' })),
+        }),
         response: { 200: Type.Array(StaffAssignmentSchema) },
       },
       preHandler: [requirePermission('pgr-case:read')],
     },
     async (request, reply) => {
       const { enrolmentId } = request.params as { enrolmentId: string };
-      const assignments = await fastify.supervisionService.listCurrentAssignments(request.tenantId, enrolmentId);
+      const { asAt, history } = request.query as { asAt?: string; history?: boolean };
+      const assignments = history
+        ? await fastify.supervisionService.listAssignmentHistory(request.tenantId, enrolmentId)
+        : await fastify.supervisionService.listCurrentAssignments(request.tenantId, enrolmentId, asAt ? new Date(asAt) : undefined);
       await reply.send(assignments.map(assignmentToWire));
     },
   );

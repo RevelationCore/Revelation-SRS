@@ -23473,7 +23473,12 @@ export interface operations {
     };
     getEnrolmentsByEnrolmentIdSupervision: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The team in effect at this time, as currently recorded (default now) */
+                asAt?: string;
+                /** @description Every assignment, current and ended, with its validFrom and validTo (BL-465) */
+                history?: boolean;
+            };
             header?: never;
             path: {
                 enrolmentId: string;

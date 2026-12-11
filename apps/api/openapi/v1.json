@@ -44429,6 +44429,25 @@
         "parameters": [
           {
             "schema": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "asAt",
+            "required": false,
+            "description": "The team in effect at this time, as currently recorded (default now)"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "history",
+            "required": false,
+            "description": "Every assignment, current and ended, with its validFrom and validTo (BL-465)"
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "in": "path",

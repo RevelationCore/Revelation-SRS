@@ -6,6 +6,7 @@ import {
   examinerReports,
   pgrExaminationCases,
   pgrExaminationOutcomes,
+  staffAssignments,
   thesisCorrectionRequirements,
   thesisSubmissions,
   vivaEvents,
@@ -236,6 +237,15 @@ export class ExaminationService {
 
   async recordIndependenceCheck(tenantId: string, appointmentId: string): Promise<void> {
     await withTenantContext(this.db, tenantId, async (tx) => {
+      // Someone who supervised the candidate, now or before, is not independent (BP-05-010, BL-465).
+      const [supervised] = await tx.select({ id: staffAssignments.id }).from(staffAssignments)
+        .innerJoin(examinerAppointments, and(eq(examinerAppointments.personId, staffAssignments.personId), eq(examinerAppointments.tenantId, staffAssignments.tenantId)))
+        .innerJoin(pgrExaminationCases, and(eq(pgrExaminationCases.id, examinerAppointments.examinationCaseId), eq(pgrExaminationCases.enrolmentId, staffAssignments.enrolmentId)))
+        .where(and(
+          eq(examinerAppointments.id, appointmentId as Uuid), eq(staffAssignments.tenantId, tenantId as Uuid),
+          isNull(staffAssignments.recordedUntil),
+        )).limit(1);
+      if (supervised) throw new ValidationError('This examiner supervised the candidate, so cannot be recorded as independent; declare the conflict or nominate someone else');
       const updated = await tx.update(examinerAppointments)
         .set({ independenceCheckedAt: clockNow() })
         .where(and(

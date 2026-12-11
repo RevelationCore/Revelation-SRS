@@ -103,6 +103,26 @@ async function recordViva(caseId: string): Promise<{ statusCode: number; body: s
 }
 
 describe('PGR thesis submission and examination (BP-05-010)', () => {
+  it('a former supervisor cannot be recorded as an independent examiner (BL-465)', async () => {
+    const student = await createPerson('Former', 'Candidate');
+    const supervisor = await createPerson('Former', 'Supervisor');
+    const enrolmentId = await createEnrolment(student);
+    const post = (url: string, payload?: Record<string, unknown>, as = jwt) => ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${as}` }, ...(payload ? { payload } : {}) });
+    const caseId = (await post('/pgr/supervision-cases', { enrolmentId, ownerId: 'pgr-admin-01' })).json<{ supervisionCaseId: string }>().supervisionCaseId;
+    const nominationId = (await post(`/pgr/supervision-cases/${caseId}/nominations`, { personId: supervisor, roleDetailCode: 'principal' })).json<{ nominationId: string }>().nominationId;
+    expect((await post(`/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`)).statusCode).toBe(204);
+    expect((await post(`/pgr/supervision-cases/${caseId}/decision`, { decisionTypeCode: 'approve' }, ctx.asDecider(jwt))).statusCode).toBe(204);
+    // Supervision ends; the supervisor is a former supervisor, no longer current.
+    await ctx.app.supervisionService.closeCurrentAssignments(ctx.tenantId, enrolmentId);
+    expect(await ctx.app.supervisionService.listCurrentAssignments(ctx.tenantId, enrolmentId)).toEqual([]);
+
+    const { examinationCaseId } = await submitThesis(enrolmentId);
+    const appointmentId = await nominateExaminer(examinationCaseId, supervisor, 'internal');
+    const refused = await post(`/pgr/examinations/examiners/${appointmentId}/independence-check`);
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/supervised the candidate/);
+  });
+
   it('submits, nominates and approves examiners, records reports and viva, and ratifies a pass outcome', async () => {
     const student = await createPerson('Thesis', 'Candidate');
     const internalExaminer = await createPerson('Internal', 'Examiner');

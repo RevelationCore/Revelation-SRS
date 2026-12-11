@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -221,6 +222,29 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     const current = assignments.json<Array<{ personId: string }>>();
     expect(current).toHaveLength(1);
     expect(current[0]!.personId).toBe(secondSupervisor);
+
+    // BL-465: the first supervisor's term is ended in valid time, not erased.
+    const get = async (query: string) => (await ctx.app.inject({
+      method: 'GET', url: `/api/v1/enrolments/${enrolmentId}/supervision${query}`, headers: { authorization: `Bearer ${jwt}` },
+    })).json<Array<{ personId: string; validFrom: string; validTo: string | null }>>();
+    const history = await get('?history=true');
+    expect(history.map((a) => a.personId)).toEqual([firstSupervisor, secondSupervisor]);
+    const [first, second] = history;
+    expect(first!.validTo).not.toBeNull();
+    expect(second!.validTo).toBeNull();
+    expect(new Date(first!.validTo!).getTime()).toBeLessThanOrEqual(new Date(second!.validFrom).getTime());
+    // As at a moment inside the first term, the first supervisor is returned.
+    const inFirstTerm = new Date((new Date(first!.validFrom).getTime() + new Date(first!.validTo!).getTime()) / 2).toISOString();
+    expect((await get(`?asAt=${encodeURIComponent(inFirstTerm)}`)).map((a) => a.personId)).toEqual([firstSupervisor]);
+    // Every version ever recorded is still there: the ended one was re-recorded, not overwritten.
+    const versions = await ctx.db.execute(sql`SELECT person_id, valid_to, recorded_until FROM staff_assignment WHERE enrolment_id = ${enrolmentId} ORDER BY recorded_at`) as unknown as Array<{ person_id: string; valid_to: Date | null; recorded_until: Date | null }>;
+    expect(versions.filter((v) => v.person_id === firstSupervisor).map((v) => [v.valid_to === null, v.recorded_until === null])).toEqual([[true, false], [false, true]]);
+
+    // Closing supervision (at completion) ends the current team the same way.
+    await ctx.app.supervisionService.closeCurrentAssignments(ctx.tenantId, enrolmentId);
+    expect(await get('')).toEqual([]);
+    const closed = await get('?history=true');
+    expect(closed.map((a) => [a.personId, a.validTo !== null])).toEqual([[firstSupervisor, true], [secondSupervisor, true]]);
   });
 
   it('rejects a decision from a role lacking pgr-case:decide', async () => {

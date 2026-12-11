@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or } from 'drizzle-orm';
 import {
   pgrSupervisionCases,
   pgrSupervisorNominations,
   staffAssignments,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
@@ -27,8 +28,10 @@ type Uuid = `${string}-${string}-${string}-${string}-${string}`;
  * Nominations are working data attached to the case only — staff_assignment
  * rows are created solely once the PGR Director/Committee approves
  * (BP-03-007 step 6), so an incomplete or unapproved team is never
- * representable as current. A change of supervisor end-dates the
- * superseded assignment and creates a new one rather than overwriting it.
+ * representable as current. A change of supervisor or the close of
+ * supervision ends the superseded assignments in valid time (a new version
+ * with validTo), so "who supervised this candidate, and when" stays
+ * answerable; recordedUntil alone is kept for corrections (ADR-013, BL-465).
  */
 
 export interface OpenSupervisionCaseInput {
@@ -251,13 +254,7 @@ export class SupervisionService {
     const nominations = await this.listNominations(tenantId, supervisionCaseId);
     const previous = (await this.listCurrentAssignments(tenantId, supervisionCase.enrolmentId)).map((a) => a.personId);
     await withTenantContext(this.db, tenantId, async (tx) => {
-      await tx.update(staffAssignments)
-        .set({ recordedUntil: now })
-        .where(and(
-          eq(staffAssignments.tenantId, tenantId as Uuid),
-          eq(staffAssignments.enrolmentId, supervisionCase.enrolmentId as Uuid),
-          isNull(staffAssignments.recordedUntil),
-        ));
+      await endAssignments(tx, tenantId, supervisionCase.enrolmentId, now);
 
       for (const nomination of nominations) {
         await tx.insert(staffAssignments).values({
@@ -334,15 +331,7 @@ export class SupervisionService {
   async closeCurrentAssignments(tenantId: string, enrolmentId: string): Promise<void> {
     const now = clockNow();
     const closing = (await this.listCurrentAssignments(tenantId, enrolmentId)).map((a) => a.personId);
-    await withTenantContext(this.db, tenantId, async (tx) => {
-      await tx.update(staffAssignments)
-        .set({ recordedUntil: now })
-        .where(and(
-          eq(staffAssignments.tenantId, tenantId as Uuid),
-          eq(staffAssignments.enrolmentId, enrolmentId as Uuid),
-          isNull(staffAssignments.recordedUntil),
-        ));
-    });
+    await withTenantContext(this.db, tenantId, (tx) => endAssignments(tx, tenantId, enrolmentId, now));
     if (this.delivery) {
       await requestResearchPortalSnapshot(this.delivery, this.db, tenantId, enrolmentId,
         `supervision-closed:${enrolmentId}:${now.toISOString()}`);
@@ -366,13 +355,28 @@ export class SupervisionService {
     return rows.map(nominationToDto);
   }
 
-  async listCurrentAssignments(tenantId: string, enrolmentId: string): Promise<StaffAssignmentDto[]> {
+  /** The team in effect now, or at `asAt` as currently recorded (BL-465). */
+  async listCurrentAssignments(tenantId: string, enrolmentId: string, asAt: Date = clockNow()): Promise<StaffAssignmentDto[]> {
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.select().from(staffAssignments).where(and(
         eq(staffAssignments.tenantId, tenantId as Uuid),
         eq(staffAssignments.enrolmentId, enrolmentId as Uuid),
         isNull(staffAssignments.recordedUntil),
+        lte(staffAssignments.validFrom, asAt),
+        or(isNull(staffAssignments.validTo), gt(staffAssignments.validTo, asAt)),
       )),
+    );
+    return rows.map(assignmentToDto);
+  }
+
+  /** Every assignment the candidate has had, current and ended, in start order (BL-465). */
+  async listAssignmentHistory(tenantId: string, enrolmentId: string): Promise<StaffAssignmentDto[]> {
+    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx.select().from(staffAssignments).where(and(
+        eq(staffAssignments.tenantId, tenantId as Uuid),
+        eq(staffAssignments.enrolmentId, enrolmentId as Uuid),
+        isNull(staffAssignments.recordedUntil),
+      )).orderBy(staffAssignments.validFrom),
     );
     return rows.map(assignmentToDto);
   }
@@ -418,6 +422,30 @@ export class SupervisionService {
 }
 
 type PgrSupervisorNominationRow = typeof pgrSupervisorNominations.$inferSelect;
+
+/**
+ * Ends every assignment of the enrolment that is in effect at `at`, or due to
+ * start later, in valid time: the version is closed in transaction time and
+ * re-recorded with validTo = at, so the former team still reads as having
+ * supervised until then. An assignment that had not started is withdrawn
+ * (closed only), since it never took effect (ADR-013, BL-465).
+ */
+async function endAssignments(tx: TenantScopedDb, tenantId: string, enrolmentId: string, at: Date): Promise<void> {
+  const open = await tx.select().from(staffAssignments).where(and(
+    eq(staffAssignments.tenantId, tenantId as Uuid),
+    eq(staffAssignments.enrolmentId, enrolmentId as Uuid),
+    isNull(staffAssignments.recordedUntil),
+    or(isNull(staffAssignments.validTo), gt(staffAssignments.validTo, at)),
+  ));
+  for (const row of open) {
+    // Transaction time must move forward even within the same millisecond.
+    const recordedAt = row.recordedAt >= at ? new Date(row.recordedAt.getTime() + 1) : at;
+    await tx.update(staffAssignments).set({ recordedUntil: recordedAt }).where(eq(staffAssignments.versionId, row.versionId));
+    if (row.validFrom < at) {
+      await tx.insert(staffAssignments).values({ ...row, versionId: randomUUID(), validTo: at, recordedAt, recordedUntil: null });
+    }
+  }
+}
 
 function nominationToDto(row: PgrSupervisorNominationRow): SupervisorNominationDto {
   return {
