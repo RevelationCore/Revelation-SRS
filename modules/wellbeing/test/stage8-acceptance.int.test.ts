@@ -70,6 +70,7 @@ class ControllableSrsEcClient implements SrsEcClient {
 describe('Stage 8 — End-to-End Acceptance Review', () => {
   let ctx:        TestWellbeingApp;
   let advisorJwt: string;
+  let officerJwt: string;
   // ADR-028: a different person, holding ec-decision-maker, decides the claim.
   let deciderJwt: string;
   let mhJwt:      string;
@@ -89,6 +90,8 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
     });
 
     advisorJwt = ctx.makeJwt({ roles: ['wellbeing-advisor'] });
+    // BL-469: EC claims are run by an EC case officer, not a wellbeing adviser.
+    officerJwt = ctx.makeJwt({ sub: 'ec-officer-001', roles: ['ec-case-officer'] });
     deciderJwt = ctx.makeJwt({ sub: 'ec-decider-001', roles: ['ec-decision-maker'] });
     mhJwt      = ctx.makeJwt({ roles: ['wellbeing-mental-health-advisor'] });
     panelJwt   = ctx.makeJwt({ sub: 'panel-chair-001', roles: ['wellbeing-panel-chair'] });
@@ -322,7 +325,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'POST',
         url:     '/api/v1/ec-claims',
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: {
           personId:            PERSON_ID_EC,
           enrolmentId:         ENROLMENT_ID_EC,
@@ -343,7 +346,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'PATCH',
         url:     `/api/v1/ec-claims/${ecClaimId}/status`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: { statusCode: 'under_review' },
       });
       expect(res.statusCode).toBe(204);
@@ -353,7 +356,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${ecClaimId}/evidence-reviews`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: {
           reviewedAt:         '2026-05-20T14:00:00Z',
           evidenceStatusCode: 'sufficient',
@@ -390,7 +393,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'GET',
         url:     `/api/v1/ec-claims/${ecClaimId}`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
       });
       const body = res.json<{
         statusCode:      string;
@@ -407,7 +410,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const newClaim = await ctx.app.inject({
         method:  'POST',
         url:     '/api/v1/ec-claims',
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: {
           personId:            PERSON_ID_EC,
           enrolmentId:         ENROLMENT_ID_EC,

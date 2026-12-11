@@ -40,8 +40,8 @@ Two other points bear on the decision:
 
    | Permission | Routes | Roles |
    |---|---|---|
-   | `ec-claim:read` | `GET /ec-claims`, `GET /ec-claims/:id` | `ec-case-officer`, `ec-decision-maker`, `wellbeing-advisor`, `wellbeing-auditor` |
-   | `ec-claim:manage` | `POST /ec-claims`, `PATCH /ec-claims/:id/status`, `POST /ec-claims/:id/evidence-reviews`, `POST /ec-claims/:id/withdraw` | `ec-case-officer`, `wellbeing-advisor` |
+   | `ec-claim:read` | `GET /ec-claims`, `GET /ec-claims/:id` | `ec-case-officer`, `ec-decision-maker`, `wellbeing-auditor` (`wellbeing-advisor` removed 2026-12-11, BL-469) |
+   | `ec-claim:manage` | `POST /ec-claims`, `PATCH /ec-claims/:id/status`, `POST /ec-claims/:id/evidence-reviews`, `POST /ec-claims/:id/withdraw` | `ec-case-officer` (`wellbeing-advisor` removed 2026-12-11, BL-469) |
    | `ec-claim:determine` (new) | `POST /ec-claims/:id/determine` | `ec-decision-maker` |
 
    - **`registry-administrator` loses both wellbeing EC permissions.** Registry receives the minimum-necessary outcome in core (ADR-017). An institution whose registry runs EC assigns `ec-case-officer` to those staff.

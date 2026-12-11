@@ -44,10 +44,15 @@ describe('EC claim authorisation', () => {
     },
   );
 
-  it('lets a wellbeing adviser record and read claims', async () => {
-    const created = await call(['wellbeing-advisor'], 'POST', '/api/v1/ec-claims', claim);
-    expect(created.statusCode).toBe(201);
-    expect((await call(['wellbeing-advisor'], 'GET', `/api/v1/ec-claims?personId=${PERSON}`)).statusCode).toBe(200);
+  // BL-469 (BP-04 delegate review C6): an adviser who helps the student make a
+  // claim does not also run it, or read every claim in the tenant.
+  it('refuses a wellbeing adviser every EC claim route', async () => {
+    const adviser = ['wellbeing-advisor'];
+    expect((await call(adviser, 'GET', `/api/v1/ec-claims?personId=${PERSON}`)).statusCode).toBe(403);
+    expect((await call(adviser, 'GET', `/api/v1/ec-claims/${CLAIM}`)).statusCode).toBe(403);
+    expect((await call(adviser, 'POST', '/api/v1/ec-claims', claim)).statusCode).toBe(403);
+    expect((await call(adviser, 'PATCH', `/api/v1/ec-claims/${CLAIM}/status`, { statusCode: 'under-review' })).statusCode).toBe(403);
+    expect((await call(adviser, 'POST', `/api/v1/ec-claims/${CLAIM}/withdraw`, {})).statusCode).toBe(403);
   });
 
   // ADR-028: deciding is its own permission, held only by ec-decision-maker.

@@ -59,7 +59,8 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
   beforeAll(async () => {
     ecStub = new SrsEcStubClient();
     ctx    = await startTestApp({ srsEcClient: ecStub });
-    jwt    = ctx.makeJwt();
+    // BL-469: EC claims are run by an EC case officer, not a wellbeing adviser.
+    jwt    = ctx.makeJwt({ roles: ['ec-case-officer'] });
     deciderJwt = ctx.makeJwt({ sub: 'ec-decider-001', roles: ['ec-decision-maker'] });
   });
 
@@ -391,7 +392,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
         affectedModuleCodes: ['MOD999'],
       });
 
-      const otherJwt = ctx.makeJwt({ tenantId: ctx.secondTenantId });
+      const otherJwt = ctx.makeJwt({ roles: ['ec-case-officer'], tenantId: ctx.secondTenantId });
       const res = await ctx.app.inject({
         method:  'GET',
         url:     `/api/v1/ec-claims/${claimId}`,
