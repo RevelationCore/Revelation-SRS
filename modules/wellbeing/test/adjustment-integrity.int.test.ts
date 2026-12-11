@@ -46,7 +46,7 @@ async function caseUnderAssessment(): Promise<string> {
 }
 
 // forceApprove: the module-registration projection check is not what these tests are about.
-const approve = (id: string) => call(ctx.app, chair, 'POST', `/api/v1/adjustment-cases/${id}/approve`, {
+const approve = (id: string, as = chair) => call(ctx.app, as, 'POST', `/api/v1/adjustment-cases/${id}/approve`, {
   forceApprove: true,
   enrolmentId: ENROLMENT_ID, adjustmentTypeCode: 'extra-time', scopeCode: 'all',
   recommendedAdjustment: '25% extra time', validFrom: '2026-09-01T00:00:00Z',
@@ -97,8 +97,30 @@ describe('approval follows the latest determination (BL-235)', () => {
     expect((await call(ctx.app, chair, 'POST', `/api/v1/adjustment-cases/${upheld}/panel-decisions`, {
       panelDate: '2026-06-20T10:00:00Z', decisionCode: 'upheld',
     })).statusCode).toBe(201);
-    const okUpheld = await approve(upheld);
+    // Approved by a second chair: the one who recorded the panel decision may not (BL-492).
+    const okUpheld = await approve(upheld, ctx.makeJwt({ sub: 'adj-chair-2-081', roles: ['wellbeing-panel-chair'] }));
     expect(okUpheld.statusCode, okUpheld.body).toBe(202);
+  });
+});
+
+describe('one panel-chair holder cannot grant an adjustment alone (BL-492)', () => {
+  it('refuses approval by the chair who recorded the governing panel decision, with no assessment', async () => {
+    const created = await call(ctx.app, advisor, 'POST', '/api/v1/adjustment-cases', {
+      wellbeingCaseId, disabilitySupportCaseId: disabilityCaseId, personId: PERSON_ID, adjustmentTypeCode: 'exam-time', rationale: 'Referral',
+    });
+    const id = created.json<{ id: string }>().id;
+    // Straight from referral to an upheld panel decision, recorded by one chair.
+    expect((await call(ctx.app, chair, 'POST', `/api/v1/adjustment-cases/${id}/panel-decisions`, {
+      panelDate: '2026-06-20T10:00:00Z', decisionCode: 'upheld',
+    })).statusCode).toBe(201);
+    const alone = await approve(id);
+    expect(alone.statusCode).toBe(403);
+    expect(alone.json<{ type: string; detail: string }>()).toMatchObject({ type: 'https://srs.example.com/errors/separation-of-duties' });
+    expect(alone.json<{ detail: string }>().detail).toMatch(/recorded the panel decision/);
+    expect(stub.submissions.filter((sub) => JSON.stringify(sub).includes(id))).toHaveLength(0);
+
+    const other = await approve(id, ctx.makeJwt({ sub: 'adj-chair-3-081', roles: ['wellbeing-panel-chair'] }));
+    expect(other.statusCode, other.body).toBe(202);
   });
 });
 

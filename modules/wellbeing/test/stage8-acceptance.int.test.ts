@@ -74,6 +74,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
   let deciderJwt: string;
   let mhJwt:      string;
   let panelJwt:   string;
+  let approverJwt: string;  // a second chair: the one who records the panel decision does not approve (BL-492)
   let auditorJwt: string;
   let srsAdj:     ControllableSrsAdjustmentClient;
   let srsEc:      ControllableSrsEcClient;
@@ -91,6 +92,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
     deciderJwt = ctx.makeJwt({ sub: 'ec-decider-001', roles: ['ec-decision-maker'] });
     mhJwt      = ctx.makeJwt({ roles: ['wellbeing-mental-health-advisor'] });
     panelJwt   = ctx.makeJwt({ sub: 'panel-chair-001', roles: ['wellbeing-panel-chair'] });
+    approverJwt = ctx.makeJwt({ sub: 'panel-chair-002', roles: ['wellbeing-panel-chair'] });
     auditorJwt = ctx.makeJwt({ roles: ['wellbeing-auditor'] });
 
     // Seed SRS context projections so approve can validate module registrations
@@ -252,13 +254,13 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       expect(res.statusCode).toBe(201);
     });
 
-    it('1.10 — panel chair approves → SRS API is called, adjustment ID returned', async () => {
+    it('1.10 — another panel chair approves → SRS API is called, adjustment ID returned', async () => {
       const submissionsBefore = srsAdj.submissions.length;
 
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/adjustment-cases/${adjustmentCaseId}/approve`,
-        headers: { authorization: `Bearer ${panelJwt}` },
+        headers: { authorization: `Bearer ${approverJwt}` },
         payload: {
           enrolmentId:           ENROLMENT_ID,
           adjustmentTypeCode:    'extra-time',

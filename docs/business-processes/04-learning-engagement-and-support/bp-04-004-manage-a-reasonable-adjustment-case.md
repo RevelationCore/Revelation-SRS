@@ -75,7 +75,7 @@ A student declares a disability or requests disability-related support.
 3. **Specialist Assessor** identify barriers across teaching, assessment and services.
 4. **Specialist Assessor** draft reasonable and implementable adjustment outcomes, recording a `recommended` / `not-recommended` / `deferred` / `referred-to-panel` outcome.
    - **4a.** If the outcome is `referred-to-panel`, the **Panel** decides instead (escalation only — most cases are not referred).
-5. **Disability Adviser** approve or review the plan under delegated authority — approval requires the recommending assessment or an upheld/modified panel decision to already exist; it is not accepted on referral information alone.
+5. **Disability Adviser** approve or review the plan under delegated authority — approval requires the recommending assessment or an upheld/modified panel decision to already exist, and is refused to whoever recorded that assessment or panel decision (BL-237, BL-492); it is not accepted on referral information alone.
 6. **Registry** send only the necessary approved outcome to the SRS for distribution, carrying a reference back to the case that approved it.
 
 ## Alternative flows

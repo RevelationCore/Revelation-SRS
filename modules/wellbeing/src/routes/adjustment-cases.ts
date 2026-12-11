@@ -22,7 +22,7 @@ import {
   recordPanelDecision,
   getCurrentPanelDecision,
   hasApprovableDetermination,
-  decidingAssessorId,
+  determinationRecorderId,
   ADJUSTMENT_STATUSES,
   ApprovalPreconditionError,
 } from '../repositories/adjustment-case-repository.js';
@@ -590,9 +590,11 @@ export async function adjustmentCaseRoutes(
           throw Object.assign(new ApprovalPreconditionError(), { statusCode: 409 });
         }
 
-        // BL-237 (P-22): whoever recorded the deciding assessment does not also approve it.
-        if (await decidingAssessorId(tx, tenantId, caseId) === actorId) {
-          throw Object.assign(new Error('You recorded the assessment this approval rests on, so someone else must approve it'), {
+        // BL-237, BL-492 (P-22): whoever recorded the deciding assessment, or the
+        // governing panel decision, does not also approve it.
+        const recorder = await determinationRecorderId(tx, tenantId, caseId);
+        if (recorder?.recorderId === actorId) {
+          throw Object.assign(new Error(`You recorded the ${recorder.kind === 'panel' ? 'panel decision' : 'assessment'} this approval rests on, so someone else must approve it`), {
             statusCode: 403, problemType: 'https://srs.example.com/errors/separation-of-duties',
           });
         }

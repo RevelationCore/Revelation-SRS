@@ -404,23 +404,24 @@ export async function hasApprovableDetermination(
 }
 
 /**
- * Who recorded the determination approval rests on, when it is an
- * assessment (BL-237): that person may not also approve. A governing panel
- * decision is the panel's own act, so it names no one here.
+ * Who recorded the determination approval rests on (BL-237, BL-492): the
+ * assessor of a deciding assessment, or the chair who recorded a governing
+ * panel decision. That person may not also approve, so one panel-chair
+ * holder cannot record a panel decision and grant the adjustment alone.
  */
-export async function decidingAssessorId(tx: WellbeingTx, tenantId: string, caseId: string): Promise<string | null> {
+export async function determinationRecorderId(tx: WellbeingTx, tenantId: string, caseId: string): Promise<{ recorderId: string; kind: 'assessment' | 'panel' } | null> {
   const [[assessment], [panel]] = await Promise.all([
     tx.select({ assessorId: adjustmentAssessments.assessorId, at: adjustmentAssessments.createdAt })
       .from(adjustmentAssessments)
       .where(and(eq(adjustmentAssessments.tenantId, tenantId), eq(adjustmentAssessments.adjustmentCaseId, caseId)))
       .orderBy(desc(adjustmentAssessments.createdAt)).limit(1),
-    tx.select({ at: adjustmentPanelDecisions.createdAt })
+    tx.select({ chairId: adjustmentPanelDecisions.panelChairId, at: adjustmentPanelDecisions.createdAt })
       .from(adjustmentPanelDecisions)
       .where(and(eq(adjustmentPanelDecisions.tenantId, tenantId), eq(adjustmentPanelDecisions.adjustmentCaseId, caseId)))
       .orderBy(desc(adjustmentPanelDecisions.createdAt)).limit(1),
   ]);
-  if (!assessment || (panel && panel.at >= assessment.at)) return null;
-  return assessment.assessorId;
+  if (panel && (!assessment || panel.at >= assessment.at)) return { recorderId: panel.chairId, kind: 'panel' };
+  return assessment ? { recorderId: assessment.assessorId, kind: 'assessment' } : null;
 }
 
 export async function markPanelDecisionDistributed(
