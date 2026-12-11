@@ -497,7 +497,7 @@ export async function buildApp(
   const conferment = new ConfermentService(db, valueSets, enrolments, awards);
   conferment.useCaseDeadlines(caseDeadlines);
   // Rendered with pdfmake and signed by the configured signer (Phase 3 D-20).
-  const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, signerFromEnv(), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
+  const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, config.documentSigner ?? signerFromEnv(config.nodeEnv), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
   const graduation = new GraduationService(db);
   const boards = new BoardService(db, events, valueSets, awards, featureFlags, rules);
   // ADR-040 4.4 (BL-615): calculations about a paused student are held.

@@ -7,6 +7,7 @@ import { startDependencyProbes } from '@revelation-srs/telemetry/metrics';
 
 import { assertPublicVerifyIpKey, loadConfig } from './config.js';
 import { buildApp } from './app.js';
+import { assertDocumentSignerConfig } from './platform/progression/document-signer.js';
 import { apiDependencyProbes } from './routes/health.js';
 
 const config = loadConfig();
@@ -14,6 +15,7 @@ assertNatsCredentials('srs-api', config.nodeEnv);
 assertDocumentScannerConfig('srs-api', config.nodeEnv, config.documentScanner ?? loadDocumentScannerConfig());
 assertPublicVerifyIpKey('srs-api', config.nodeEnv, config.publicVerifyIpKey);
 assertEgressProxyConfig('srs-api', config.nodeEnv, config.egressProxyUrl);
+assertDocumentSignerConfig('srs-api', config.nodeEnv);
 const app    = await buildApp(config);
 
 // Connect event bus (non-blocking on startup failure in dev to allow health check to pass)

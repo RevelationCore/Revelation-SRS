@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
 import type { Config } from '../src/config.js';
+import { RefusingSigner } from '../src/platform/progression/document-signer.js';
 
 /**
  * Outside development and test the API refuses to start on HS256 tokens
@@ -19,6 +20,7 @@ const base: Config = {
   migrationVersion: 'test', jwtSecret: 'dev-secret-replace-in-production', keycloakJwksUrl: undefined,
   corsOrigins: [],
   documentScanner: { mode: 'clamd', clamdHost: '127.0.0.1', clamdPort: 1, timeoutMs: 30_000, maxConcurrency: 4 },
+  documentSigner: new RefusingSigner(),
 };
 
 describe('insecure token configuration', () => {
@@ -50,5 +52,14 @@ describe('insecure document scanning (ADR-030)', () => {
   it('refuses clamd without CLAMD_HOST outside development and test', async () => {
     await expect(buildApp({ ...base, keycloakJwksUrl: jwks, documentScanner: { mode: 'clamd', clamdPort: 3310, timeoutMs: 30_000, maxConcurrency: 4 } })).rejects.toThrow(/CLAMD_HOST is not set/);
     expect(() => assertDocumentScannerConfig('srs-api', 'production', loadDocumentScannerConfig({}))).toThrow(/CLAMD_HOST is not set/);
+  });
+});
+
+describe('document signing (D-20, BL-497)', () => {
+  const jwks = 'http://127.0.0.1:1/realms/srs/protocol/openid-connect/certs';
+  it('refuses to start in production with no OpenBao signer configured', async () => {
+    // documentSigner omitted: DOCUMENT_SIGNER and the OpenBao settings are read, and none is set here.
+    const { documentSigner: _omitted, ...withoutSigner } = base;
+    await expect(buildApp({ ...withoutSigner, keycloakJwksUrl: jwks })).rejects.toThrow(/Refusing to start the document signer in 'production'.*OPENBAO_ADDR/);
   });
 });

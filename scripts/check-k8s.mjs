@@ -213,6 +213,32 @@ for (const target of targets) {
       if (d && !d.spec.template.spec.containers.some((c) => (c.env ?? []).some((e) => e.name === 'DOCUMENT_SCANNER'))) errors.push(`${target}: ${name} stores documents but sets no DOCUMENT_SCANNER`);
     }
   }
+  // D-20, BL-497: no deployment signs award documents with the local key; the
+  // API signs through OpenBao transit with the agent's token and a policy
+  // that grants it; the worker, which issues nothing, refuses.
+  {
+    const named = (kind, name) => docs.find((x) => x.kind === kind && x.metadata.name.endsWith(name));
+    const policies = docs.find((x) => x.kind === 'ConfigMap' && x.metadata.name.endsWith('srs-openbao-policies'))?.data ?? {};
+    for (const d of docs.filter((x) => x.kind === 'Deployment')) {
+      for (const c of d.spec.template.spec.containers) {
+        const env = Object.fromEntries((c.env ?? []).map((e) => [e.name, e.value ?? (e.valueFrom ? '(from)' : '')]));
+        if (env['DOCUMENT_SIGNER'] === 'local-key') errors.push(`${target}: ${d.metadata.name} uses DOCUMENT_SIGNER=local-key, which refuses to start outside development and test (BL-497)`);
+        if (env['DOCUMENT_SIGNER'] === 'openbao-transit') {
+          if (!env['OPENBAO_ADDR'] || !env['OPENBAO_TOKEN_FILE']) errors.push(`${target}: ${d.metadata.name} signs through OpenBao transit but sets no OPENBAO_ADDR or OPENBAO_TOKEN_FILE (BL-497)`);
+          const ann = d.spec.template.metadata?.annotations ?? {};
+          if (env['OPENBAO_TOKEN_FILE'] === '/vault/secrets/token' && ann['vault.hashicorp.com/agent-inject-token'] !== 'true') errors.push(`${target}: ${d.metadata.name} reads /vault/secrets/token but the agent does not inject its token (agent-inject-token)`);
+          const role = ann['vault.hashicorp.com/role'] ?? '';
+          const hcl = policies[`policy-${role.replace(/^srs-/, '')}.hcl`] ?? '';
+          for (const path of ['transit/sign/srs-documents-*', 'transit/keys/srs-documents-*']) {
+            if (!hcl.includes(`path "${path}"`)) errors.push(`${target}: ${d.metadata.name} signs through OpenBao transit, but the policy for ${role || '(no role)'} does not grant ${path} (BL-497)`);
+          }
+        }
+      }
+    }
+    const signerOf = (name) => named('Deployment', name)?.spec.template.spec.containers.flatMap((c) => c.env ?? []).find((e) => e.name === 'DOCUMENT_SIGNER')?.value;
+    if (named('Deployment', 'srs-api') && signerOf('srs-api') !== 'openbao-transit') errors.push(`${target}: srs-api must set DOCUMENT_SIGNER=openbao-transit (D-20, BL-497)`);
+    if (named('Deployment', 'srs-worker') && !['refuse', 'openbao-transit'].includes(signerOf('srs-worker'))) errors.push(`${target}: srs-worker must set DOCUMENT_SIGNER (refuse: it issues no award documents) (BL-497)`);
+  }
   // BL-372: every in-cluster hostname a setting names must be a Service in
   // this build. Hosts without a dot are in-cluster; postgres and keycloak are
   // provided by the deployment, not this repository.

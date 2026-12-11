@@ -72,6 +72,9 @@ spec:
               value: http://srs-egress-proxy:3129
             - name: NODE_ENV
               value: production
+            # The worker issues no award documents: it holds no signing key (BL-497).
+            - name: DOCUMENT_SIGNER
+              value: refuse
             # Malware scanning of uploads (ADR-030).
             - name: DOCUMENT_SCANNER
               value: clamd

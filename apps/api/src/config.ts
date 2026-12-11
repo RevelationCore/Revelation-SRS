@@ -2,6 +2,8 @@ import { loadTelemetryConfig, type TelemetryConfig } from '@revelation-srs/telem
 import { loadDocumentScannerConfig, type DocumentScannerConfig } from '@revelation-srs/documents';
 import { DEFAULT_DEV_JWT_SECRET, tokenEnv } from '@revelation-srs/auth';
 
+import type { DocumentSigner } from './platform/progression/document-signer.js';
+
 /** Typed environment configuration - read once at startup. */
 export interface Config {
   port:         number;
@@ -9,6 +11,8 @@ export interface Config {
   nodeEnv:      string;
   /** Malware scanning of uploads (ADR-030): clamd by default; noop only in development and test. */
   documentScanner?: DocumentScannerConfig;
+  /** Signs award documents (D-20, BL-497); omitted, it comes from DOCUMENT_SIGNER and the OpenBao settings. */
+  documentSigner?: DocumentSigner;
   /**
    * Secret HMAC key for the IP hash in the public verification log
    * (BL-184). Required outside development and test: a hash with a known

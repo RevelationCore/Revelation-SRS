@@ -51,6 +51,9 @@ spec:
           {{- with secret "kv/data/srs/api/public-verify" -}}
           {{ .Data.data.ip_key }}
           {{- end }}
+        # D-20, BL-497: the agent's own token, renewed in place, for signing
+        # award documents through OpenBao transit (read on each call).
+        vault.hashicorp.com/agent-inject-token: "true"
         prometheus.io/scrape: "true"
     spec:
       serviceAccountName: srs-api
@@ -89,6 +92,18 @@ spec:
               value: srs-clamav
             - name: CLAMD_PORT
               value: "3310"
+            # Award documents are signed by a non-exportable key per tenant in
+            # OpenBao transit (D-20, BL-497); the local-key signer refuses to
+            # start here. The institution creates srs-documents-<tenantId>.
+            - name: DOCUMENT_SIGNER
+              value: openbao-transit
+            - name: OPENBAO_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: srs-api-config
+                  key: OPENBAO_ADDR
+            - name: OPENBAO_TOKEN_FILE
+              value: /vault/secrets/token
             - name: PORT
               value: "3000"
             # Tokens: Keycloak RS256 only (HS256 refuses to start outside
@@ -207,6 +222,9 @@ data:
   CORS_ORIGINS: "https://portal.example.com,https://admin.example.com"
   # Keycloak's public realm URL: the `iss` of every token the services accept.
   KEYCLOAK_ISSUER: "https://auth.example.com/realms/srs"
+  # OpenBao, for document signing through its transit engine (BL-497): the
+  # same server the agent sidecars use, in the openbao namespace.
+  OPENBAO_ADDR: "http://openbao.openbao.svc:8200"
 ---
 # ── Service ──────────────────────────────────────────────────────────────────
 apiVersion: v1

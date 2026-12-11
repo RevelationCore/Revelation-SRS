@@ -57,6 +57,14 @@ data:
     path "kv/data/srs/api/public-verify" {
       capabilities = ["read"]
     }
+    # D-20, BL-497: sign award documents with each tenant's transit key and
+    # read its public half; the key itself never leaves OpenBao.
+    path "transit/sign/srs-documents-*" {
+      capabilities = ["update"]
+    }
+    path "transit/keys/srs-documents-*" {
+      capabilities = ["read"]
+    }
 
   policy-worker.hcl: |
     path "database/creds/srs-worker" {

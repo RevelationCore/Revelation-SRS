@@ -11,6 +11,7 @@ import { connectWorker, createSrsWorker, installWorkerRuntime } from '@revelatio
 import { sql } from 'drizzle-orm';
 
 import { buildApp } from './app.js';
+import { assertDocumentSignerConfig } from './platform/progression/document-signer.js';
 import { loadConfig } from './config.js';
 import { verifyAuditChains } from './platform/audit/chain-verifier.js';
 import { TemporalWorkerSupervisor } from './platform/platform-controls/temporal-worker-supervisor.js';
@@ -43,6 +44,7 @@ import { clockNow } from './platform/clock.js';
 const config = loadConfig();
 assertNatsCredentials('srs-worker', config.nodeEnv);
 assertEgressProxyConfig('srs-worker', config.nodeEnv, config.egressProxyUrl);
+assertDocumentSignerConfig('srs-worker', config.nodeEnv);
 assertDocumentScannerConfig('srs-worker', config.nodeEnv, config.documentScanner ?? loadDocumentScannerConfig());
 const namespace = config.temporalNamespace ?? 'srs-local';
 const taskQueue = config.temporalTaskQueue ?? 'srs-workflows';
