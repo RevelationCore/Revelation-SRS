@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { and, eq } from 'drizzle-orm';
 import {
+  caseDecisions,
   finalThesisDeposits,
   pgrCompletionCases,
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { AwardService } from '../progression/award-service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
@@ -177,6 +178,15 @@ export class CompletionService {
     if (completionCase.statusCode !== 'completed') {
       throw new ValidationError('An award can only be conferred once completion has been recorded');
     }
+    // Separation of duties (BP-06-006, G7, BL-281): as the recommender cannot
+    // confer a taught award, whoever recorded completion or ratified the
+    // examination outcome cannot confer the research award.
+    const [completed] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ by: caseDecisions.authorityActorId }).from(caseDecisions).where(and(
+      eq(caseDecisions.tenantId, tenantId as Uuid), eq(caseDecisions.businessCaseId, completionCase.businessCaseId as Uuid), eq(caseDecisions.decisionTypeCode, 'completed'),
+    )).limit(1));
+    if (completed?.by === actorId) throw new ConflictError('The person who recorded completion cannot confer the award');
+    const outcome = await this.examinationService.getLatestOutcome(tenantId, completionCase.examinationCaseId);
+    if (outcome?.decidedBy === actorId) throw new ConflictError('The person who ratified the examination outcome cannot confer the award');
 
     const awardId = await this.awardService.conferResearchAward(completionCase.enrolmentId, tenantId, {
       qualificationCode: input.qualificationCode,

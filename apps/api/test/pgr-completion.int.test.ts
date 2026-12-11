@@ -163,6 +163,16 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
     });
     expect(complete.statusCode).toBe(204);
 
+    // BL-281: the director who ratified the outcome and recorded completion cannot also confer.
+    const asDirector = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/pgr/completions/${completionCaseId}/award`,
+      headers: { authorization: `Bearer ${await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director', 'conferment-authority'] })}` },
+      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+    });
+    expect(asDirector.statusCode).toBe(409);
+    expect(asDirector.json<{ detail: string }>().detail).toMatch(/recorded completion cannot confer/);
+
     const confer = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
@@ -235,6 +245,25 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
       payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
     });
     expect(confer.statusCode).toBe(422);
+  });
+
+  it('whoever ratified the examination outcome cannot confer the research award (BL-281)', async () => {
+    const enrolmentId = await createEnrolment(await createPerson('Ratified', 'Candidate'));
+    const examinationCaseId = await ratifyExamination(enrolmentId, 'pass');
+    const { completionCaseId } = (await ctx.app.inject({
+      method: 'POST', url: '/api/v1/pgr/completions', headers: { authorization: `Bearer ${jwt}` }, payload: { examinationCaseId, ownerId: 'pgr-admin-01' },
+    })).json<{ completionCaseId: string }>();
+    await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/deposit`, headers: { authorization: `Bearer ${jwt}` }, payload: { depositRef: 'repo://final/r', ipDeclarationConfirmed: true } });
+    // Completion is recorded by a second director, so only the ratification links the first.
+    const otherDirector = await ctx.makeJwt({ sub: 'pgr-director-02', roles: ['pgr-director'] });
+    expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/complete`, headers: { authorization: `Bearer ${otherDirector}` } })).statusCode).toBe(204);
+
+    const ratifier = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director', 'conferment-authority'] });
+    const refused = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/award`, headers: { authorization: `Bearer ${ratifier}` }, payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+    });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/ratified the examination outcome cannot confer/);
   });
 
   it('rejects a research-award conferral from a role lacking award:confer:research', async () => {
