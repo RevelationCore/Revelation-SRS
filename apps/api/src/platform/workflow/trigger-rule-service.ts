@@ -29,6 +29,8 @@ export interface EnrolmentTriggerDecision {
 export interface EnrolmentStatusTransitionTriggerContext {
   current: EnrolmentDto;
   newStatus: EnrolmentStatusCode;
+  /** The date the change takes effect (YYYY-MM-DD), which SLC needs; a future interruption is sent on the decision day (BL-458). */
+  effectiveFrom?: string;
 }
 
 export interface ConfiguredRule {
@@ -144,6 +146,7 @@ export function evaluateLegacyEnrolmentStatusTransitionTriggers(
       payloadSummary: {
         slcReference: input.current.slcReference,
         notificationType: resuming ? 'resumption' : input.newStatus,
+        ...(input.effectiveFrom ? { effectiveFrom: input.effectiveFrom } : {}),
       },
     }),
   ];
@@ -233,6 +236,7 @@ function payloadSummaryForRule(
     return {
       ...(triggerTypeCode === 'slc-confirmation' ? { slcReference: context.current.slcReference } : {}),
       notificationType: isResumption(context) ? 'resumption' : context.newStatus,
+      ...(context.effectiveFrom ? { effectiveFrom: context.effectiveFrom } : {}),
       ...override,
     };
   }

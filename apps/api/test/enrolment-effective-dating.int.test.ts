@@ -86,6 +86,27 @@ describe('a future-dated change', () => {
   });
 });
 
+describe('the SLC status-change trigger (BL-458)', () => {
+  it('carries the date the change takes effect, not only the notification type', async () => {
+    const person = await call('POST', '/students', registry, { legalFirstName: 'Slc', legalFamilyName: 'Dated' });
+    const personId = person.json<{ personId: string }>().personId;
+    const created = await call('POST', '/enrolments', registry, {
+      personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21', fundingSourceCode: 'slc', slcReference: 'SLC-EFF-458',
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const enrolmentId = created.json<{ enrolmentId: string }>().enrolmentId;
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = ${new Date(Date.now() - 60 * DAY)}, recorded_at = ${new Date(Date.now() - 60 * DAY)} WHERE id = ${enrolmentId}::uuid`);
+
+    const from = new Date(Date.now() - 10 * DAY);
+    await svc().transitionStatus(enrolmentId, ctx.tenantId, 'withdrawn', from, 'registry-ed-1');
+    const triggers = await rows<{ payload_summary: Record<string, unknown> }>(sql`
+      SELECT payload_summary FROM enrolment_downstream_trigger
+      WHERE enrolment_id = ${enrolmentId}::uuid AND trigger_type_code = 'slc-confirmation' AND payload_summary ->> 'notificationType' = 'withdrawn'`);
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]!.payload_summary).toMatchObject({ slcReference: 'SLC-EFF-458', notificationType: 'withdrawn', effectiveFrom: iso(from) });
+  });
+});
+
 describe('a retrospective change', () => {
   it('keeps the earlier period as currently recorded, applies its effects at once, and leaves the past belief unchanged', async () => {
     const s = await enrolled('Retro', 60);

@@ -904,11 +904,11 @@ export class EnrolmentService {
       ...(before.ucasPersonalId ? { ucasPersonalId: before.ucasPersonalId } : {}),
       ...(before.slcReference ? { slcReference: before.slcReference } : {}),
     };
+    const at = effectiveAt ?? clockNow();
     const triggers = [
-      ...(await this.triggerRules.evaluateEnrolmentStatusTransition(tenantId, { current: before, newStatus })),
+      ...(await this.triggerRules.evaluateEnrolmentStatusTransition(tenantId, { current: before, newStatus, effectiveFrom: dateOnly(at) })),
       ...(activating ? await this.triggerRules.evaluateEnrolmentCreation(tenantId, activationInput) : []),
     ];
-    const at = effectiveAt ?? clockNow();
     return {
       kind: 'status', enrolmentId: before.enrolmentId, personId: before.personId,
       changeKey: changeKey ?? `enrolment-status:${before.enrolmentId}:${newStatus}:${at.toISOString()}`,
