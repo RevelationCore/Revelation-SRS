@@ -7,6 +7,7 @@ import {
   casCases,
   casEligibilityChecks,
   enrolments,
+  offerConfirmationDecisions,
   personIdentities,
   programmes,
   sponsorReportVersions,
@@ -414,7 +415,17 @@ export class CasCaseService {
             ? 'A CAS can be prepared only once the applicant has accepted an unconditional offer'
             : 'A CAS can be prepared only once the conditional offer is confirmed (its conditions met)');
         }
-        course = { programmeId: offer.programmeId, modeOfStudyCode: offer.modeOfStudyCode, intakeCode: offer.intakeCode, startDate: null };
+        // The course is the one confirmed (BL-450, N01-1): a confirmed alternative
+        // changes it, and conversion enrols on the alternative. The applicant must
+        // accept an alternative before a CAS states it (C2); until that response
+        // is recorded (BL-192) every confirmed alternative is unaccepted.
+        const [decision] = offer.statusCode === 'confirmed' ? await tx.select().from(offerConfirmationDecisions)
+          .where(and(eq(offerConfirmationDecisions.offerId, offer.id), inArray(offerConfirmationDecisions.decisionCode, ['confirmed', 'confirmed-alternative'])))
+          .orderBy(desc(offerConfirmationDecisions.decidedAt)).limit(1) : [];
+        if (decision?.decisionCode === 'confirmed-alternative') {
+          throw new ConflictError('The offer was confirmed on an alternative course the applicant has not accepted; a CAS can state only a course the applicant has accepted');
+        }
+        course = { programmeId: decision?.alternativeProgrammeId ?? offer.programmeId, modeOfStudyCode: offer.modeOfStudyCode, intakeCode: offer.intakeCode, startDate: null };
       }
       const [programme] = course.programmeId ? await tx.select({ code: programmes.code, title: programmes.title }).from(programmes)
         .where(and(eq(programmes.id, course.programmeId as Uuid), isNull(programmes.recordedUntil))).limit(1) : [];

@@ -152,6 +152,26 @@ describe('CAS preparation rules (BP-01 pre-review F8, BL-198)', () => {
     expect(accepted.json<{ detail: string }>().detail).toMatch(/conditional offer is confirmed/);
   });
 
+  it('refuses a CAS on a confirmed alternative course the applicant has not accepted, and states the confirmed course (BL-450)', async () => {
+    const alternativeId = (await call('POST', '/programmes', registryJwt, { code: 'CAS-ALT', title: 'MSc Alternative Studies', fheqLevel: 7, creditTotal: 180 })).json<{ programmeId: string }>().programmeId;
+    const alt = await offered('CAS-ALT1', 'Changed');
+    const altCase = (await call('POST', `/applications/${alt.applicationId}/cas-cases`, officerJwt)).json<CasCase>().casCaseId;
+    await recordRequiredCasChecks(ctx, altCase, officerJwt);
+    expect((await call('POST', `/admissions-offers/${alt.offerId}/confirmation`, selectorJwt, { decisionCode: 'confirmed-alternative', alternativeProgrammeId: alternativeId, reason: 'Course full' })).statusCode).toBe(200);
+    const refused = await call('POST', `/regulatory/cas-cases/${altCase}/preparation`, officerJwt);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/alternative course the applicant has not accepted/);
+
+    // A plain confirmation states the offer's course.
+    const same = await offered('CAS-ALT2', 'Same');
+    const sameCase = (await call('POST', `/applications/${same.applicationId}/cas-cases`, officerJwt)).json<CasCase>().casCaseId;
+    await recordRequiredCasChecks(ctx, sameCase, officerJwt);
+    expect((await call('POST', `/admissions-offers/${same.offerId}/confirmation`, selectorJwt, { decisionCode: 'confirmed' })).statusCode).toBe(200);
+    const prepared = await call('POST', `/regulatory/cas-cases/${sameCase}/preparation`, officerJwt);
+    expect(prepared.statusCode, prepared.body).toBe(200);
+    expect(JSON.stringify(prepared.json())).toContain('CAS-MSC');
+  });
+
   it('an exempt check needs a reason, and counts towards the required set', async () => {
     const { applicationId } = await offered('CAS-EX1', 'Exempt');
     const id = (await call('POST', `/applications/${applicationId}/cas-cases`, officerJwt)).json<CasCase>().casCaseId;
