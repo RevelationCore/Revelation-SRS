@@ -379,6 +379,7 @@ export class CorrectionService {
           locked: marks.locked,
           sourceSystem: marks.sourceSystem,
           actorId: marks.actorId,
+          ruleVersions: marks.ruleVersions,
           validFrom: marks.validFrom,
           validTo: marks.validTo,
           recordedAt: marks.recordedAt,
@@ -429,6 +430,8 @@ export class CorrectionService {
           locked: true,
           sourceSystem: current.sourceSystem,
           actorId,
+          // BL-272 (BP-05 pre-review F10): the amended mark keeps the rule versions it was calculated under (D-35).
+          ruleVersions: current.ruleVersions,
           validFrom: current.validFrom,
           validTo: current.validTo,
           recordedAt: now,
@@ -449,6 +452,7 @@ export class CorrectionService {
           validFrom: moduleResults.validFrom,
           validTo: moduleResults.validTo,
           recordedAt: moduleResults.recordedAt,
+          ruleVersions: moduleResults.ruleVersions,
           recordedUntil: moduleResults.recordedUntil,
           enrolmentId: moduleRegistrations.enrolmentId,
         })
@@ -488,6 +492,8 @@ export class CorrectionService {
           resultCode,
           locked: true,
           calculatedAt: now,
+          // BL-272: the amended result keeps the rule versions it was calculated under (D-35).
+          ruleVersions: current.ruleVersions,
           validFrom: current.validFrom,
           validTo: current.validTo,
           recordedAt: now,

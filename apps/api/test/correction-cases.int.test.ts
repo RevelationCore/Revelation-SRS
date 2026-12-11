@@ -12,6 +12,9 @@ interface CapturedEvent {
   payload: unknown;
 }
 
+/** A rule-version trace (D-35) as a calculation would record it. */
+const TRACE = [{ ruleTypeCode: 'late-penalty', ruleKey: 'late-penalty', ruleId: null, versionId: null, programmeId: null, validFrom: null, source: 'default', value: { percent: 5 } }];
+
 function createSpyBus(capture: CapturedEvent[]): IntegrationBusPublisher {
   return {
     isConnected: () => true,
@@ -114,6 +117,8 @@ describe('End-to-end: mark → ratify → amend', () => {
       payload: { statusCode: 'upheld' },
     });
     expect(uphold.statusCode).toBe(204);
+    // The rule versions the mark was calculated under (BL-272).
+    await ctx.fixture(sql`UPDATE mark SET rule_versions = ${JSON.stringify(TRACE)}::jsonb WHERE id = ${fixture.markId}::uuid AND recorded_until IS NULL`);
 
     // 9. Apply the amendment
     const applyAmend = await ctx.app.inject({
@@ -148,6 +153,11 @@ describe('End-to-end: mark → ratify → amend', () => {
     const beforeRow = await versionRow(amendment!.before!.versionId);
     const afterRow = await versionRow(amendment!.after!.versionId);
     expect(beforeRow.raw_mark).toBe(55);
+    // BL-272 (BP-05 pre-review F10): the amended mark keeps the rule versions it was calculated under (D-35).
+    const ruleVersionsOf = async (versionId: string) => (await ctx.db.execute(sql`
+      SELECT rule_versions FROM mark WHERE version_id = ${versionId}::uuid`) as unknown as Array<{ rule_versions: unknown[] }>)[0]!.rule_versions;
+    expect(await ruleVersionsOf(amendment!.before!.versionId)).toEqual(TRACE);
+    expect(await ruleVersionsOf(amendment!.after!.versionId)).toEqual(TRACE);
     expect(afterRow.raw_mark).toBe(62);
     const refs = await ctx.db.execute(sql`
       SELECT r.purpose_code, r.version_id FROM post_ratification_amendment a
@@ -292,6 +302,7 @@ describe('Amendment guards', () => {
 
     const { caseId } = await openCase(fixture.enrolmentId);
     await upholdCase(caseId);
+    await ctx.fixture(sql`UPDATE module_result SET rule_versions = ${JSON.stringify(TRACE)}::jsonb WHERE id = ${fixture.moduleResultId}::uuid AND recorded_until IS NULL`);
 
     const amend = await ctx.app.inject({
       method:  'POST',
@@ -316,6 +327,9 @@ describe('Amendment guards', () => {
     expect(body.aggregateMark).toBe(71);
     expect(body.resultCode).toBe('pass');
     expect(body.locked).toBe(true);
+    // BL-272: the amended result keeps its rule versions (D-35).
+    const [current] = await ctx.db.execute(sql`SELECT rule_versions FROM module_result WHERE id = ${fixture.moduleResultId}::uuid AND recorded_until IS NULL`) as unknown as Array<{ rule_versions: unknown[] }>;
+    expect(current!.rule_versions).toEqual(TRACE);
   });
 
   it('rejects amendment when the entity belongs to a different enrolment', async () => {

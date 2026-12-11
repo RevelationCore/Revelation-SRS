@@ -357,6 +357,9 @@ export class MarkService {
     const adjustedMark = patch.adjustedMark ?? current.adjustedMark;
 
     await withTenantContext(this.db, tenantId, async (tx) => {
+      const [{ ruleVersions } = { ruleVersions: [] }] = await tx.select({ ruleVersions: marks.ruleVersions }).from(marks).where(and(
+        eq(marks.id, markId as `${string}-${string}-${string}-${string}-${string}`), isNull(marks.recordedUntil),
+      )).limit(1);
       await tx.update(marks)
         .set({ recordedUntil: now })
         .where(and(
@@ -380,6 +383,8 @@ export class MarkService {
         locked:                true,  // re-lock after authorised amendment
         sourceSystem:          current.sourceSystem,
         actorId,
+        // BL-272: keep the rule versions the mark was calculated under (D-35).
+        ruleVersions:          ruleVersions,
         validFrom:             current.validFrom,
         validTo:               current.validTo,
         recordedAt:            now,

@@ -73,7 +73,7 @@ A material error in a ratified outcome is evidenced.
 2. **Authorised Academic Decision Maker** classify clerical, calculation, procedural or academic-judgement issue.
 3. **Assessment Officer** collect evidence and identify all downstream consequences.
 4. **Authorised Academic Decision Maker** obtain authority at least equivalent to the original decision.
-5. **Authorised Academic Decision Maker** append the corrected version and preserve the superseded outcome.
+5. **Authorised Academic Decision Maker** append the corrected version and preserve the superseded outcome. An amended mark or module result keeps the rule versions it was calculated under (D-35, BL-272).
 6. **Assessment Officer** reissue documents/events and reconcile every affected consumer.
 
 ## Alternative flows
