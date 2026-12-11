@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -168,7 +169,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
       headers: { authorization: `Bearer ${await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director', 'conferment-authority'] })}` },
-      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(asDirector.statusCode).toBe(409);
     expect(asDirector.json<{ detail: string }>().detail).toMatch(/recorded completion cannot confer/);
@@ -177,7 +178,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(confer.statusCode).toBe(201);
 
@@ -192,7 +193,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(duplicateAward.statusCode).toBe(422);
   });
@@ -242,7 +243,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(confer.statusCode).toBe(422);
   });
@@ -260,10 +261,33 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
 
     const ratifier = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director', 'conferment-authority'] });
     const refused = await ctx.app.inject({
-      method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/award`, headers: { authorization: `Bearer ${ratifier}` }, payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+      method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/award`, headers: { authorization: `Bearer ${ratifier}` }, payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ detail: string }>().detail).toMatch(/ratified the examination outcome cannot confer/);
+  });
+
+  it('the conferment authority confers a research award under a cited authority, recorded in the conferment register (BL-436)', async () => {
+    const enrolmentId = await createEnrolment(await createPerson('Conferred', 'Candidate'));
+    const examinationCaseId = await ratifyExamination(enrolmentId, 'pass');
+    const { completionCaseId } = (await ctx.app.inject({
+      method: 'POST', url: '/api/v1/pgr/completions', headers: { authorization: `Bearer ${jwt}` }, payload: { examinationCaseId, ownerId: 'pgr-admin-01' },
+    })).json<{ completionCaseId: string }>();
+    await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/deposit`, headers: { authorization: `Bearer ${jwt}` }, payload: { depositRef: 'repo://final/c', ipDeclarationConfirmed: true } });
+    await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/complete`, headers: { authorization: `Bearer ${director}` } });
+
+    const authority = await ctx.makeJwt({ sub: 'conferment-01', roles: ['conferment-authority'] });
+    const confer = (payload: Record<string, unknown>) => ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/completions/${completionCaseId}/award`, headers: { authorization: `Bearer ${authority}` }, payload });
+    expect((await confer({ qualificationCode: 'PhD', awardDate: '2029-07-15' })).statusCode).toBe(400);
+    expect((await confer({ qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: '' })).statusCode).toBe(400);
+    const conferred = await confer({ qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' });
+    expect(conferred.statusCode, conferred.body).toBe(201);
+    const { awardId } = conferred.json<{ awardId: string }>();
+
+    const [row] = await ctx.db.execute(sql`SELECT award_id, recommendation_id, conferment_date::text AS conferment_date, authority_ref, conferred_by FROM award_conferment WHERE completion_case_id = ${completionCaseId}`) as unknown as Array<Record<string, unknown>>;
+    expect(row).toEqual({ award_id: awardId, recommendation_id: null, conferment_date: '2029-07-15', authority_ref: 'Senate delegation 2029/7', conferred_by: 'conferment-01' });
+    // The register is append-only.
+    await expect(ctx.db.execute(sql`UPDATE award_conferment SET authority_ref = 'changed' WHERE completion_case_id = ${completionCaseId}`)).rejects.toThrow();
   });
 
   it('rejects a research-award conferral from a role lacking award:confer:research', async () => {
@@ -295,7 +319,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
       method: 'POST',
       url: `/api/v1/pgr/completions/${completionCaseId}/award`,
       headers: { authorization: `Bearer ${moduleTutorJwt}` },
-      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15' },
+      payload: { qualificationCode: 'PhD', awardDate: '2029-07-15', authorityRef: 'Senate delegation 2029/7' },
     });
     expect(confer.statusCode).toBe(403);
   });

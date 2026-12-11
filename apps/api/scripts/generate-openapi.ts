@@ -28,7 +28,7 @@ const config: Config = {
   deploymentEnvironmentCode: 'local',
   releaseVersion:            '1.0.0',
   imageDigest:               undefined,
-  migrationVersion:          '0004_pgr_supervision_eligibility_checker',
+  migrationVersion:          '0005_research_award_conferment',
   jwtSecret:                 'generation-only',
   keycloakJwksUrl:           undefined,
   corsOrigins:               ['*'],

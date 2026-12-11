@@ -397,6 +397,7 @@ export function recordCompletion(completionCaseId: string): Promise<void> {
 export function conferResearchAward(completionCaseId: string, body: {
   qualificationCode: string;
   awardDate:         string;
+  authorityRef:      string;
 }): Promise<{ awardId: string }> {
   return api.post(`/api/v1/pgr/completions/${completionCaseId}/award`, body);
 }

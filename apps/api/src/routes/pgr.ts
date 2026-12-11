@@ -1072,8 +1072,9 @@ export function pgrRoutes(fastify: FastifyInstance): void {
         body: Type.Object({
           qualificationCode: Type.String({ minLength: 1 }),
           awardDate:         Type.String({ minLength: 1 }),
+          authorityRef:      Type.String({ minLength: 1, description: 'The delegated authority the award is conferred under, e.g. a Senate minute (BL-436)' }),
         }),
-        response: { 201: Type.Object({ awardId: Type.String() }), 404: ErrorSchema, 422: ErrorSchema },
+        response: { 201: Type.Object({ awardId: Type.String() }), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('award:confer:research')],
     },

@@ -36,6 +36,13 @@
       "when": 1785000093000,
       "tag": "0004_pgr_supervision_eligibility_checker",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1785000094000,
+      "tag": "0005_research_award_conferment",
+      "breakpoints": true
     }
   ]
 }

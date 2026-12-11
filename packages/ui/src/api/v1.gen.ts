@@ -24956,6 +24956,8 @@ export interface operations {
                 "application/json": {
                     qualificationCode: string;
                     awardDate: string;
+                    /** @description The delegated authority the award is conferred under, e.g. a Senate minute (BL-436) */
+                    authorityRef: string;
                 };
             };
         };
@@ -24973,6 +24975,20 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

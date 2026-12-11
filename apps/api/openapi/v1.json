@@ -47651,7 +47651,8 @@
                 "type": "object",
                 "required": [
                   "qualificationCode",
-                  "awardDate"
+                  "awardDate",
+                  "authorityRef"
                 ],
                 "properties": {
                   "qualificationCode": {
@@ -47660,6 +47661,11 @@
                   },
                   "awardDate": {
                     "minLength": 1,
+                    "type": "string"
+                  },
+                  "authorityRef": {
+                    "minLength": 1,
+                    "description": "The delegated authority the award is conferred under, e.g. a Senate minute (BL-436)",
                     "type": "string"
                   }
                 }
@@ -47698,6 +47704,35 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
             "description": "Default Response",
             "content": {
               "application/json": {

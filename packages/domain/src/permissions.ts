@@ -324,7 +324,7 @@ export const PERMISSION_ROLES = {
   'pgr-case:read:own':                   ['student'] as Role[],
   'pgr-case:write':                      ['pgr-administrator', 'registry-administrator'] as Role[],
   'pgr-case:decide':                     ['pgr-director'] as Role[],  // BL-466: not registry, who nominate (BP-03-007, BP-05-010)
-  'award:confer:research':               ['pgr-director', 'registry-administrator'] as Role[],
+  'award:confer:research':               ['pgr-director', 'registry-administrator', 'conferment-authority'] as Role[],  // BL-436; BL-545 removes the others (SME-23)
   // Award recommendation and conferment (BPR-D14): the board recommends,
   // a delegated authority who is not the recommender confers.
   'award:recommend':                     ['exam-board-chair', 'registry-administrator'] as Role[],

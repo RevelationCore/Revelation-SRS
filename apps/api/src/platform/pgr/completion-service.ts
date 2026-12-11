@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { and, eq } from 'drizzle-orm';
 import {
+  awardConferments,
   caseDecisions,
   finalThesisDeposits,
   pgrCompletionCases,
@@ -36,6 +37,8 @@ export interface RecordFinalDepositInput {
 export interface ConferResearchAwardInput {
   qualificationCode: string;
   awardDate:         string;
+  /** The delegated authority the award is conferred under, e.g. a Senate minute (BL-436). */
+  authorityRef:      string;
 }
 
 export interface CompletionCaseDto {
@@ -178,6 +181,7 @@ export class CompletionService {
     if (completionCase.statusCode !== 'completed') {
       throw new ValidationError('An award can only be conferred once completion has been recorded');
     }
+    if (!input.authorityRef?.trim()) throw new ValidationError('A conferment cites the delegated authority it is made under', [{ field: 'authorityRef', message: 'Required' }]);
     // Separation of duties (BP-06-006, G7, BL-281): as the recommender cannot
     // confer a taught award, whoever recorded completion or ratified the
     // examination outcome cannot confer the research award.
@@ -194,6 +198,11 @@ export class CompletionService {
       sourceCaseId:      completionCaseId,
     }, actorId);
 
+    // The conferment register, as for a taught award: who conferred, under what authority (BL-436).
+    await withTenantContext(this.db, tenantId, (tx) => tx.insert(awardConferments).values({
+      tenantId: tenantId as Uuid, completionCaseId: completionCaseId as Uuid, awardId: awardId as Uuid,
+      confermentDate: input.awardDate, authorityRef: input.authorityRef, conferredBy: actorId, conferredAt: clockNow(),
+    }));
     await this.businessCases.advanceCaseStatus(completionCase.businessCaseId, tenantId, 'award-conferred', actorId);
 
     await this.supervisionService.closeCurrentAssignments(tenantId, completionCase.enrolmentId);
