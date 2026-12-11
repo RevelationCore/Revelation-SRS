@@ -106,8 +106,12 @@ export function applicationRoutes(fastify: FastifyInstance): void {
     offerTypeCode: Type.Optional(Type.Union([Type.Literal('conditional'), Type.Literal('unconditional')])),
     expiresOn: Type.Optional(DateString), conditions: Type.Optional(Conditions),
   }), (r, id) => fastify.applicationService.changeOffer(r.tenantId, id, r.body as never, r.user.sub), () => ['admissions_offer', 'Offer changed (new version)']);
-  action('/admissions-offers/:id/withdrawal', 'offer:decide', Type.Object({}),
-    (r, id) => fastify.applicationService.withdrawOffer(r.tenantId, id), () => ['admissions_offer', 'Offer withdrawn']);
+  // BL-193: a reason code and note; an accepted offer's withdrawal is proposed here and approved by someone else.
+  action('/admissions-offers/:id/withdrawal', 'offer:decide', Type.Object({
+    reasonCode: Type.String({ minLength: 1 }), note: Type.String({ minLength: 1, maxLength: 2000 }),
+  }), (r, id) => fastify.applicationService.withdrawOffer(r.tenantId, id, r.body as never, r.user.sub), () => ['admissions_offer', 'Offer withdrawal recorded']);
+  action('/admissions-offers/:id/withdrawal/approval', 'offer:decide', Type.Object({}),
+    (r, id) => fastify.applicationService.approveOfferWithdrawal(r.tenantId, id, r.user.sub), () => ['admissions_offer', 'Offer withdrawal approved']);
   action('/admissions-offers/:id/confirmation', 'offer:decide', Type.Object({
     decisionCode: Type.Union([Type.Literal('confirmed'), Type.Literal('confirmed-alternative'), Type.Literal('unsuccessful')]),
     alternativeProgrammeId: Type.Optional(Type.String()), reason: Type.Optional(Type.String({ maxLength: 2000 })),

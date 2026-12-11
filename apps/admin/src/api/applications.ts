@@ -90,6 +90,11 @@ export interface Offer {
   changeReason: string | null;
   responseCode: 'accept' | 'decline' | null;
   responseSourceAt: string | null;
+  /** BL-193: an accepted offer's withdrawal is proposed by one person and approved by another. */
+  withdrawalReasonCode?: string | null;
+  withdrawalNote?: string | null;
+  withdrawalProposedBy?: string | null;
+  withdrawnBy?: string | null;
   conditions: OfferCondition[];
   confirmation: OfferConfirmation | null;
 }
@@ -120,7 +125,11 @@ export const recordOfferResponse = (offerId: string, body: { responseCode: 'acce
   api.post(`/api/v1/admissions-offers/${offerId}/response`, body);
 export const changeOffer = (offerId: string, body: { reason: string; offerTypeCode?: 'conditional' | 'unconditional'; expiresOn?: string; conditions?: ConditionInput[] }) =>
   api.post(`/api/v1/admissions-offers/${offerId}/change`, body);
-export const withdrawOffer = (offerId: string) => api.post(`/api/v1/admissions-offers/${offerId}/withdrawal`, {});
+/** BL-193: a made offer is withdrawn at once; an accepted offer's withdrawal is only proposed. */
+export const withdrawOffer = (offerId: string, body: { reasonCode: string; note: string }) =>
+  api.post(`/api/v1/admissions-offers/${offerId}/withdrawal`, body);
+export const approveOfferWithdrawal = (offerId: string) =>
+  api.post(`/api/v1/admissions-offers/${offerId}/withdrawal/approval`, {});
 export const confirmOffer = (offerId: string, body: { decisionCode: 'confirmed' | 'confirmed-alternative' | 'unsuccessful'; alternativeProgrammeId?: string; reason?: string }) =>
   api.post(`/api/v1/admissions-offers/${offerId}/confirmation`, body);
 

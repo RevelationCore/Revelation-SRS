@@ -10,7 +10,7 @@ import {
   type ApplicationDetail, type ConditionInput, type EnrolmentConversion, type Offer, type OfferCondition,
   confirmSuggestedMet, convertToEnrolment, getEnrolmentConversion,
   getApplication, confirmIdentity, routeApplication, recordAssessment, recommendApplication, decideApplication,
-  recordOfferResponse, changeOffer, withdrawOffer, confirmOffer, recordConditionEvidence, verifyConditionEvidence, decideCondition,
+  recordOfferResponse, changeOffer, withdrawOffer, confirmOffer, approveOfferWithdrawal, recordConditionEvidence, verifyConditionEvidence, decideCondition,
 } from '../api/applications.js';
 import { type CasCase, listCasCaseWorklist, openCasCaseForApplication } from '../api/casCases.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -540,7 +540,8 @@ function OfferCard({ offer, programmeName, canDecide, canReceive, act }: {
             <ChangeOfferForm
               offer={offer}
               onChange={(body) => act(() => changeOffer(offer.id, body))}
-              onWithdraw={() => act(() => withdrawOffer(offer.id))}
+              onWithdraw={(body) => act(() => withdrawOffer(offer.id, body))}
+              onApproveWithdrawal={() => act(() => approveOfferWithdrawal(offer.id))}
             />
           )}
         </div>
@@ -723,12 +724,16 @@ function ConfirmationForm({ offer, onSubmit }: { offer: Offer; onSubmit: (body: 
   );
 }
 
-function ChangeOfferForm({ offer, onChange, onWithdraw }: {
+function ChangeOfferForm({ offer, onChange, onWithdraw, onApproveWithdrawal }: {
   offer: Offer;
   onChange: (body: Parameters<typeof changeOffer>[1]) => Promise<boolean>;
-  onWithdraw: () => Promise<boolean>;
+  onWithdraw: (body: { reasonCode: string; note: string }) => Promise<boolean>;
+  onApproveWithdrawal: () => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [withdrawNote, setWithdrawNote] = useState('');
   const [reason, setReason] = useState('');
   const [offerType, setOfferType] = useState(offer.offerTypeCode);
   const [expiresOn, setExpiresOn] = useState(offer.expiresOn ?? '');
@@ -737,11 +742,44 @@ function ChangeOfferForm({ offer, onChange, onWithdraw }: {
     offer.conditions.map((c) => ({ conditionTypeCode: c.conditionTypeCode, description: c.description, ...(c.requiredValue ? { requiredValue: c.requiredValue } : {}) })),
   );
 
+  // BL-193: an accepted offer's withdrawal waits for a second person.
+  if (offer.withdrawalProposedBy) {
+    return (
+      <div className="flex flex-col gap-2 rounded border border-warning-300 bg-warning-50 p-3 text-sm">
+        <p>Withdrawal proposed by {offer.withdrawalProposedBy}: <CodeLabel entity="admissions_offer" field="withdrawal_reason_code" code={offer.withdrawalReasonCode ?? ''} />. {offer.withdrawalNote}</p>
+        <p className="text-xs text-neutral-600">The offer stays accepted until someone other than the proposer approves the withdrawal.</p>
+        <div><Button size="sm" variant="secondary" className="border-danger-300 text-danger-700 hover:bg-danger-50" onClick={() => void onApproveWithdrawal()}>Approve withdrawal</Button></div>
+      </div>
+    );
+  }
+  if (withdrawing) {
+    return (
+      <form className="flex flex-col gap-3 rounded border border-neutral-200 p-3" onSubmit={(e) => {
+        e.preventDefault();
+        void onWithdraw({ reasonCode: withdrawReason, note: withdrawNote.trim() }).then((ok) => { if (ok) setWithdrawing(false); });
+      }}>
+        <p className="text-sm font-medium">Withdraw offer</p>
+        {offer.statusCode === 'accepted' && <p className="text-xs text-neutral-600">The applicant has accepted this offer, so the withdrawal is proposed here and must be approved by someone else.</p>}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 items-end">
+          <LabelledField label="Reason" htmlFor={`withdraw-reason-${offer.id}`} required>
+            <CodeSelect entity="admissions_offer" field="withdrawal_reason_code" id={`withdraw-reason-${offer.id}`} value={withdrawReason} onChange={setWithdrawReason} />
+          </LabelledField>
+          <LabelledField label="Note" htmlFor={`withdraw-note-${offer.id}`} required>
+            <Textarea id={`withdraw-note-${offer.id}`} rows={1} value={withdrawNote} onChange={(e) => setWithdrawNote(e.target.value)} />
+          </LabelledField>
+        </div>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={!withdrawReason || !withdrawNote.trim()}>{offer.statusCode === 'accepted' ? 'Propose withdrawal' : 'Withdraw offer'}</Button>
+          <Button type="button" variant="ghost" onClick={() => setWithdrawing(false)}>Cancel</Button>
+        </div>
+      </form>
+    );
+  }
   if (!open) {
     return (
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>Change offer</Button>
-        <Button variant="secondary" size="sm" className="border-danger-300 text-danger-700 hover:bg-danger-50" onClick={() => void onWithdraw()}>Withdraw offer</Button>
+        <Button variant="secondary" size="sm" className="border-danger-300 text-danger-700 hover:bg-danger-50" onClick={() => setWithdrawing(true)}>Withdraw offer</Button>
       </div>
     );
   }

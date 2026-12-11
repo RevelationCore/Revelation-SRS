@@ -954,6 +954,77 @@
    }
   ]
  },
+ "admissions_offer/withdrawal_reason_code": {
+  "setCode": "offer-withdrawal-reason-code",
+  "displayName": "Offer Withdrawal Reason",
+  "entityName": "admissions_offer",
+  "fieldName": "withdrawal_reason_code",
+  "members": [
+   {
+    "code": "applicant-request",
+    "displayLabel": "At the applicant's request",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "made-in-error",
+    "displayLabel": "Offer made in error",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "misrepresentation",
+    "displayLabel": "False or misleading information",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "course-discontinued",
+    "displayLabel": "Course or intake discontinued",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "fitness-to-practise",
+    "displayLabel": "Fitness to practise or professional checks",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "immigration",
+    "displayLabel": "Immigration requirements not met",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "other",
+    "displayLabel": "Other",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "application_assessment/assessment_type_code": {
   "setCode": "application-assessment-type-code",
   "displayName": "Application Assessment Type",

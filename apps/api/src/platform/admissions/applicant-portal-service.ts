@@ -151,7 +151,7 @@ export class ApplicantPortalService {
     if (confirmed) {
       throw new ConflictError('This application has been confirmed and you are being enrolled; to leave, ask the registry about withdrawing from your studies');
     }
-    for (const o of offers.filter((x) => ['made', 'accepted'].includes(x.statusCode))) await this.applications.withdrawOffer(tenantId, o.id);
+    for (const o of offers.filter((x) => ['made', 'accepted'].includes(x.statusCode))) await this.applications.withdrawOfferForApplicant(tenantId, o.id, actorId);
     await withTenantContext(this.db, tenantId, (tx) => tx.update(studentApplications).set({
       statusCode: 'withdrawn', withdrawnAt: clockNow(), withdrawnBy: actorId, withdrawalReasonCode: reasonCode ?? null, updatedAt: clockNow(),
     }).where(eq(studentApplications.id, app.id)));

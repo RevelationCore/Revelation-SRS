@@ -164,4 +164,45 @@ describe('offers, conditions and confirmation', () => {
     expect(late.statusCode).toBe(409);
     expect((await call('GET', `/applications/${app.id}`, officerJwt)).json<Application>().offers[0]!.statusCode).toBe('expired');
   });
+
+  // BL-193 (BP-01 pre-review F3, delegate review C4).
+  describe('withdrawing an offer', () => {
+    type Withdrawn = { statusCode: string; withdrawalReasonCode: string | null; withdrawalNote: string | null; withdrawalProposedBy: string | null; withdrawnBy: string | null };
+    const makeOffer = async (ucasId: string, name: string) => (await call('POST', `/applications/${(await recommended(ucasId, name)).id}/decision`, selectorJwt, {
+      decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' },
+    })).json<Application>().offers[0]!;
+    const withdraw = (offerId: string, jwt: string, body: Record<string, unknown>) => call('POST', `/admissions-offers/${offerId}/withdrawal`, jwt, body);
+
+    it('withdraws a made offer at once, recording who, a reason code and a note', async () => {
+      const offer = await makeOffer('UCAS-193A', 'Wda');
+      expect((await withdraw(offer.id, officerJwt, {})).statusCode).toBe(400);
+      expect((await withdraw(offer.id, officerJwt, { reasonCode: 'not-a-reason', note: 'x' })).statusCode).toBe(422);
+      const res = await withdraw(offer.id, officerJwt, { reasonCode: 'made-in-error', note: 'Offered to the wrong intake' });
+      expect(res.json<Withdrawn>()).toMatchObject({
+        statusCode: 'withdrawn', withdrawalReasonCode: 'made-in-error', withdrawalNote: 'Offered to the wrong intake', withdrawnBy: 'admissions-officer-1', withdrawalProposedBy: null,
+      });
+    });
+
+    it('withdraws an accepted offer only when a second person approves the proposal', async () => {
+      const offer = await makeOffer('UCAS-193B', 'Wdb');
+      await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
+      const proposed = await withdraw(offer.id, officerJwt, { reasonCode: 'misrepresentation', note: 'Qualification certificate could not be verified' });
+      expect(proposed.json<Withdrawn>()).toMatchObject({ statusCode: 'accepted', withdrawalProposedBy: 'admissions-officer-1', withdrawnBy: null });
+      expect((await withdraw(offer.id, selectorJwt, { reasonCode: 'other', note: 'Again' })).statusCode).toBe(409);
+      const own = await call('POST', `/admissions-offers/${offer.id}/withdrawal/approval`, officerJwt, {});
+      expect(own.statusCode).toBe(409);
+      expect(own.json<{ detail: string }>().detail).toMatch(/someone else must approve/);
+      const approved = await call('POST', `/admissions-offers/${offer.id}/withdrawal/approval`, selectorJwt, {});
+      expect(approved.json<Withdrawn>()).toMatchObject({
+        statusCode: 'withdrawn', withdrawalReasonCode: 'misrepresentation', withdrawalProposedBy: 'admissions-officer-1', withdrawnBy: 'academic-selector-1',
+      });
+      expect((await call('POST', `/admissions-offers/${offer.id}/withdrawal/approval`, selectorJwt, {})).statusCode).toBe(409);
+    });
+
+    it('refuses in the database an accepted offer withdrawn by its own proposer', async () => {
+      const offer = await makeOffer('UCAS-193C', 'Wdc');
+      await expect(ctx.db.execute(sql`UPDATE admissions_offer SET withdrawal_proposed_by = 'p', withdrawn_by = 'p' WHERE id = ${offer.id}::uuid`))
+        .rejects.toMatchObject({ cause: { message: expect.stringMatching(/admissions_offer_withdrawal_second_person_ck/) as unknown } });
+    });
+  });
 });

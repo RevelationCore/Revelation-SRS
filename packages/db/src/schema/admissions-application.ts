@@ -84,6 +84,13 @@ export const admissionsOffers = pgTable('admissions_offer', {
   /** Who replied, and where (D-39): value set offer-response-channel-code. */
   respondedBy:        text('responded_by'),
   responseChannelCode: text('response_channel_code'),
+  /** BL-193: why and by whom the institution withdrew the offer; an accepted offer's withdrawal is proposed and approved by two people. */
+  withdrawalReasonCode: text('withdrawal_reason_code'),
+  withdrawalNote:       text('withdrawal_note'),
+  withdrawalProposedBy: text('withdrawal_proposed_by'),
+  withdrawalProposedAt: timestamp('withdrawal_proposed_at', { withTimezone: true }),
+  withdrawnBy:          text('withdrawn_by'),
+  withdrawnAt:          timestamp('withdrawn_at', { withTimezone: true }),
 });
 export type AdmissionsOffer = typeof admissionsOffers.$inferSelect;
 

@@ -77,7 +77,7 @@ export const DISPOSAL_INVENTORY: readonly DisposalEntry[] = [
   { table: 'application_assessment', link: { by: 'application' }, recordClass: 'student-record', appendOnly: true,
     disposal: { action: 'scrub', set: { note: 'null' } } },
   { table: 'admissions_offer', link: { by: 'application' }, recordClass: 'student-record',
-    disposal: { action: 'scrub', set: { change_reason: 'null' } } },
+    disposal: { action: 'scrub', set: { change_reason: 'null', withdrawal_note: 'null' } } },
 
   // ── Identity and contact ─────────────────────────────────────────────────
   { table: 'person_identity', link: person(), recordClass: 'student-record',

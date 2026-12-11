@@ -350,17 +350,62 @@ export class ApplicationService {
     return this.#offer(tenantId, newId);
   }
 
-  async withdrawOffer(tenantId: string, offerId: string): Promise<AdmissionsOffer> {
+  /**
+   * Withdraws an offer (BP-01-003). BL-193 (BP-01 pre-review F3, delegate
+   * review C4): the actor, a reason code and a note are recorded. A made offer
+   * is withdrawn at once. An accepted offer is a contract with the applicant,
+   * so this only proposes the withdrawal; someone else approves it
+   * (approveOfferWithdrawal) and until then the offer stays accepted.
+   */
+  async withdrawOffer(tenantId: string, offerId: string, input: { reasonCode: string; note: string }, actorId: string): Promise<AdmissionsOffer> {
     const offer = await this.#offer(tenantId, offerId);
     if (!['made', 'accepted'].includes(offer.statusCode)) throw new ConflictError(`An offer that is ${offer.statusCode} cannot be withdrawn`);
+    await this.#code(tenantId, 'admissions_offer', 'withdrawal_reason_code', input.reasonCode);
+    if (!input.note.trim()) throw new ValidationError('Withdrawing an offer needs a note of the reason');
+    const now = clockNow();
+    if (offer.statusCode === 'accepted') {
+      if (offer.withdrawalProposedBy) throw new ConflictError('A withdrawal of this offer is already proposed and waiting for approval');
+      const [proposed] = await withTenantContext(this.db, tenantId, (tx) => tx.update(admissionsOffers).set({
+        withdrawalReasonCode: input.reasonCode, withdrawalNote: input.note.trim(), withdrawalProposedBy: actorId, withdrawalProposedAt: now,
+      }).where(and(eq(admissionsOffers.id, offer.id), eq(admissionsOffers.statusCode, 'accepted'))).returning());
+      if (!proposed) throw new ConflictError('The offer changed while the withdrawal was being proposed');
+      return proposed;
+    }
+    return this.#withdraw(tenantId, offer, { withdrawalReasonCode: input.reasonCode, withdrawalNote: input.note.trim(), withdrawnBy: actorId, withdrawnAt: now });
+  }
+
+  /** BL-193: approve a proposed withdrawal of an accepted offer; never by its proposer. */
+  async approveOfferWithdrawal(tenantId: string, offerId: string, actorId: string): Promise<AdmissionsOffer> {
+    const offer = await this.#offer(tenantId, offerId);
+    if (offer.statusCode !== 'accepted' || !offer.withdrawalProposedBy) throw new ConflictError('There is no proposed withdrawal of this offer to approve');
+    if (offer.withdrawalProposedBy === actorId) throw new ConflictError('You proposed this withdrawal, so someone else must approve it');
+    return this.#withdraw(tenantId, offer, { withdrawnBy: actorId, withdrawnAt: clockNow() });
+  }
+
+  /**
+   * The applicant's own withdrawal of their application closes its open
+   * offers at once, accepted or not: it is their choice, so no second person
+   * approves it (BL-193). Recorded as at the applicant's request.
+   */
+  async withdrawOfferForApplicant(tenantId: string, offerId: string, actorId: string): Promise<AdmissionsOffer> {
+    const offer = await this.#offer(tenantId, offerId);
+    if (!['made', 'accepted'].includes(offer.statusCode)) throw new ConflictError(`An offer that is ${offer.statusCode} cannot be withdrawn`);
+    return this.#withdraw(tenantId, offer, {
+      withdrawalReasonCode: 'applicant-request', withdrawalNote: 'The applicant withdrew their application', withdrawnBy: actorId, withdrawnAt: clockNow(),
+    });
+  }
+
+  async #withdraw(tenantId: string, offer: AdmissionsOffer, record: Partial<typeof admissionsOffers.$inferInsert>): Promise<AdmissionsOffer> {
     const app = await this.#app(tenantId, offer.applicationId);
     const registration = await this.#ucasRegistration(tenantId, app, 'system');
     const row = await withTenantContext(this.db, tenantId, async (tx) => {
-      const [updated] = await tx.update(admissionsOffers).set({ statusCode: 'withdrawn' }).where(eq(admissionsOffers.id, offer.id)).returning();
+      const [updated] = await tx.update(admissionsOffers).set({ ...record, statusCode: 'withdrawn' })
+        .where(and(eq(admissionsOffers.id, offer.id), eq(admissionsOffers.statusCode, offer.statusCode))).returning();
+      if (!updated) throw new ConflictError('The offer changed while it was being withdrawn');
       await this.#queueForUcas(tx, tenantId, registration, app, 'withdraw', `ucas-withdraw:${offer.id}`, { offerId: offer.id });
       return updated;
     });
-    return row!;
+    return row;
   }
 
   // ── Conditions and confirmation (BP-01-004) ────────────────────────────────
