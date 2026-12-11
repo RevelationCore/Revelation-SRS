@@ -22,7 +22,7 @@ import {
   type StudentStatusCase,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { canRecordStatusCaseAdvice, ConflictError, ForbiddenError, NotFoundError, STATUS_CASE_ASSESSOR_ROLES, ValidationError } from '@revelation-srs/domain';
 import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
@@ -358,9 +358,13 @@ export class StatusCaseService {
     return Promise.all(rows.map((r) => this.#dto(tenantId, r)));
   }
 
-  async addAssessment(tenantId: string, statusCaseId: string, input: { assessorRoleCode: string; outcomeCode: string; note?: string }, actorId: string): Promise<StatusCaseDto> {
+  async addAssessment(tenantId: string, statusCaseId: string, input: { assessorRoleCode: string; outcomeCode: string; note?: string }, actorId: string, actorRoles: readonly string[]): Promise<StatusCaseDto> {
     const row = await this.#requireOpen(tenantId, statusCaseId);
     await this.#code(tenantId, 'status_case_assessment', 'assessor_role_code', input.assessorRoleCode);
+    // BL-220: advice under a bound assessor code needs that code's role.
+    if (!canRecordStatusCaseAdvice(actorRoles, input.assessorRoleCode)) {
+      throw new ForbiddenError(`Advice as '${input.assessorRoleCode}' is recorded by a ${STATUS_CASE_ASSESSOR_ROLES[input.assessorRoleCode]!.join(' or ')}`);
+    }
     await this.#code(tenantId, 'status_case_assessment', 'outcome_code', input.outcomeCode);
     await withTenantContext(this.db, tenantId, (tx) => tx.insert(statusCaseAssessments).values({
       tenantId: tenantId as Uuid, statusCaseId: row.id, assessorRoleCode: input.assessorRoleCode,

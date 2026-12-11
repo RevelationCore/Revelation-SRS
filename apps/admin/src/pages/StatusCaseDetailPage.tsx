@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Select, LabelledField, Badge, Spinner, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeLabel, CodeSelect, useCodes,
 } from '@revelation-srs/ui';
-import type { Permission } from '@revelation-srs/domain';
+import { canRecordStatusCaseAdvice, type Permission } from '@revelation-srs/domain';
 
 import { ApiError } from '../api/client.js';
 import {
@@ -129,7 +129,7 @@ export function StatusCaseDetailPage() {
                 </TableBody>
               </Table>
             )}
-            {open && can('status-case:assess') && <AdviceForm onSubmit={(body) => act(() => assessStatusCase(found.statusCaseId, body))} />}
+            {open && can('status-case:assess') && <AdviceForm userRoles={roles} onSubmit={(body) => act(() => assessStatusCase(found.statusCaseId, body))} />}
           </CardBody>
         </Card>
 
@@ -190,8 +190,10 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <div><dt className="text-xs text-neutral-500">{label}</dt><dd className="mt-0.5">{children}</dd></div>;
 }
 
-function AdviceForm({ onSubmit }: { onSubmit: (body: { assessorRoleCode: string; outcomeCode: string; note?: string }) => Promise<boolean> }) {
-  const { members: roles } = useValueSet('status_case_assessment', 'assessor_role_code');
+function AdviceForm({ userRoles, onSubmit }: { userRoles: readonly string[]; onSubmit: (body: { assessorRoleCode: string; outcomeCode: string; note?: string }) => Promise<boolean> }) {
+  // BL-220: offer only the assessor codes this user's roles may advise as.
+  const roles = useValueSet('status_case_assessment', 'assessor_role_code').members
+    .filter((m) => canRecordStatusCaseAdvice(userRoles, m.code));
   const { members: outcomes } = useValueSet('status_case_assessment', 'outcome_code');
   const [role, setRole] = useState('');
   const [outcome, setOutcome] = useState('');

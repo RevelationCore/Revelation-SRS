@@ -374,6 +374,26 @@ export function hasPermission(roles: Role[], permission: Permission): boolean {
 }
 
 /**
+ * BL-220 (BP-02 delegate review F9, R8): the role each status-case assessor
+ * code is bound to. Advice recorded under a code needs one of its roles, not
+ * just status-case:assess, so a registry administrator cannot record UKVI
+ * compliance or finance advice. A code a tenant adds that is not listed here
+ * is open to any status-case:assess holder and satisfies no decision gate.
+ */
+export const STATUS_CASE_ASSESSOR_ROLES: Readonly<Record<string, readonly Role[]>> = {
+  academic:               ['programme-approver'],
+  'destination-academic': ['programme-approver'],
+  finance:                ['finance-administrator'],
+  compliance:             ['regulatory-officer'],
+};
+
+/** Whether someone with these roles may record status-case advice under this assessor code. */
+export function canRecordStatusCaseAdvice(roles: readonly string[], assessorRoleCode: string): boolean {
+  const bound = STATUS_CASE_ASSESSOR_ROLES[assessorRoleCode];
+  return bound ? bound.some((role) => roles.includes(role)) : true;
+}
+
+/**
  * Roles an institution may name in statusCase.retrospectiveConfirmerRoles
  * (BL-216): staff who can see status cases (status-case:read), except
  * personal tutors. The confirmer is always a different person from the

@@ -175,12 +175,12 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     schema: {
       params: Type.Object({ statusCaseId: Type.String() }),
       body: Type.Object({ assessorRoleCode: Type.String(), outcomeCode: Type.String(), note: Type.Optional(Type.String({ maxLength: 2000 })) }),
-      response: { 200: CaseSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      response: { 200: CaseSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
     },
     preHandler: [requirePermission('status-case:assess')],
   }, async (request, reply) => {
     const { statusCaseId } = request.params as { statusCaseId: string };
-    const updated = await fastify.statusCaseService.addAssessment(request.tenantId, statusCaseId, request.body as never, request.user.sub);
+    const updated = await fastify.statusCaseService.addAssessment(request.tenantId, statusCaseId, request.body as never, request.user.sub, request.user.roles);
     await audit(fastify, request, statusCaseId, 'update', 'Recorded assessment');
     await reply.send(caseToWire(updated));
   });

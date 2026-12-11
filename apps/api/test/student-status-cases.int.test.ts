@@ -18,6 +18,7 @@ let registryJwt: string;
 let deciderJwt: string;
 let academicJwt: string;
 let financeJwt: string;
+let complianceJwt: string;
 
 interface Case {
   statusCaseId: string; statusCode: string; caseTypeCode: string; initiatedByCode: string;
@@ -37,6 +38,7 @@ beforeAll(async () => {
   deciderJwt = await ctx.makeJwt({ sub: 'registry-officer-2', roles: ['registry-administrator'] });
   academicJwt = await ctx.makeJwt({ sub: 'academic-1', roles: ['programme-approver'] });
   financeJwt = await ctx.makeJwt({ sub: 'finance-1', roles: ['finance-administrator'] });
+  complianceJwt = await ctx.makeJwt({ sub: 'compliance-1', roles: ['regulatory-officer'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -239,7 +241,7 @@ describe('sponsored students', () => {
     const refused = await decide(w.statusCaseId, 'approved');
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ detail: string }>().detail).toMatch(/UKVI compliance advice/);
-    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, registryJwt, {
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, complianceJwt, {
       assessorRoleCode: 'compliance', outcomeCode: 'supports', note: 'Report to UKVI within 10 working days',
     })).statusCode).toBe(200);
     expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
@@ -254,16 +256,35 @@ describe('sponsored students', () => {
       VALUES (gen_random_uuid(), ${ctx.tenantId}, ${s.enrolmentId}, 'CAS-OWN-1', 'active', '2026-09-01', now())
     `);
     const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
-    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, deciderJwt, {
+    const deciderAndCompliance = await ctx.makeJwt({ sub: 'registry-officer-2', roles: ['registry-administrator', 'regulatory-officer'] });
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, deciderAndCompliance, {
       assessorRoleCode: 'compliance', outcomeCode: 'supports',
     })).statusCode).toBe(200);
-    const refused = await decide(w.statusCaseId, 'approved');
+    const refused = await decide(w.statusCaseId, 'approved', deciderAndCompliance);
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ detail: string }>().detail).toMatch(/UKVI compliance advice/);
-    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, registryJwt, {
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, complianceJwt, {
       assessorRoleCode: 'compliance', outcomeCode: 'supports',
     })).statusCode).toBe(200);
-    expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
+    expect((await decide(w.statusCaseId, 'approved', deciderAndCompliance)).statusCode).toBe(200);
+  });
+
+  // BL-220 (BP-02 delegate review F9, R8): each assessor code needs its own role.
+  it('records advice under an assessor code only from that code\'s role', async () => {
+    const s = await student('Bind');
+    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
+    const advise = (jwt: string, assessorRoleCode: string) =>
+      call('POST', `/status-cases/${c.statusCaseId}/assessments`, jwt, { assessorRoleCode, outcomeCode: 'supports' });
+    expect((await advise(registryJwt, 'compliance')).statusCode).toBe(403);
+    expect((await advise(registryJwt, 'finance')).statusCode).toBe(403);
+    expect((await advise(registryJwt, 'academic')).statusCode).toBe(403);
+    expect((await advise(academicJwt, 'compliance')).statusCode).toBe(403);
+    expect((await advise(financeJwt, 'destination-academic')).statusCode).toBe(403);
+    expect((await advise(complianceJwt, 'compliance')).statusCode).toBe(200);
+    expect((await advise(financeJwt, 'finance')).statusCode).toBe(200);
+    expect((await advise(academicJwt, 'academic')).statusCode).toBe(200);
+    const recorded = (await call('GET', `/status-cases/${c.statusCaseId}`, registryJwt)).json<Case>().assessments;
+    expect(recorded.map((a) => a.assessorRoleCode).sort()).toEqual(['academic', 'compliance', 'finance']);
   });
 
   it('ignores destination support recorded by the decider of a transfer', async () => {
