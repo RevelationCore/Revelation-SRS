@@ -64,6 +64,7 @@ import { TimetableService } from './platform/timetabling/timetable-service.js';
 import { ModuleSelectionService } from './platform/module-selection/service.js';
 import { BindingChangeService } from './platform/module-selection/binding-change-service.js';
 import { IntegrationRegistryService } from './platform/integration/registry-service.js';
+import { TenantReadinessService } from './platform/tenant-readiness/readiness-service.js';
 import { RegulatoryExchangeService } from './platform/regulatory/exchange-service.js';
 import { EnvironmentService } from './platform/platform-controls/environment-service.js';
 import { FeatureFlagService } from './platform/platform-controls/feature-flag-service.js';
@@ -706,6 +707,7 @@ export async function buildApp(
   fastify.decorate('correctionService',  corrections);
   fastify.decorate('regulatoryExchangeService', regulatoryExchanges);
   fastify.decorate('integrationRegistryService', integrationRegistry);
+  fastify.decorate('tenantReadinessService', new TenantReadinessService(db, featureFlags));
   fastify.decorate('workflowDefinitionService', workflowDefinitions);
   fastify.decorate('workflowInstanceService', workflowInstances);
   fastify.decorate('workflowTaskService', workflowTasks);
@@ -1205,6 +1207,7 @@ declare module 'fastify' {
     correctionService:  CorrectionService;
     regulatoryExchangeService: RegulatoryExchangeService;
     integrationRegistryService: IntegrationRegistryService;
+    tenantReadinessService: TenantReadinessService;
     workflowDefinitionService: WorkflowDefinitionService;
     workflowInstanceService: WorkflowInstanceService;
     workflowTaskService: WorkflowTaskService;

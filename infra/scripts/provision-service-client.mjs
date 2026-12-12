@@ -115,4 +115,6 @@ for (const tenantId of tenants) {
   await api('POST', `/users/${user.id}/role-mappings/realm`, [role]);
   await api('POST', `/clients/${client.id}/scope-mappings/realm`, [role]);
   console.log(`provisioned ${clientId} (${certificate ? 'private_key_jwt' : 'client_secret_basic'})`);
+  // BL-399: core learns of the wellbeing route from the integration registry, never from Keycloak.
+  if (serviceName === 'wellbeing') console.log(`next: register and enable integration contract wellbeing-adjustment-handoff.v1 for tenant ${tenantId}, then check GET /api/v1/tenant/readiness`);
 }

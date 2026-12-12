@@ -406,6 +406,29 @@ export class IntegrationRegistryService {
     return toRegistrationDto(rows[0]);
   }
 
+  /**
+   * BL-399: an inbound call under a contract succeeded, so stamp the tenant's
+   * enabled registrations of it. Evidence that the integration works, not a
+   * health check; the caller treats a failure here as best effort.
+   */
+  async recordInboundSuccess(tenantId: string, contractId: string): Promise<number> {
+    const now = clockNow();
+    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx
+        .update(integrationRegistrations)
+        .set({ lastSuccessfulExchangeAt: now, lastUpdatedAt: now })
+        .where(
+          and(
+            eq(integrationRegistrations.tenantId, tenantId),
+            eq(integrationRegistrations.integrationCode, contractId),
+            eq(integrationRegistrations.enabled, true),
+          ),
+        )
+        .returning({ id: integrationRegistrations.id }),
+    );
+    return rows.length;
+  }
+
   async initiateReplay(id: string, tenantId: string, fromDate: Date, actorId: string): Promise<ExchangeDto> {
     const registration = await this.getRawRegistration(id, tenantId);
 

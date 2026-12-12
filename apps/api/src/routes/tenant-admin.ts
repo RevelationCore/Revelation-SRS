@@ -224,6 +224,34 @@ export function tenantAdminRoutes(fastify: FastifyInstance): void {
     },
   );
 
+  // BL-399: go-live readiness, per tenant. A failing check is data (200), not an error.
+  const ReadinessSchema = Type.Object({
+    tenantId: Type.String(),
+    ready:    Type.Boolean(),
+    checks:   Type.Array(Type.Object({
+      checkId:                Type.Literal('adjustments.recording-route'),
+      status:                 Type.Union([Type.Literal('pass'), Type.Literal('fail')]),
+      manualProposalsEnabled: Type.Boolean(),
+      wellbeing: Type.Object({
+        evidence:                 Type.Union([Type.Literal('none'), Type.Literal('declared'), Type.Literal('exercised')], { description: 'declared: an enabled hand-off registration that nothing has come through yet' }),
+        registrationId:           Type.Union([Type.String(), Type.Null()]),
+        lastSuccessfulExchangeAt: Type.Union([Type.String(), Type.Null()]),
+      }),
+      detail: Type.String(),
+    })),
+  });
+
+  fastify.get(
+    '/tenant/readiness',
+    {
+      schema: { summary: 'Go-live readiness checks for this institution', response: { 200: ReadinessSchema } },
+      preHandler: [requirePermission('config:read')],
+    },
+    async (request, reply) => {
+      await reply.send(await fastify.tenantReadinessService.getReadiness(request.tenantId));
+    },
+  );
+
   /** BL-632: one audit row per changed setting, with its value before and after. */
   const auditSettingChanges = async (request: FastifyRequest, changes: Array<{ key: string; before: unknown; after: unknown }>) => {
     for (const c of changes) {

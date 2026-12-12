@@ -52,6 +52,8 @@ export const ROLES = [
 ] as const;
 
 /** The integration contracts the VLE connector serves (ADR-032). */
+/** BL-399: an enabled registration of this contract declares that a tenant records adjustments through the wellbeing module. */
+export const WELLBEING_ADJUSTMENT_CONTRACT_ID = 'wellbeing-adjustment-handoff.v1';
 export const VLE_CONTRACT_IDS: readonly string[] = ['vle-course-provisioning.v1', 'vle-adjustments.v1', 'vle-assessment-results.v1'];
 
 export type Role = (typeof ROLES)[number];

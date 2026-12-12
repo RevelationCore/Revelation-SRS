@@ -1,7 +1,7 @@
 import { attachmentDisposition } from '@revelation-srs/documents';
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission, requireSelfOrPermission } from '@revelation-srs/auth';
-import { ConflictError, hasPermission, NotFoundError } from '@revelation-srs/domain';
+import { ConflictError, hasPermission, NotFoundError, WELLBEING_ADJUSTMENT_CONTRACT_ID } from '@revelation-srs/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type {
@@ -249,6 +249,14 @@ export function adjustmentRoutes(fastify: FastifyInstance): void {
       if (replayed) {
         await reply.code(200).send({ adjustmentId });
         return;
+      }
+
+      // BL-399: evidence that the tenant's wellbeing hand-off works. Best
+      // effort: it never fails or undoes the adjustment.
+      try {
+        await fastify.integrationRegistryService.recordInboundSuccess(request.tenantId, WELLBEING_ADJUSTMENT_CONTRACT_ID);
+      } catch (err) {
+        request.log.warn({ err, adjustmentId }, 'Could not stamp the wellbeing hand-off registration');
       }
 
       // The SRS is itself the 'exams' target: add the arrangement to entries

@@ -6686,6 +6686,23 @@ export interface paths {
         patch: operations["updateTenantConfiguration"];
         trace?: never;
     };
+    "/api/v1/tenant/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Go-live readiness checks for this institution */
+        get: operations["getTenantReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenant/configuration/sections/{section}": {
         parameters: {
             query?: never;
@@ -36538,6 +36555,42 @@ export interface operations {
                         errors?: {
                             field: string;
                             message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getTenantReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tenantId: string;
+                        ready: boolean;
+                        checks: {
+                            /** @enum {string} */
+                            checkId: "adjustments.recording-route";
+                            status: "pass" | "fail";
+                            manualProposalsEnabled: boolean;
+                            wellbeing: {
+                                /** @description declared: an enabled hand-off registration that nothing has come through yet */
+                                evidence: "none" | "declared" | "exercised";
+                                registrationId: string | null;
+                                lastSuccessfulExchangeAt: string | null;
+                            };
+                            detail: string;
                         }[];
                     };
                 };

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
   academicPeriods,
   assessmentComponents,
@@ -589,6 +589,19 @@ async function loadIntegration(db: Db, tenantId: string): Promise<void> {
     return;
   }
   await batchInsert(db, integrationRegistrations, [buildVleRegistration(tenantId, vleContractId)]);
+
+  // BL-399: the demo tenant records adjustments through the wellbeing module
+  // (its srs-wellbeing-svc client is in the dev realm), so its go-live
+  // readiness check passes on an enabled hand-off registration.
+  const [wellbeingContract] = await db.execute(sql`SELECT id FROM integration_contract WHERE contract_id = 'wellbeing-adjustment-handoff.v1' LIMIT 1`) as unknown as Array<{ id: string }>;
+  if (wellbeingContract) {
+    await batchInsert(db, integrationRegistrations, [{
+      id: deterministicId('wellbeing-adjustment-registration', tenantId), tenantId,
+      integrationContractId: wellbeingContract.id, integrationCode: 'wellbeing-adjustment-handoff.v1',
+      displayName: 'DEMO - Wellbeing adjustment hand-off', contractVersion: '1.0.0', transportCode: 'manual-api', enabled: true,
+      configuration: { systemManaged: false, ownerModuleCode: 'wellbeing', endpointSafetyClass: 'simulator', liveTrafficApproved: false },
+    }]);
+  }
 
   const vleRegId     = vleRegistrationId(tenantId);
   const offerings    = getModuleOfferingsForYear(tenantId, CURRENT_YEAR);

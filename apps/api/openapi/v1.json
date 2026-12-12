@@ -77205,6 +77205,137 @@
         }
       }
     },
+    "/api/v1/tenant/readiness": {
+      "get": {
+        "operationId": "getTenantReadiness",
+        "summary": "Go-live readiness checks for this institution",
+        "tags": [
+          "tenant-admin"
+        ],
+        "x-publication-class": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "tenantId",
+                    "ready",
+                    "checks"
+                  ],
+                  "properties": {
+                    "tenantId": {
+                      "type": "string"
+                    },
+                    "ready": {
+                      "type": "boolean"
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "checkId",
+                          "status",
+                          "manualProposalsEnabled",
+                          "wellbeing",
+                          "detail"
+                        ],
+                        "properties": {
+                          "checkId": {
+                            "type": "string",
+                            "enum": [
+                              "adjustments.recording-route"
+                            ]
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pass"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "fail"
+                                ]
+                              }
+                            ]
+                          },
+                          "manualProposalsEnabled": {
+                            "type": "boolean"
+                          },
+                          "wellbeing": {
+                            "type": "object",
+                            "required": [
+                              "evidence",
+                              "registrationId",
+                              "lastSuccessfulExchangeAt"
+                            ],
+                            "properties": {
+                              "evidence": {
+                                "description": "declared: an enabled hand-off registration that nothing has come through yet",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "none"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "declared"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "exercised"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "registrationId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "lastSuccessfulExchangeAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "detail": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tenant/configuration/sections/{section}": {
       "put": {
         "operationId": "replaceTenantConfigurationSectionsBySection",

@@ -50,6 +50,13 @@
       "when": 1785000100000,
       "tag": "0006_document_status_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1785000101000,
+      "tag": "0007_wellbeing_adjustment_contract",
+      "breakpoints": true
     }
   ]
 }
