@@ -65,6 +65,7 @@ import { ModuleSelectionService } from './platform/module-selection/service.js';
 import { BindingChangeService } from './platform/module-selection/binding-change-service.js';
 import { IntegrationRegistryService } from './platform/integration/registry-service.js';
 import { TenantReadinessService } from './platform/tenant-readiness/readiness-service.js';
+import { DecisionNoticeService } from './platform/decision-notices/decision-notice-service.js';
 import { RegulatoryExchangeService } from './platform/regulatory/exchange-service.js';
 import { EnvironmentService } from './platform/platform-controls/environment-service.js';
 import { FeatureFlagService } from './platform/platform-controls/feature-flag-service.js';
@@ -555,6 +556,8 @@ export async function buildApp(
   // Only the fake mail server ships as an email transport (config.emailTransport).
   const emailService    = new EmailService(db, new FakeEmailTransport(db), config.emailFromAddress ?? 'registry@revelation.example.ac.uk', restrictionGuard);
   const communications  = new CommunicationService(db, localeService, featureFlags, emailService);
+  // BL-699 (SME-72): what every student decision notice shares; status and EC decisions use it.
+  const decisionNotices = new DecisionNoticeService(db, notificationService, communications, config.portalAppUrl);
   const adjustmentTaskNotices = new AdjustmentTaskNoticeService(db, adjustments, adjustmentTargets, communications, config.adminAppUrl, deliveries);
   const ucas = new UcasService(db, valueSets, events, enrolments, regulatoryExchanges, admissions, featureFlags, workflowBridge, reviewExecution, applications);
   // UCAS outbound decisions and results mapped to conditions (Phase 3 D-14, D-15).
@@ -708,6 +711,7 @@ export async function buildApp(
   fastify.decorate('regulatoryExchangeService', regulatoryExchanges);
   fastify.decorate('integrationRegistryService', integrationRegistry);
   fastify.decorate('tenantReadinessService', new TenantReadinessService(db, featureFlags));
+  fastify.decorate('decisionNoticeService', decisionNotices);
   fastify.decorate('workflowDefinitionService', workflowDefinitions);
   fastify.decorate('workflowInstanceService', workflowInstances);
   fastify.decorate('workflowTaskService', workflowTasks);
@@ -1208,6 +1212,7 @@ declare module 'fastify' {
     regulatoryExchangeService: RegulatoryExchangeService;
     integrationRegistryService: IntegrationRegistryService;
     tenantReadinessService: TenantReadinessService;
+    decisionNoticeService: DecisionNoticeService;
     workflowDefinitionService: WorkflowDefinitionService;
     workflowInstanceService: WorkflowInstanceService;
     workflowTaskService: WorkflowTaskService;

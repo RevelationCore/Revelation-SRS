@@ -68,7 +68,7 @@ export const OUTBOUND_REGISTER: readonly OutboundMechanism[] = [
   }),
   {
     flowCode: COMMUNICATIONS_FLOW, name: 'Email and template communications about the person, other than about their rights request',
-    files: ['email/email-service.ts', 'communications/communication-service.ts', 'adjustments/task-notices.ts'], status: 'guarded', test: HELD,
+    files: ['email/email-service.ts', 'communications/communication-service.ts', 'adjustments/task-notices.ts', 'decision-notices/decision-notice-service.ts'], status: 'guarded', test: HELD,
   },
   {
     flowCode: 'F-SIS-VLE-02', name: 'Reasonable adjustment instructions to the VLE',

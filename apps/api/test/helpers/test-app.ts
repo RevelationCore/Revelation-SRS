@@ -125,7 +125,7 @@ export async function startTestApp(opts: StartTestAppOptions = {}): Promise<Test
     deploymentEnvironmentCode: 'test',
     releaseVersion:   '0.0.0-test',
     imageDigest:      undefined,
-    migrationVersion: '0007_wellbeing_adjustment_contract',
+    migrationVersion: '0008_student_decision_notice',
     jwtSecret:        JWT_SECRET,
     keycloakJwksUrl:  undefined,
     ...opts.auth,

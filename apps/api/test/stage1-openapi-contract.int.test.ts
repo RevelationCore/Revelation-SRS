@@ -105,7 +105,7 @@ const STUB_CONFIG: Config = {
   deploymentEnvironmentCode: 'local',
   releaseVersion:            '1.0.0',
   imageDigest:               undefined,
-  migrationVersion:          '0007_wellbeing_adjustment_contract',
+  migrationVersion:          '0008_student_decision_notice',
   jwtSecret:                 'test-secret',
   keycloakJwksUrl:           undefined,
   corsOrigins:               ['*'],

@@ -105,6 +105,14 @@ export const DISPOSAL_INVENTORY: readonly DisposalEntry[] = [
   // ── Communications: what was said to the person ─────────────────────────
   { table: 'email_message', link: person(), recordClass: 'student-record', disposal: { action: 'delete' } },
   { table: 'notification', link: person(), recordClass: 'student-record', disposal: { action: 'delete' } },
+  { table: 'student_decision_notice', link: person(), recordClass: 'student-record',
+    disposal: { action: 'scrub', set: { portal_title: 'token', portal_body: 'token', review_route: 'empty-object' } },
+    kept: {
+      email_dispatches:       'Dispatch ids, address kinds and statuses only; never the address or the text',
+      email_template_key:     'Which template was used: no personal data',
+      email_template_version: 'Which template version was used: no personal data',
+    },
+    note: 'Which notice was sent, when, and what happened to each email stay; what it said goes (BL-699)' },
 
   // ── What was sent to or received from other systems (ADR-019) ────────────
   { table: 'delivery_item', link: person(), recordClass: 'student-record',

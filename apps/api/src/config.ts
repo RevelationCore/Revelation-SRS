@@ -69,6 +69,8 @@ export interface Config {
   jwtClockToleranceSeconds?: number | undefined;
   /** Public URL of the admin app, for links in staff notices (e.g. the adjustment task queue). */
   adminAppUrl?:   string | undefined;
+  /** The student portal's address, for links in emails to students (BL-699). */
+  portalAppUrl?:  string | undefined;
   /** The API's public address, printed on issued documents for verification (D-21). */
   publicApiUrl?:  string | undefined;
   /**
@@ -169,11 +171,12 @@ export function loadConfig(): Config {
     deploymentEnvironmentCode: process.env['SRS_ENVIRONMENT_CODE'] ?? process.env['NODE_ENV'] ?? 'local',
     releaseVersion: process.env['SRS_RELEASE_VERSION'] ?? process.env['npm_package_version'] ?? '0.0.0',
     imageDigest: optional('SRS_IMAGE_DIGEST'),
-    migrationVersion: process.env['SRS_MIGRATION_VERSION'] ?? '0007_wellbeing_adjustment_contract',
+    migrationVersion: process.env['SRS_MIGRATION_VERSION'] ?? '0008_student_decision_notice',
     jwtSecret:       process.env['JWT_SECRET'] ?? DEFAULT_DEV_JWT_SECRET,  // development and test only (assertSecureAuthConfig)
     keycloakJwksUrl: optional('KEYCLOAK_JWKS_URL'),
     ...tokenEnv(),
     adminAppUrl:     optional('ADMIN_APP_URL'),
+    portalAppUrl:    optional('PORTAL_APP_URL'),
     publicApiUrl:    optional('PUBLIC_API_URL'),
     emailTransport:  emailTransport(process.env['EMAIL_TRANSPORT']),
     emailFromAddress: process.env['EMAIL_FROM_ADDRESS'] ?? 'registry@revelation.example.ac.uk',

@@ -60,6 +60,8 @@ export interface DispatchResult {
   localeCode:         string;
   channelCode:        string;
   templateKey:        string;
+  /** The version of the template used, when one was resolved (BL-699). */
+  templateVersion?:   number;
   suppressionReason?: string;
 }
 
@@ -260,6 +262,7 @@ export class CommunicationService {
       localeCode:  template.localeCode,
       channelCode: input.channelCode,
       templateKey: input.templateKey,
+      templateVersion: template.version,
       ...(failure ? { suppressionReason: failure } : {}),
     };
   }

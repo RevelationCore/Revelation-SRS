@@ -38,6 +38,7 @@ export const PERSON_REFERENCES: readonly PersonReference[] = [
   { table: 'pgr_review_member',           column: 'person_id', mode: 'ledgered-move', note: 'A reviewer, as for examiner_appointment' },
   { table: 'pgr_supervisor_nomination',   column: 'person_id', mode: 'ledgered-move', note: 'A supervisor, as for examiner_appointment' },
   { table: 'student_application',         column: 'person_id', mode: 'ledgered-move' },
+  { table: 'student_decision_notice',     column: 'person_id', mode: 'ledgered-move', note: 'Decision notices follow the student, like notification (BL-699)' },
   { table: 'student_document',            column: 'person_id', mode: 'ledgered-move' },
   { table: 'student_employment_link',     column: 'person_id', mode: 'ledgered-move' },
   { table: 'student_status_case',         column: 'person_id', mode: 'ledgered-move' },
