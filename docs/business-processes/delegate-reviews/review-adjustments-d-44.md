@@ -39,7 +39,7 @@ What remains is mostly about the life of a case after the first decision: a revi
 | C4 | A case has a needed-by date and an overdue view; an adviser can approve a time-limited interim adjustment pending full assessment, which needs no second person but expires by default after 8 weeks (F12) | Engineering | BL-245 |
 | C5 | Retention erases evidence content and case narrative after the configured period, leaving a minimal tombstone (outcome, dates, case id) for the life of the core adjustment, through the two-person disposal pattern core already uses (F9) | Engineering; DPO sets the period | BL-242 |
 | C6 | `registry-administrator` no longer reads or writes wellbeing disability-support cases (their notes, DSA entitlements and evidence references) by default; registry keeps the HESA disability field in core through a narrower permission (N2) | Engineering; DPO confirms | New |
-| C7 | The review pack and BP-04-004 are refreshed to the built control set (no "registry administrator approves", no "expire the adjustment" walkthrough step, ADR-033 and ADR-034 paths described) before the head of disability services ratifies (N4) | Project | New |
+| C7 | The review pack and BP-04-004 are refreshed to the built control set (no "registry administrator approves", no "expire the adjustment" walkthrough step, ADR-033 and ADR-034 paths described) before the head of disability services ratifies (N4) | Project | BL-494; met 2026-12-12 |
 
 Minor findings are recommended, not conditions: F11, F13 to F18, N3, N5, N6.
 

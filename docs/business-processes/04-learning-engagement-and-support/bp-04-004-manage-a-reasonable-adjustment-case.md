@@ -3,8 +3,8 @@
 > Status: Draft — implemented (this repository's `modules/wellbeing` + `apps/admin`/`apps/portal`); process/national/data SME review still pending, see Review record
 > Domain: 04 — Learning, engagement and support
 > Owner: TBC
-> Version: 0.2
-> Last reviewed: 2026-08-15
+> Version: 0.3
+> Last reviewed: 2026-12-12
 > Review by: 2027-02-15
 
 [Previous: BP-04-003](../04-learning-engagement-and-support/bp-04-003-review-pgr-progress-and-milestones.md) · [Domain index](README.md) · [Next: BP-04-005](../04-learning-engagement-and-support/bp-04-005-manage-exceptional-circumstances.md) · [Library home](../README.md)
@@ -51,8 +51,10 @@ This process manages an individual student's reasonable-adjustment case from dis
 | Enrolled Student | Initiates or owns the principal business action |
 | Disability Adviser | Provides evidence, decision, system processing or governed support |
 | Specialist Assessor | Provides evidence, decision, system processing or governed support |
-| Panel (Wellbeing Panel Chair) | Escalation-only: decides contested or specialist-assessor-referred cases. Not part of the main flow — most cases are decided on the specialist assessment alone (see Main flow step 4a) |
-| Registry | Provides evidence, decision, system processing or governed support |
+| Panel (Wellbeing Panel Chair) | Decides contested or specialist-assessor-referred cases (Main flow step 4a), and is the only role that approves or rejects a case (`panel-decision:write`, step 5), never one whose governing assessment or panel decision they recorded |
+| Registry | Sees the approved outcome in core and works the distribution tasks; has no access to the case or its evidence (BL-237). May propose an adjustment without a case where the institution allows it (ADR-033) |
+| Adjustment Approver | Decides adjustments proposed without a case, and withdrawals of manual, migrated or legacy adjustments; never the proposer (ADR-033, ADR-034) |
+| Wellbeing service | Records an approved outcome in core, and ends one early, through its tenant-bound service identity, naming the case (ADR-029, ADR-033, ADR-034) |
 
 **Accountable owner:** Enrolled Student service owner or delegated authority (TBC)
 
@@ -75,8 +77,9 @@ A student declares a disability or requests disability-related support.
 3. **Specialist Assessor** identify barriers across teaching, assessment and services.
 4. **Specialist Assessor** draft reasonable and implementable adjustment outcomes, recording a `recommended` / `not-recommended` / `deferred` / `referred-to-panel` outcome.
    - **4a.** If the outcome is `referred-to-panel`, the **Panel** decides instead (escalation only — most cases are not referred).
-5. **Disability Adviser** approve or review the plan under delegated authority — approval requires the recommending assessment or an upheld/modified panel decision to already exist, and is refused to whoever recorded that assessment or panel decision (BL-237, BL-492); it is not accepted on referral information alone.
-6. **Registry** send only the necessary approved outcome to the SRS for distribution, carrying a reference back to the case that approved it.
+5. **Panel (Wellbeing Panel Chair)** approve or review the plan under delegated authority, prepared by the **Disability Adviser** — approval requires the recommending assessment or an upheld/modified panel decision to already exist, and is refused to whoever recorded that assessment or panel decision (BL-237, BL-492); it is not accepted on referral information alone.
+6. **Wellbeing service** send only the necessary approved outcome to the SRS for distribution, carrying a reference back to the case that approved it: type, scope, amount and dates, never notes (BL-243). Only this service may record a case adjustment in core (ADR-033); **Registry** sees the outcome there.
+7. **Wellbeing service** end the adjustment early, when needed, only through the case that recorded it, with a reason (ADR-034); an adjustment also ends when its enrolment ends. The wellbeing screens do not yet send this, nor a changed outcome after review (BL-240).
 
 ## Alternative flows
 
@@ -118,6 +121,8 @@ A student declares a disability or requests disability-related support.
 | BR-3 | REVELATION | W002 needs explicit data-minimisation, review/effective dates and outcome-versus-evidence boundaries. | Revelation | SRC-015–SRC-019 |
 | BR-4 | IMPLEMENTED | Case states are distinguishable and transitions are enforced by an explicit state machine (`referral_received` → `under_assessment` → `determination_made`/`under_review` → `approved`/`rejected` → `closed`); an illegal transition is rejected (409) | Revelation | `modules/wellbeing`'s adjustment-case repository |
 | BR-5 | IMPLEMENTED | The distributed outcome is bitemporal (never overwritten — a correction is a new version); the case's own change history is likewise append-only bitemporal versions. A permission-gated administrative correction path exists separately from normal transitions, for exceptional data fixes only | Revelation | `reasonable_adjustment`/`adjustment_case` bitemporal schemas |
+| BR-6 | IMPLEMENTED | A core adjustment is written only under a named authority, recorded on it: its wellbeing case (the service identity), a manual proposal a second person approved (off unless the institution turns it on), a migration batch, or legacy. Staff cannot write one directly | Revelation | [ADR-033](../../decisions/ADR-033-authority-for-recording-a-core-adjustment.md); `reasonable_adjustment.provenance_code` |
+| BR-7 | IMPLEMENTED | A core adjustment is ended early only under a named authority: its case (the withdrawal hand-off), a withdrawal a second person approved, or the end of its enrolment. There is no direct expire action | Revelation | [ADR-034](../../decisions/ADR-034-authority-for-withdrawing-a-core-adjustment.md) |
 
 ## National and institutional variations
 
@@ -163,19 +168,24 @@ sequenceDiagram
     actor Student as Enrolled Student
     participant Adviser as Disability Adviser
     participant Assessor as Specialist Assessor
-    participant Registry
+    participant Panel as Panel (Wellbeing Panel Chair)
+    participant Service as Wellbeing service
     participant SRS
 
     Student->>Adviser: 1. Open a confidential case and confirm communication/access needs
     Adviser->>Assessor: 2. Collect proportionate evidence or arrange assessment
     Assessor->>Assessor: 3. Identify barriers across teaching, assessment and services
     Assessor->>Adviser: 4. Draft reasonable and implementable adjustment outcomes
-    Adviser->>Adviser: 5. Approve or review the plan under delegated authority
-    Registry->>SRS: 6. Send only the necessary approved outcome to the SRS for distribution
+    Adviser->>Panel: 5. Approve or review the plan under delegated authority
+    Panel->>Service: Approved
+    Service->>SRS: 6. Send only the necessary approved outcome to the SRS for distribution
+    opt Ended early
+        Service->>SRS: 7. End the adjustment through its case, with a reason
+    end
     alt Valid and authorised
-        Registry-->>Student: Record and communicate outcome
+        SRS-->>Student: Record and communicate outcome
     else Incomplete or exception
-        Registry-->>Student: Retain case with owner and reason
+        Panel-->>Student: Retain case with owner and reason
     end
 ```
 
@@ -205,7 +215,8 @@ sequenceDiagram
 | Research/documentation | Codex implementation role | 2026-07-26 | Drafted |
 | Implementation | Claude (production-hardening pass) | 2026-08-15 | Case workflow, document evidence, and core-SRS linkage built and tested; doc updated to match |
 | Required reviews | Process, national, data and integration SMEs (TBC) | — | Pending |
-| Independent professional review | Awaiting nomination: a disability-service practitioner and a DPO | Submitted 2026-11-18 | Pending; pack: [BP-04-004 review pack](review-pack-bp-04-004.md) (Phase 5 D-44) |
+| Independent professional review | Awaiting nomination: a disability-service practitioner and a DPO | Submitted 2026-11-18 | Pending; pack: [BP-04-004 review pack](review-pack-bp-04-004.md) (Phase 5 D-44), refreshed 2026-12-12 |
+| AI nominated delegate review (BL-124) | AI delegate, under the product owner's nomination; ratifiable by the head of disability services | 2026-11-28 | Accepted with conditions; see the [record](../delegate-reviews/review-adjustments-d-44.md). Condition C7 (pack and page refreshed to ADR-033 and ADR-034) met 2026-12-12 (BL-494) |
 
 ## Change history
 
@@ -213,3 +224,4 @@ sequenceDiagram
 |---|---|---|---|
 | 0.1 | 2026-07-26 | Codex | Initial research draft |
 | 0.2 | 2026-08-15 | Claude | Reflects the production-hardening pass: enforced state machine (BR-4/BR-5 moved from PROPOSED to IMPLEMENTED), evidence document storage (OQ-3 answered), "Panel" added as an escalation-only actor (was implemented in code but undocumented), core-SRS `source_case_id` traceability. The wellbeing-module case process itself remains eventless (no domain event stream) — the `srs.adjustment.*` events listed under Traceability belong to the core-SRS distributed-outcome record, not the case; this stayed out of scope for the same reason the module has no other event-publish capability today. |
+| 0.3 | 2026-12-12 | Claude | Refreshed to the built control set (BL-494, delegate review condition C7): the panel chair approves, registry is out of the case, the wellbeing service records and ends the core adjustment under ADR-033 and ADR-034 (BR-6, BR-7, main flow steps 5 to 7, actors and sequence diagram); what is still open is named (BL-240). |
