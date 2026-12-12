@@ -565,13 +565,17 @@ function EvidenceSection({
                     <TableCell className="text-xs">{new Date(e.uploadedAt).toLocaleString('en-GB')}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-3">
-                        <button
-                          type="button"
-                          onClick={() => void handleDownload(e.id, `${e.evidenceTypeCode}-${e.id.slice(0, 8)}`)}
-                          className="text-sm text-primary-600 hover:underline"
-                        >
-                          Download
-                        </button>
+                        {e.documentStatusCode === 'clean' ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleDownload(e.id, `${e.evidenceTypeCode}-${e.id.slice(0, 8)}`)}
+                            className="text-sm text-primary-600 hover:underline"
+                          >
+                            Download
+                          </button>
+                        ) : e.documentStatusCode && (
+                          <CodeBadge entity="documents.document" field="status_code" code={e.documentStatusCode} />
+                        )}
                         {canManage && (
                           <button
                             type="button"

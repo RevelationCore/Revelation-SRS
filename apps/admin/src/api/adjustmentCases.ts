@@ -28,6 +28,8 @@ export interface AdjustmentCaseEvidence {
   evidenceTypeCode: string;
   uploadedBy: string;
   uploadedAt: string;
+  /** The malware check (ADR-030): only 'clean' evidence can be downloaded. */
+  documentStatusCode: 'pending-scan' | 'clean' | 'infected' | null;
 }
 
 export interface AdjustmentCase {

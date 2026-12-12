@@ -1,3 +1,4 @@
+import { documents } from '@revelation-srs/documents';
 import { and, eq, isNull } from 'drizzle-orm';
 
 import type { WellbeingTx } from '../db/client.js';
@@ -30,14 +31,23 @@ export async function createEvidence(
   return row.id;
 }
 
+/**
+ * The evidence on a case, each with its document's malware-check status
+ * (ADR-030, BL-346: pending-scan, clean or infected), so screens can say
+ * "Being checked" or "Rejected by malware check" instead of offering a
+ * download that would be refused. A missing document reads as null.
+ */
+export type AdjustmentCaseEvidenceWithStatus = AdjustmentCaseEvidence & { documentStatusCode: string | null };
+
 export async function listEvidence(
   tx:       WellbeingTx,
   tenantId: string,
   caseId:   string,
-): Promise<AdjustmentCaseEvidence[]> {
-  return tx
-    .select()
+): Promise<AdjustmentCaseEvidenceWithStatus[]> {
+  const rows = await tx
+    .select({ evidence: adjustmentCaseEvidence, documentStatusCode: documents.statusCode })
     .from(adjustmentCaseEvidence)
+    .leftJoin(documents, and(eq(documents.id, adjustmentCaseEvidence.documentId), eq(documents.tenantId, adjustmentCaseEvidence.tenantId)))
     .where(
       and(
         eq(adjustmentCaseEvidence.tenantId, tenantId),
@@ -46,6 +56,7 @@ export async function listEvidence(
       ),
     )
     .orderBy(adjustmentCaseEvidence.uploadedAt);
+  return rows.map((r) => ({ ...r.evidence, documentStatusCode: r.documentStatusCode ?? null }));
 }
 
 export async function findEvidence(

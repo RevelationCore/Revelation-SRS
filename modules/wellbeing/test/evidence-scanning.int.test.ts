@@ -70,14 +70,29 @@ describe('scanning wellbeing evidence (ADR-030)', () => {
     expect(refused.json<{ type: string }>().type).toMatch(/document-not-available$/);
   });
 
+  it('lists each piece of evidence with its document status (BL-346)', async () => {
+    const res = await upload('a second report');
+    expect(res.statusCode, res.body).toBe(201);
+    const { id, documentId } = res.json<{ id: string; documentId: string }>();
+    const statusOf = async () => {
+      const detail = await ctx.app.inject({ method: 'GET', url: `/api/v1/adjustment-cases/${caseId}`, headers: { authorization: `Bearer ${ctx.makeJwt()}` } });
+      expect(detail.statusCode, detail.body).toBe(200);
+      return detail.json<{ evidence: Array<{ id: string; documentStatusCode: string | null }> }>().evidence.find((e) => e.id === id)?.documentStatusCode;
+    };
+    expect(await statusOf()).toBe('clean');
+    await ctx.db.execute(sql`UPDATE documents.document SET status_code = 'pending-scan' WHERE id = ${documentId}::uuid`);
+    expect(await statusOf()).toBe('pending-scan');
+  });
+
   it('refuses infected evidence with 422 and records no evidence row', async () => {
+    const count = async () => (await ctx.db.execute(sql`SELECT count(*)::int AS n FROM wellbeing.adjustment_case_evidence WHERE adjustment_case_id = ${caseId}::uuid`) as unknown as Array<{ n: number }>)[0]!.n;
+    const before = await count();
     mode = 'infected';
     const res = await upload('X5O EICAR');
     expect(res.statusCode).toBe(422);
     expect(res.json<{ type: string }>().type).toMatch(/document-rejected$/);
-    const evidence = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM wellbeing.adjustment_case_evidence WHERE adjustment_case_id = ${caseId}::uuid`) as unknown as Array<{ n: number }>;
     const infected = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM documents.document WHERE owner_ref = ${caseId} AND status_code = 'infected' AND content IS NULL`) as unknown as Array<{ n: number }>;
-    expect(evidence[0]!.n).toBe(1); // only the clean upload above
+    expect(await count()).toBe(before); // no evidence row for the rejected upload
     expect(infected[0]!.n).toBe(1);
   });
 
