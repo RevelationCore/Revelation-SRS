@@ -17,4 +17,5 @@ export {
 export type { ScannedUpload } from './scanned-upload.js';
 export type { DocumentsDb } from './postgres-adapter.js';
 // ADR-030: createPostgresDocumentAdapter is no longer exported; use documentStore.adapter(db).
+export { contentMatchesMimeType } from './content-signature.js';
 export { attachmentDisposition } from './content-disposition.js';

@@ -1,4 +1,5 @@
 import {
+  DocumentContentMismatchError,
   DocumentNotAvailableError,
   DocumentRejectedError,
   DocumentScannerUnavailableError,
@@ -51,7 +52,7 @@ export function registerProblemHandlers(fastify: FastifyInstance): void {
     const e: unknown = err;
     if (e instanceof DocumentRejectedError) return sendProblem(reply, 422, e.message, { type: 'https://srs.example.com/errors/document-rejected' });
     if (e instanceof DocumentNotAvailableError) return sendProblem(reply, 409, e.message, { type: 'https://srs.example.com/errors/document-not-available' });
-    if (e instanceof DocumentTooLargeError || e instanceof DocumentTypeNotAllowedError) return sendProblem(reply, 422, e.message);
+    if (e instanceof DocumentTooLargeError || e instanceof DocumentTypeNotAllowedError || e instanceof DocumentContentMismatchError) return sendProblem(reply, 422, e.message);
     if (e instanceof DocumentScannerUnavailableError) {
       if (e.cause === 'disabled') return sendProblem(reply, 503, 'Uploads are not available in this environment.', { type: 'https://srs.example.com/errors/scanner-unavailable' });
       void reply.header('Retry-After', '60');

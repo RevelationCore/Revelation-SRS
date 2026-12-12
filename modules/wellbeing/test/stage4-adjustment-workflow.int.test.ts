@@ -861,7 +861,7 @@ function buildMultipartBody(filename: string, content: string, evidenceTypeCode:
     `Content-Disposition: form-data; name="file"; filename="${filename}"`,
     'Content-Type: application/pdf',
     '',
-    content,
+    `%PDF-1.4\n${content}`, // uploads must start with their declared type's signature (BL-348)
     `--${boundary}--`,
     '',
   ].join('\r\n');
@@ -913,7 +913,7 @@ describe('Stage 4 — evidence', () => {
       headers: { authorization: `Bearer ${ctx.makeJwt()}` },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.body).toBe('a specialist assessor report');
+    expect(res.body).toBe('%PDF-1.4\na specialist assessor report');
   });
 
   it('a student who does not own the case cannot download its evidence', async () => {

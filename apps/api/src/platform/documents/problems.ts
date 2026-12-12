@@ -1,4 +1,5 @@
 import {
+  DocumentContentMismatchError,
   DocumentNotAvailableError,
   DocumentRejectedError,
   DocumentScannerUnavailableError,
@@ -19,7 +20,7 @@ export function documentProblem(err: unknown): { status: number; type: string; t
   if (err instanceof DocumentNotAvailableError) {
     return { status: 409, type: 'document-not-available', title: 'Document not available', detail: err.message };
   }
-  if (err instanceof DocumentTooLargeError || err instanceof DocumentTypeNotAllowedError) {
+  if (err instanceof DocumentTooLargeError || err instanceof DocumentTypeNotAllowedError || err instanceof DocumentContentMismatchError) {
     return { status: 422, type: 'validation-error', title: err.message, detail: err.message };
   }
   return null;

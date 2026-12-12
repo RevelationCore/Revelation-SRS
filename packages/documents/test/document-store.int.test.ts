@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   createDocumentStore,
+  DocumentContentMismatchError,
   DocumentNotAvailableError,
   DocumentNotFoundError,
   DocumentRejectedError,
@@ -82,7 +83,8 @@ const storeWith = (scanner: DocumentScanner, opts: { maxBytes?: number } = {}) =
 });
 const upload = (ownerRef: string, content: string | Buffer, extra: Partial<{ filename: string; mimeType: string; tenantId: string }> = {}) => ({
   tenantId: TENANT_ID, ownerService: 'wellbeing', ownerRef, filename: 'evidence.pdf', mimeType: 'application/pdf',
-  content: Buffer.isBuffer(content) ? content : Buffer.from(content), actorId: ACTOR_ID, ...extra,
+  // Text content is given a PDF header so it passes the content-signature check (BL-348).
+  content: Buffer.isBuffer(content) ? content : Buffer.from(`%PDF-1.4\n${content}`), actorId: ACTOR_ID, ...extra,
 });
 const actions = async (documentId: string) =>
   (await db.select().from(documentAccessLog).where(sql`document_id = ${documentId}`)).map((r) => r.action).sort();
@@ -90,7 +92,7 @@ const actions = async (documentId: string) =>
 describe('scanning before storing (ADR-030)', () => {
   it('stores a scanned upload as clean, with the scan recorded', async () => {
     const store = storeWith(new FakeScanner());
-    const content = Buffer.from('a DSA needs-assessment report');
+    const content = Buffer.from('%PDF-1.4\na DSA needs-assessment report');
     const stored = await store.adapter(db).store(await store.scanUpload(upload('case-001', content)));
     expect(stored).toMatchObject({ checksumSha256: createHash('sha256').update(content).digest('hex'), sizeBytes: content.byteLength, statusCode: 'clean' });
     const [row] = await db.select().from(documents).where(sql`id = ${stored.documentId}`);
@@ -134,20 +136,32 @@ describe('scanning before storing (ADR-030)', () => {
     expect(scanner.calls).toBe(0);
   });
 
+  it('refuses content that is not what its declared type says, before scanning (BL-348)', async () => {
+    const scanner = new FakeScanner();
+    const store = storeWith(scanner);
+    const exe = Buffer.from('MZ\x90\x00 a Windows executable renamed letter.pdf');
+    await expect(store.scanUpload(upload('case-mime', exe))).rejects.toBeInstanceOf(DocumentContentMismatchError);
+    await expect(store.scanUpload(upload('case-mime', Buffer.from('%PDF-1.7\n'), { mimeType: 'image/png' }))).rejects.toBeInstanceOf(DocumentContentMismatchError);
+    const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('payload/run.sh')]);
+    await expect(store.scanUpload(upload('case-mime', zip, { mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))).rejects.toBeInstanceOf(DocumentContentMismatchError);
+    expect(scanner.calls).toBe(0);
+    expect((await db.select().from(documents).where(sql`owner_ref = 'case-mime'`))).toHaveLength(0);
+  });
+
   it('stores system content as system-generated without scanning it', async () => {
     const scanner = new FakeScanner();
     const store = storeWith(scanner);
     const stored = await store.adapter(db).store(store.systemContent(upload('award-1', 'rendered certificate'), 'award-document-render'));
     expect(stored.statusCode).toBe('system-generated');
     expect(scanner.calls).toBe(0);
-    expect((await store.adapter(db).retrieve(TENANT_ID, stored.documentId, ACTOR_ID)).content.toString()).toBe('rendered certificate');
+    expect((await store.adapter(db).retrieve(TENANT_ID, stored.documentId, ACTOR_ID)).content.toString()).toBe('%PDF-1.4\nrendered certificate');
   });
 });
 
 describe('serving only what passed (ADR-030)', () => {
   it('refuses pending-scan and infected documents, and serves clean ones byte for byte', async () => {
     const store = storeWith(new FakeScanner());
-    const content = Buffer.from('evidence content for retrieval test');
+    const content = Buffer.from('%PDF-1.4\nevidence content for retrieval test');
     const stored = await store.adapter(db).store(await store.scanUpload(upload('case-002', content)));
     const retrieved = await store.adapter(db).retrieve(TENANT_ID, stored.documentId, 'downloader-001');
     expect(retrieved.content.equals(content)).toBe(true);

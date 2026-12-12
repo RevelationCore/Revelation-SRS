@@ -42,11 +42,13 @@ beforeAll(async () => {
 afterAll(async () => { await ctx?.teardown(); });
 beforeEach(() => { mode = 'clean'; });
 
+// Uploads must start with their declared type's signature (BL-348).
+const PDF = '%PDF-1.4\n';
 function upload(content = 'a specialist assessor report') {
   const boundary = '----evidenceScanBoundary';
   const body = Buffer.from([
     `--${boundary}`, 'Content-Disposition: form-data; name="evidenceTypeCode"', '', 'assessor-report',
-    `--${boundary}`, 'Content-Disposition: form-data; name="file"; filename="report.pdf"', 'Content-Type: application/pdf', '', content,
+    `--${boundary}`, 'Content-Disposition: form-data; name="file"; filename="report.pdf"', 'Content-Type: application/pdf', '', PDF + content,
     `--${boundary}--`, '',
   ].join('\r\n'));
   return ctx.app.inject({
@@ -61,7 +63,7 @@ describe('scanning wellbeing evidence (ADR-030)', () => {
     expect(res.statusCode, res.body).toBe(201);
     const { id, documentId } = res.json<{ id: string; documentId: string }>();
     const get = () => ctx.app.inject({ method: 'GET', url: `/api/v1/adjustment-cases/${caseId}/evidence/${id}`, headers: { authorization: `Bearer ${ctx.makeJwt()}` } });
-    expect((await get()).body).toBe('a specialist assessor report');
+    expect((await get()).body).toBe(PDF + 'a specialist assessor report');
     await ctx.db.execute(sql`UPDATE documents.document SET status_code = 'pending-scan' WHERE id = ${documentId}::uuid`);
     const refused = await get();
     expect(refused.statusCode).toBe(409);

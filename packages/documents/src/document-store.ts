@@ -5,12 +5,14 @@ import type { PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { recordDocumentScan } from '@revelation-srs/telemetry/metrics';
 
 import {
+  DocumentContentMismatchError,
   DocumentRejectedError,
   DocumentTooLargeError,
   DocumentTypeNotAllowedError,
   type DocumentStorageAdapter,
   type StoreDocumentInput,
 } from './adapter.js';
+import { contentMatchesMimeType } from './content-signature.js';
 import { createPostgresDocumentAdapter, writeAccessLog, type DocumentsDb } from './postgres-adapter.js';
 import { issue, type ScannedUpload } from './scanned-upload.js';
 import { DocumentScannerUnavailableError, type DocumentScanner } from './scanner.js';
@@ -94,6 +96,8 @@ export function createDocumentStore<TSchema extends Record<string, unknown>, H e
   return {
     async scanUpload(input) {
       const checksumSha256 = checked(input);
+      // Uploaded content is checked against its declared type before scanning (BL-348).
+      if (!contentMatchesMimeType(input.content, input.mimeType)) throw new DocumentContentMismatchError(input.mimeType);
       const started = Date.now(); // clock:allow — scan duration only
       let verdict;
       try {

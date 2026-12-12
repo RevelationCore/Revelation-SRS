@@ -137,7 +137,7 @@ describe('Reasonable adjustments', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(downloadRes.statusCode).toBe(200);
-    expect(downloadRes.body).toBe(content);
+    expect(downloadRes.body).toBe(`%PDF-1.4\n${content}`);
 
     const listRes = await ctx.app.inject({
       method: 'GET',
@@ -610,7 +610,7 @@ function buildMultipartBody(filename: string, content: string): { body: Buffer; 
     `Content-Disposition: form-data; name="file"; filename="${filename}"`,
     'Content-Type: application/pdf',
     '',
-    content,
+    `%PDF-1.4\n${content}`, // uploads must start with their declared type's signature (BL-348)
     `--${boundary}--`,
     '',
   ].join('\r\n');

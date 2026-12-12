@@ -51,9 +51,11 @@ async function adjustment(code: string): Promise<{ personId: string; adjustmentI
   return { personId: personId!, adjustmentId };
 }
 
-function upload(f: { personId: string; adjustmentId: string }, content = 'outcome specification') {
+// Uploads must start with their declared type's signature (BL-348).
+const PDF = '%PDF-1.4\n';
+function upload(f: { personId: string; adjustmentId: string }, content = 'outcome specification', header = PDF) {
   const boundary = '----scanTestBoundary';
-  const body = Buffer.from([`--${boundary}`, 'Content-Disposition: form-data; name="file"; filename="outcome.pdf"', 'Content-Type: application/pdf', '', content, `--${boundary}--`, ''].join('\r\n'));
+  const body = Buffer.from([`--${boundary}`, 'Content-Disposition: form-data; name="file"; filename="outcome.pdf"', 'Content-Type: application/pdf', '', header + content, `--${boundary}--`, ''].join('\r\n'));
   return ctx.app.inject({
     method: 'POST', url: `/api/v1/students/${f.personId}/adjustments/${f.adjustmentId}/outcome-document`,
     headers: { authorization: `Bearer ${jwt}`, 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: body,
@@ -69,7 +71,16 @@ describe('scanning a core upload (ADR-030)', () => {
     const f = await adjustment('SCANOK');
     expect((await upload(f)).statusCode).toBe(201);
     expect(scans).toBe(1);
-    expect((await download(f)).body).toBe('outcome specification');
+    expect((await download(f)).body).toBe(PDF + 'outcome specification');
+  });
+
+  it('refuses with 422, before scanning and storing nothing, content that is not what its declared type says (BL-348)', async () => {
+    const f = await adjustment('SCANMIME');
+    const res = await upload(f, 'a Windows executable renamed outcome.pdf', 'MZ');
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ detail: string }>().detail).toContain('not a valid');
+    expect(scans).toBe(0);
+    expect(await rows(f.adjustmentId)).toEqual([]);
   });
 
   it('refuses an infected upload with 422, keeping its metadata but not its content', async () => {
