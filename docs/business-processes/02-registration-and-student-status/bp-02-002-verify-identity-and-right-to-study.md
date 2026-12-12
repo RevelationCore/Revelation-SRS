@@ -120,6 +120,7 @@ The student begins identity checks or a prior verification expires/changes.
 | BR-2 | MANDATED | Licensed sponsors must meet current record-keeping/reporting duties | UK; applicable sponsored students | SRC-001–SRC-002 |
 | BR-3 | INSTITUTIONAL | Providers may verify wider student identity for security/data quality | UK | SRC-031–SRC-036 |
 | BR-4 | PROPOSED | Store outcomes and governed evidence references, not unnecessary document copies in core tables | Revelation | Privacy control |
+| BR-5 | REVELATION | Initial registration is blocked until a verified identity check (not fraud-flagged) or a passport-based right-to-study check is on record, for every new entrant by default (`registration.identityVerification.scope`). Built 2026-12-12, BL-206 (SME-27). | Revelation | Pre-review BP-02-001–005 F1 |
 
 ## National and institutional variations
 

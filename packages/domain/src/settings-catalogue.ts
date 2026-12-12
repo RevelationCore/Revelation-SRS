@@ -224,6 +224,29 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     owner: OWNERS.registrar, setupDecision: true, checklistItem: 'A-54', reference: 'Phase 2 D-8 and D-10; CMA182',
   },
   {
+    key: 'registration.identityVerification.scope', section: 'registration', label: 'Who must have their identity verified before first registering',
+    type: { kind: 'choice', options: [
+      { code: 'all-new-entrants', label: 'Every new entrant' },
+      { code: 'sponsored-only', label: 'Sponsored students only (give the reason below)' },
+      { code: 'none', label: 'Nobody (test and demonstration sites only)' },
+    ] },
+    default: 'all-new-entrants',
+    defaultRationale: 'Sector practice is to see photo identity at registration for every student: student-finance and impersonation fraud make it a provider control, not only a visa one.',
+    purpose: 'Which new students must have their identity verified before they complete initial registration.',
+    effect: 'A student in scope cannot complete initial registration until they have a verified identity check that is not fraud-flagged, or a right-to-study check found eligible from their passport (method ‘Passport from the identity check’). Annual re-registration is not affected. An institution that checks identity in another system records the outcome through the identity-verification inbound flow (F-OIV-SIS-01).',
+    consequence: 'Applies to registrations from the change. ‘Sponsored students only’ needs a recorded reason. ‘Nobody’ is refused except on a demonstration site, and is read as ‘Every new entrant’ anywhere else.',
+    owner: OWNERS.registrar, setupDecision: true, checklistItem: 'A-37', reference: 'SME-27; BL-206',
+  },
+  {
+    key: 'registration.identityVerification.sponsoredOnlyReason', section: 'registration', label: 'Why only sponsored students have their identity verified',
+    type: { kind: 'text', maxLength: 500 }, default: null,
+    defaultRationale: 'There is no default: limiting the check is the institution’s decision and it must say why.',
+    purpose: 'The institution’s recorded reason for verifying the identity of sponsored students only.',
+    effect: 'Required while identity verification is limited to sponsored students; the setting cannot be saved without it, and a stored limit with no reason is read as every new entrant. It is kept in the settings audit.',
+    consequence: 'Changing it changes no registration.',
+    owner: OWNERS.registrar, setupDecision: false, checklistItem: 'A-37', reference: 'SME-27; BL-206',
+  },
+  {
     key: 'registration.financialHoldBlocks', section: 'registration', label: 'Does an unpaid tuition fee block registration?',
     type: { kind: 'choice', options: [
       { code: 'none', label: 'No: registration goes ahead' }, { code: 'tuition-hold', label: 'Yes: an unpaid tuition hold from an earlier year blocks re-registration' },

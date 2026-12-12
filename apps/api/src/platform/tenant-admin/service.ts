@@ -169,6 +169,19 @@ export class TenantAdminService {
       }
     }
 
+    // SME-27 (BL-206): identity verification at initial registration is
+    // switched off only on a demonstration site.
+    const identity = ((patch['registration'] as Record<string, unknown> | undefined)?.['identityVerification']) as Record<string, unknown> | undefined;
+    if (identity?.['scope'] === 'none') {
+      const [row] = await this.db.select({ demoMode: tenants.demoMode }).from(tenants)
+        .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
+      if (row?.demoMode !== true) {
+        throw new ValidationError('Identity verification before first registration can be switched off only on a demonstration site; an institution that verifies identity in another system records the outcomes through the identity-verification flow', [
+          { field: 'registration.identityVerification.scope', message: "Must be 'all-new-entrants' or 'sponsored-only' on a site that is not a demonstration site" },
+        ]);
+      }
+    }
+
     // BL-650 C3: the UCAS simulator marks decisions as matched with UCAS, so a
     // live institution would see decisions confirmed that UCAS never received.
     const ucas = patch['ucas'] as Record<string, unknown> | undefined;
@@ -451,6 +464,14 @@ function assertConsistent(configuration: Record<string, unknown>): void {
   if (rts?.['scope'] === 'none' && ukvi?.['holdsSponsorLicence'] !== false) {
     throw new ValidationError("rightToStudy.scope = 'none' is only for an institution with no sponsor licence: set ukvi.holdsSponsorLicence to false, or use 'all' or 'sponsored'", [
       { field: 'rightToStudy.scope', message: "A sponsor-licence holder checks right to study; 'none' needs ukvi.holdsSponsorLicence = false" },
+    ]);
+  }
+  // SME-27 (BL-206): limiting identity verification to sponsored students needs a recorded reason.
+  const identity = ((configuration['registration'] as Record<string, unknown> | undefined)?.['identityVerification']) as Record<string, unknown> | undefined;
+  const reason = identity?.['sponsoredOnlyReason'];
+  if (identity?.['scope'] === 'sponsored-only' && (typeof reason !== 'string' || reason.trim() === '')) {
+    throw new ValidationError("registration.identityVerification.scope = 'sponsored-only' needs the institution's reason in registration.identityVerification.sponsoredOnlyReason", [
+      { field: 'registration.identityVerification.sponsoredOnlyReason', message: 'Give the reason for verifying sponsored students only' },
     ]);
   }
   const clearing = configuration['clearing'] as Record<string, unknown> | undefined;

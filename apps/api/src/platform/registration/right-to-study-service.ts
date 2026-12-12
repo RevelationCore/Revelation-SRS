@@ -87,6 +87,11 @@ export class RightToStudyService implements RegistrationBlockerProvider {
   }
 
   /** The check that counts: the most recent one. */
+  /** Whether the person has a CAS case that is not withdrawn (BL-206 reads it for identity scope). */
+  isSponsored(tenantId: string, personId: string): Promise<boolean> {
+    return this.#sponsored(tenantId, personId);
+  }
+
   async current(tenantId: string, personId: string): Promise<RightToStudyDto | null> {
     return (await this.listForPerson(tenantId, personId))[0] ?? null;
   }

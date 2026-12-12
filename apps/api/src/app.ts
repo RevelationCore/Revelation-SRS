@@ -150,6 +150,7 @@ import { UcasResultsService } from './platform/regulatory/ucas-results-service.j
 import { ApplicantConversionService } from './platform/admissions/applicant-conversion-service.js';
 import { NonRegistrationService } from './platform/registration-periods/non-registration-service.js';
 import { RegistrationPeriodService, composeBlockers } from './platform/registration-periods/service.js';
+import { IdentityVerificationBlockers } from './platform/registration/identity-verification-blockers.js';
 import { FinancialRegistrationService } from './platform/registration/financial-registration-service.js';
 import { RightToStudyService } from './platform/registration/right-to-study-service.js';
 import { curriculumPublicationRoutes } from './routes/curriculum-publications.js';
@@ -534,7 +535,7 @@ export async function buildApp(
   const financialRegistration = new FinancialRegistrationService(db, valueSets, enrolments, businessCases, deliveries);
   // ADR-040 4 (BL-625): an SLC confirmation arranging financial registration is an automated outcome.
   financialRegistration.useAutomatedOutcomeGate(automatedOutcomeGate);
-  const registrationPeriods = new RegistrationPeriodService(db, valueSets, events, composeBlockers(rightToStudy, financialRegistration));
+  const registrationPeriods = new RegistrationPeriodService(db, valueSets, events, composeBlockers(rightToStudy, financialRegistration, new IdentityVerificationBlockers(db, rightToStudy)));
   registrationPeriods.useCaseDeadlines(caseDeadlines);
   fastify.decorate('rightToStudyService', rightToStudy);
   fastify.decorate('financialRegistrationService', financialRegistration);

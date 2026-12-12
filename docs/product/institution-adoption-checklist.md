@@ -92,7 +92,7 @@ From the [delegate reviews](../business-processes/delegate-reviews/review-bp-02-
 
 | ID | What the institution supplies | Who | When | Safe default until then | How the product enforces it |
 |---|---|---|---|---|---|
-| A-37 | Entrants needing identity verification and methods | Academic Registrar | Before go-live | Verified identity check or passport right-to-study check for every new entrant | Not enforced |
+| A-37 | Entrants needing identity verification and methods | Academic Registrar | Before go-live | Verified identity check or passport right-to-study check for every new entrant | Enforced at initial registration (`registration.identityVerification.scope`, BL-206) |
 
 ### Identity, rights, retention and the evidence boundary (BP-08)
 
