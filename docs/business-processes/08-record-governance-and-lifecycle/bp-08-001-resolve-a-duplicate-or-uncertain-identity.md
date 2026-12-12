@@ -116,6 +116,7 @@ Matching identifies probable duplicate or conflicting person identities.
 | BR-3 | REVELATION | No durable human identity-resolution case or downstream merge orchestration exists. | Revelation | SRC-015–SRC-019 |
 | BR-4 | PROPOSED | Proposed, approved, rejected and superseded states remain distinguishable | Revelation target | Process control |
 | BR-5 | PROPOSED | Corrections append provenance and trigger impact/reconciliation; they do not silently overwrite | Revelation target | Data governance |
+| BR-6 | REVELATION | An unmerge records why: `different-people` (the merge joined two people, so one person's data was shown to another) or `merge-reversed-other`. A `different-people` unmerge opens the DPO's personal-data breach assessment, due 72 hours after the decision (ICO). Built 2026-12-12, BL-396 (SME-4). | Revelation | ICO personal data breach guidance |
 
 ## National and institutional variations
 

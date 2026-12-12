@@ -16,6 +16,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../audit/service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import { clockNow } from '../clock.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
 import { requestPostUnmergeSnapshots, requestUnmergeNotices, type MergeNoticePlan, type UnmergeForNotices } from '../delivery/producers/merge-notices.js';
@@ -40,7 +41,13 @@ export interface UnmergeCaseDto {
   openedBy: string;
   proposedBy: string | null;
   decidedBy: string | null;
+  reasonCode: string | null;
 }
+
+export type UnmergeReasonCode = 'different-people' | 'merge-reversed-other';
+
+/** The ICO expects a reportable breach to be reported within 72 hours of becoming aware of it. */
+const BREACH_ASSESSMENT_HOURS = 72;
 
 class UnmergeNotAllowedError extends DomainError {
   constructor(message: string) {
@@ -60,6 +67,13 @@ const separation = (message: string) => new DomainError(message, 'separation-of-
  * the delivery ledger and IAM, in one transaction.
  */
 export class IdentityUnmergeService {
+  #deadlines: CaseDeadlineService | null = null;
+
+  /** BL-396: a 'different-people' unmerge opens the DPO's breach assessment as a case deadline. */
+  useCaseDeadlines(deadlines: CaseDeadlineService): void {
+    this.#deadlines = deadlines;
+  }
+
   constructor(
     private readonly db: Db,
     private readonly businessCases: BusinessCaseService,
@@ -102,7 +116,7 @@ export class IdentityUnmergeService {
     return {
       unmergeCaseId: kase.id, mergeId: merge.id, survivorPersonId: merge.survivorPersonId, restoredPersonId: merge.mergedPersonId,
       statusCode: kase.statusCode, proposalVersion: kase.proposalVersion, allocations: kase.allocations, postMergeRecords: records,
-      openedBy: kase.openedBy, proposedBy: kase.proposedBy, decidedBy: kase.decidedBy,
+      openedBy: kase.openedBy, proposedBy: kase.proposedBy, decidedBy: kase.decidedBy, reasonCode: kase.reasonCode,
     };
   }
 
@@ -122,7 +136,7 @@ export class IdentityUnmergeService {
     return this.getCase(tenantId, caseId);
   }
 
-  async decide(tenantId: string, caseId: string, input: { decisionTypeCode: 'unmerge' | 'reject'; proposalVersion?: number; reason: string }, actor: UnmergeActor): Promise<UnmergeCaseDto> {
+  async decide(tenantId: string, caseId: string, input: { decisionTypeCode: 'unmerge' | 'reject'; proposalVersion?: number; reason: string; reasonCode?: UnmergeReasonCode }, actor: UnmergeActor): Promise<UnmergeCaseDto> {
     const kase = await this.#case(tenantId, caseId);
     if (kase.statusCode !== 'open' && kase.statusCode !== 'proposed') throw new ConflictError(`This unmerge case is already ${kase.statusCode}`);
     const merge = await this.#merge(tenantId, kase.mergeId);
@@ -138,6 +152,11 @@ export class IdentityUnmergeService {
       return this.getCase(tenantId, caseId);
     }
     if (kase.statusCode !== 'proposed') throw new ConflictError('There is no proposal to decide on yet');
+    // BL-396 (SME-4): why the merge is reversed decides whether it was a breach.
+    if (input.reasonCode !== 'different-people' && input.reasonCode !== 'merge-reversed-other') {
+      throw new ValidationError('An unmerge needs a reason code: different-people or merge-reversed-other', [{ field: 'reasonCode', message: 'Required to unmerge' }]);
+    }
+    if (input.reasonCode === 'different-people' && !this.#deadlines) throw new Error('This service needs case deadlines to open the breach assessment');
     if (input.proposalVersion !== kase.proposalVersion) {
       throw new DomainError(`The proposal is now version ${kase.proposalVersion}; read it again before deciding`, 'proposal-changed', 409);
     }
@@ -165,7 +184,16 @@ export class IdentityUnmergeService {
       await tx.update(identityRedirects).set({ endedAt: now, endedByMergeId: merge.id })
         .where(and(eq(identityRedirects.tenantId, tenantId as Uuid), eq(identityRedirects.mergeId, merge.id), isNull(identityRedirects.endedAt)));
       await tx.update(identityMerges).set({ unmergedAt: now, unmergeDecisionId: kase.id }).where(eq(identityMerges.id, merge.id));
-      await tx.update(identityUnmergeCases).set({ statusCode: 'unmerged', ...decided }).where(eq(identityUnmergeCases.id, kase.id));
+      await tx.update(identityUnmergeCases).set({ statusCode: 'unmerged', ...decided, reasonCode: input.reasonCode }).where(eq(identityUnmergeCases.id, kase.id));
+      // Two people's records were joined, so one person's data was shown to another (SME-4):
+      // the DPO assesses the breach, on the ICO's 72-hour clock from now, when the institution knows.
+      if (input.reasonCode === 'different-people') {
+        await this.#deadlines!.set(tx, {
+          tenantId, subjectType: 'identity_unmerge_case', subjectId: kase.id, processId: 'BP-08-001',
+          deadlineTypeCode: 'personal-data-breach-assessment', dueAt: new Date(now.getTime() + BREACH_ASSESSMENT_HOURS * 3_600_000),
+          ownerRoleCode: 'dpo', businessCaseId: kase.businessCaseId, actorId: actor.sub,
+        });
+      }
 
       const payload: PersonUnmergedV1Payload = {
         mergeId: merge.id, survivorPersonId: merge.survivorPersonId, restoredPersonId: merge.mergedPersonId,

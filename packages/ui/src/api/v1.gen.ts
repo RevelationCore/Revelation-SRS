@@ -23129,6 +23129,7 @@ export interface operations {
                         openedBy: string;
                         proposedBy: string | null;
                         decidedBy: string | null;
+                        reasonCode: string | null;
                     };
                 };
             };
@@ -23195,6 +23196,7 @@ export interface operations {
                         openedBy: string;
                         proposedBy: string | null;
                         decidedBy: string | null;
+                        reasonCode: string | null;
                     };
                 };
             };
@@ -23266,6 +23268,7 @@ export interface operations {
                     decisionTypeCode: "unmerge" | "reject";
                     proposalVersion?: number;
                     reason: string;
+                    reasonCode?: "different-people" | "merge-reversed-other";
                 };
             };
         };
@@ -23295,6 +23298,7 @@ export interface operations {
                         openedBy: string;
                         proposedBy: string | null;
                         decidedBy: string | null;
+                        reasonCode: string | null;
                     };
                 };
             };

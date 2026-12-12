@@ -3281,6 +3281,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "personal-data-breach-assessment",
+    "displayLabel": "Assess a possible personal-data breach",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -8368,6 +8377,32 @@
     "displayLabel": "Link (not merged)",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "identity_unmerge_case/reason_code": {
+  "setCode": "identity-unmerge-reason-code",
+  "displayName": "Identity Unmerge Reason",
+  "entityName": "identity_unmerge_case",
+  "fieldName": "reason_code",
+  "members": [
+   {
+    "code": "different-people",
+    "displayLabel": "The merge joined two different people",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "merge-reversed-other",
+    "displayLabel": "Reversed for another reason",
+    "description": null,
+    "sortOrder": 20,
     "active": true,
     "hidden": false,
     "selectable": true

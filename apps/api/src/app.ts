@@ -460,7 +460,9 @@ export async function buildApp(
   const businessCases = new BusinessCaseService(db);
   const auditReview = new AuditReviewService(db, businessCases);
   const identityResolution = new IdentityResolutionService(db, businessCases, audit, deliveries, events);
-  fastify.decorate('identityUnmergeService', new IdentityUnmergeService(db, businessCases, audit, deliveries, events));
+  const identityUnmerge = new IdentityUnmergeService(db, businessCases, audit, deliveries, events);
+  identityUnmerge.useCaseDeadlines(caseDeadlines);
+  fastify.decorate('identityUnmergeService', identityUnmerge);
   // ADR-031 items 6 and 9 (BL-356): old, merged-away ids are resolved at the edge.
   const personRedirects = new PersonRedirectResolver(db);
   fastify.decorate('personRedirectResolver', personRedirects);

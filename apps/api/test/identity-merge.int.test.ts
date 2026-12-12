@@ -215,7 +215,28 @@ describe('unmerge (ADR-031 item 10, BL-359)', () => {
     return res.json<{ unmergeCaseId: string }>().unmergeCaseId;
   };
   const decideUnmerge = (token: string, caseId: string, body: Record<string, unknown>) =>
-    call(token, 'POST', `/identity-unmerge-cases/${caseId}/decision`, { decisionTypeCode: 'unmerge', reason: 'Two different people', ...body });
+    call(token, 'POST', `/identity-unmerge-cases/${caseId}/decision`, { decisionTypeCode: 'unmerge', reason: 'Two different people', reasonCode: 'merge-reversed-other', ...body });
+  const breachTasks = (caseId: string) => rows<{ owner_role_code: string; status_code: string; process_id: string; hours: number }>(sql`
+    SELECT owner_role_code, status_code, process_id, round(extract(epoch FROM due_at - created_at) / 3600)::int AS hours FROM case_deadline
+    WHERE subject_type = 'identity_unmerge_case' AND subject_id = ${caseId}::uuid AND deadline_type_code = 'personal-data-breach-assessment'`);
+
+  it('needs a reason code; joining two different people opens the DPO breach assessment on a 72-hour clock (BL-396, SME-4)', async () => {
+    const merged = await person('BrOld'); const survivor = await person('BrNew');
+    const caseId = await open(await mergeOf(await mergeInto(merged, survivor)));
+    await call(officerC, 'PUT', `/identity-unmerge-cases/${caseId}/proposal`, { allocations: {} });
+    const noCode = await call(officerD, 'POST', `/identity-unmerge-cases/${caseId}/decision`, { decisionTypeCode: 'unmerge', reason: 'Two people', proposalVersion: 1 });
+    expect(noCode.statusCode).toBe(422);
+    const res = await decideUnmerge(officerD, caseId, { proposalVersion: 1, reasonCode: 'different-people' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ statusCode: 'unmerged', reasonCode: 'different-people' });
+    expect(await breachTasks(caseId)).toEqual([{ owner_role_code: 'dpo', status_code: 'open', process_id: 'BP-08-001', hours: 72 }]);
+
+    // Reversed for another reason: no breach assessment.
+    const other = await open(await mergeOf(await mergeInto(await person('OtOld'), await person('OtNew'))));
+    await call(officerC, 'PUT', `/identity-unmerge-cases/${other}/proposal`, { allocations: {} });
+    expect((await decideUnmerge(officerD, other, { proposalVersion: 1 })).json()).toMatchObject({ reasonCode: 'merge-reversed-other' });
+    expect(await breachTasks(other)).toEqual([]);
+  });
 
   it('reverses the merge, gives post-merge records where the proposal says, and lets the two be merged again', async () => {
     const merged = await person('UnOld'); const survivor = await person('UnNew');

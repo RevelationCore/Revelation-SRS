@@ -140,6 +140,7 @@ export const identityUnmergeCases = pgTable('identity_unmerge_case', {
   decidedBy:       text('decided_by'),
   decidedAt:       timestamp('decided_at', { withTimezone: true }),
   decisionReason:  text('decision_reason'),
+  reasonCode:      text('reason_code'),                   // value set: identity-unmerge-reason-code (BL-396)
 });
 export type IdentityUnmergeCase = typeof identityUnmergeCases.$inferSelect;
 

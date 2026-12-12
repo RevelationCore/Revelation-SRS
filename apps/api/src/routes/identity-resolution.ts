@@ -289,6 +289,7 @@ export function identityResolutionRoutes(fastify: FastifyInstance): void {
     allocations: Type.Record(Type.String(), Type.Union([Type.Literal('survivor'), Type.Literal('restored')])),
     postMergeRecords: Type.Array(Type.Object({ key: Type.String(), table: Type.String(), column: Type.String(), rowKey: Type.String() })),
     openedBy: Type.String(), proposedBy: Type.Union([Type.String(), Type.Null()]), decidedBy: Type.Union([Type.String(), Type.Null()]),
+    reasonCode: Type.Union([Type.String(), Type.Null()]),
   });
   const actorOf = (request: { user: { sub: string; srsPersonId?: string } }) => ({ sub: request.user.sub, srsPersonId: request.user.srsPersonId });
 
@@ -352,6 +353,8 @@ export function identityResolutionRoutes(fastify: FastifyInstance): void {
           decisionTypeCode: Type.Union([Type.Literal('unmerge'), Type.Literal('reject')]),
           proposalVersion: Type.Optional(Type.Integer({ minimum: 1 })),
           reason: Type.String({ minLength: 1, maxLength: 2000 }),
+          /** Required to unmerge (BL-396): different-people opens the DPO's breach assessment. */
+          reasonCode: Type.Optional(Type.Union([Type.Literal('different-people'), Type.Literal('merge-reversed-other')])),
         }),
         response: { 200: UnmergeCaseSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
@@ -359,7 +362,7 @@ export function identityResolutionRoutes(fastify: FastifyInstance): void {
     },
     async (request, reply) => {
       const { unmergeCaseId } = request.params as { unmergeCaseId: string };
-      const body = request.body as { decisionTypeCode: 'unmerge' | 'reject'; proposalVersion?: number; reason: string };
+      const body = request.body as { decisionTypeCode: 'unmerge' | 'reject'; proposalVersion?: number; reason: string; reasonCode?: 'different-people' | 'merge-reversed-other' };
       const kase = await fastify.identityUnmergeService.decide(request.tenantId, unmergeCaseId, body, actorOf(request));
       await fastify.audit.record({
         tenantId: request.tenantId, entityType: 'identity_unmerge_case', entityId: unmergeCaseId, actionType: 'update', actorType: 'user',

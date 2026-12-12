@@ -43335,7 +43335,8 @@
                     "postMergeRecords",
                     "openedBy",
                     "proposedBy",
-                    "decidedBy"
+                    "decidedBy",
+                    "reasonCode"
                   ],
                   "properties": {
                     "unmergeCaseId": {
@@ -43415,6 +43416,16 @@
                       ]
                     },
                     "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reasonCode": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -43535,7 +43546,8 @@
                     "postMergeRecords",
                     "openedBy",
                     "proposedBy",
-                    "decidedBy"
+                    "decidedBy",
+                    "reasonCode"
                   ],
                   "properties": {
                     "unmergeCaseId": {
@@ -43615,6 +43627,16 @@
                       ]
                     },
                     "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reasonCode": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -43772,6 +43794,22 @@
                     "minLength": 1,
                     "maxLength": 2000,
                     "type": "string"
+                  },
+                  "reasonCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "different-people"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "merge-reversed-other"
+                        ]
+                      }
+                    ]
                   }
                 }
               }
@@ -43808,7 +43846,8 @@
                     "postMergeRecords",
                     "openedBy",
                     "proposedBy",
-                    "decidedBy"
+                    "decidedBy",
+                    "reasonCode"
                   ],
                   "properties": {
                     "unmergeCaseId": {
@@ -43888,6 +43927,16 @@
                       ]
                     },
                     "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reasonCode": {
                       "anyOf": [
                         {
                           "type": "string"
