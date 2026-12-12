@@ -6,6 +6,10 @@ export interface RegistrationPeriod {
   periodId: string; academicYear: string; programmeId: string | null; opensAt: string; closesAt: string; reminderAt: string | null;
   periodTypeCode: 'annual' | 'initial'; openedBy: string | null; closedAt: string | null; closedBy: string | null;
   counts: { pending: number; confirmed: number; lapsed: number };
+  /** Still open after its close date (BL-463). */
+  overdue: boolean;
+  /** When UKVI must be told about sponsored students who did not enrol. */
+  ukviReportDueBy: string;
   termsVersion: string | null;
 }
 export interface RegistrationConfirmation {

@@ -4,7 +4,10 @@ import { sql } from 'drizzle-orm';
 import { pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { bitemporalUpdate, currentVersionWhere, pointInTimeWhere } from '../src/temporal.js';
+import {
+  asAtWhere, bitemporalChange, bitemporalUpdate, currentVersionWhere, EffectiveDateOutOfRangeError, LaterChangePendingError,
+  pendingWhere, pointInTimeWhere,
+} from '../src/temporal.js';
 
 import { createTestBitemporalTable, startTestDb, type TestContext } from './setup.js';
 
@@ -188,7 +191,7 @@ describe('Bitemporal pattern', () => {
     expect(goneRows).toHaveLength(0);
   });
 
-  it('current version unique index prevents two current versions for the same logical id', async () => {
+  it('the exclusion constraint prevents two current versions with overlapping valid periods', async () => {
     const logicalId = randomUUID();
     const now = new Date();
 
@@ -203,5 +206,85 @@ describe('Bitemporal pattern', () => {
             VALUES (${logicalId}, ${ctx.tenantA}, 'TST-004', ${now})`,
       ),
     ).rejects.toThrow();
+  });
+});
+
+// ADR-037 guard 4: sequenced changes split valid time without rewriting the past.
+describe('bitemporalChange', () => {
+  const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  const seed = async (validFrom: string) => {
+    const id = randomUUID();
+    await ctx.db.execute(sql`INSERT INTO test_entity (id, tenant_id, code, description, valid_from, recorded_at)
+      VALUES (${id}, ${ctx.tenantA}, 'A', 'first', ${d(validFrom)}, ${d('2024-01-01')})`);
+    return id;
+  };
+  const current = async (id: string) => (await ctx.db.select().from(testEntity)
+    .where(sql`${testEntity.id} = ${id} AND ${testEntity.recordedUntil} IS NULL`).orderBy(testEntity.validFrom))
+    .map((r) => ({ code: r.code, description: r.description, from: r.validFrom.toISOString().slice(0, 10), to: r.validTo?.toISOString().slice(0, 10) ?? null }));
+  const change = (id: string, effectiveFrom: string, patch: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ctx.db.transaction((tx) => bitemporalChange(tx, testEntity, { id, tenantId: ctx.tenantA, effectiveFrom: d(effectiveFrom), patch, ...extra }));
+
+  it('splits a version at a mid-period date, keeping the earlier part unchanged', async () => {
+    const id = await seed('2024-09-01');
+    const r = await change(id, '2025-01-01', { code: 'B' });
+    expect(r.before.code).toBe('A');
+    expect(r.after.code).toBe('B');
+    expect(await current(id)).toEqual([
+      { code: 'A', description: 'first', from: '2024-09-01', to: '2025-01-01' },
+      { code: 'B', description: 'first', from: '2025-01-01', to: null },
+    ]);
+  });
+
+  it('a change at a version boundary leaves no remnant, and patches through later versions', async () => {
+    const id = await seed('2024-09-01');
+    await change(id, '2025-01-01', { code: 'B' });
+    await change(id, '2025-01-01', { description: 'second' });
+    await change(id, '2024-10-01', { description: 'third' });
+    expect(await current(id)).toEqual([
+      { code: 'A', description: 'first', from: '2024-09-01', to: '2024-10-01' },
+      { code: 'A', description: 'third', from: '2024-10-01', to: '2025-01-01' },
+      { code: 'B', description: 'third', from: '2025-01-01', to: null },
+    ]);
+  });
+
+  it('a change after the last version adds a version and closes the last one only in transaction time', async () => {
+    const id = await seed('2024-09-01');
+    const before = new Date();
+    await change(id, '2030-01-01', { code: 'Z' });
+    expect(await current(id)).toEqual([
+      { code: 'A', description: 'first', from: '2024-09-01', to: '2030-01-01' },
+      { code: 'Z', description: 'first', from: '2030-01-01', to: null },
+    ]);
+    // What was believed before the change still reads the same: one open-ended version.
+    const believed = await ctx.db.select().from(testEntity).where(pointInTimeWhere(testEntity, { logicalId: id, tenantId: ctx.tenantA, validAt: d('2031-01-01'), recordedAt: new Date(before.getTime() - 1) }));
+    expect(believed.map((r) => [r.code, r.validTo])).toEqual([['A', null]]);
+    // As-at and pending reads.
+    expect((await ctx.db.select().from(testEntity).where(sql`${testEntity.id} = ${id} AND ${asAtWhere(testEntity)}`)).map((r) => r.code)).toEqual(['A']);
+    expect((await ctx.db.select().from(testEntity).where(sql`${testEntity.id} = ${id} AND ${pendingWhere(testEntity)}`)).map((r) => r.code)).toEqual(['Z']);
+  });
+
+  it('refuses an ordered field underneath a later change to it, and a date before the record begins', async () => {
+    const id = await seed('2024-09-01');
+    await change(id, '2030-01-01', { code: 'Z' });
+    await expect(change(id, '2026-01-01', { code: 'Y' }, { orderedFields: ['code'] })).rejects.toBeInstanceOf(LaterChangePendingError);
+    // A field that is not ordered patches through.
+    await change(id, '2026-01-01', { description: 'patched' }, { orderedFields: ['code'] });
+    await expect(change(id, '2020-01-01', { code: 'Q' })).rejects.toBeInstanceOf(EffectiveDateOutOfRangeError);
+  });
+
+  it('coalesce merges a rescinded change back into one version', async () => {
+    const id = await seed('2024-09-01');
+    await change(id, '2030-01-01', { code: 'Z' });
+    await change(id, '2030-01-01', { code: 'A' }, { coalesce: true });
+    expect(await current(id)).toEqual([{ code: 'A', description: 'first', from: '2024-09-01', to: null }]);
+  });
+
+  it('the trigger refuses any update other than closing a version', async () => {
+    const id = await seed('2024-09-01');
+    const refused = (q: ReturnType<typeof sql>) => expect(ctx.db.execute(q).catch((e: Error & { cause?: unknown }) => { throw e.cause instanceof Error ? e.cause : e; })).rejects.toThrow(/bitemporal/);
+    await refused(sql`UPDATE test_entity SET code = 'X' WHERE id = ${id}`);
+    await refused(sql`UPDATE test_entity SET recorded_until = now(), code = 'X' WHERE id = ${id}`);
+    await ctx.db.execute(sql`UPDATE test_entity SET recorded_until = now() WHERE id = ${id}`);
+    await refused(sql`UPDATE test_entity SET recorded_until = now() + interval '1 day' WHERE id = ${id}`);
   });
 });

@@ -135,6 +135,7 @@ Acceptance/enrolment preparation, research project allocation, transfer of resea
 | BR-4 | REVELATION | HR assignment confirmation does not replace the academic nomination and approval decision | Revelation target | HRP-002; F-HR-SIS-01 |
 | BR-5 | PROPOSED | Assignments are effective-dated and changes preserve prior teams and approval provenance | Revelation target | Data governance control |
 | BR-6 | PROPOSED | External supervisors require an accountable internal relationship and governed identity/access | Where applicable | Process control |
+| BR-7 | REVELATION | An eligibility check records its result, the facts checked (met or not) and how current the HR data was; a team is approved only when every nominee is eligible or the PGR Director has recorded an exception with a reason. The checker cannot make the exception. Built 2026-12-12, BL-259. | Revelation | Pre-review BP-03-001–007 F5; OQ-2 |
 
 ## National and institutional variations
 
@@ -208,10 +209,10 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Which service owns nomination/approval before `staff_assignment` is created? | Product/data architect | Open |
-| OQ-2 | Is HR authoritative for supervisor eligibility or only employment/affiliate status? | PGR and HR owners | Open |
-| OQ-3 | Where are working arrangements stored and which parts are student-visible? | PGR/data protection owners | Open |
-| OQ-4 | Which national/provider team and adviser variants must be configuration rather than extensions? | PGR SME | Open |
+| OQ-1 | Which service owns nomination/approval before `staff_assignment` is created? | Product/data architect | **Resolved** (2026-11-29, AI delegate architecture decision; ratifiable by the data architect, with the PGR Director) — core `SupervisionService` owns it on the supervision `business_case`: nominations and eligibility checks are working data on the case, and only the approval decision creates `staff_assignment` rows, through that service alone (BL-465 keeps team history; BL-466 separates approver from nominator); see [ADR-023](../../decisions/ADR-023-pgr-supervision-and-examination-authority.md) |
+| OQ-2 | Is HR authoritative for supervisor eligibility or only employment/affiliate status? | PGR and HR owners | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the PGR Director, with the HR owner) — HR is authoritative only for employment or affiliate status, contract end and HR-held mandatory training; eligibility to supervise is the graduate school's decision, recorded on the case with its basis (BL-259); which fields the HR feed supplies is A-27; see [delegate review of BP-03](../delegate-reviews/review-bp-03-001-007.md) |
+| OQ-3 | Where are working arrangements stored and which parts are student-visible? | PGR/data protection owners | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the DPO, with the PGR Director) — a versioned supervision agreement held as evidence on the supervision case, classified `sensitive-academic`, which the candidate and the team see in full; HR, capacity and conflict-of-interest data are not part of it and are never shown to the candidate (BL-578); see [delegate review of BP-03](../delegate-reviews/review-bp-03-001-007.md) |
+| OQ-4 | Which national/provider team and adviser variants must be configuration rather than extensions? | PGR SME | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the PGR Director) — configuration, not extension: role names and Welsh labels, minimum team size and required roles, independent adviser, external-supervisor rules, approval authority and funder conditions (BL-263, which also makes `pgr-supervisor-role-code` extensible); no UK nation sets a statutory team rule, so only joint, dual or cotutelle awards with another awarding body need an extension; see [SME delegate decisions, 2026-11-29](../../decisions/sme-delegate-decisions-2026-11-29.md) (SME-52) |
 
 ## Sources
 

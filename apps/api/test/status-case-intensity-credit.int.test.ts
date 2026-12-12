@@ -8,26 +8,33 @@ let ctx: TestApp;
 let f: ReturnType<typeof selectionFixtures>;
 let proposer: string;
 let decider: string;
+let academic: string;
 
 beforeAll(async () => {
   ctx = await startTestApp();
   proposer = await ctx.makeJwt({ sub: 'sc-proposer', roles: ['registry-administrator'] });
   decider = await ctx.makeJwt({ sub: 'sc-decider', roles: ['programme-approver', 'registry-administrator'] });
+  // BL-459: the destination's support comes from someone other than the decider.
+  academic = await ctx.makeJwt({ sub: 'sc-destination-academic', roles: ['programme-approver'] });
   f = selectionFixtures(ctx, { staff: await ctx.makeJwt(), admin: await ctx.makeJwt({ roles: ['tenant-administrator'] }) });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
 
+/** Today in the institution's time zone: an approved transfer dated today takes effect at once (ADR-037). */
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+
 interface Case { statusCaseId: string; transferKinds: string[]; warnings: string[]; creditMappings: Array<{ statusCode: string }> }
 
 const openTransfer = async (enrolmentId: string, body: Record<string, unknown>) => {
   const res = await f.inject('POST', `/api/v1/enrolments/${enrolmentId}/status-cases`, {
-    caseTypeCode: 'transfer', initiatedByCode: 'student', requestedEffectiveDate: '2026-12-01', ...body,
+    caseTypeCode: 'transfer', initiatedByCode: 'student', requestedEffectiveDate: TODAY, ...body,
   }, proposer);
   expect(res.statusCode, res.body).toBe(201);
   return res.json<Case>();
 };
-const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: '2026-12-01' }, decider);
+// Today: in effect at once, and before the spring period the tests register in.
+const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: TODAY }, decider);
 
 describe('Reduced-intensity study as a transfer', () => {
   it('refuses while later registrations exceed the pro-rated maximum, then applies mode and intensity', async () => {
@@ -81,7 +88,7 @@ describe('Transfer credit mapping', () => {
     const { enrolmentId } = await f.student(programmeId);
 
     const c = await openTransfer(enrolmentId, { destinationProgrammeId: destination });
-    await f.inject('POST', `/api/v1/status-cases/${c.statusCaseId}/assessments`, { assessorRoleCode: 'destination-academic', outcomeCode: 'supports' }, decider);
+    await f.inject('POST', `/api/v1/status-cases/${c.statusCaseId}/assessments`, { assessorRoleCode: 'destination-academic', outcomeCode: 'supports' }, academic);
     const credit = await f.inject('POST', `/api/v1/enrolments/${enrolmentId}/recognised-credits`, {
       recognitionTypeCode: 'internal-transfer', moduleId: core.moduleId, statusCaseId: c.statusCaseId, sourceDescription: 'Passed equivalent core module', creditValue: 20, academicYear: '2026-27',
     }, proposer);

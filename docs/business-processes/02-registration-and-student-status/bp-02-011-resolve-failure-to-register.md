@@ -229,9 +229,9 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Add a durable non-registration investigation workflow between W010 and W007? | Product/workflow owner | Open |
-| OQ-2 | Canonical status taxonomy for lapsed, non-registered, excluded and presumed withdrawn? | Registry/data architect | Open |
-| OQ-3 | Which communication evidence must Revelation retain? | DPO/Registry | Open |
+| OQ-1 | Add a durable non-registration investigation workflow between W010 and W007? | Product/workflow owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — built: the non-registration case is a `business_case` with contact evidence, a `case_decision` and a withdrawal case decided by a second person; it is business state, not a Temporal workflow (ADR-016); see [delegate review of BP-02-011 and 012](../delegate-reviews/review-bp-02-011-012.md) (Q1) |
+| OQ-2 | Canonical status taxonomy for lapsed, non-registered, excluded and presumed withdrawn? | Registry/data architect | **Resolved** (2026-11-29, AI delegate architecture decision; ratifiable by the data architect, with the Academic Registrar for labels and the HESA return lead for the crosswalk) — no new enrolment status: `lapsed` is a re-registration state, and non-registered, presumed withdrawn and excluded are institution-initiated `withdrawn` outcomes told apart by a required reason code (`non-registration`; `non-engagement`; `conduct`, `academic`, `fitness-to-study` or `financial`) that carries a HESA crosswalk (BL-580); see [ADR-016](../../decisions/ADR-016-authoritative-business-state-and-workflow-separation.md) |
+| OQ-3 | Which communication evidence must Revelation retain? | DPO/Registry | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the DPO, with the Academic Registrar) — for each attempt keep the channel, the endpoint category but not the address, the date and time, the sender, the template and version or the text sent, and any delivery outcome; keep no call recordings or wider correspondence; it is kept with the status decision under the student-record schedule (A-38); the missing fields are BL-548 and BL-577; see [delegate review of BP-02-011 and 012](../delegate-reviews/review-bp-02-011-012.md) (Q3) |
 
 ## Sources
 

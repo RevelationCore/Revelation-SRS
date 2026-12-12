@@ -7,7 +7,6 @@ metadata:
   namespace: revelation-srs
   annotations:
     openbao.org/role: "srs-worker"
-
 ---
 # ── Temporal Worker — Deployment ──────────────────────────────────────────────
 apiVersion: apps/v1
@@ -36,13 +35,12 @@ spec:
           {{- with secret "database/creds/srs-worker" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/worker"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/worker" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
         prometheus.io/scrape: "true"
-        prometheus.io/port: "9465"
     spec:
       serviceAccountName: srs-worker
       securityContext:
@@ -59,11 +57,34 @@ spec:
           image: ghcr.io/revelation-srs/api:latest
           imagePullPolicy: IfNotPresent
           ports:
+            - name: metrics
+              containerPort: 9464
+            - name: sdk-metrics
+              containerPort: 9465
             - name: health
               containerPort: 9466
           env:
+            # Traces to Tempo (ADR-035); metrics are scraped from the metrics port.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://srs-tempo:4318
+            # External calls go through the egress proxy, on this service's own listener (ADR-036).
+            - name: SRS_EGRESS_PROXY_URL
+              value: http://srs-egress-proxy:3129
             - name: NODE_ENV
               value: production
+            # The worker issues no award documents: it holds no signing key (BL-497).
+            - name: DOCUMENT_SIGNER
+              value: refuse
+            # Malware scanning of uploads (ADR-030).
+            - name: DOCUMENT_SCANNER
+              value: clamd
+            - name: CLAMD_HOST
+              value: srs-clamav
+            - name: CLAMD_PORT
+              value: "3310"
+            # Background jobs may run longer than a request (BL-011): 5 minutes.
+            - name: DB_STATEMENT_TIMEOUT_MS
+              value: "300000"
             - name: TEMPORAL_ADDRESS
               value: srs-temporal:7233
             - name: TEMPORAL_EXECUTION_ENABLED
@@ -76,17 +97,23 @@ spec:
               value: nats://srs-nats:4222
             - name: WORKER_HEALTH_PORT
               value: "9466"
+            # The worker builds the API app, which refuses HS256 outside
+            # development and test (it validates no tokens itself).
+            - name: KEYCLOAK_JWKS_URL
+              value: http://keycloak:8080/realms/srs/protocol/openid-connect/certs
             - name: RECONCILE_INTERVAL_MS
               value: "15000"
-            - name: OTEL_SERVICE_NAME
-              value: srs-api
+            # Audit chain verification (BL-286): daily; the Information
+            # Security Lead may set another cadence (adoption checklist L-6).
+            - name: AUDIT_VERIFY_INTERVAL_MS
+              value: "86400000"
           command:
             - /bin/sh
             - -c
             - |
               export DATABASE_URL="$(cat /vault/secrets/db)"
               export NATS_NKEY_SEED="$(cat /vault/secrets/nats)"
-              exec node apps/api/dist/worker.js
+              exec node dist/worker.js
           resources:
             requests:
               cpu: 200m
@@ -119,7 +146,21 @@ spec:
         - name: tmp
           emptyDir: {}
       terminationGracePeriodSeconds: 120
-
+      topologySpreadConstraints:
+        # Spread replicas across nodes, and zones where the cluster has them (BL-012, readiness 2.4).
+        # ScheduleAnyway: a small cluster still schedules every replica.
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-worker
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-worker
 ---
 # ── VLE Adapter — ServiceAccount ──────────────────────────────────────────────
 apiVersion: v1
@@ -129,7 +170,21 @@ metadata:
   namespace: revelation-srs
   annotations:
     openbao.org/role: "srs-vle-adapter"
-
+---
+# ── VLE Adapter — ConfigMap ───────────────────────────────────────────────────
+# Per deployment: the overlay (or the operator) replaces both values. The
+# placeholders are not UUIDs, so an unconfigured connector refuses to start.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: srs-vle-adapter-config
+  namespace: revelation-srs
+data:
+  TENANT_ID: "set-per-deployment"
+  INTEGRATION_REGISTRATION_ID: "set-per-deployment"
+  # The institution's VLE (A-21). Its host must also be in the egress proxy's
+  # vle-adapter.txt; check:k8s --deployment refuses a build where it is not.
+  VLE_ENDPOINT_URL: "https://vle.set-per-deployment.invalid"
 ---
 # ── VLE Adapter — Deployment ──────────────────────────────────────────────────
 apiVersion: apps/v1
@@ -151,6 +206,7 @@ spec:
         app.kubernetes.io/name: srs-vle-adapter
         app.kubernetes.io/component: adapter
       annotations:
+        prometheus.io/scrape: "true"
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/role: "srs-vle-adapter"
         vault.hashicorp.com/agent-inject-secret-db: "database/creds/srs-adapter"
@@ -158,15 +214,22 @@ spec:
           {{- with secret "database/creds/srs-adapter" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/vle-adapter"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/vle-adapter" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
         vault.hashicorp.com/agent-inject-secret-vle: "kv/data/srs/vle-adapter"
         vault.hashicorp.com/agent-inject-template-vle: |
           {{- with secret "kv/data/srs/vle-adapter" -}}
           {{ .Data.data.api_key }}
+          {{- end }}
+        # ADR-032: the connector's private key for private_key_jwt to Keycloak.
+        vault.hashicorp.com/agent-inject-secret-srs-client-key: "kv/data/srs/vle-connector/service-client"
+        vault.hashicorp.com/agent-inject-file-srs-client-key: "srs-client-key"
+        vault.hashicorp.com/agent-inject-template-srs-client-key: |
+          {{- with secret "kv/data/srs/vle-connector/service-client" -}}
+          {{ .Data.data.private_key_pem }}
           {{- end }}
     spec:
       serviceAccountName: srs-vle-adapter
@@ -182,24 +245,58 @@ spec:
           image: ghcr.io/revelation-srs/vle-adapter:latest
           imagePullPolicy: IfNotPresent
           ports:
+            - name: metrics
+              containerPort: 9464
             - name: http
               containerPort: 3003
               protocol: TCP
           env:
+            # Traces to Tempo (ADR-035); metrics are scraped from the metrics port.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://srs-tempo:4318
+            # External calls go through the egress proxy, on this service's own listener (ADR-036).
+            - name: SRS_EGRESS_PROXY_URL
+              value: http://srs-egress-proxy:3130
             - name: NODE_ENV
               value: production
             - name: PORT
               value: "3003"
             - name: NATS_URL
               value: nats://srs-nats:4222
+            # The tenant and integration registration this connector serves:
+            # set per deployment in srs-vle-adapter-config (checked as UUIDs at start).
+            - name: TENANT_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: srs-vle-adapter-config
+                  key: TENANT_ID
+            - name: INTEGRATION_REGISTRATION_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: srs-vle-adapter-config
+                  key: INTEGRATION_REGISTRATION_ID
+            - name: VLE_ENDPOINT_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: srs-vle-adapter-config
+                  key: VLE_ENDPOINT_URL
+            # ADR-032: calls to core as srs-vle-svc-<tenant>, private_key_jwt.
+            - name: SRS_API_URL
+              value: http://srs-api:3000
+            - name: KEYCLOAK_JWKS_URL
+              value: http://keycloak:8080/realms/srs/protocol/openid-connect/certs
+            - name: VLE_SRS_CLIENT_AUTH
+              value: private_key_jwt
+            - name: VLE_SRS_CLIENT_KEY_FILE
+              value: /vault/secrets/srs-client-key
           command:
             - /bin/sh
             - -c
             - |
               export DATABASE_URL="$(cat /vault/secrets/db)"
               export NATS_NKEY_SEED="$(cat /vault/secrets/nats)"
-              export VLE_API_KEY="$(cat /vault/secrets/vle)"
-              exec node dist/index.js
+              export VLE_API_TOKEN="$(cat /vault/secrets/vle)"
+              exec node dist/main.js
           resources:
             requests:
               cpu: 100m
@@ -230,7 +327,21 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-
+      topologySpreadConstraints:
+        # Spread replicas across nodes, and zones where the cluster has them (BL-012, readiness 2.4).
+        # ScheduleAnyway: a small cluster still schedules every replica.
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-vle-adapter
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-vle-adapter
 ---
 # ── VLE Adapter — Service ─────────────────────────────────────────────────────
 apiVersion: v1
@@ -249,7 +360,6 @@ spec:
       port: 3003
       targetPort: http
   type: ClusterIP
-
 ---
 # ── Wellbeing Module — ServiceAccount ────────────────────────────────────────
 apiVersion: v1
@@ -259,7 +369,6 @@ metadata:
   namespace: revelation-srs
   annotations:
     openbao.org/role: "srs-wellbeing"
-
 ---
 # ── Wellbeing Module — Deployment ────────────────────────────────────────────
 apiVersion: apps/v1
@@ -281,6 +390,7 @@ spec:
         app.kubernetes.io/name: srs-wellbeing
         app.kubernetes.io/component: module
       annotations:
+        prometheus.io/scrape: "true"
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/role: "srs-wellbeing"
         vault.hashicorp.com/agent-inject-secret-db: "database/creds/srs-wellbeing"
@@ -288,10 +398,18 @@ spec:
           {{- with secret "database/creds/srs-wellbeing" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/wellbeing"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/wellbeing" -}}
           {{ .Data.data.nkey_seed }}
+          {{- end }}
+        # ADR-029: the private key the wellbeing service signs its client
+        # assertions with, as a file (re-read when OpenBao re-renders it).
+        vault.hashicorp.com/agent-inject-secret-srs-client-key: "kv/data/srs/wellbeing/service-client"
+        vault.hashicorp.com/agent-inject-file-srs-client-key: "srs-client-key"
+        vault.hashicorp.com/agent-inject-template-srs-client-key: |
+          {{- with secret "kv/data/srs/wellbeing/service-client" -}}
+          {{ .Data.data.private_key_pem }}
           {{- end }}
     spec:
       serviceAccountName: srs-wellbeing
@@ -307,23 +425,54 @@ spec:
           image: ghcr.io/revelation-srs/wellbeing:latest
           imagePullPolicy: IfNotPresent
           ports:
+            - name: metrics
+              containerPort: 9464
             - name: http
               containerPort: 3002
               protocol: TCP
           env:
+            # Traces to Tempo (ADR-035); metrics are scraped from the metrics port.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://srs-tempo:4318
             - name: NODE_ENV
               value: production
-            - name: PORT
+            # Malware scanning of uploads (ADR-030).
+            - name: DOCUMENT_SCANNER
+              value: clamd
+            - name: CLAMD_HOST
+              value: srs-clamav
+            - name: CLAMD_PORT
+              value: "3310"
+            - name: WELLBEING_PORT
               value: "3002"
             - name: NATS_URL
               value: nats://srs-nats:4222
+            # Tokens: Keycloak RS256 only (HS256 refuses to start outside
+            # development and test). The issuer is Keycloak's public URL.
+            - name: KEYCLOAK_JWKS_URL
+              value: http://keycloak:8080/realms/srs/protocol/openid-connect/certs
+            # Hand-offs to core as the wellbeing service (ADR-029): real clients,
+            # a signed client assertion per tenant, the key from OpenBao.
+            - name: SRS_API_URL
+              value: http://srs-api:3000
+            - name: WELLBEING_SRS_CLIENTS
+              value: http
+            - name: WELLBEING_SRS_CLIENT_AUTH
+              value: private_key_jwt
+            - name: WELLBEING_SRS_CLIENT_KEY_FILE
+              value: /vault/secrets/srs-client-key
+            - name: KEYCLOAK_ISSUER
+              valueFrom:
+                configMapKeyRef:
+                  name: srs-api-config
+                  key: KEYCLOAK_ISSUER
           command:
             - /bin/sh
             - -c
             - |
               export DATABASE_URL="$(cat /vault/secrets/db)"
               export NATS_NKEY_SEED="$(cat /vault/secrets/nats)"
-              exec node dist/index.js
+              exec node dist/main.js
           resources:
             requests:
               cpu: 100m
@@ -354,7 +503,21 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-
+      topologySpreadConstraints:
+        # Spread replicas across nodes, and zones where the cluster has them (BL-012, readiness 2.4).
+        # ScheduleAnyway: a small cluster still schedules every replica.
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-wellbeing
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-wellbeing
 ---
 # ── Wellbeing Module — Service ────────────────────────────────────────────────
 apiVersion: v1
@@ -373,7 +536,6 @@ spec:
       port: 3002
       targetPort: http
   type: ClusterIP
-
 ---
 # ── Attendance Module — ServiceAccount ───────────────────────────────────────
 apiVersion: v1
@@ -383,7 +545,6 @@ metadata:
   namespace: revelation-srs
   annotations:
     openbao.org/role: "srs-attendance"
-
 ---
 # ── Attendance Module — Deployment ───────────────────────────────────────────
 apiVersion: apps/v1
@@ -405,6 +566,7 @@ spec:
         app.kubernetes.io/name: srs-attendance
         app.kubernetes.io/component: module
       annotations:
+        prometheus.io/scrape: "true"
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/role: "srs-attendance"
         vault.hashicorp.com/agent-inject-secret-db: "database/creds/srs-attendance"
@@ -412,9 +574,9 @@ spec:
           {{- with secret "database/creds/srs-attendance" -}}
           postgresql://{{ .Data.username }}:{{ .Data.password }}@postgres:5432/srs
           {{- end }}
-        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats"
+        vault.hashicorp.com/agent-inject-secret-nats: "kv/data/srs/nats/attendance"
         vault.hashicorp.com/agent-inject-template-nats: |
-          {{- with secret "kv/data/srs/nats" -}}
+          {{- with secret "kv/data/srs/nats/attendance" -}}
           {{ .Data.data.nkey_seed }}
           {{- end }}
     spec:
@@ -431,16 +593,30 @@ spec:
           image: ghcr.io/revelation-srs/attendance:latest
           imagePullPolicy: IfNotPresent
           ports:
+            - name: metrics
+              containerPort: 9464
             - name: http
               containerPort: 3004
               protocol: TCP
           env:
+            # Traces to Tempo (ADR-035); metrics are scraped from the metrics port.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://srs-tempo:4318
             - name: NODE_ENV
               value: production
             - name: ATTENDANCE_PORT
               value: "3004"
             - name: NATS_URL
               value: nats://srs-nats:4222
+            # Tokens: Keycloak RS256 only (HS256 refuses to start outside
+            # development and test). The issuer is Keycloak's public URL.
+            - name: KEYCLOAK_JWKS_URL
+              value: http://keycloak:8080/realms/srs/protocol/openid-connect/certs
+            - name: KEYCLOAK_ISSUER
+              valueFrom:
+                configMapKeyRef:
+                  name: srs-api-config
+                  key: KEYCLOAK_ISSUER
             - name: SRS_API_URL
               value: http://srs-api:3000
           command:
@@ -480,7 +656,21 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-
+      topologySpreadConstraints:
+        # Spread replicas across nodes, and zones where the cluster has them (BL-012, readiness 2.4).
+        # ScheduleAnyway: a small cluster still schedules every replica.
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-attendance
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: srs-attendance
 ---
 # ── Attendance Module — Service ──────────────────────────────────────────────
 apiVersion: v1

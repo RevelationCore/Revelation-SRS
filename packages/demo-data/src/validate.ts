@@ -1,6 +1,7 @@
 import { and, count, eq, inArray, isNotNull, notLike, sql } from 'drizzle-orm';
 import {
   awards,
+  enrolmentCurrentSql,
   enrolments,
   examBoards,
   hesaStudentReturns,
@@ -133,6 +134,38 @@ async function checkLockedProgressionDecisionsExist(db: Db, tenantId: string): P
     .from(progressionDecisions)
     .where(and(eq(progressionDecisions.tenantId, tenantId), eq(progressionDecisions.locked, true)));
   return row!.n === 0 ? 'no progression decisions are locked' : null;
+}
+
+/**
+ * BL-470: students read a locked result only through a published publication
+ * from a board covering its module, decided on a pack that profiled the
+ * student and did not hold them. Counts locked current results of enrolled or
+ * graduated students with no such publication (the API's rule, in
+ * ModuleResultService.isPublishedToStudent).
+ */
+async function checkLockedResultsPublished(db: Db, tenantId: string): Promise<string | null> {
+  const [row] = await db.execute(sql`
+    SELECT count(*)::int AS n
+    FROM module_result r
+    JOIN module_registration mr ON mr.id = r.module_registration_id AND mr.tenant_id = r.tenant_id AND mr.recorded_until IS NULL
+    JOIN enrolment e ON e.id = mr.enrolment_id AND e.tenant_id = r.tenant_id AND ${enrolmentCurrentSql('e')}
+    JOIN module_offering mo ON mo.id = mr.module_offering_id AND mo.tenant_id = r.tenant_id
+    JOIN academic_period ap ON ap.id = mo.academic_period_id AND ap.tenant_id = r.tenant_id
+    WHERE r.tenant_id = ${tenantId}::uuid AND r.recorded_until IS NULL AND r.locked
+      AND e.status_code IN ('enrolled', 'graduated')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM exam_board_candidate_profile cp
+        JOIN exam_board_decision d ON d.data_pack_id = cp.data_pack_id AND d.tenant_id = cp.tenant_id
+        JOIN ratification_record rr ON rr.exam_board_decision_id = d.id AND rr.tenant_id = cp.tenant_id
+        JOIN exam_board b ON b.id = rr.exam_board_id AND b.tenant_id = cp.tenant_id
+        JOIN result_publication p ON p.ratification_record_id = rr.id AND p.tenant_id = cp.tenant_id
+        WHERE cp.tenant_id = r.tenant_id AND cp.enrolment_id = mr.enrolment_id AND (cp.profile_data -> 'held') IS NULL
+          AND p.status_code = 'published' AND b.academic_year = ap.academic_year
+          AND (b.academic_period_id IS NULL OR b.academic_period_id = mo.academic_period_id)
+      )`) as unknown as Array<{ n: number }>;
+  const n = row?.n ?? 0;
+  return n > 0 ? `${n} locked module results of enrolled or graduated students are not published to them (BL-470)` : null;
 }
 
 // ─── Volume checks ────────────────────────────────────────────────────────────
@@ -427,6 +460,7 @@ const SCENARIO_CHECKS: Record<string, Check[]> = {
     checkNoUnlockedMarks,
     checkRatifiedBoardsExist,
     checkLockedProgressionDecisionsExist,
+    checkLockedResultsPublished,
     checkS5ProgressionAndAward, // RR-009: progression decisions locked
   ],
   'pgr-lifecycle': [
@@ -448,6 +482,7 @@ const SCENARIO_CHECKS: Record<string, Check[]> = {
     checkNoUnlockedMarks,
     checkRatifiedBoardsExist,
     checkLockedProgressionDecisionsExist,
+    checkLockedResultsPublished,
     async (db, tenantId) => {
       const [row] = await db.select({ n: count() }).from(awards).where(eq(awards.tenantId, tenantId));
       return (row?.n ?? 0) === 0 ? 'S6 — no award records found' : null;

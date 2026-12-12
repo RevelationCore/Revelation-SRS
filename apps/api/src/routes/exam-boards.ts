@@ -436,6 +436,32 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
     },
   );
 
+  fastify.get(
+    '/exam-boards/:boardId/reassessment-exceptions',
+    {
+      schema: {
+        summary: 'Students on the board left without a reassessment plan because a cap rule is not set (SME-59)',
+        params: Type.Object({ boardId: Type.String() }),
+        response: {
+          200: Type.Array(Type.Object({
+            progressionDecisionId: Type.String(), enrolmentId: Type.String(),
+            decisionCode: Type.Union([Type.Literal('resit'), Type.Literal('repeat-year')]),
+            studentName: Type.Union([Type.String(), Type.Null()]), studentNumber: Type.Union([Type.String(), Type.Null()]),
+            ruleTypeCode: Type.Union([Type.Literal('resit-mark-cap'), Type.Literal('repeat-stage-mark-cap')]),
+            ruleSet: Type.Boolean(),
+            reason: Type.String(),
+          })),
+        },
+      },
+      // Names, so not for external examiners (SME-47): the people who ratify and follow up.
+      preHandler: [requirePermission('exam-board:ratify')],
+    },
+    async (request, reply) => {
+      const { boardId } = request.params as { boardId: string };
+      await reply.send(await fastify.boardService.reassessmentExceptions(boardId, request.tenantId));
+    },
+  );
+
   fastify.post(
     '/exam-boards/:boardId/ratification',
     {

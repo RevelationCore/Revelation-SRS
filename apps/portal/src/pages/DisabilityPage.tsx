@@ -154,7 +154,7 @@ export function DisabilityPage() {
                         <span className="block text-xs text-neutral-500">{description}</span>
                       )}
                     </span>
-                    <span className="ml-auto shrink-0 font-mono text-xs text-neutral-400">{code}</span>
+                    <span className="ml-auto shrink-0 font-mono text-xs text-neutral-500">{code}</span>
                     {isDeclared && (
                       <span className="ml-1 shrink-0 rounded-full bg-success-100 px-2 py-0.5 text-xs font-medium text-success-700">
                         Declared
@@ -167,7 +167,7 @@ export function DisabilityPage() {
 
             <div className="mt-4">
               <label htmlFor="declaration-notes" className="block text-sm font-medium text-neutral-700 mb-1">
-                Supporting notes <span className="font-normal text-neutral-400">(optional)</span>
+                Supporting notes <span className="font-normal text-neutral-500">(optional)</span>
               </label>
               <Textarea
                 id="declaration-notes"
@@ -217,7 +217,7 @@ export function DisabilityPage() {
                   {hintFor(d.disabilityCategoryCode) && (
                     <p className="mt-0.5 text-xs text-neutral-500">{hintFor(d.disabilityCategoryCode)}</p>
                   )}
-                  <p className="mt-0.5 text-xs text-neutral-400">
+                  <p className="mt-0.5 text-xs text-neutral-500">
                     {t('portal.disability.declaredOn')} {formatDate(d.declaredAt)}
                                       </p>
                   {d.notes && (

@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { expectNoA11yViolations } from '../../../test/axe.mjs';
 import { server } from '../../../test/msw-server.mjs';
@@ -9,7 +9,7 @@ import { renderWithProviders } from './render.js';
 import { ApplicationsPage } from '../src/pages/ApplicationsPage.js';
 import { ApplicationDetailPage } from '../src/pages/ApplicationDetailPage.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 const ME = 'test-user-001';
 
 const VALUE_SETS: Record<string, Array<{ code: string; displayLabel: string }>> = {

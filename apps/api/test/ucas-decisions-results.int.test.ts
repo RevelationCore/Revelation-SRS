@@ -51,14 +51,14 @@ describe('UCAS outbound decisions (D-15)', () => {
   it('queues decisions with the decision, supersedes an unsent one, sends by file, and reconciles on the next UCAS status', async () => {
     const appId = await recommended('7200000001');
     const decided = await call('POST', `/applications/${appId}/decision`, selectorJwt, {
-      decisionCode: 'offer', offer: { offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'B in A level Mathematics', matchCriteria: { qualificationTypeCode: 'a-level', subject: 'Mathematics', minimumGrade: 'B', gradeScale: 'grade-scale-a-level' } }] },
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'B in A level Mathematics', matchCriteria: { qualificationTypeCode: 'a-level', subject: 'Mathematics', minimumGrade: 'B', gradeScale: 'grade-scale-a-level' } }] },
     });
     expect(decided.statusCode, decided.body).toBe(200);
     const offerId = decided.json<{ offers: Offer[] }>().offers[0]!.id;
     expect((await items()).filter((i) => i.applicationId === appId)).toMatchObject([{ outcome: 'offer-conditional', ucasCode: 'C', statusCode: 'queued' }]);
 
     // A change before sending supersedes the queued decision.
-    await call('POST', `/admissions-offers/${offerId}/change`, selectorJwt, { reason: 'Grade lowered', conditions: [{ conditionTypeCode: 'academic', description: 'C in A level Mathematics' }] });
+    await call('POST', `/admissions-offers/${offerId}/change`, selectorJwt, { reason: 'Grade lowered', offerLetterRef: 'documents:offer-letter-v2', conditions: [{ conditionTypeCode: 'academic', description: 'C in A level Mathematics' }] });
     const mine = (await ctx.db.execute(sql`SELECT status_code FROM integration_exchange WHERE exchange_type_code = 'ucas-decision' AND payload_summary->>'applicationId' = ${appId} ORDER BY created_at`)) as unknown as Array<{ status_code: string }>;
     expect(mine.map((m) => m.status_code)).toEqual(['superseded', 'queued']);
 
@@ -82,15 +82,17 @@ describe('UCAS outbound decisions (D-15)', () => {
     await call('POST', `/applications/${direct.id}/decision`, selectorJwt, { decisionCode: 'reject' });
     expect((await items()).some((i) => i.applicationId === direct.id)).toBe(false);
 
-    await call('PATCH', '/tenant/configuration', adminJwt, { ucas: { outbound: { transport: 'simulator' } } });
+    // BL-650 C3: refused through the settings on a site that is not a demonstration site; the test stores it directly.
+    expect((await call('PATCH', '/tenant/configuration', adminJwt, { ucas: { outbound: { transport: 'simulator' } } })).statusCode).toBe(422);
+    await ctx.db.execute(sql`UPDATE tenant SET configuration = jsonb_set(configuration, '{ucas}', '{"outbound":{"transport":"simulator"}}') WHERE id = ${ctx.tenantId}::uuid`);
     const simulated = await recommended('7200000002');
-    await call('POST', `/applications/${simulated}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' } });
+    await call('POST', `/applications/${simulated}/decision`, selectorJwt, { decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional' } });
     expect((await call('POST', '/regulatory/ucas/decisions/dispatch', registryJwt)).json<{ transport: string }>().transport).toBe('simulator');
     expect((await items()).find((i) => i.applicationId === simulated)).toMatchObject({ outcome: 'offer-unconditional', statusCode: 'reconciled' });
     await call('PATCH', '/tenant/configuration', adminJwt, { ucas: { outbound: { transport: 'manual-file' } } });
 
     const contradicted = await recommended('7200000003');
-    await call('POST', `/applications/${contradicted}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' } });
+    await call('POST', `/applications/${contradicted}/decision`, selectorJwt, { decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional' } });
     await call('POST', '/regulatory/ucas/decisions/dispatch', registryJwt);
     await ingest('7200000003', 'withdrawn');
     const attention = (await call('GET', '/regulatory/ucas/decisions?attention=true', registryJwt)).json<Item[]>();
@@ -102,13 +104,13 @@ describe('UCAS results mapped to conditions (D-15)', () => {
   it('suggests meets or below on structured conditions, review on free text, and never decides; bulk confirms only all-meets', async () => {
     const appId = await recommended('7300000001');
     const offer = (await call('POST', `/applications/${appId}/decision`, selectorJwt, {
-      decisionCode: 'offer', offer: { offerTypeCode: 'conditional', conditions: [
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional', conditions: [
         { conditionTypeCode: 'academic', description: 'B in A level Chemistry', matchCriteria: { qualificationTypeCode: 'a-level', subject: 'Chemistry', minimumGrade: 'B', gradeScale: 'grade-scale-a-level' } },
         { conditionTypeCode: 'academic', description: 'A in A level Biology', matchCriteria: { qualificationTypeCode: 'a-level', subject: 'Biology', minimumGrade: 'A', gradeScale: 'grade-scale-a-level' } },
         { conditionTypeCode: 'academic', description: 'A strong overall profile' },
       ] },
     })).json<{ offers: Offer[] }>().offers[0]!;
-    expect((await call('POST', `/applications/${appId}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'x', matchCriteria: { qualificationTypeCode: 'a-level', minimumGrade: 'Z', gradeScale: 'grade-scale-a-level' } }] } })).statusCode).not.toBe(200);
+    expect((await call('POST', `/applications/${appId}/decision`, selectorJwt, { decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'x', matchCriteria: { qualificationTypeCode: 'a-level', minimumGrade: 'Z', gradeScale: 'grade-scale-a-level' } }] } })).statusCode).not.toBe(200);
     await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
 
     const result = (r: Record<string, unknown>) => call('POST', '/regulatory/ucas/results', connectorJwt, { ucasPersonalId: '7300000001', cycle: '2027', awardingBody: 'AQA', qualificationTypeCode: 'a-level', series: '2027-06', ...r });
@@ -133,7 +135,7 @@ describe('UCAS results mapped to conditions (D-15)', () => {
   it('an Awarding Body Linkage result before results day is embargoed and not bulk-confirmed', async () => {
     const appId = await recommended('7300000002');
     const offer = (await call('POST', `/applications/${appId}/decision`, selectorJwt, {
-      decisionCode: 'offer', offer: { offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'C in A level Physics', matchCriteria: { qualificationTypeCode: 'a-level', subject: 'Physics', minimumGrade: 'C', gradeScale: 'grade-scale-a-level' } }] },
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'C in A level Physics', matchCriteria: { qualificationTypeCode: 'a-level', subject: 'Physics', minimumGrade: 'C', gradeScale: 'grade-scale-a-level' } }] },
     })).json<{ offers: Offer[] }>().offers[0]!;
     const r = (await call('POST', '/regulatory/ucas/results', connectorJwt, { ucasPersonalId: '7300000002', cycle: '2027', awardingBody: 'OCR', qualificationTypeCode: 'a-level', subject: 'Physics', series: '2099-06', grade: 'A', publishedOn: '2099-08-14' })).json<{ embargoedUntil: string }>();
     expect(r.embargoedUntil).toBe('2099-08-14');

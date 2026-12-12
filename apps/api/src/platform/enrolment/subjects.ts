@@ -1,4 +1,4 @@
-import { enrolments, personIdentities, persons, programmes, type withTenantContext } from '@revelation-srs/db';
+import { enrolments, personIdentities, persons, programmes, type withTenantContext, enrolmentCurrent } from '@revelation-srs/db';
 import { and, eq, isNull } from 'drizzle-orm';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -29,7 +29,7 @@ export async function subjectsForEnrolments(tx: Tx, tenantId: string, enrolmentI
       .innerJoin(persons, eq(persons.id, enrolments.personId))
       .leftJoin(personIdentities, and(eq(personIdentities.personId, persons.id), isNull(personIdentities.recordedUntil), isNull(personIdentities.validTo)))
       .leftJoin(programmes, and(eq(programmes.id, enrolments.programmeId), isNull(programmes.recordedUntil), isNull(programmes.validTo)))
-      .where(and(eq(enrolments.id, enrolmentId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), isNull(enrolments.recordedUntil)))
+      .where(and(eq(enrolments.id, enrolmentId as Uuid), eq(enrolments.tenantId, tenantId as Uuid), enrolmentCurrent()))
       .limit(1);
     subjects.set(enrolmentId, row
       ? {

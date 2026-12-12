@@ -12,9 +12,10 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { NotFoundError, RestrictionHeldError, ValidationError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
+import type { RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -103,7 +104,28 @@ export class RegulatoryCollectionService {
     return snapshotId;
   }
 
-  async addRecord(tenantId: string, collectionSnapshotId: string, input: AddRecordInput): Promise<string> {
+  #holds: RegulatoryLineHolds | null = null;
+
+  /**
+   * ADR-040 2.2 (BL-600): a record of a person whose processing is paused on
+   * F-SIS-REGCOL-01 is flagged, and the collection is not signed off or
+   * submitted while any is held.
+   */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
+
+  /** The records held back by a restriction: the person-level view (ADR-040 2.2). */
+  async restrictionHeldRecords(tenantId: string, regulatoryCollectionId: string): Promise<Array<{ recordId: string; enrolmentId: string | null }>> {
+    return this.#holds ? this.#holds.heldInCollection(tenantId, regulatoryCollectionId) : [];
+  }
+
+  async #refuseWhileHeld(tenantId: string, regulatoryCollectionId: string): Promise<void> {
+    const held = await this.restrictionHeldRecords(tenantId, regulatoryCollectionId);
+    if (held.length > 0) throw new RestrictionHeldError(held.length, 'This collection');
+  }
+
+  async addRecord(tenantId: string, collectionSnapshotId: string, input: AddRecordInput, actorId = 'regulatory-officer'): Promise<string> {
     const id = randomUUID();
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(regulatoryRecords).values({
@@ -114,6 +136,7 @@ export class RegulatoryCollectionService {
         recordPayload:         input.recordPayload,
         createdAt:             clockNow(),
       });
+      if (input.enrolmentId) await this.#holds?.flagCollectionRecord(tx, tenantId, id, actorId);
     });
     return id;
   }
@@ -162,6 +185,7 @@ export class RegulatoryCollectionService {
 
   async signOff(tenantId: string, regulatoryCollectionId: string, signedOffBy: string, commentary?: string): Promise<string> {
     const collection = await this.#ensureCollectionExists(tenantId, regulatoryCollectionId);
+    await this.#refuseWhileHeld(tenantId, regulatoryCollectionId);
 
     const blockingIssues = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.select({ id: regulatoryValidationIssues.id }).from(regulatoryValidationIssues).where(and(
@@ -198,6 +222,7 @@ export class RegulatoryCollectionService {
 
   async submit(tenantId: string, regulatoryCollectionId: string, collectionSnapshotId: string, submittedBy: string, submissionReference?: string): Promise<string> {
     await this.#ensureCollectionExists(tenantId, regulatoryCollectionId);
+    await this.#refuseWhileHeld(tenantId, regulatoryCollectionId);
 
     const submissionId = randomUUID();
     await withTenantContext(this.db, tenantId, async (tx) => {

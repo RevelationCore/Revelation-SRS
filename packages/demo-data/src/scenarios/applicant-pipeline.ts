@@ -230,6 +230,8 @@ async function loadApplicantPortal(db: Db, tenantId: string): Promise<void> {
     await batchInsert(db, admissionsOffers, [{
       id: offerId, tenantId, applicationId, version: 1, programmeId: programmeId(tenantId, 'BSCS'), intakeCode: '2026-09', modeOfStudyCode: 'full-time',
       offerTypeCode: 'conditional', statusCode: 'made', expiresOn: '2026-06-30', decidedBy: 'demo-academic-selector', decidedAt,
+      // BL-195: the terms version and offer letter this offer was made with.
+      termsVersion: 'DEMO-2026.1', offerLetterRef: `documents:demo-offer-letter-${seq}`,
     }]);
     await batchInsert(db, offerConditions, [{
       id: deterministicId('applicant-portal-condition', tenantId, String(seq)), tenantId, offerId,

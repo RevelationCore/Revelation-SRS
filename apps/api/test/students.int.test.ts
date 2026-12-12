@@ -1,3 +1,4 @@
+import { hasPermission } from '@revelation-srs/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -284,7 +285,7 @@ describe('Legal identity change requests', () => {
 
     const decide = await ctx.app.inject({
       method: 'POST', url: `/api/v1/identity-change-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${tutorJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(tutorJwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(204);
@@ -304,7 +305,7 @@ describe('Legal identity change requests', () => {
     const { workflowInstanceId: workflowInstanceId2 } = request2.json<{ workflowInstanceId: string }>();
     const decide2 = await ctx.app.inject({
       method: 'POST', url: `/api/v1/identity-change-requests/${workflowInstanceId2}/decision`,
-      headers: { authorization: `Bearer ${tutorJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(tutorJwt)}` },
       payload: { decisionCode: 'rejected', reason: 'Insufficient evidence' },
     });
     expect(decide2.statusCode).toBe(204);
@@ -326,7 +327,7 @@ describe('Legal identity change requests', () => {
 
     const decide = await ctx.app.inject({
       method: 'POST', url: `/api/v1/identity-change-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${studentJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(studentJwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(403);
@@ -368,7 +369,7 @@ describe('Identity verification checks', () => {
     const res = await ctx.app.inject({
       method:  'POST',
       url:     `/api/v1/students/${personId}/identity-verifications/${verificationCheckId}/completion`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: {
         statusCode:       'verified',
         confidenceScore:  92,
@@ -410,7 +411,7 @@ describe('Identity verification checks', () => {
     const res = await ctx.app.inject({
       method:  'POST',
       url:     `/api/v1/students/${personId}/identity-verifications/${verificationCheckId}/completion`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { statusCode: 'failed' },
     });
     expect(res.statusCode).toBe(422);
@@ -565,6 +566,15 @@ describe('POST /api/v1/students/:id/addresses', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+describe('the HESA disability declaration is registry\'s; disability-support cases are not (BL-493)', () => {
+  it('registry holds disability-status:* but not the wellbeing disability:* permissions', () => {
+    expect(hasPermission(['registry-administrator'], 'disability-status:read')).toBe(true);
+    expect(hasPermission(['registry-administrator'], 'disability-status:write')).toBe(true);
+    expect(hasPermission(['registry-administrator'], 'disability:read')).toBe(false);
+    expect(hasPermission(['registry-administrator'], 'disability:write')).toBe(false);
+  });
+});
 
 describe('POST /api/v1/students/:id/disability-declarations', () => {
   let personId: string;

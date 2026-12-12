@@ -38,12 +38,25 @@ export interface StatusCase {
   creditMappings: Array<{ recognisedCreditId: string; moduleId: string | null; creditValue: number; statusCode: string; sourceDescription: string }>;
   relatedCaseId: string | null;
   institutionalOutcomeRef: string | null;
-  statusCode: 'requested' | 'approved' | 'rejected' | 'withdrawn';
+  statusCode: 'requested' | 'approved' | 'rejected' | 'withdrawn' | 'rescinded';
   decidedBy: string | null;
   decidedAt: string | null;
   decisionReason: string | null;
   approvedEffectiveDate: string | null;
   approvedReturnDate: string | null;
+  /** Set when an approved change was rescinded before it took effect (ADR-037). */
+  rescindedAt: string | null;
+  rescindedBy: string | null;
+  rescindReason: string | null;
+  /** BL-216: an approval dated beyond the retrospective limit, held for a second decider. */
+  retrospectiveReasonCode: string | null;
+  retrospectiveProposedBy: string | null;
+  retrospectiveProposedAt: string | null;
+  retrospectiveProposal: RetrospectiveProposal | null;
+  retrospectiveConfirmedBy: string | null;
+  retrospectiveConfirmedAt: string | null;
+  /** Roles that may confirm a held back-dated approval here (statusCase.retrospectiveConfirmerRoles). */
+  retrospectiveConfirmerRoles: string[];
   createdBy: string;
   createdAt: string;
   assessments: Array<{ assessmentId: string; assessorRoleCode: string; outcomeCode: string; note: string | null; assessedBy: string; assessedAt: string }>;
@@ -75,6 +88,38 @@ export const addStatusCaseCondition = (id: string, body: { conditionTypeCode: st
   api.post<StatusCase>(`/api/v1/status-cases/${id}/conditions`, body);
 export const resolveStatusCaseCondition = (conditionId: string, body: { statusCode: 'met' | 'waived'; note?: string; evidenceRef?: string }) =>
   api.post(`/api/v1/status-case-conditions/${conditionId}/resolution`, body);
-export const decideStatusCase = (id: string, body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string }) =>
+export interface RetrospectiveEffect {
+  slcFunded: boolean;
+  sponsored: boolean;
+  feeLiabilities: Array<{ academicYear: string; statusCode: string; feeBandCode: string | null }>;
+  /** Plain-English consequences of dating the change back. */
+  notes: string[];
+}
+export interface RetrospectiveProposal {
+  decisionReason: string; effectiveDate: string; returnDate: string | null; daysBack: number; limitDays: number; effect: RetrospectiveEffect;
+}
+export interface RetrospectiveCheck { daysBack: number; limitDays: number; beyondLimit: boolean; effect: RetrospectiveEffect }
+/** How far back a date is against statusCase.retrospectiveLimitDays, and its funding effect (BL-216). */
+export const checkRetrospective = (id: string, effectiveDate: string) =>
+  api.get<RetrospectiveCheck>(`/api/v1/status-cases/${id}/retrospective-check?effectiveDate=${encodeURIComponent(effectiveDate)}`);
+/** A second decider confirms an approval dated beyond the limit. */
+export const confirmRetrospective = (id: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/retrospective-confirmation`, {});
+export const decideStatusCase = (id: string, body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string }) =>
   api.post<StatusCase>(`/api/v1/status-cases/${id}/decision`, body);
 export const withdrawStatusCase = (id: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/withdrawal`, {});
+/** Rescind an approved change before its effective date (ADR-037 item 6). */
+export const rescindStatusCase = (id: string, reason: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/rescission`, { reason });
+
+/** A recorded enrolment change that has not yet taken effect (ADR-037). */
+export interface PendingEnrolmentChange {
+  effectiveFrom: string;
+  statusCode: string;
+  programmeId: string | null;
+  modeOfStudyCode: string;
+  studyIntensityPercent: number | null;
+  changes: Record<string, { from: unknown; to: unknown }>;
+  recordedAt: string;
+  changeKind: string | null;
+  scheduledEffectId: string | null;
+}
+export const listPendingEnrolmentChanges = (enrolmentId: string) => api.get<PendingEnrolmentChange[]>(`/api/v1/enrolments/${enrolmentId}/pending-changes`);

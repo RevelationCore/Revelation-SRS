@@ -116,6 +116,7 @@ A scheduled or exceptional PGR progress review is due.
 | BR-3 | REVELATION | Research milestones exist but no review case, panel, evidence or governed outcome workflow exists. | Revelation | SRC-015–SRC-019 |
 | BR-4 | PROPOSED | Proposed, approved, rejected and superseded states remain distinguishable | Revelation target | Process control |
 | BR-5 | PROPOSED | Corrections append provenance and trigger impact/reconciliation; they do not silently overwrite | Revelation target | Data governance |
+| BR-6 | REVELATION | The student's current supervisors cannot be added to the panel in any role (409), and no outcome is recorded until at least `pgr.progressReview.minIndependentReviewers` (default 1) independent reviewers who have not stood aside sit on it (409). Built 2026-12-12, BL-251. | Revelation | Pre-review BP-04-001–006 F4; SRC-056 |
 
 ## National and institutional variations
 

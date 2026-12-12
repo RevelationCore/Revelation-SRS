@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -9,7 +9,7 @@ import { renderWithProviders } from './render.js';
 import { EngagementPage } from '../src/pages/EngagementPage.js';
 import { EngagementCasePage } from '../src/pages/EngagementCasePage.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 const CASE_ID = 'case-001';
 
 const explainableAlert = {

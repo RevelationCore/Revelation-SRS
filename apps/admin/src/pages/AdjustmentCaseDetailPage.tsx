@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Select, LabelledField, Badge, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Spinner, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, CodeSelect,
 } from '@revelation-srs/ui';
@@ -217,7 +217,6 @@ function AssessmentForm({ caseId, onRecorded }: { caseId: string; onRecorded: ()
     setSubmitting(true); setError('');
     try {
       await recordAssessment(caseId, {
-        assessorId: user?.sub ?? '',
         assessedAt: new Date(assessedAt).toISOString(),
         outcomeCode,
         ...(findings.trim() ? { findings: findings.trim() } : {}),
@@ -276,7 +275,6 @@ function PanelDecisionForm({ caseId, onRecorded }: { caseId: string; onRecorded:
     setSubmitting(true); setError('');
     try {
       await recordPanelDecision(caseId, {
-        panelChairId: user?.sub ?? '',
         panelDate: new Date(panelDate).toISOString(),
         decisionCode,
         ...(decisionRationale.trim() ? { decisionRationale: decisionRationale.trim() } : {}),
@@ -567,13 +565,17 @@ function EvidenceSection({
                     <TableCell className="text-xs">{new Date(e.uploadedAt).toLocaleString('en-GB')}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-3">
-                        <button
-                          type="button"
-                          onClick={() => void handleDownload(e.id, `${e.evidenceTypeCode}-${e.id.slice(0, 8)}`)}
-                          className="text-sm text-primary-600 hover:underline"
-                        >
-                          Download
-                        </button>
+                        {e.documentStatusCode === 'clean' ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleDownload(e.id, `${e.evidenceTypeCode}-${e.id.slice(0, 8)}`)}
+                            className="text-sm text-primary-600 hover:underline"
+                          >
+                            Download
+                          </button>
+                        ) : e.documentStatusCode && (
+                          <CodeBadge entity="documents.document" field="status_code" code={e.documentStatusCode} />
+                        )}
                         {canManage && (
                           <button
                             type="button"

@@ -1,14 +1,16 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { ruleExceptions, tenants, withTenantContext, type Db } from '@revelation-srs/db';
+import { ruleExceptions, withTenantContext, type Db } from '@revelation-srs/db';
 import { RuleNotConfiguredError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 export type RuleTypeCode =
   | 'pass-mark'
   | 'late-penalty-rate'
   | 'late-penalty-cap'
   | 'resit-mark-cap'
+  | 'repeat-stage-mark-cap'
   | 'compensation-threshold'
   | 'compensation-credit-limit'
   | 'condonement-threshold'
@@ -45,6 +47,7 @@ export const RULE_TYPE_DOMAIN: Record<RuleTypeCode, RuleDomain> = {
   'late-penalty-rate':              'assessment',
   'late-penalty-cap':               'assessment',
   'resit-mark-cap':                 'assessment',
+  'repeat-stage-mark-cap':          'assessment',
   'compensation-threshold':         'progression',
   'compensation-credit-limit':      'progression',
   'condonement-threshold':          'progression',
@@ -173,11 +176,24 @@ function citationOf<T>(ruleType: string, ruleKey: string, p: RuleWithProvenance<
  *
  * See docs/architecture/configuration-rules-framework.md.
  */
+/** Where `allow` may be honoured on a non-demo tenant; also used by the configuration route. */
+export function isDevOrTest(nodeEnv: string | undefined): boolean {
+  return nodeEnv === 'development' || nodeEnv === 'test';
+}
+
 export class RulesEngine {
   // In-memory cache per tenant, 5 minute TTL
   private cache = new Map<string, { value: unknown; expiresAt: number }>();
 
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    /**
+     * Where `rules.builtInDefaults = 'allow'` is honoured on a tenant that is
+     * not a demo tenant: development and test only (SME-9). Elsewhere it is
+     * treated as `refuse`, with a warning.
+     */
+    private readonly opts: { nodeEnv?: string; log?: { warn: (obj: object, msg: string) => void } } = {},
+  ) {}
 
   async getRule<T>(
     ctx:      RuleContext,
@@ -276,11 +292,26 @@ export class RulesEngine {
     }
   }
 
+  /**
+   * Built-in defaults are refused unless the tenant allows them (BL-179):
+   * the undergraduate pass mark and boundaries would otherwise apply silently
+   * to, say, an unconfigured level 7 programme. A demo tenant allows them
+   * unless it says `refuse`. A production tenant never uses them (SME-9,
+   * BL-391): `allow` is honoured on a non-demo tenant only in development
+   * and test, where the test suites rely on it.
+   */
   async #refusesBuiltInDefaults(tenantId: string): Promise<boolean> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants)
-      .where(eq(tenants.id, tenantId as `${string}-${string}-${string}-${string}-${string}`)).limit(1);
-    const rules = (row?.configuration?.['rules'] ?? {}) as Record<string, unknown>;
-    return rules['builtInDefaults'] === 'refuse';
+    // Unset means 'allow' on a demo tenant and 'refuse' elsewhere, so the stored value is read, not the catalogue default.
+    const settings = await readTenantSettings(this.db, tenantId);
+    const setting = settings.stored<'allow' | 'refuse'>('rules.builtInDefaults');
+    const demo = settings.demoMode;
+    if (setting === 'refuse') return true;
+    if (setting === 'allow') {
+      if (demo || isDevOrTest(this.opts.nodeEnv)) return false;
+      this.opts.log?.warn({ tenantId }, "rules.builtInDefaults = 'allow' is ignored outside demo tenants (SME-9); built-in defaults are refused");
+      return true;
+    }
+    return !demo;
   }
 
   /** Invalidate cache for a tenant (call when a rule is updated). */
@@ -338,6 +369,32 @@ export class RulesEngine {
   async getResitMarkCap(ctx: RuleContext, trace?: RuleTrace): Promise<number> {
     const rule = await this.getRule<{ cap: number }>(ctx, 'resit-mark-cap', 'default', trace);
     return rule.cap;
+  }
+
+  /**
+   * SME-59 (BL-180): the cap for a resit, from the programme's rule; with no
+   * rule, the programme's pass mark as a built-in default (demo, development
+   * and test only). Throws RuleNotConfiguredError in production with no rule,
+   * so the caller creates no plan and lists the student, never a guess.
+   */
+  async resolveResitMarkCap(ctx: RuleContext, trace?: RuleTrace): Promise<number> {
+    try {
+      return await this.getResitMarkCap(ctx, trace);
+    } catch (err) {
+      if (!(err instanceof RuleNotConfiguredError)) throw err;
+      const passMark = (await this.getRuleOrDefault<{ mark: number }>(ctx, 'pass-mark', 'undergraduate-default', { mark: 40 }, trace)).mark;
+      return this.builtInDefault(ctx, 'resit-mark-cap', 'default', passMark, trace);
+    }
+  }
+
+  /**
+   * SME-59: the cap for a repeated stage, from its own rule ({ cap: number |
+   * null }, null meaning uncapped by decision); with no rule, uncapped as a
+   * built-in default (demo, development and test only, the SME-21 starter
+   * value). Throws RuleNotConfiguredError in production with no rule.
+   */
+  async resolveRepeatStageMarkCap(ctx: RuleContext, trace?: RuleTrace): Promise<number | null> {
+    return (await this.getRuleOrDefault<{ cap: number | null }>(ctx, 'repeat-stage-mark-cap', 'default', { cap: null }, trace)).cap;
   }
 
   async getClassificationBoundaries(ctx: RuleContext, trace?: RuleTrace): Promise<Array<{ code: string; minimumMark: number }>> {

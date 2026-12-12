@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 
 import {
   addCaseAction, getInterventionCase, recordCaseContact, reviewCase, type InterventionCaseView,

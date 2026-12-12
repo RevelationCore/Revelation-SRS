@@ -28,6 +28,8 @@ export interface AdjustmentCaseEvidence {
   evidenceTypeCode: string;
   uploadedBy: string;
   uploadedAt: string;
+  /** The malware check (ADR-030): only 'clean' evidence can be downloaded. */
+  documentStatusCode: 'pending-scan' | 'clean' | 'infected' | null;
 }
 
 export interface AdjustmentCase {
@@ -89,8 +91,8 @@ export function closeAdjustmentCase(caseId: string): Promise<void> {
   return wellbeingApi.post(`/api/v1/adjustment-cases/${caseId}/close`);
 }
 
+// The assessor is the signed-in user (BL-236); the service takes it from the token.
 export function recordAssessment(caseId: string, input: {
-  assessorId: string;
   assessedAt: string;
   outcomeCode: string;
   findings?: string;
@@ -99,8 +101,8 @@ export function recordAssessment(caseId: string, input: {
   return wellbeingApi.post(`/api/v1/adjustment-cases/${caseId}/assessments`, input);
 }
 
+// The panel chair is the signed-in user (BL-236).
 export function recordPanelDecision(caseId: string, input: {
-  panelChairId: string;
   panelDate: string;
   decisionCode: string;
   decisionRationale?: string;
@@ -116,7 +118,6 @@ export function approveAdjustmentCase(caseId: string, input: {
   recommendedAdjustment: string;
   validFrom: string;
   validTo?: string;
-  notes?: string;
   /** Structured amount forwarded to the SRS, e.g. { value: 25, unitCode: 'percent-of-duration' }. */
   amount?: { value: number; unitCode: string };
   forceApprove?: boolean;

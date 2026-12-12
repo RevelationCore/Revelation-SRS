@@ -329,9 +329,13 @@ describe('Stage 8 — Clean Architecture Acceptance Review', () => {
       const superseded = rows.filter((r) => r.recorded_until !== null);
       expect(superseded.length).toBeGreaterThanOrEqual(1);
 
-      // The current version has recorded_until NULL (open)
-      const current = rows.filter((r) => r.recorded_until === null);
-      expect(current).toHaveLength(1);
+      // ADR-037: the current versions (recorded_until NULL) are the periods
+      // before and from the change, one open-ended and none overlapping.
+      const ms = (d: Date | string) => new Date(d).getTime();
+      const current = rows.filter((r) => r.recorded_until === null).sort((a, b) => ms(a.valid_from) - ms(b.valid_from));
+      expect(current).toHaveLength(2);
+      expect(ms(current[0]!.valid_to!)).toBe(ms(current[1]!.valid_from));
+      expect(current[1]!.valid_to).toBeNull();
     });
   });
 

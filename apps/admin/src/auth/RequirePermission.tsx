@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 import { hasPermission, type Permission, type Role } from '@revelation-srs/domain';
 import { Spinner } from '@revelation-srs/ui';
 
@@ -16,7 +16,7 @@ export function RequirePermission({
   permissions: Permission[];
   children: ReactNode;
 }) {
-  const { token, roles, isReady } = useAuth();
+  const { authenticated, roles, isReady } = useAuth();
 
   if (!isReady) {
     return (
@@ -25,7 +25,7 @@ export function RequirePermission({
       </div>
     );
   }
-  if (!token) return <Navigate to="/login" replace />;
+  if (!authenticated) return <Navigate to="/login" replace />;
   if (!userHasAnyPermission(roles, permissions)) return <Navigate to="/403" replace />;
   return <>{children}</>;
 }

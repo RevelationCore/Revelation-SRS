@@ -7,14 +7,15 @@ import {
   casCases,
   casEligibilityChecks,
   enrolments,
+  offerConfirmationDecisions,
   personIdentities,
   programmes,
   sponsorReportVersions,
   studentApplications,
-  tenants,
   type CasCase,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   ConflictError,
@@ -26,7 +27,9 @@ import {
 } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -64,7 +67,7 @@ export interface CasCaseDto {
 export interface CasCaseDetailDto extends CasCaseDto {
   openedAt: Date;
   subject: { studentName: string | null; programmeCode: string | null; programmeTitle: string | null };
-  eligibilityChecks: Array<{ checkId: string; guidanceVersion: string; checkTypeCode: string; resultCode: string; checkedBy: string; checkedAt: Date }>;
+  eligibilityChecks: Array<{ checkId: string; guidanceVersion: string; checkTypeCode: string; resultCode: string; exemptionReason: string | null; checkedBy: string; checkedAt: Date }>;
   assignmentVersions: Array<{ assignmentVersionId: string; versionNumber: number; assignedPayloadHash: string; casNumber: string | null; approvedBy: string; approvedAt: Date; smsRequestSentAt: Date | null; smsReceiptRef: string | null }>;
   /** Why a CAS officer must look at this case: the applicant withdrew while it was still in hand (D-39). */
   attentionReason: 'application-withdrawn' | null;
@@ -75,6 +78,8 @@ export interface RecordEligibilityCheckInput {
   checkTypeCode:   string;
   resultCode:      string;
   evidenceRef?:    string;
+  /** Required with resultCode 'exempt': why this check does not apply. */
+  exemptionReason?: string;
 }
 
 export interface RecordSponsorReportVersionInput {
@@ -87,6 +92,8 @@ export interface CasSmsExport {
   generatedAt: string;
   processedCount: number;
   casRequests: Array<{ casCaseId: string; assignmentVersionId: string; versionNumber: number; payloadHash: string; personData: Record<string, unknown> }>;
+  /** Requests held because the person's processing is restricted (ADR-040 2.1): left out of the file. */
+  held: Array<{ casCaseId: string }>;
 }
 
 const hashPayload = (p: unknown) => createHash('sha256').update(JSON.stringify(p)).digest('hex');
@@ -96,10 +103,18 @@ export class CasCaseService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus?: IntegrationBusPublisher,
+    /** Domain events, saved with each case version (ADR-038). */
+    private readonly events?: EventOutbox,
     exchanges?: RegulatoryExchangeService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
+  }
+
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused person's CAS request (ADR-040 2.1, BL-599). */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
   }
 
   // ── Opening ────────────────────────────────────────────────────────────────
@@ -118,7 +133,7 @@ export class CasCaseService {
   /** An enrolled student's in-country extension or course change. */
   async openForEnrolment(tenantId: string, enrolmentId: string, actorId: string): Promise<CasCaseDetailDto> {
     const [enrolment] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), isNull(enrolments.recordedUntil))).limit(1));
+      .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1));
     if (!enrolment) throw new NotFoundError('Enrolment', enrolmentId);
     const open = (await this.listCases(tenantId, { enrolmentId })).find((c) => OPEN_CAS_STATUSES.includes(c.statusCode));
     if (open) throw new ConflictError('This enrolment already has an open CAS case');
@@ -190,11 +205,15 @@ export class CasCaseService {
   async recordEligibilityCheck(casCaseId: string, tenantId: string, input: RecordEligibilityCheckInput, actorId: string): Promise<string> {
     const current = await this.#open(tenantId, casCaseId);
     if (!input.guidanceVersion.trim()) throw new ValidationError('Record the sponsor guidance version the check was made under');
+    const exemptionReason = input.exemptionReason?.trim() || null;
+    if ((input.resultCode === 'exempt') !== Boolean(exemptionReason)) {
+      throw new ValidationError(input.resultCode === 'exempt' ? 'An exempt check needs the reason it does not apply' : 'Only an exempt check has an exemption reason', [{ field: 'exemptionReason', message: 'Required with exempt, and only then' }]);
+    }
     const checkId = randomUUID();
     await withTenantContext(this.db, tenantId, (tx) => tx.insert(casEligibilityChecks).values({
       id: checkId, tenantId: tenantId as Uuid, casCaseId: casCaseId as Uuid,
       guidanceVersion: input.guidanceVersion.trim(), checkTypeCode: input.checkTypeCode, resultCode: input.resultCode,
-      evidenceRef: input.evidenceRef ? (input.evidenceRef as Uuid) : null, checkedBy: actorId, checkedAt: clockNow(),
+      evidenceRef: input.evidenceRef ? (input.evidenceRef as Uuid) : null, exemptionReason, checkedBy: actorId, checkedAt: clockNow(),
     }));
     // A new check after preparation needs the CAS data preparing (and approving) again.
     if (['opened', 'prepared'].includes(current.statusCode)) await this.#version(tenantId, current, { statusCode: 'eligibility-checked', preparedPayload: null, preparedBy: null }, actorId);
@@ -210,8 +229,11 @@ export class CasCaseService {
     const detail = await this.getCase(tenantId, casCaseId);
     // The latest check of each type counts: a failed check can be redone, and the earlier result stays on record.
     const latest = new Map(detail.eligibilityChecks.map((c) => [c.checkTypeCode, c]));
-    const failed = [...latest.values()].filter((c) => c.resultCode !== 'pass');
+    const failed = [...latest.values()].filter((c) => c.resultCode !== 'pass' && c.resultCode !== 'exempt');
     if (failed.length > 0) throw new ConflictError(`Eligibility checks not passed: ${failed.map((c) => c.checkTypeCode).join(', ')}`);
+    // F8 (BL-198): every mandatory check type must have been recorded, as passed or exempt with a reason.
+    const missing = (await this.#mandatoryCheckTypes(tenantId)).filter((t) => !latest.has(t));
+    if (missing.length > 0) throw new ConflictError(`Required eligibility checks not recorded: ${missing.join(', ')}`);
     const payload = await this.#personData(tenantId, current);
     await this.#version(tenantId, current, { statusCode: 'prepared', preparedPayload: payload, preparedBy: actorId }, actorId);
     return this.getCase(tenantId, casCaseId);
@@ -243,24 +265,34 @@ export class CasCaseService {
     const approved = await this.listCases(tenantId, { statusCode: 'approved' });
     const now = clockNow();
     const casRequests: CasSmsExport['casRequests'] = [];
+    const held: CasSmsExport['held'] = [];
     for (const c of approved) {
       const latest = c.assignmentVersions.at(-1);
       if (!latest || latest.smsRequestSentAt || !c.preparedPayload) continue;
+      const line = {
+        directionCode: 'outbound' as const, exchangeTypeCode: 'ukvi-cas-request', idempotencyKey: `ukvi-cas:${latest.assignmentVersionId}`, personId: c.personId,
+        payloadHash: latest.assignedPayloadHash,
+        payloadSummary: { casCaseId: c.casCaseId, versionNumber: latest.versionNumber, applicationId: c.applicationId, enrolmentId: c.enrolmentId },
+      };
+      // A restricted person's CAS request is stored, held and left out of the file; the case stays approved for the next export (ADR-040 2.1).
+      const blocker = await this.#holds?.blocking(tenantId, c.personId, REGULATOR_FLOWS.ukvi) ?? null;
+      if (blocker) {
+        await this.exchanges.recordExchange(tenantId, CAS_SMS_CONTRACT, { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId: c.personId, flowCode: REGULATOR_FLOWS.ukvi, restrictionId: blocker, actorId }));
+        held.push({ casCaseId: c.casCaseId });
+        continue;
+      }
       await withTenantContext(this.db, tenantId, (tx) => tx.update(casAssignmentVersions).set({ smsRequestSentAt: now })
         .where(eq(casAssignmentVersions.id, latest.assignmentVersionId as Uuid)));
-      await this.exchanges.recordExchange(tenantId, CAS_SMS_CONTRACT, {
-        directionCode: 'outbound', exchangeTypeCode: 'ukvi-cas-request', idempotencyKey: `ukvi-cas:${latest.assignmentVersionId}`,
-        payloadHash: latest.assignedPayloadHash, statusCode: 'sent', sentAt: now,
-        payloadSummary: { casCaseId: c.casCaseId, versionNumber: latest.versionNumber, applicationId: c.applicationId, enrolmentId: c.enrolmentId },
-      }, actorId);
-      await this.#version(tenantId, c, { statusCode: 'requested' }, actorId);
-      if (c.enrolmentId) {
-        await this.#publish(EVENT_TYPES.REGULATORY_UKVI_CAS_REQUESTED, tenantId, actorId,
-          { enrolmentId: c.enrolmentId, casRequestId: c.casCaseId, requestedAt: now.toISOString() } satisfies RegulatoryUkviCasRequestedV1Payload);
-      }
+      await this.exchanges.recordExchange(tenantId, CAS_SMS_CONTRACT, { ...line, statusCode: 'sent', sentAt: now }, actorId,
+        async (tx, ex) => { await this.#holds?.sent(tx, tenantId, ex, actorId); });
+      await this.#version(tenantId, c, { statusCode: 'requested' }, actorId, c.enrolmentId ? {
+        type: EVENT_TYPES.REGULATORY_UKVI_CAS_REQUESTED,
+        payload: { enrolmentId: c.enrolmentId, casRequestId: c.casCaseId, requestedAt: now.toISOString() } satisfies RegulatoryUkviCasRequestedV1Payload,
+      } : undefined);
       casRequests.push({ casCaseId: c.casCaseId, assignmentVersionId: latest.assignmentVersionId, versionNumber: latest.versionNumber, payloadHash: latest.assignedPayloadHash, personData: c.preparedPayload });
     }
-    return { contract: 'ukvi/cas-request-outbound.v2', generatedAt: now.toISOString(), processedCount: casRequests.length, casRequests };
+    return { contract: 'ukvi/cas-request-outbound.v2', generatedAt: now.toISOString(), processedCount: casRequests.length, casRequests, held };
   }
 
   /** The CAS number and SMS receipt, recorded on the assignment version that was sent. */
@@ -276,11 +308,10 @@ export class CasCaseService {
     await withTenantContext(this.db, tenantId, (tx) => tx.update(casAssignmentVersions)
       .set({ casNumber, smsReceiptRef: input.smsReceiptRef?.trim() || null })
       .where(eq(casAssignmentVersions.id, latest.assignmentVersionId as Uuid)));
-    await this.#version(tenantId, current, { statusCode: 'assigned', casReference: casNumber }, actorId);
-    if (current.enrolmentId) {
-      await this.#publish(EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED, tenantId, actorId,
-        { enrolmentId: current.enrolmentId, casRequestId: casCaseId, casReference: casNumber, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload);
-    }
+    await this.#version(tenantId, current, { statusCode: 'assigned', casReference: casNumber }, actorId, current.enrolmentId ? {
+      type: EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED,
+      payload: { enrolmentId: current.enrolmentId, casRequestId: casCaseId, casReference: casNumber, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload,
+    } : undefined);
     return this.getCase(tenantId, casCaseId);
   }
 
@@ -306,11 +337,10 @@ export class CasCaseService {
     const cases = await this.listCases(tenantId, { applicationId });
     for (const c of cases) {
       if (c.enrolmentId || c.statusCode === 'withdrawn') continue;
-      await this.#version(tenantId, c, { enrolmentId }, actorId);
-      if (c.statusCode === 'assigned' && c.casReference) {
-        await this.#publish(EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED, tenantId, actorId,
-          { enrolmentId, casRequestId: c.casCaseId, casReference: c.casReference, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload);
-      }
+      await this.#version(tenantId, c, { enrolmentId }, actorId, c.statusCode === 'assigned' && c.casReference ? {
+        type: EVENT_TYPES.REGULATORY_UKVI_CAS_ASSIGNED,
+        payload: { enrolmentId, casRequestId: c.casCaseId, casReference: c.casReference, assignedAt: clockNow().toISOString() } satisfies RegulatoryUkviCasAssignedV1Payload,
+      } : undefined);
     }
   }
 
@@ -342,9 +372,13 @@ export class CasCaseService {
     return current;
   }
 
-  async #version(tenantId: string, current: CasCaseDto, change: Partial<Pick<CasCaseDto, 'statusCode' | 'casReference' | 'enrolmentId' | 'preparedPayload' | 'preparedBy'>>, actorId: string): Promise<void> {
+  /** A new version of the case; `event`, if given, commits with it (ADR-038, BL-608). */
+  async #version(
+    tenantId: string, current: CasCaseDto, change: Partial<Pick<CasCaseDto, 'statusCode' | 'casReference' | 'enrolmentId' | 'preparedPayload' | 'preparedBy'>>, actorId: string,
+    event?: { type: string; payload: object },
+  ): Promise<void> {
     const now = clockNow();
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(casCases).set({ recordedUntil: now, validTo: now }).where(and(
         eq(casCases.id, current.casCaseId as Uuid), eq(casCases.tenantId, tenantId as Uuid), isNull(casCases.recordedUntil),
       ));
@@ -355,7 +389,10 @@ export class CasCaseService {
         casReference: next.casReference, statusCode: next.statusCode, preparedPayload: next.preparedPayload, preparedBy: next.preparedBy,
         actorId, validFrom: now, recordedAt: now,
       });
+      if (!event || !this.events) return [];
+      return [await this.events.enqueue(tx, { tenantId, type: event.type, correlationId: actorId, dataClassification: 'sensitive', payload: event.payload as Record<string, unknown> })];
     });
+    await this.events?.publishNow(tenantId, eventIds);
   }
 
   async #personData(tenantId: string, c: CasCaseDto): Promise<Record<string, unknown>> {
@@ -364,14 +401,31 @@ export class CasCaseService {
         .where(and(eq(personIdentities.tenantId, tenantId as Uuid), eq(personIdentities.personId, c.personId as Uuid), isNull(personIdentities.recordedUntil))).limit(1);
       let course: { programmeId: string | null; modeOfStudyCode: string | null; intakeCode: string | null; startDate: string | null } = { programmeId: null, modeOfStudyCode: null, intakeCode: null, startDate: null };
       if (c.enrolmentId) {
-        const [e] = await tx.select().from(enrolments).where(and(eq(enrolments.id, c.enrolmentId as Uuid), isNull(enrolments.recordedUntil))).limit(1);
+        const [e] = await tx.select().from(enrolments).where(and(eq(enrolments.id, c.enrolmentId as Uuid), enrolmentCurrent())).limit(1);
         if (e) course = { programmeId: e.programmeId, modeOfStudyCode: e.modeOfStudyCode, intakeCode: e.startDate.slice(0, 7), startDate: e.startDate };
       } else if (c.applicationId) {
         const [offer] = await tx.select().from(admissionsOffers)
           .where(and(eq(admissionsOffers.applicationId, c.applicationId as Uuid), inArray(admissionsOffers.statusCode, ['made', 'accepted', 'confirmed'])))
           .orderBy(desc(admissionsOffers.version)).limit(1);
         if (!offer) throw new ConflictError('A CAS needs a current offer to state the course');
-        course = { programmeId: offer.programmeId, modeOfStudyCode: offer.modeOfStudyCode, intakeCode: offer.intakeCode, startDate: null };
+        // F8 (BL-198): only after an unconditional offer has been accepted, or a conditional one confirmed (Doc 2, 3.22).
+        const unconditionalAccepted = offer.statusCode === 'accepted' && offer.offerTypeCode === 'unconditional';
+        if (!unconditionalAccepted && offer.statusCode !== 'confirmed') {
+          throw new ConflictError(offer.statusCode === 'made'
+            ? 'A CAS can be prepared only once the applicant has accepted an unconditional offer'
+            : 'A CAS can be prepared only once the conditional offer is confirmed (its conditions met)');
+        }
+        // The course is the one confirmed (BL-450, N01-1): a confirmed alternative
+        // changes it, and conversion enrols on the alternative. The applicant must
+        // accept an alternative before a CAS states it (C2); until that response
+        // is recorded (BL-192) every confirmed alternative is unaccepted.
+        const [decision] = offer.statusCode === 'confirmed' ? await tx.select().from(offerConfirmationDecisions)
+          .where(and(eq(offerConfirmationDecisions.offerId, offer.id), inArray(offerConfirmationDecisions.decisionCode, ['confirmed', 'confirmed-alternative'])))
+          .orderBy(desc(offerConfirmationDecisions.decidedAt)).limit(1) : [];
+        if (decision?.decisionCode === 'confirmed-alternative') {
+          throw new ConflictError('The offer was confirmed on an alternative course the applicant has not accepted; a CAS can state only a course the applicant has accepted');
+        }
+        course = { programmeId: decision?.alternativeProgrammeId ?? offer.programmeId, modeOfStudyCode: offer.modeOfStudyCode, intakeCode: offer.intakeCode, startDate: null };
       }
       const [programme] = course.programmeId ? await tx.select({ code: programmes.code, title: programmes.title }).from(programmes)
         .where(and(eq(programmes.id, course.programmeId as Uuid), isNull(programmes.recordedUntil))).limit(1) : [];
@@ -386,15 +440,18 @@ export class CasCaseService {
     });
   }
 
-  async #approverMustDiffer(tenantId: string): Promise<boolean> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const cas = (row?.configuration?.['cas'] ?? {}) as Record<string, unknown>;
-    return cas['approverMustDiffer'] !== false;
+  /** The check types every CAS needs (value set metadata casMandatory), platform and tenant members. */
+  async #mandatoryCheckTypes(tenantId: string): Promise<string[]> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.execute(sql`
+      SELECT m.code FROM value_set_member m JOIN value_set vs ON vs.id = m.value_set_id
+      WHERE vs.set_code = 'cas-eligibility-check-type-code' AND (m.tenant_id IS NULL OR m.tenant_id = ${tenantId}::uuid)
+        AND (m.active_to IS NULL OR m.active_to > now()) AND (m.source_metadata->>'casMandatory')::boolean IS TRUE
+      ORDER BY m.sort_order`)) as unknown as Array<{ code: string }>;
+    return rows.map((r) => r.code);
   }
 
-  async #publish(type: string, tenantId: string, actorId: string, payload: object): Promise<void> {
-    if (!this.eventBus?.isConnected()) return;
-    await this.eventBus.publish(type, '1.0.0', tenantId, actorId, 'sensitive', payload as never);
+  async #approverMustDiffer(tenantId: string): Promise<boolean> {
+    return (await readTenantSettings(this.db, tenantId)).value<boolean>('cas.approverMustDiffer');
   }
 
   async #details(tenantId: string, ids: string[]): Promise<CasCaseDetailDto[]> {
@@ -425,7 +482,7 @@ export class CasCaseService {
           programmeCode: (payload?.['programmeCode'] as string | undefined) ?? null, programmeTitle: (payload?.['programmeTitle'] as string | undefined) ?? null,
         },
         eligibilityChecks: data.checks.filter((k) => k.casCaseId === c.id).map((k) => ({
-          checkId: k.id, guidanceVersion: k.guidanceVersion, checkTypeCode: k.checkTypeCode, resultCode: k.resultCode, checkedBy: k.checkedBy, checkedAt: k.checkedAt,
+          checkId: k.id, guidanceVersion: k.guidanceVersion, checkTypeCode: k.checkTypeCode, resultCode: k.resultCode, exemptionReason: k.exemptionReason, checkedBy: k.checkedBy, checkedAt: k.checkedAt,
         })),
         assignmentVersions: data.versions.filter((v) => v.casCaseId === c.id).map((v) => ({
           assignmentVersionId: v.id, versionNumber: v.versionNumber, assignedPayloadHash: v.assignedPayloadHash, casNumber: v.casNumber,

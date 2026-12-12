@@ -77,7 +77,7 @@ Scheduled return review or student request.
 4. **Finance Administrator** and **UKVI Compliance Officer** confirm applicable funding, fee and immigration readiness.
 5. **Registry Administrator** decides whether return conditions are satisfied.
 6. **SRS** versions enrolment from temporary status to active with the authorised effective date and updated study facts.
-7. **SRS** starts applicable re-registration/module processes and restores downstream entitlements.
+7. **SRS** starts applicable re-registration/module processes and restores downstream entitlements. Approving the return gives the student a pending confirmation in the year's annual registration period if it is already open or closed; confirming it creates the year's fee liability (BL-219). With no period yet, opening one includes them.
 8. **SRS** notifies the student and reconciles acknowledgements.
 
 ## Alternative flows
@@ -188,7 +188,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | New durable return workflow and return-plan entity? | Product/data owners | Open |
+| OQ-1 | New durable return workflow and return-plan entity? | Product/data owners | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — no new entity: a return is a `return` status case linked to the break, and the break's conditions are the return plan; a new expected end date (BL-218) and the year's registration and fee liability (BL-219) are build work; see [delegate review of BP-02-006 to 009](../delegate-reviews/review-bp-02-006-009.md) (Q3) |
 
 ## Sources
 

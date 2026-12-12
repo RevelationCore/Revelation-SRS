@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -8,7 +8,7 @@ import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
 import { AddAddressPage } from '../src/pages/AddAddressPage.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 const ADDRESS_ID = 'address-001';
 
 const valueSet = { setCode: 'student_address.address_type_code', displayName: 'Address type', members: [{ code: 'term-time', displayLabel: 'Term-time', description: null, sortOrder: 1 }] };
@@ -46,6 +46,9 @@ describe('student record update workflow — portal address edit', () => {
     const { container } = renderWithProviders(routes(), { route: `/profile/addresses/${ADDRESS_ID}/edit` });
     expect(await screen.findByDisplayValue('1 Old Road')).toBeVisible();
     expect(screen.getByDisplayValue('OX1 1AA')).toBeVisible();
+    for (const [name, token] of [['line1', 'address-line1'], ['line2', 'address-line2'], ['city', 'address-level2'], ['postcode', 'postal-code'], ['countryCode', 'country']]) {
+      expect(container.querySelector(`[name="${name}"]`)).toHaveAttribute('autocomplete', token);
+    }
     await expectNoA11yViolations(container);
   });
 

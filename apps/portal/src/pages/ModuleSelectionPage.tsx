@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext.js';
 import { useApiData } from '../hooks/useApiData.js';
+import { ApiError } from '../api/client.js';
 import { useFormSubmit } from '../hooks/useFormSubmit.js';
 import {
   getAcademicPeriods,
@@ -82,11 +83,20 @@ export function ModuleSelectionPage() {
 
   const handleStart = async () => {
     if (!currentEnrolment || !selectedPeriodId) return;
-    await submit(() => postModuleSelectionProposal({
-      enrolmentId: currentEnrolment.enrolmentId,
-      academicPeriodId: selectedPeriodId,
-      fheqLevel: programme?.fheqLevel ?? 4,
-    }));
+    await submit(async () => {
+      try {
+        return await postModuleSelectionProposal({
+          enrolmentId: currentEnrolment.enrolmentId,
+          academicPeriodId: selectedPeriodId,
+          fheqLevel: programme?.fheqLevel ?? 4,
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 422 && err.detail === "No programme rule set is configured for this enrolment's programme") {
+          throw new Error("Module choices for your programme aren't open online yet. Contact Registry for help choosing your modules.");
+        }
+        throw err;
+      }
+    });
     setRefreshKey(k => k + 1);
   };
 

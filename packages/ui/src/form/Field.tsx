@@ -7,6 +7,7 @@ interface FieldProps {
   type?:        string;
   required?:    boolean;
   placeholder?: string;
+  autoComplete?: string;
 }
 
 export function Field({
@@ -16,6 +17,7 @@ export function Field({
   type = 'text',
   required,
   placeholder,
+  autoComplete,
 }: FieldProps) {
   const id = registration.name;
   return (
@@ -31,6 +33,7 @@ export function Field({
       <input
         id={id}
         type={type}
+        autoComplete={autoComplete}
         placeholder={placeholder}
         aria-required={required ?? undefined}
         aria-invalid={error ? 'true' : undefined}
@@ -39,8 +42,8 @@ export function Field({
           'w-full rounded-md border px-3 py-2 text-sm',
           'focus:outline-none focus:ring-2 focus:ring-primary-500',
           error
-            ? 'border-danger-400 focus:ring-danger-500'
-            : 'border-neutral-300',
+            ? 'border-danger-600 focus:ring-danger-500'
+            : 'border-neutral-500',
         ].join(' ')}
         {...registration}
       />

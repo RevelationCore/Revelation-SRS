@@ -1,3 +1,6 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { addWorkingDaysFor } from '../src/platform/calendar/working-days.js';
@@ -33,18 +36,20 @@ describe('Working days (D-42)', () => {
 
     // Friday 30 April 2027 + 1 working day: Monday 3 May is a bank holiday in England and Wales.
     const from = new Date('2027-04-30T12:00:00Z');
-    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, from, 1)).toISOString().slice(0, 10)).toBe('2027-05-04');
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, from, 1, 'statutory')).toISOString().slice(0, 10)).toBe('2027-05-04');
 
     // In Scotland 3 May is not in this extract, so it stays a working day; 30 November is.
     expect((await call('PATCH', '/tenant/configuration', { calendar: { division: 'scotland' } })).statusCode).toBe(200);
-    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, from, 1)).toISOString().slice(0, 10)).toBe('2027-05-03');
-    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, new Date('2027-11-29T12:00:00Z'), 1)).toISOString().slice(0, 10)).toBe('2027-12-01');
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, from, 1, 'statutory')).toISOString().slice(0, 10)).toBe('2027-05-03');
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, new Date('2027-11-29T12:00:00Z'), 1, 'statutory')).toISOString().slice(0, 10)).toBe('2027-12-01');
     await call('PATCH', '/tenant/configuration', { calendar: { division: 'england-and-wales' } });
   });
 
   it('an institution closure day applies whatever the division, and imports do not duplicate', async () => {
     expect((await call('POST', '/calendar/non-working-days', { date: '2027-12-29', description: 'Winter closure' })).statusCode).toBe(201);
-    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, new Date('2027-12-28T12:00:00Z'), 1)).toISOString().slice(0, 10)).toBe('2027-12-30');
+    // BL-178 (F-1): a closure day moves an institutional deadline, never a statutory one (FOIA s.10(6), UKVI).
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, new Date('2027-12-28T12:00:00Z'), 1, 'institutional')).toISOString().slice(0, 10)).toBe('2027-12-30');
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, new Date('2027-12-28T12:00:00Z'), 1, 'statutory')).toISOString().slice(0, 10)).toBe('2027-12-29');
     expect((await call('POST', '/calendar/non-working-days/import', GOV_UK)).json<{ imported: number }>().imported).toBe(0);
     const list = (await call('GET', '/calendar/non-working-days?from=2027-01-01&to=2027-12-31')).json<Array<{ date: string }>>();
     expect(list.map((d) => d.date)).toEqual(['2027-05-03', '2027-07-12', '2027-11-30', '2027-12-29']);
@@ -54,4 +59,25 @@ describe('Working days (D-42)', () => {
     expect((await call('POST', '/calendar/non-working-days/import', { events: [] })).statusCode).toBe(422);
     expect((await call('POST', '/calendar/non-working-days/import', {})).statusCode).toBe(422);
   });
+
+  it('reports a host the egress proxy refuses as egress-denied, not a timeout (ADR-036)', async () => {
+    // An egress proxy whose API list does not include www.gov.uk.
+    const proxy: Server = createServer((_q, r) => { r.writeHead(403).end(); });
+    const tunnels: string[] = [];
+    proxy.on('connect', (req, socket) => { tunnels.push(req.url ?? ''); socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); });
+    await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r));
+    process.env['SRS_EGRESS_PROXY_URL'] = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+    try {
+      expect((await call('PATCH', '/tenant/configuration', { calendar: { bankHolidays: { source: 'gov-uk' } } })).statusCode).toBe(200);
+      const res = await call('POST', '/calendar/non-working-days/import', {});
+      expect(res.statusCode, res.body).toBe(502);
+      expect(res.json()).toMatchObject({ type: 'https://srs.example.com/errors/egress-denied', status: 502 });
+      expect(res.json<{ detail: string }>().detail).toContain('www.gov.uk');
+      expect(tunnels).toEqual(['www.gov.uk:443']);
+    } finally {
+      delete process.env['SRS_EGRESS_PROXY_URL'];
+      proxy.close();
+    }
+  });
 });
+

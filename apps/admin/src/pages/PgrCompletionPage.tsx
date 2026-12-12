@@ -232,6 +232,7 @@ function RecordCompletionPanel({ completionCaseId, onRecorded }: { completionCas
 function ConferAwardForm({ completionCaseId, onConferred }: { completionCaseId: string; onConferred: () => void }) {
   const [qualificationCode, setQualificationCode] = useState('PhD');
   const [awardDate, setAwardDate] = useState('');
+  const [authorityRef, setAuthorityRef] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError]           = useState('');
 
@@ -239,7 +240,7 @@ function ConferAwardForm({ completionCaseId, onConferred }: { completionCaseId: 
     e.preventDefault();
     setSubmitting(true); setError('');
     try {
-      await conferResearchAward(completionCaseId, { qualificationCode: qualificationCode.trim(), awardDate: awardDate.trim() });
+      await conferResearchAward(completionCaseId, { qualificationCode: qualificationCode.trim(), awardDate: awardDate.trim(), authorityRef: authorityRef.trim() });
       onConferred();
     } catch (err) {
       setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to confer award');
@@ -258,8 +259,11 @@ function ConferAwardForm({ completionCaseId, onConferred }: { completionCaseId: 
           <LabelledField label="Award date" htmlFor="comp-award-date" required>
             <Input id="comp-award-date" type="date" value={awardDate} onChange={(e) => setAwardDate(e.target.value)} />
           </LabelledField>
+          <LabelledField label="Delegated authority" htmlFor="comp-authority" required hint="e.g. Senate delegation 2026/4">
+            <Input id="comp-authority" value={authorityRef} onChange={(e) => setAuthorityRef(e.target.value)} />
+          </LabelledField>
           <div className="col-span-2">
-            <Button type="submit" disabled={submitting}>{submitting ? 'Conferring…' : 'Confer award'}</Button>
+            <Button type="submit" disabled={submitting || !authorityRef.trim()}>{submitting ? 'Conferring…' : 'Confer award'}</Button>
           </div>
         </form>
       </CardBody>

@@ -7,6 +7,7 @@ import {
   persons,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -15,7 +16,7 @@ import {
 } from '@revelation-srs/domain';
 import type { EngagementOutcomeRecordedV1Payload } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -61,7 +62,8 @@ export interface EngagementOutcomeDto {
 export class EngagementOutcomeService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
   ) {}
 
   async recordOutcome(
@@ -95,8 +97,9 @@ export class EngagementOutcomeService {
     const engagementOutcomeId = randomUUID();
     const now = clockNow();
 
-    await withTenantContext(this.db, tenantId, (tx) =>
-      tx.insert(engagementOutcomes).values({
+    const eventIds: string[] = [];
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      await tx.insert(engagementOutcomes).values({
         versionId: randomUUID(),
         id: engagementOutcomeId,
         tenantId: tenantId as Uuid,
@@ -118,29 +121,21 @@ export class EngagementOutcomeService {
         evidenceSnapshot: input.evidenceSnapshot ?? null,
         evidenceHash: input.evidenceHash ?? null,
         reevaluationRequired: input.reevaluationRequired ?? null,
-      }),
-    );
-
-    if (this.eventBus.isConnected()) {
+      });
+      // The event commits with the outcome (ADR-038), valid from its effective date.
       const payload: EngagementOutcomeRecordedV1Payload = {
-        engagementOutcomeId,
-        personId,
-        enrolmentId: input.enrolmentId,
+        engagementOutcomeId, personId, enrolmentId: input.enrolmentId,
         ...(input.moduleRegistrationId !== undefined ? { moduleRegistrationId: input.moduleRegistrationId } : {}),
         outcomeCode: input.outcomeCode,
         ...(input.severityCode !== undefined ? { severityCode: input.severityCode } : {}),
         effectiveFrom: effectiveFrom.toISOString(),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.ENGAGEMENT_OUTCOME_RECORDED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'sensitive',
-        payload,
-        { validAt: effectiveFrom },
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, {
+        tenantId, type: EVENT_TYPES.ENGAGEMENT_OUTCOME_RECORDED, partitionKey: personId, correlationId: actorId, dataClassification: 'sensitive',
+        payload: payload as unknown as Record<string, unknown>, validAt: effectiveFrom,
+      }));
+    });
+    await this.events.publishNow(tenantId, eventIds);
 
     return engagementOutcomeId;
   }
@@ -175,7 +170,7 @@ export class EngagementOutcomeService {
         eq(enrolments.tenantId, tenantId as Uuid),
         eq(enrolments.id, enrolmentId as Uuid),
         eq(enrolments.personId, personId as Uuid),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);

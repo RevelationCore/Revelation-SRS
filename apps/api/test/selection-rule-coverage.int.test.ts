@@ -107,7 +107,7 @@ async function markReplacement(proposalId: string): Promise<void> {
 
 describe('Selection rule coverage (Phase 4 exit)', () => {
   it('every rule type is classified, and the selection ones are exactly those with a violating fixture', () => {
-    expect(Object.keys(RULE_TYPE_DOMAIN)).toHaveLength(21);
+    expect(Object.keys(RULE_TYPE_DOMAIN)).toHaveLength(22); // + repeat-stage-mark-cap (assessment, SME-59)
     expect([...SELECTION_RULE_TYPES].sort()).toEqual(Object.keys(VIOLATIONS).sort());
   });
 

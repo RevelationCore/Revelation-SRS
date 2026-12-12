@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, Checkbox, LabelledField, Badge, Spinner, StatusNotice, CodeSelect,
 } from '@revelation-srs/ui';
@@ -91,6 +91,7 @@ function CallForm({ status, programmeIds, programmeName, onTaken }: { status: Cl
   const empty = {
     callReference: '', reason: '', cycle: String(new Date().getFullYear()), ucasPersonalId: '', legalFirstName: '', legalFamilyName: '', dateOfBirth: '', emailPersonal: '',
     programmeId: '', intakeCode: '', modeOfStudyCode: '', offerTypeCode: 'clearing-verbal' as 'clearing-verbal' | 'unconditional',
+    termsVersion: '',
   };
   const [form, setForm] = useState(empty);
   const [declarations, setDeclarations] = useState<ClearingDeclarations>(NO_DECLARATIONS);
@@ -99,7 +100,7 @@ function CallForm({ status, programmeIds, programmeName, onTaken }: { status: Cl
   const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const blocked = Object.values(declarations).some(Boolean);
   const ready = form.callReference.trim() && form.reason.trim() && form.legalFirstName.trim() && form.legalFamilyName.trim()
-    && form.programmeId && /^\d{4}-\d{2}$/.test(form.intakeCode) && form.modeOfStudyCode && !blocked;
+    && form.programmeId && /^\d{4}-\d{2}$/.test(form.intakeCode) && form.modeOfStudyCode && form.termsVersion.trim() && !blocked;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -113,7 +114,7 @@ function CallForm({ status, programmeIds, programmeName, onTaken }: { status: Cl
           ...(form.dateOfBirth ? { dateOfBirth: form.dateOfBirth } : {}), ...(form.emailPersonal.trim() ? { emailPersonal: form.emailPersonal.trim() } : {}),
         },
         programmeId: form.programmeId, intakeCode: form.intakeCode, modeOfStudyCode: form.modeOfStudyCode, declarations,
-        offer: { offerTypeCode: form.offerTypeCode },
+        offer: { offerTypeCode: form.offerTypeCode, termsVersion: form.termsVersion.trim() },
       });
       setTaken(result.application.id);
       setForm(empty); setDeclarations(NO_DECLARATIONS);
@@ -162,6 +163,9 @@ function CallForm({ status, programmeIds, programmeName, onTaken }: { status: Cl
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <LabelledField label="Offer" htmlFor="clr-offer" required hint={`A verbal offer is held for ${status.verbalOfferHours} hours`}>
               <CodeSelect entity="admissions_offer" field="offer_type_code" id="clr-offer" value={form.offerTypeCode} onChange={(v) => setForm((f) => ({ ...f, offerTypeCode: v as 'clearing-verbal' | 'unconditional' }))} only={['clearing-verbal', 'unconditional']} />
+            </LabelledField>
+            <LabelledField label="Terms and conditions version" htmlFor="clr-terms" required hint="The version the applicant is told about on the call (BL-195)">
+              <Input id="clr-terms" value={form.termsVersion} onChange={set('termsVersion')} />
             </LabelledField>
             <div className="md:col-span-2">
               <LabelledField label="Reason" htmlFor="clr-reason" required hint="Which published Clearing criteria the applicant meets">

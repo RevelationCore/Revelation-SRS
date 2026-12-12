@@ -360,7 +360,9 @@ const EnvironmentSchema = Type.Object({
 });
 
 const EnvironmentRuntimeReportSchema = Type.Object({
-  environment: EnvironmentSchema,
+  environmentCode: Type.String(),
+  registered: Type.Boolean(),
+  environment: Type.Union([EnvironmentSchema, Type.Null()]),
   releaseVersion: Type.String(),
   imageDigest: Type.Union([Type.String(), Type.Null()]),
   migrationVersion: Type.String(),
@@ -1015,7 +1017,7 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
       body: FeatureFlagBody,
       response: { 201: Type.Object({ featureFlagId: Type.String() }), 422: ErrorSchema },
     },
-    preHandler: [requirePermission('feature-flag:write')],
+    preHandler: [requirePermission('feature-flag:govern')],
   }, async (request, reply) => {
     const featureFlagId = await fastify.featureFlagService.createFlag(
       request.tenantId,
@@ -1054,7 +1056,7 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
       body: FeatureFlagPatchBody,
       response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
     },
-    preHandler: [requirePermission('feature-flag:write')],
+    preHandler: [requirePermission('feature-flag:govern')],
   }, async (request, reply) => {
     const { featureFlagId } = request.params as { featureFlagId: string };
     await fastify.featureFlagService.updateFlag(featureFlagId, request.body as UpdateFeatureFlagInput);
@@ -1077,7 +1079,7 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
       params: Type.Object({ featureFlagId: Type.String() }),
       response: { 204: Type.Null(), 404: ErrorSchema },
     },
-    preHandler: [requirePermission('feature-flag:write')],
+    preHandler: [requirePermission('feature-flag:govern')],
   }, async (request, reply) => {
     const { featureFlagId } = request.params as { featureFlagId: string };
     await fastify.featureFlagService.retireFlag(featureFlagId);
@@ -1127,7 +1129,7 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
     preHandler: [requirePermission('feature-flag:read')],
   }, async (request, reply) => {
     const { featureFlagId } = request.params as { featureFlagId: string };
-    const impact = await fastify.featureFlagService.getImpact(featureFlagId);
+    const impact = await fastify.featureFlagService.getImpact(featureFlagId, request.tenantId);
     await reply.send(impact);
   });
 
@@ -1249,17 +1251,17 @@ export function platformControlRoutes(fastify: FastifyInstance): void {
   });
 
   fastify.get('/environment-runtime', {
-    schema: { response: { 200: EnvironmentRuntimeReportSchema, 404: ErrorSchema } },
+    schema: { response: { 200: EnvironmentRuntimeReportSchema } },
     preHandler: [requirePermission('environment:read')],
   }, async (_request, reply) => {
     const report = await fastify.environmentService.getRuntimeReport();
     await reply.send({
       ...report,
-      environment: {
+      environment: report.environment ? {
         ...report.environment,
         createdAt: report.environment.createdAt.toISOString(),
         updatedAt: report.environment.updatedAt.toISOString(),
-      },
+      } : null,
     });
   });
 

@@ -36,7 +36,7 @@ const callBody = (over: Record<string, unknown> = {}) => ({
   callReference: 'CALL-0001', reason: 'Meets published Clearing criteria (BBC)', cycle: '2027', ucasPersonalId: '1234567890',
   applicant: { legalFirstName: 'Cleo', legalFamilyName: 'Clearing' },
   programmeId: openProgrammeId, intakeCode: '2027-09', modeOfStudyCode: 'full-time',
-  declarations: NO_CONCERNS, offer: { offerTypeCode: 'clearing-verbal' }, ...over,
+  declarations: NO_CONCERNS, offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'clearing-verbal' }, ...over,
 });
 
 describe('Clearing', () => {

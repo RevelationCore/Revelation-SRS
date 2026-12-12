@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import type { ComponentType } from 'react';
 import { Landmark, Rows3, Globe, Ruler, Workflow, Flag, Plug, Archive } from 'lucide-react';
 import type { Permission } from '@revelation-srs/domain';
@@ -11,8 +11,8 @@ const SECTIONS: Array<{
 }> = [
   {
     to:          '/tenant-admin/config',
-    name:        'Tenant configuration',
-    description: 'Institution name, academic year, locale, HESA/UCAS identifiers',
+    name:        'Institution settings',
+    description: 'Every setting that tailors the system: identifiers, registration, status changes, access, admissions, privacy and more, each explained',
     icon:        Landmark,
     permission:  'config:read',
   },

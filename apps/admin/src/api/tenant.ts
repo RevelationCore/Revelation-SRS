@@ -8,19 +8,6 @@ export interface Tenant {
   createdAt:    string;
 }
 
-export interface TenantConfiguration {
-  tenantId:             string;
-  academicYearStartMonth: number;
-  defaultLocale:        string;
-  defaultTimezone:      string;
-  defaultCurrencyCode:  string;
-  institutionName:      string;
-  ukprn:                string | null;
-  hesaSubscriberId:     string | null;
-  ucasProviderCode:     string | null;
-  updatedAt:            string;
-}
-
 export function listTenants(): Promise<Tenant[]> {
   return api.get<Tenant[]>('/api/v1/tenants');
 }
@@ -38,12 +25,4 @@ export function getTenant(tenantId: string): Promise<Tenant> {
 
 export function updateTenant(tenantId: string, body: Partial<Pick<Tenant, 'name' | 'active'>>): Promise<void> {
   return api.patch(`/api/v1/tenants/${tenantId}`, body);
-}
-
-export function getTenantConfiguration(): Promise<TenantConfiguration> {
-  return api.get<TenantConfiguration>('/api/v1/tenant/configuration');
-}
-
-export function updateTenantConfiguration(body: Partial<TenantConfiguration>): Promise<void> {
-  return api.patch('/api/v1/tenant/configuration', body);
 }

@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type {
   DirectorDecisionInput,
+  EligibilityCheckInput,
   NominateSupervisorInput,
   OpenSupervisionCaseInput,
   StaffAssignmentDto,
@@ -69,6 +70,11 @@ const NominationSchema = Type.Object({
   contractualStatusCode: Type.Union([Type.String(), Type.Null()]),
   accessLevelCode:       Type.Union([Type.String(), Type.Null()]),
   eligibilityCheckedAt:  Type.Union([Type.String(), Type.Null()]),
+  eligibilityResultCode: Type.Union([Type.String(), Type.Null()]),
+  eligibilityFacts:      Type.Union([Type.Array(Type.Object({ factCode: Type.String(), met: Type.Boolean() })), Type.Null()]),
+  hrDataAsAt:            Type.Union([Type.String(), Type.Null()]),
+  hrSourceRef:           Type.Union([Type.String(), Type.Null()]),
+  eligibilityException:  Type.Union([Type.Object({ reasonText: Type.String(), recordedBy: Type.String(), recordedAt: Type.String() }), Type.Null()]),
   nominatedAt:           Type.String(),
 });
 
@@ -297,13 +303,39 @@ export function pgrRoutes(fastify: FastifyInstance): void {
     {
       schema: {
         params:   Type.Object({ caseId: Type.String(), nominationId: Type.String() }),
-        response: { 204: Type.Null(), 404: ErrorSchema },
+        // BL-259: the result, each fact checked and whether it was met, and how current the HR data was.
+        body:     Type.Object({
+          resultCode:  Type.Union([Type.Literal('eligible'), Type.Literal('not-eligible')]),
+          facts:       Type.Array(Type.Object({ factCode: Type.String(), met: Type.Boolean() }), { minItems: 1 }),
+          hrDataAsAt:  Type.String({ format: 'date-time' }),
+          hrSourceRef: Type.Optional(Type.String({ maxLength: 200 })),
+        }),
+        response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('pgr-case:write')],
     },
     async (request, reply) => {
       const { nominationId } = request.params as { caseId: string; nominationId: string };
-      await fastify.supervisionService.recordEligibilityCheck(request.tenantId, nominationId, request.user.sub);
+      await fastify.supervisionService.recordEligibilityCheck(request.tenantId, nominationId, request.body as EligibilityCheckInput, request.user.sub);
+      await reply.code(204).send();
+    },
+  );
+
+  fastify.post(
+    '/pgr/supervision-cases/:caseId/nominations/:nominationId/eligibility-exception',
+    {
+      schema: {
+        params:   Type.Object({ caseId: Type.String(), nominationId: Type.String() }),
+        body:     Type.Object({ reasonText: Type.String({ minLength: 1, maxLength: 2000 }) }),
+        response: { 204: Type.Null(), 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      },
+      // The PGR Director accepts a nominee found not eligible (BL-259).
+      preHandler: [requirePermission('pgr-case:decide')],
+    },
+    async (request, reply) => {
+      const { nominationId } = request.params as { caseId: string; nominationId: string };
+      const { reasonText } = request.body as { reasonText: string };
+      await fastify.supervisionService.recordEligibilityException(request.tenantId, nominationId, reasonText, request.user.sub);
       await reply.code(204).send();
     },
   );
@@ -363,14 +395,21 @@ export function pgrRoutes(fastify: FastifyInstance): void {
     '/enrolments/:enrolmentId/supervision',
     {
       schema: {
-        params:   Type.Object({ enrolmentId: Type.String() }),
+        params:      Type.Object({ enrolmentId: Type.String() }),
+        querystring: Type.Object({
+          asAt:    Type.Optional(Type.String({ format: 'date-time', description: 'The team in effect at this time, as currently recorded (default now)' })),
+          history: Type.Optional(Type.Boolean({ description: 'Every assignment, current and ended, with its validFrom and validTo (BL-465)' })),
+        }),
         response: { 200: Type.Array(StaffAssignmentSchema) },
       },
       preHandler: [requirePermission('pgr-case:read')],
     },
     async (request, reply) => {
       const { enrolmentId } = request.params as { enrolmentId: string };
-      const assignments = await fastify.supervisionService.listCurrentAssignments(request.tenantId, enrolmentId);
+      const { asAt, history } = request.query as { asAt?: string; history?: boolean };
+      const assignments = history
+        ? await fastify.supervisionService.listAssignmentHistory(request.tenantId, enrolmentId)
+        : await fastify.supervisionService.listCurrentAssignments(request.tenantId, enrolmentId, asAt ? new Date(asAt) : undefined);
       await reply.send(assignments.map(assignmentToWire));
     },
   );
@@ -438,7 +477,7 @@ export function pgrRoutes(fastify: FastifyInstance): void {
           personId: Type.String(),
           roleCode: Type.Union([Type.Literal('chair'), Type.Literal('independent-reviewer'), Type.Literal('panel-member')]),
         }),
-        response: { 201: Type.Object({ memberId: Type.String() }), 404: ErrorSchema, 422: ErrorSchema },
+        response: { 201: Type.Object({ memberId: Type.String() }), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('pgr-case:write')],
     },
@@ -537,7 +576,7 @@ export function pgrRoutes(fastify: FastifyInstance): void {
           ]),
           reasonText: Type.Optional(Type.String()),
         }),
-        response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
+        response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('pgr-case:decide')],
     },
@@ -1065,8 +1104,9 @@ export function pgrRoutes(fastify: FastifyInstance): void {
         body: Type.Object({
           qualificationCode: Type.String({ minLength: 1 }),
           awardDate:         Type.String({ minLength: 1 }),
+          authorityRef:      Type.String({ minLength: 1, description: 'The delegated authority the award is conferred under, e.g. a Senate minute (BL-436)' }),
         }),
-        response: { 201: Type.Object({ awardId: Type.String() }), 404: ErrorSchema, 422: ErrorSchema },
+        response: { 201: Type.Object({ awardId: Type.String() }), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('award:confer:research')],
     },
@@ -1116,6 +1156,10 @@ function nominationToWire(nomination: SupervisorNominationDto) {
   return {
     ...nomination,
     eligibilityCheckedAt: nomination.eligibilityCheckedAt?.toISOString() ?? null,
+    hrDataAsAt:           nomination.hrDataAsAt?.toISOString() ?? null,
+    eligibilityException: nomination.eligibilityException
+      ? { ...nomination.eligibilityException, recordedAt: nomination.eligibilityException.recordedAt.toISOString() }
+      : null,
     nominatedAt:          nomination.nominatedAt.toISOString(),
   };
 }

@@ -183,7 +183,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Add explicit academic/financial registration sub-statuses? | Data/product owner | Open |
+| OQ-1 | Add explicit academic/financial registration sub-statuses? | Data/product owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Head of Student Finance) — built (D-18): `fee_liability.financial_status_code` sits beside the enrolment status, and a hold blocks registration only when `registration.financialHoldBlocks` is `tuition-hold`; reading the financial status as at any date is BL-207; see [delegate review of BP-02-001 to 005](../delegate-reviews/review-bp-02-001-005.md) (Q5) |
 
 ## Sources
 

@@ -27,7 +27,34 @@ export const ROLES = [
   // Phase 5 D-38: self-service audiences outside the back office.
   'applicant',
   'pgr-examiner',
+  // ADR-028: exceptional-circumstances claims, named after the BP-04-005 actors.
+  'ec-case-officer',
+  'ec-decision-maker',
+  // ADR-029: the wellbeing service's own role for its two hand-offs, honoured
+  // only from its tenant-bound client (packages/auth bindServiceRoles).
+  'wellbeing-service',
+  // ADR-032: the VLE connector's own role, honoured only from its tenant-bound
+  // client; it holds the three VLE-only permissions and nothing else.
+  'vle-connector-service',
+  // ADR-031: BP-08-001's Identity Resolution Officer prepares and decides merges (never both on one case).
+  'identity-resolution-officer',
+  // ADR-033: approves manual adjustments (and releases migrated ones) under
+  // BP-04-004's delegated authority; never held with adjustment:propose.
+  'adjustment-approver',
+  // SME-6: proposes a manual adjustment, for disability-service staff outside registry.
+  'adjustment-proposer',
+  // BP-06 pre-review G5 (BL-279): the academic authority that confers awards
+  // (a Registrar or Senate delegate), not an IT role.
+  'conferment-authority',
+  // SME-34 (BL-550): owns the retention schedule (BP-08-005) and approves
+  // disposal plans, so one DPO and a records manager make the two people.
+  'records-manager',
 ] as const;
+
+/** The integration contracts the VLE connector serves (ADR-032). */
+/** BL-399: an enabled registration of this contract declares that a tenant records adjustments through the wellbeing module. */
+export const WELLBEING_ADJUSTMENT_CONTRACT_ID = 'wellbeing-adjustment-handoff.v1';
+export const VLE_CONTRACT_IDS: readonly string[] = ['vle-course-provisioning.v1', 'vle-adjustments.v1', 'vle-assessment-results.v1'];
 
 export type Role = (typeof ROLES)[number];
 
@@ -49,8 +76,23 @@ export const PERMISSION_ROLES = {
   'exam-board:read':           ['registry-administrator', 'exam-board-chair', 'exam-board-member', 'external-examiner'] as Role[],
   'exam-board:ratify':         ['exam-board-chair', 'registry-administrator'] as Role[],
   'adjustment:read:own':       ['student'] as Role[],
-  'adjustment:read:all':       ['registry-administrator', 'wellbeing-advisor', 'integration-service'] as Role[],
+  'adjustment:read:all':       ['registry-administrator', 'wellbeing-advisor', 'integration-service', 'adjustment-approver'] as Role[],
   'adjustment:write':          ['registry-administrator', 'wellbeing-advisor'] as Role[],
+  // ADR-029: record an adjustment the wellbeing service approved; needs sourceCaseId.
+  'adjustment:record-approved':         ['wellbeing-service'] as Role[],
+  // ADR-034 item 4: end an adjustment its wellbeing case recorded, naming that case.
+  'adjustment:withdraw-approved':       ['wellbeing-service'] as Role[],
+  // ADR-033 item 2: a case-less adjustment is a proposal a second person
+  // approves. SME-6: not wellbeing-advisor, who has the governed case instead.
+  'adjustment:propose':        ['registry-administrator', 'adjustment-proposer'] as Role[],
+  'adjustment:approve-manual': ['adjustment-approver'] as Role[],
+  // ADR-033 item 7, SME-8: distribute a reconciled migration batch.
+  'adjustment:release-migrated': ['adjustment-approver'] as Role[],
+  // ADR-034 item 8: end a manual, migrated or legacy adjustment early, by a
+  // proposal a second person decides. wellbeing-advisor may propose (these
+  // adjustments have no case); no role both proposes and approves.
+  'adjustment:propose-withdrawal': ['registry-administrator', 'adjustment-proposer', 'wellbeing-advisor'] as Role[],
+  'adjustment:approve-withdrawal': ['adjustment-approver'] as Role[],
   // Work the adjustment task queue: confirm, by hand, that an instruction for
   // a target with no connected system was applied or removed.
   'adjustment:fulfil':         ['registry-administrator', 'engagement-officer', 'tenant-administrator'] as Role[],
@@ -92,9 +134,12 @@ export const PERMISSION_ROLES = {
   // assessment, panel, approve/reject), distinct from the `adjustment:*`
   // permissions above which gate the core-SRS *distributed outcome* record.
   'adjustment-case:read:own':  ['student'] as Role[],
-  'adjustment-case:read:all':  ['wellbeing-advisor', 'wellbeing-specialist-assessor', 'wellbeing-panel-chair', 'registry-administrator'] as Role[],
+  // BL-237: registry receives the decided outcome in core (ADR-017), not the case.
+  'adjustment-case:read:all':  ['wellbeing-advisor', 'wellbeing-specialist-assessor', 'wellbeing-panel-chair'] as Role[],
   'adjustment-case:write:own': ['student'] as Role[],
-  'adjustment-case:manage':    ['wellbeing-advisor', 'registry-administrator'] as Role[],
+  'adjustment-case:manage':    ['wellbeing-advisor'] as Role[],
+  // BL-239: correcting a case's status outside the state machine is its own permission.
+  'adjustment-case:correct-status': ['wellbeing-advisor', 'wellbeing-panel-chair'] as Role[],
   'adjustment-case:assess':    ['wellbeing-specialist-assessor', 'wellbeing-advisor'] as Role[],
   'special-category:read':     ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'dpo', 'registry-administrator'] as Role[],
   'mh-session-note:read':      ['wellbeing-mental-health-advisor', 'wellbeing-auditor', 'dpo'] as Role[],
@@ -105,7 +150,7 @@ export const PERMISSION_ROLES = {
   'mental-health-case:manage': ['wellbeing-advisor', 'wellbeing-mental-health-advisor'] as Role[],
   'early-warning:read':        ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-auditor', 'dpo'] as Role[],
   'early-warning:triage':      ['wellbeing-advisor', 'wellbeing-mental-health-advisor'] as Role[],
-  'panel-decision:write':      ['wellbeing-panel-chair', 'registry-administrator'] as Role[],
+  'panel-decision:write':      ['wellbeing-panel-chair'] as Role[],
   'wellbeing-sar:export':      ['wellbeing-auditor', 'dpo'] as Role[],
   'wellbeing-retention:write': ['wellbeing-auditor', 'registry-administrator'] as Role[],
   'config:read':               ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],
@@ -114,6 +159,12 @@ export const PERMISSION_ROLES = {
   'value-set:translate-platform': ['system-administrator'] as Role[],
   'integration:read':          ['registry-administrator', 'tenant-administrator', 'system-administrator', 'integration-service'] as Role[],
   'integration:manage':        ['tenant-administrator', 'integration-service'] as Role[],
+  // ADR-032: machine permissions named after their target; the target is enforced in the route.
+  'integration-registration:use:vle': ['vle-connector-service'] as Role[],
+  'mark:record-from-vle':             ['vle-connector-service'] as Role[],
+  'adjustment-distribution:reply:vle': ['vle-connector-service'] as Role[],
+  // ADR-040 (BL-595): the VLE connector replies to its own delivery-ledger items (F-SIS-VLE-01) only.
+  'delivery:reply:vle':                ['vle-connector-service'] as Role[],
   'audit:read':                ['dpo', 'system-administrator', 'wellbeing-auditor'] as Role[],
   'tenant:manage':             ['system-administrator'] as Role[],
   'rule:read':                          ['registry-administrator', 'tenant-administrator'] as Role[],
@@ -128,14 +179,28 @@ export const PERMISSION_ROLES = {
   'calendar:read':                      ['student', 'module-tutor', 'registry-administrator', 'tenant-administrator', 'integration-service'] as Role[],
   'calendar:write':                     ['registry-administrator', 'tenant-administrator'] as Role[],
   'disability:read:own':                ['student'] as Role[],
-  'disability:read':                    ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'dpo', 'registry-administrator'] as Role[],
-  'disability:write':                   ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'registry-administrator'] as Role[],
+  // Disability-support cases in the wellbeing module (notes, DSA entitlement, evidence): disability-service roles only (BL-493, D-44 C6).
+  'disability:read':                    ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'dpo'] as Role[],
+  'disability:write':                   ['wellbeing-advisor', 'wellbeing-mental-health-advisor'] as Role[],
+  // The core HESA disability declaration on the student record, which registry keeps (BL-493).
+  'disability-status:read':             ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'dpo', 'registry-administrator'] as Role[],
+  'disability-status:write':            ['wellbeing-advisor', 'wellbeing-mental-health-advisor', 'registry-administrator'] as Role[],
   'exam-board:write':                   ['registry-administrator'] as Role[],
   'circumstances:read:own':             ['student'] as Role[],
-  'circumstances:read':                 ['registry-administrator', 'wellbeing-advisor'] as Role[],
-  'circumstances:write':                ['registry-administrator'] as Role[],
+  'circumstances:read':                 ['registry-administrator', 'wellbeing-advisor', 'ec-case-officer'] as Role[],
+  'circumstances:write':                ['registry-administrator', 'ec-case-officer'] as Role[],
   /** Decide a proposed EC outcome (D-41); never the proposer or the person who recorded the claim. */
-  'circumstances:decide':               ['registry-administrator', 'exam-board-chair'] as Role[],
+  // ADR-028: deciding is held only by the decision maker (amends Phase 5 D-41).
+  'circumstances:decide':               ['ec-decision-maker'] as Role[],
+  // ADR-029: record an EC outcome the wellbeing service determined (amends ADR-028 item 8).
+  'circumstances:record-determined':    ['wellbeing-service'] as Role[],
+  /** Wellbeing EC claims (modules/wellbeing): the EC case officers who run the claim workflow. */
+  // ADR-028: registry receives the decided outcome in core (ADR-017), not the claim.
+  // BL-469 (BP-04 delegate review C6): not wellbeing-advisor. An adviser who helps
+  // the student make a claim does not also run or read every claim in the tenant.
+  'ec-claim:read':                      ['ec-case-officer', 'ec-decision-maker', 'wellbeing-auditor'] as Role[],
+  'ec-claim:manage':                    ['ec-case-officer'] as Role[],
+  'ec-claim:determine':                 ['ec-decision-maker'] as Role[],
   'progression:read':                   ['registry-administrator', 'exam-board-chair', 'exam-board-member'] as Role[],
   'progression:write':                  ['registry-administrator'] as Role[],
   'regulatory:read':                    ['registry-administrator', 'regulatory-officer', 'dpo', 'tenant-administrator', 'system-administrator'] as Role[],
@@ -156,6 +221,14 @@ export const PERMISSION_ROLES = {
   'fee-status:decide':                  ['finance-administrator'] as Role[],
   'regulatory:decide':                  ['registry-administrator', 'regulatory-officer'] as Role[],
   'workflow:read':                      ['registry-administrator', 'tenant-administrator'] as Role[],
+  // ADR-041 (BL-581): the Deadlines queue. Every staff role may open it (the
+  // query scopes it to the caller's roles); all of a tenant's deadlines are
+  // for administrators and the DPO, who owns the statutory restriction ones.
+  'case-deadline:read':                 ['module-tutor', 'personal-tutor', 'engagement-officer', 'research-supervisor', 'wellbeing-advisor', 'wellbeing-mental-health-advisor', 'wellbeing-specialist-assessor', 'wellbeing-panel-chair', 'wellbeing-auditor', 'exam-board-member', 'exam-board-chair', 'integrity-officer', 'registry-administrator', 'regulatory-officer', 'finance-administrator', 'dpo', 'tenant-administrator', 'system-administrator', 'programme-approver', 'pgr-administrator', 'pgr-director', 'ec-case-officer', 'ec-decision-maker', 'identity-resolution-officer', 'conferment-authority'] as Role[],
+  'case-deadline:read:all':             ['tenant-administrator', 'registry-administrator', 'dpo'] as Role[],
+  // ADR-040 4 (BL-603): deciding an automated outcome a restriction stopped. The service also
+  // checks the caller holds the site's decision role (automated-outcome-register.ts).
+  'automated-outcome:decide':           ['registry-administrator', 'module-tutor', 'finance-administrator'] as Role[],
   'workflow:write':                     ['tenant-administrator'] as Role[],
   'workflow-task:complete':             ['registry-administrator', 'module-tutor', 'personal-tutor', 'wellbeing-advisor', 'exam-board-member', 'exam-board-chair', 'regulatory-officer', 'finance-administrator', 'tenant-administrator'] as Role[],
   'feature-flag:read':                  ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],
@@ -173,7 +246,15 @@ export const PERMISSION_ROLES = {
   'email:receive':                      ['integration-service'] as Role[],
   'email-simulator:use':                ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],
   'audit-log:read':                     ['dpo', 'system-administrator', 'registry-administrator', 'wellbeing-auditor'] as Role[],
-  'retention:enforce':                  ['dpo', 'system-administrator'] as Role[],
+  // BP-08 pre-review R08-8 (BL-287): reviewing the audit trail is not part of
+  // reading it, and is not open to the people whose actions are audited.
+  'audit-review:manage':                ['dpo'] as Role[],
+  'audit:seal':                         ['dpo', 'system-administrator'] as Role[],
+  // BL-284: irreversible disposal is a DPO decision, not an IT operation.
+  'retention:enforce':                  ['dpo'] as Role[],
+  // BL-327: a second person approves a disposal plan; never its preparer (enforced in the service).
+  // SME-34 (BL-550): the records manager approves too; the DPO prepares and executes.
+  'retention:approve':                  ['dpo', 'records-manager'] as Role[],
   'notifications:read':                 ['student', 'registry-administrator', 'tenant-administrator', 'system-administrator', 'external-examiner'] as Role[],
   'notifications:write':                ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],
   'circumstances:submit':               ['student'] as Role[],
@@ -182,8 +263,11 @@ export const PERMISSION_ROLES = {
   'engagement:observation:create':      ['module-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:observation:correct':     ['module-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:timeline:read':           ['personal-tutor', 'engagement-officer', 'registry-administrator'] as Role[],
-  'engagement:policy:read':             ['engagement-officer', 'registry-administrator', 'tenant-administrator'] as Role[],
-  'engagement:policy:manage':           ['tenant-administrator'] as Role[],
+  'engagement:policy:read':             ['engagement-officer', 'registry-administrator', 'tenant-administrator', 'regulatory-officer'] as Role[],
+  // BL-468, SME-70: drafts are created by registry or tenant administrators and
+  // approved by the compliance role; the service also refuses a draft's author.
+  'engagement:policy:manage':           ['registry-administrator', 'tenant-administrator'] as Role[],
+  'engagement:policy:approve':          ['regulatory-officer'] as Role[],
   'engagement:evaluation:run':          ['engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:alert:read':              ['personal-tutor', 'engagement-officer', 'registry-administrator'] as Role[],
   'engagement:case:read':               ['personal-tutor', 'engagement-officer', 'registry-administrator'] as Role[],
@@ -193,6 +277,19 @@ export const PERMISSION_ROLES = {
   'engagement-outcome:read:own':        ['student'] as Role[],
   'engagement-outcome:read:all':        ['personal-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'identity:manage':                    ['dpo', 'registry-administrator'] as Role[],
+  // Applying and lifting a processing restriction (Art. 18) is the data-protection
+  // team's: a lift re-enables disposal, merges and outbound flows (BL-480).
+  'rights-restriction:manage':          ['dpo'] as Role[],
+  // Individual-rights requests are the data-protection team's, not registry's
+  // (BL-481, review N-3): opening and handling one, and deciding it. A refusal,
+  // partial grant, erasure or restriction is decided by someone other than
+  // its opener.
+  'rights-request:manage':              ['dpo'] as Role[],
+  'rights-request:decide':              ['dpo'] as Role[],
+  // ADR-031: identity resolution cases. Deciding a merge is the officer's alone, and never the preparer's.
+  'identity-resolution:read':           ['identity-resolution-officer', 'registry-administrator', 'dpo'] as Role[],
+  'identity-resolution:prepare':        ['identity-resolution-officer', 'registry-administrator'] as Role[],
+  'identity-resolution:decide':         ['identity-resolution-officer'] as Role[],
   // Identity verification results, including fraud flags: only those who act on them (D-6).
   'identity-verification:read':         ['registry-administrator', 'dpo', 'regulatory-officer'] as Role[],
   // Academic misconduct outcomes and their effects, never allegations or evidence (D-5; ADR-017).
@@ -237,12 +334,13 @@ export const PERMISSION_ROLES = {
   'pgr-report:submit:own':               ['pgr-examiner'] as Role[],
   'pgr-case:read:own':                   ['student'] as Role[],
   'pgr-case:write':                      ['pgr-administrator', 'registry-administrator'] as Role[],
-  'pgr-case:decide':                     ['pgr-director', 'registry-administrator'] as Role[],
-  'award:confer:research':               ['pgr-director', 'registry-administrator'] as Role[],
+  'pgr-case:decide':                     ['pgr-director'] as Role[],  // BL-466: not registry, who nominate (BP-03-007, BP-05-010)
+  'award:confer:research':               ['conferment-authority'] as Role[],  // SME-23, BL-436, BL-545
   // Award recommendation and conferment (BPR-D14): the board recommends,
   // a delegated authority who is not the recommender confers.
   'award:recommend':                     ['exam-board-chair', 'registry-administrator'] as Role[],
-  'award:confer':                        ['registry-administrator', 'tenant-administrator'] as Role[],
+  // G5 (BL-279): not tenant-administrator, an IT role with no academic authority.
+  'award:confer':                        ['conferment-authority'] as Role[],  // SME-23, BL-545
   // Reassessment plans follow a ratified progression decision.
   'reassessment:read':                   ['registry-administrator', 'exam-board-chair', 'exam-board-member', 'module-tutor', 'personal-tutor'] as Role[],
   'reassessment:write':                  ['registry-administrator'] as Role[],
@@ -276,3 +374,32 @@ export function hasPermission(roles: Role[], permission: Permission): boolean {
   const required = PERMISSION_ROLES[permission] as readonly Role[];
   return roles.some((r) => required.includes(r));
 }
+
+/**
+ * BL-220 (BP-02 delegate review F9, R8): the role each status-case assessor
+ * code is bound to. Advice recorded under a code needs one of its roles, not
+ * just status-case:assess, so a registry administrator cannot record UKVI
+ * compliance or finance advice. A code a tenant adds that is not listed here
+ * is open to any status-case:assess holder and satisfies no decision gate.
+ */
+export const STATUS_CASE_ASSESSOR_ROLES: Readonly<Record<string, readonly Role[]>> = {
+  academic:               ['programme-approver'],
+  'destination-academic': ['programme-approver'],
+  finance:                ['finance-administrator'],
+  compliance:             ['regulatory-officer'],
+};
+
+/** Whether someone with these roles may record status-case advice under this assessor code. */
+export function canRecordStatusCaseAdvice(roles: readonly string[], assessorRoleCode: string): boolean {
+  const bound = STATUS_CASE_ASSESSOR_ROLES[assessorRoleCode];
+  return bound ? bound.some((role) => roles.includes(role)) : true;
+}
+
+/**
+ * Roles an institution may name in statusCase.retrospectiveConfirmerRoles
+ * (BL-216): staff who can see status cases (status-case:read), except
+ * personal tutors. The confirmer is always a different person from the
+ * proposer and the opener (ADR-043 floor F1); this only sets who that may be.
+ */
+export const RETROSPECTIVE_CONFIRMER_ROLES = ['registry-administrator', 'programme-approver', 'regulatory-officer', 'pgr-administrator', 'finance-administrator'] as const satisfies readonly Role[];
+export const DEFAULT_RETROSPECTIVE_CONFIRMER_ROLES: readonly Role[] = ['registry-administrator'];

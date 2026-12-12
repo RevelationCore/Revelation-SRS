@@ -87,9 +87,9 @@ describe('assessment, recommendation and decision', () => {
     const app = await recommended('UCAS-004', 'Rec');
     expect((await call('POST', `/applications/${app.id}/decision`, officerJwt, { decisionCode: 'reject' })).statusCode).toBe(409);
     expect((await call('POST', `/applications/${app.id}/decision`, selectorJwt, {
-      decisionCode: 'offer', offer: { offerTypeCode: 'unconditional', conditions: [{ conditionTypeCode: 'academic', description: 'AAB' }] },
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional', conditions: [{ conditionTypeCode: 'academic', description: 'AAB' }] },
     })).statusCode).toBe(422);
-    expect((await call('POST', `/applications/${app.id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'conditional' } })).statusCode).toBe(422);
+    expect((await call('POST', `/applications/${app.id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional' } })).statusCode).toBe(422);
   });
 });
 
@@ -98,7 +98,7 @@ describe('offers, conditions and confirmation', () => {
     const app = await recommended('UCAS-010', 'Con');
     const decided = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, {
       decisionCode: 'offer',
-      offer: { offerTypeCode: 'conditional', expiresOn: '2027-08-31', feeStatusBasisCode: 'home', conditions: [
+      offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional', expiresOn: '2027-08-31', feeStatusBasisCode: 'home', conditions: [
         { conditionTypeCode: 'academic', description: 'AAB at A-level', requiredValue: 'AAB' },
         { conditionTypeCode: 'language', description: 'IELTS 6.5 overall', requiredValue: '6.5' },
       ] },
@@ -113,7 +113,18 @@ describe('offers, conditions and confirmation', () => {
     const [academic, language] = offer.conditions.sort((a, b) => a.description.localeCompare(b.description));
     // Met needs verified evidence.
     expect((await call('POST', `/offer-conditions/${academic!.id}/decision`, selectorJwt, { statusCode: 'met' })).statusCode).toBe(409);
-    await call('POST', `/offer-conditions/${academic!.id}/evidence`, connectorJwt, { provenanceCode: 'ucas-results', evidenceRef: 'ucas:results:2027', reportedValue: 'AAA', verified: true });
+    // BL-191: staff evidence is recorded unverified, whatever the caller says, and verified as its own action.
+    const evidence = (await call('POST', `/offer-conditions/${academic!.id}/evidence`, connectorJwt, { provenanceCode: 'ucas-results', evidenceRef: 'ucas:results:2027', reportedValue: 'AAA', verified: true }))
+      .json<{ id: string; verified: boolean }>();
+    expect(evidence.verified).toBe(false);
+    expect((await call('POST', `/offer-conditions/${academic!.id}/decision`, selectorJwt, { statusCode: 'met' })).statusCode).toBe(409);
+    const verified = await call('POST', `/condition-evidence/${evidence.id}/verification`, officerJwt, {});
+    expect(verified.json()).toMatchObject({ verified: true, verifiedBy: 'admissions-officer-1' });
+    expect((await call('POST', `/condition-evidence/${evidence.id}/verification`, officerJwt, {})).statusCode).toBe(409);
+    // The person who verified the evidence cannot also decide the condition met.
+    const own = await call('POST', `/offer-conditions/${academic!.id}/decision`, officerJwt, { statusCode: 'met' });
+    expect(own.statusCode).toBe(409);
+    expect(own.json<{ detail: string }>().detail).toMatch(/someone else must decide/);
     expect((await call('POST', `/offer-conditions/${academic!.id}/decision`, selectorJwt, { statusCode: 'met' })).json<Condition>().statusCode).toBe('met');
     // A waiver needs its authority and reason.
     expect((await call('POST', `/offer-conditions/${language!.id}/decision`, selectorJwt, { statusCode: 'waived' })).statusCode).toBe(422);
@@ -135,22 +146,83 @@ describe('offers, conditions and confirmation', () => {
   it('an authorised change creates a new offer version and keeps the acceptance', async () => {
     const app = await recommended('UCAS-011', 'Cha');
     const offer = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, {
-      decisionCode: 'offer', offer: { offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'ABB', requiredValue: 'ABB' }] },
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'ABB', requiredValue: 'ABB' }] },
     })).json<Application>().offers[0]!;
     await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
-    const changed = await call('POST', `/admissions-offers/${offer.id}/change`, selectorJwt, { reason: 'Moved to part-time on request', modeOfStudyCode: 'part-time' });
-    expect(changed.json<{ version: number; statusCode: string; modeOfStudyCode: string }>()).toMatchObject({ version: 2, statusCode: 'accepted', modeOfStudyCode: 'part-time' });
+    // BL-195: each version has its own letter; what the applicant accepted is kept.
+    expect((await call('POST', `/admissions-offers/${offer.id}/change`, selectorJwt, { reason: 'No letter', modeOfStudyCode: 'part-time' })).statusCode).toBe(400);
+    const changed = await call('POST', `/admissions-offers/${offer.id}/change`, selectorJwt, {
+      reason: 'Moved to part-time on request', modeOfStudyCode: 'part-time', offerLetterRef: 'documents:offer-letter-v2', termsVersion: 'T&C-2027.2',
+    });
+    expect(changed.json<{ version: number; statusCode: string; modeOfStudyCode: string }>()).toMatchObject({
+      version: 2, statusCode: 'accepted', modeOfStudyCode: 'part-time',
+      termsVersion: 'T&C-2027.2', offerLetterRef: 'documents:offer-letter-v2',
+      acceptedTermsVersion: 'T&C-2027.1', acceptedOfferLetterRef: 'documents:offer-letter',
+    });
     const all = (await call('GET', `/applications/${app.id}`, officerJwt)).json<Application>().offers;
     expect(all.map((o) => [o.version, o.statusCode, o.conditions.length])).toEqual([[1, 'superseded', 1], [2, 'accepted', 1]]);
+  });
+
+  // BL-195 (CMA182): the offer records its terms version and letter; acceptance snapshots them.
+  it('an offer needs a terms version and letter reference, and acceptance records what was accepted', async () => {
+    const app = await recommended('UCAS-195', 'Ter');
+    expect((await call('POST', `/applications/${app.id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' } })).statusCode).toBe(400);
+    const offer = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, {
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:letter-195', offerTypeCode: 'unconditional' },
+    })).json<Application>().offers[0]! as Offer & Record<string, unknown>;
+    expect(offer).toMatchObject({ termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:letter-195', acceptedTermsVersion: null });
+    const accepted = await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
+    expect(accepted.json()).toMatchObject({ statusCode: 'accepted', acceptedTermsVersion: 'T&C-2027.1', acceptedOfferLetterRef: 'documents:letter-195' });
   });
 
   it('a response after the offer expired is refused', async () => {
     const app = await recommended('UCAS-012', 'Exp');
     const offer = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, {
-      decisionCode: 'offer', offer: { offerTypeCode: 'unconditional', expiresOn: '2027-06-30' },
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional', expiresOn: '2027-06-30' },
     })).json<Application>().offers[0]!;
     const late = await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-07-02T09:00:00Z' });
     expect(late.statusCode).toBe(409);
     expect((await call('GET', `/applications/${app.id}`, officerJwt)).json<Application>().offers[0]!.statusCode).toBe('expired');
+  });
+
+  // BL-193 (BP-01 pre-review F3, delegate review C4).
+  describe('withdrawing an offer', () => {
+    type Withdrawn = { statusCode: string; withdrawalReasonCode: string | null; withdrawalNote: string | null; withdrawalProposedBy: string | null; withdrawnBy: string | null };
+    const makeOffer = async (ucasId: string, name: string) => (await call('POST', `/applications/${(await recommended(ucasId, name)).id}/decision`, selectorJwt, {
+      decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional' },
+    })).json<Application>().offers[0]!;
+    const withdraw = (offerId: string, jwt: string, body: Record<string, unknown>) => call('POST', `/admissions-offers/${offerId}/withdrawal`, jwt, body);
+
+    it('withdraws a made offer at once, recording who, a reason code and a note', async () => {
+      const offer = await makeOffer('UCAS-193A', 'Wda');
+      expect((await withdraw(offer.id, officerJwt, {})).statusCode).toBe(400);
+      expect((await withdraw(offer.id, officerJwt, { reasonCode: 'not-a-reason', note: 'x' })).statusCode).toBe(422);
+      const res = await withdraw(offer.id, officerJwt, { reasonCode: 'made-in-error', note: 'Offered to the wrong intake' });
+      expect(res.json<Withdrawn>()).toMatchObject({
+        statusCode: 'withdrawn', withdrawalReasonCode: 'made-in-error', withdrawalNote: 'Offered to the wrong intake', withdrawnBy: 'admissions-officer-1', withdrawalProposedBy: null,
+      });
+    });
+
+    it('withdraws an accepted offer only when a second person approves the proposal', async () => {
+      const offer = await makeOffer('UCAS-193B', 'Wdb');
+      await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
+      const proposed = await withdraw(offer.id, officerJwt, { reasonCode: 'misrepresentation', note: 'Qualification certificate could not be verified' });
+      expect(proposed.json<Withdrawn>()).toMatchObject({ statusCode: 'accepted', withdrawalProposedBy: 'admissions-officer-1', withdrawnBy: null });
+      expect((await withdraw(offer.id, selectorJwt, { reasonCode: 'other', note: 'Again' })).statusCode).toBe(409);
+      const own = await call('POST', `/admissions-offers/${offer.id}/withdrawal/approval`, officerJwt, {});
+      expect(own.statusCode).toBe(409);
+      expect(own.json<{ detail: string }>().detail).toMatch(/someone else must approve/);
+      const approved = await call('POST', `/admissions-offers/${offer.id}/withdrawal/approval`, selectorJwt, {});
+      expect(approved.json<Withdrawn>()).toMatchObject({
+        statusCode: 'withdrawn', withdrawalReasonCode: 'misrepresentation', withdrawalProposedBy: 'admissions-officer-1', withdrawnBy: 'academic-selector-1',
+      });
+      expect((await call('POST', `/admissions-offers/${offer.id}/withdrawal/approval`, selectorJwt, {})).statusCode).toBe(409);
+    });
+
+    it('refuses in the database an accepted offer withdrawn by its own proposer', async () => {
+      const offer = await makeOffer('UCAS-193C', 'Wdc');
+      await expect(ctx.db.execute(sql`UPDATE admissions_offer SET withdrawal_proposed_by = 'p', withdrawn_by = 'p' WHERE id = ${offer.id}::uuid`))
+        .rejects.toMatchObject({ cause: { message: expect.stringMatching(/admissions_offer_withdrawal_second_person_ck/) as unknown } });
+    });
   });
 });

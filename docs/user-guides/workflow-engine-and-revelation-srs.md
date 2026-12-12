@@ -243,7 +243,7 @@ changes.
    gets `202 Accepted`; the decision is saved, and the reconciler delivers it
    when the worker is back.
 3. *Apply.* The worker applies the command, its audit trail and its events in
-   one transaction. Events go to `workflow_event_outbox` and are published
+   one transaction. Events go to `event_outbox` and are published
    to NATS from there, so a NATS outage no longer loses them.
 
 The worker is `apps/api/src/worker.ts`. It builds the same service graph as
@@ -299,11 +299,15 @@ the code that runs it to the screens a student and a decision-maker actually
 use. Nothing here is illustrative; every path and identifier below is real.
 
 **1. The definition, its steps, and its decision gateway are declared in a
-migration — `packages/db/migrations/0005_curriculum_regulatory_and_pgr.sql` (section `0007_module_registration_change_workflow`).**
+migration — `packages/db/migrations/0000_baseline.sql` (section `0005_curriculum_regulatory_and_pgr` / `0007_module_registration_change_workflow`).**
 `apps/admin/src/pages/WorkflowDefsPage.tsx` (**Workflows** under Tenant Admin,
 `workflow:read`/`workflow:write`) lets an admin browse every definition, view
 a version's steps, create a new definition *shell* (code, name, description),
-enable/disable one, and manage assignment rules. For a bespoke definition
+enable or disable one of the institution's own definitions, and manage
+assignment rules. A product definition like this one is shared by every
+institution on the platform, so no institution can disable or rename it
+(BL-653, ADR-043); an institution changes who handles its steps through
+assignment rules. For a bespoke definition
 like this one — `ownerModuleCode: 'registration'`, with real hand-written
 code reacting to its step key — that's as far as the UI (correctly) goes:
 authoring its steps, transitions, or decision gateway is only possible
@@ -330,7 +334,7 @@ into `workflow_assignment_rule`. The `personal-tutor` assignee is instead
 hard-coded directly in the calling TypeScript (next step) rather than
 resolved from the rules table at runtime. Contrast this with the older,
 catalogue-only "Stage 2" workflow definitions seeded in
-`packages/db/migrations/0001_platform_hardening_and_refinements.sql`, which
+`packages/db/migrations/0000_baseline.sql` (section `0001_platform_hardening_and_refinements`), which
 *do* populate `workflow_assignment_rule` fully (role, priority, per-step) —
 those are more completely configured as data, but (per the honest nuance
 below) have no live caller at all. `module-registration-change-approval` is
@@ -384,7 +388,7 @@ step 2 above.
    `workflow_decision_gateway` — and, if you want assignee resolution to be
    genuinely data-driven rather than hard-coded, `workflow_assignment_rule`
    rows too (see the fully-populated Stage 2 pattern in
-   `0001_platform_hardening_and_refinements.sql` for the shape to copy).
+   `0000_baseline.sql` (section `0001_platform_hardening_and_refinements`) for the shape to copy).
 2. Construct a `WorkflowBridgeService` in the owning platform service's
    constructor (follow `registration/service.ts` as the template).
 3. Call `startWorkflowInstance` + `assignWorkflowTask` with your
@@ -466,8 +470,11 @@ showing its step, assignee role, and due date, with a two-step confirm
 "Complete" action. Access is permission-scoped server-side — a caller with
 only their own role's assignment sees just their queue; `workflow:read`
 sees everything. Completing a task there additionally checks that the caller
-*is* the task's assignee (actor or role), via
-`WorkflowResponsibilityService.assertCanCompleteTask`.
+*is* the task's assignee (actor or role), and that the caller did not start
+the review: whoever started a review never decides it, whatever roles they
+hold (BL-654, ADR-043 floor F1). The same rule applies to every product
+review through `GovernedReview.decide`, and the Temporal worker checks it
+again before applying a decision.
 
 But the generic "Complete" action only closes a task with an opaque payload
 — it has no concept of *approve versus reject*, or of what domain

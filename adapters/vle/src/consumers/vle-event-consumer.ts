@@ -10,6 +10,7 @@
  */
 
 import type { DomainEventEnvelope } from '@revelation-srs/domain';
+import { NATS_INBOX_PREFIX, natsConnectOptions } from '@revelation-srs/service-client';
 import type {
   ConsumerMessages,
   JetStreamClient,
@@ -24,6 +25,7 @@ import {
   ReplayPolicy,
 } from 'nats';
 import type { Logger } from 'pino';
+import { recordEventConsumed } from '@revelation-srs/telemetry/metrics';
 
 import type { VleDb } from '../db/client.js';
 import type { SrsAcknowledgementClient } from '../srs-client/acknowledgement-client.js';
@@ -39,13 +41,20 @@ import {
 } from './event-ledger-repository.js';
 import { routeToHandler, VLE_SUBSCRIBED_SUBJECTS } from './handlers.js';
 
-const STREAM_NAME = 'SRS_EVENTS';
+/**
+ * The stream the connector reads (ADR-042): VLE_EVENTS, sourced from
+ * SRS_EVENTS with only the connector's subjects. The broker refuses this
+ * connector any other stream, so there is no fallback to SRS_EVENTS.
+ */
+export const DEFAULT_VLE_EVENT_STREAM = 'VLE_EVENTS';
 
 export interface VleEventConsumerOptions {
   vleClient?:    VleClient;
   srsAckClient?: SrsAcknowledgementClient;
   platformDriver?: VlePlatformDriver;
   maxAttempts?:  number;
+  /** The stream to read (VLE_EVENT_STREAM, default VLE_EVENTS). */
+  streamName?:   string;
 }
 
 export class VleEventConsumer {
@@ -56,6 +65,7 @@ export class VleEventConsumer {
   private readonly srsAckClient: SrsAcknowledgementClient | undefined;
   private readonly platformDriver: VlePlatformDriver | undefined;
   private readonly maxAttempts:  number;
+  private readonly streamName:   string;
 
   constructor(
     private readonly natsUrl:  string,
@@ -68,12 +78,13 @@ export class VleEventConsumer {
     this.srsAckClient = opts.srsAckClient;
     this.platformDriver = opts.platformDriver;
     this.maxAttempts  = opts.maxAttempts ?? 5;
+    this.streamName   = opts.streamName ?? DEFAULT_VLE_EVENT_STREAM;
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   async connect(): Promise<void> {
-    this.nc = await connect({ servers: this.natsUrl });
+    this.nc = await connect(natsConnectOptions(this.natsUrl, process.env, { inboxPrefix: NATS_INBOX_PREFIX.vle }));
     this.log.info({ natsUrl: this.natsUrl }, 'VLE connector NATS consumer connected');
     await this.ensureConsumer(this.nc);
   }
@@ -82,7 +93,7 @@ export class VleEventConsumer {
     if (!this.nc) throw new Error('Consumer not connected — call connect() first');
 
     const js: JetStreamClient = this.nc.jetstream();
-    const consumer = await js.consumers.get(STREAM_NAME, consumerNameFor(this.tenantId));
+    const consumer = await js.consumers.get(this.streamName, consumerNameFor(this.tenantId));
     this.messages  = await consumer.consume();
 
     this.log.info(
@@ -116,6 +127,7 @@ export class VleEventConsumer {
         const envelope = this.jc.decode(msg.data);
         await this.dispatch(envelope, BigInt(msg.seq), deliveryCount + 1);
         msg.ack();
+        recordEventConsumed(consumerNameFor(this.tenantId), 'ok');
       } catch (err) {
         if (deliveryCount + 1 >= this.maxAttempts) {
           // Max attempts exceeded — acknowledge and stop retrying.
@@ -125,12 +137,14 @@ export class VleEventConsumer {
             'VLE consumer: max attempts exceeded — moving to dead-letter',
           );
           msg.ack();
+          recordEventConsumed(consumerNameFor(this.tenantId), 'dead_letter');
         } else {
           this.log.warn(
             { err, subject: msg.subject, seq: msg.seq, attempt: deliveryCount + 1 },
             'VLE consumer: error processing event — scheduling retry',
           );
           msg.nak(30_000); // retry after 30 s
+          recordEventConsumed(consumerNameFor(this.tenantId), 'retry');
         }
       }
     }
@@ -188,7 +202,7 @@ export class VleEventConsumer {
           eventId:      envelope.id,
           subject:      envelope.type,
           statusCode,
-          ...(streamSeq !== undefined ? { streamSeq } : {}),
+          ...(streamSeq !== undefined ? { streamSeq, streamName: this.streamName } : {}),
           payload:      envelope,
           attemptCount,
         });
@@ -200,7 +214,7 @@ export class VleEventConsumer {
         eventId:      envelope.id,
         subject:      envelope.type,
         statusCode:   'failed',
-        ...(streamSeq !== undefined ? { streamSeq } : {}),
+        ...(streamSeq !== undefined ? { streamSeq, streamName: this.streamName } : {}),
         errorDetail:  err instanceof Error ? err.message : String(err),
         attemptCount,
       }).catch((writeErr) => {
@@ -217,14 +231,14 @@ export class VleEventConsumer {
     const jsm: JetStreamManager = await nc.jetstreamManager();
 
     try {
-      await jsm.streams.info(STREAM_NAME);
+      await jsm.streams.info(this.streamName);
     } catch {
-      this.log.warn({ stream: STREAM_NAME }, 'SRS_EVENTS stream not found — consumer not started');
+      this.log.warn({ stream: this.streamName }, 'event stream not found — consumer not started');
       return;
     }
 
     // Determine replay starting point from ledger checkpoint.
-    const lastSeq = await getLastStreamSeq(this.db, this.tenantId);
+    const lastSeq = await getLastStreamSeq(this.db, this.tenantId, this.streamName);
 
     const deliverPolicy = lastSeq
       ? DeliverPolicy.StartSequence
@@ -242,13 +256,19 @@ export class VleEventConsumer {
     };
 
     try {
-      await jsm.consumers.add(STREAM_NAME, consumerConfig);
+      await jsm.consumers.add(this.streamName, consumerConfig);
       this.log.info(
         { consumer: consumerNameFor(this.tenantId), deliverPolicy, lastSeq: lastSeq?.toString() },
         'VLE durable consumer created',
       );
     } catch {
-      // Consumer already exists — re-attach on restart.
+      // Consumer already exists — re-attach on restart. Bring its filter up to
+      // date, or a subject added since it was created would never arrive.
+      try {
+        await jsm.consumers.update(this.streamName, consumerNameFor(this.tenantId), { filter_subjects: [...VLE_SUBSCRIBED_SUBJECTS] });
+      } catch (err) {
+        this.log.warn({ err, consumer: consumerNameFor(this.tenantId) }, 'Could not update the VLE consumer filter');
+      }
       this.log.debug(
         { consumer: consumerNameFor(this.tenantId) },
         'VLE consumer already exists — re-attaching',

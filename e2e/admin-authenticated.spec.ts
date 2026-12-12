@@ -2,7 +2,7 @@
  * Stage 8 — Authenticated admin page rendering + WCAG 2.1 AA axe scans.
  *
  * Each test:
- *  1. Injects a valid staff JWT into localStorage before the page loads.
+ *  1. Answers /bff/session for a staff user before the page loads (ADR-026: no token in the browser).
  *  2. Mocks all /api/v1/** routes to return safe empty responses.
  *  3. Navigates to the route and waits for the page heading to appear.
  *  4. Runs axe and asserts zero violations.
@@ -39,10 +39,11 @@ const PAGES: [string, string | RegExp][] = [
   ['/regulatory/ukvi',             'UKVI'],
   ['/regulatory/ofs',              'OfS'],
   ['/tenant-admin',                'Administration'],
-  ['/tenant-admin/config',         'Tenant configuration'],
+  ['/tenant-admin/config',         'Institution settings'],
   ['/tenant-admin/value-sets',     'Value sets'],
   ['/tenant-admin/globalisation',  'Globalisation'],
   ['/tenant-admin/rules',          'Academic rules'],
+  ['/programme-rules',             'Programme rules'],
   ['/tenant-admin/selection-windows', 'Module selection windows'],
   ['/tenant-admin/workflows',      'Workflow definitions'],
   ['/tenant-admin/flags',          'Feature flags'],
@@ -66,10 +67,16 @@ const PAGES: [string, string | RegExp][] = [
   ['/operations/integrations',     'Integration operations'],
 ];
 
+// Routes the default staff session may not open; each is visited as the role that may (BL-287).
+const ROLES_FOR: Record<string, string[]> = {
+  '/governance/audit-review': ['dpo'],
+  '/governance/rights-requests': ['dpo'], // the data-protection team's (BL-481)
+};
+
 test.describe('Admin — authenticated page rendering and axe scans', () => {
   for (const [route, heading] of PAGES) {
     test(`${route} renders and passes axe`, async ({ page }) => {
-      await injectAdminAuth(page);
+      await injectAdminAuth(page, ROLES_FOR[route]);
       await mockApiRoutes(page);
 
       await page.goto(`${ADMIN}${route}`);

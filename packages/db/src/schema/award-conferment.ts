@@ -53,7 +53,8 @@ export type AwardRecommendation = typeof awardRecommendations.$inferSelect;
 export const awardConferments = pgTable('award_conferment', {
   id:               uuid('id').primaryKey().defaultRandom(),
   tenantId:         uuid('tenant_id').notNull().references(() => tenants.id),
-  recommendationId: uuid('recommendation_id').notNull().references(() => awardRecommendations.id),
+  recommendationId: uuid('recommendation_id').references(() => awardRecommendations.id),  // a taught award
+  completionCaseId: uuid('completion_case_id'),  // a research award (BL-436): FK -> pgr_completion_case.id; exactly one of the two
   awardId:          uuid('award_id').notNull(),
   confermentDate:   date('conferment_date').notNull(),
   authorityRef:     text('authority_ref').notNull(),

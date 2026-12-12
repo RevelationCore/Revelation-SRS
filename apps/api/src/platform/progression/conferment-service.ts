@@ -15,6 +15,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/d
 import { and, desc, eq, isNull } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import type { EnrolmentService } from '../enrolment/service.js';
 import { deterministicUuid } from '../platform-controls/governed-review.js';
 import type { ValueSetService } from '../value-sets/service.js';
@@ -65,6 +66,13 @@ export class ConfermentService {
     private readonly enrolments: EnrolmentService,
     private readonly awards: AwardService,
   ) {}
+
+  #deadlines: CaseDeadlineService | null = null;
+
+  /** Dated reassessment plans are registry deadlines, swept (ADR-039, BL-583). */
+  useCaseDeadlines(deadlines: CaseDeadlineService): void {
+    this.#deadlines = deadlines;
+  }
 
   // ── Award recommendation and conferment ────────────────────────────────────
 
@@ -221,7 +229,8 @@ export class ConfermentService {
     const used = prior.filter((p) => p.type !== 'deferral').reduce((max, p) => Math.max(max, p.attempt), 1);
     const attemptNumber = input.planTypeCode === 'deferral' ? Math.max(2, used) : used + 1;
 
-    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(reassessmentPlans).values({
+    const [row] = await withTenantContext(this.db, tenantId, async (tx) => {
+      const rows = await tx.insert(reassessmentPlans).values({
       tenantId: tenantId as Uuid,
       enrolmentId: decision.enrolmentId,
       progressionDecisionId: decision.id,
@@ -233,7 +242,16 @@ export class ConfermentService {
       markCap: input.planTypeCode === 'deferral' ? null : (input.markCap ?? null),
       dueDate: input.dueDate ?? null,
       createdBy: actorId,
-    }).returning());
+      }).returning();
+      // A dated plan is the registry's deadline, swept (ADR-039, BL-583).
+      if (input.dueDate) {
+        await this.#deadlines?.set(tx, {
+          tenantId, subjectType: 'reassessment_plan', subjectId: rows[0]!.id, processId: 'BP-06-002', deadlineTypeCode: 'reassessment-due',
+          dueAt: new Date(`${input.dueDate}T23:59:59Z`), ownerRoleCode: 'registry-administrator', actorId,
+        });
+      }
+      return rows;
+    });
     return row!;
   }
 
@@ -243,9 +261,15 @@ export class ConfermentService {
       .where(and(eq(reassessmentPlans.id, planId as Uuid), eq(reassessmentPlans.tenantId, tenantId as Uuid))).limit(1));
     if (!plan) throw new NotFoundError('ReassessmentPlan', planId);
     if (plan.statusCode !== 'planned') throw new ConflictError(`This plan is already ${plan.statusCode}`);
-    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(reassessmentPlans).set({
-      statusCode: input.statusCode, outcomeNote: input.note ?? null, closedBy: actorId, closedAt: clockNow(),
-    }).where(eq(reassessmentPlans.id, plan.id)).returning());
+    const [row] = await withTenantContext(this.db, tenantId, async (tx) => {
+      const rows = await tx.update(reassessmentPlans).set({
+        statusCode: input.statusCode, outcomeNote: input.note ?? null, closedBy: actorId, closedAt: clockNow(),
+      }).where(eq(reassessmentPlans.id, plan.id)).returning();
+      // Completed meets the deadline; expired or cancelled ends it.
+      const open = await this.#deadlines?.findOpen(tx, tenantId, 'reassessment_plan', plan.id, 'reassessment-due');
+      if (open) await this.#deadlines!.close(tx, tenantId, open.id, input.statusCode === 'completed' ? 'met' : 'cancelled', actorId);
+      return rows;
+    });
     return row!;
   }
 

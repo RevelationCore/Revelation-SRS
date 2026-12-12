@@ -4,9 +4,11 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
+import type { EvaluatedFlagKey } from '@revelation-srs/domain';
 
 import type { CreateEnrolmentInput, EnrolmentDto, EnrolmentStatusCode } from '../enrolment/service.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 export type EnrolmentDownstreamTriggerType = 'ucas-confirmation' | 'slc-confirmation';
 export type TriggerRuleMode = 'legacy' | 'configured';
@@ -27,6 +29,8 @@ export interface EnrolmentTriggerDecision {
 export interface EnrolmentStatusTransitionTriggerContext {
   current: EnrolmentDto;
   newStatus: EnrolmentStatusCode;
+  /** The date the change takes effect (YYYY-MM-DD), which SLC needs; a future interruption is sent on the decision day (BL-458). */
+  effectiveFrom?: string;
 }
 
 export interface ConfiguredRule {
@@ -38,7 +42,7 @@ export interface ConfiguredRule {
   active: boolean;
 }
 
-const TRIGGER_MODE_FLAG_KEY = 'enrolment.downstream-triggers.configured-mode';
+const TRIGGER_MODE_FLAG_KEY: EvaluatedFlagKey = 'enrolment.downstream-triggers.configured-mode';
 const SUPPORTED_TRIGGER_TYPES = new Set<EnrolmentDownstreamTriggerType>([
   'ucas-confirmation',
   'slc-confirmation',
@@ -73,14 +77,7 @@ export class TriggerRuleEvaluator {
   }
 
   async #getMode(tenantId: string): Promise<TriggerRuleMode> {
-    if (!this.featureFlags) return 'legacy';
-    try {
-      const flag = await this.featureFlags.getFlagByKey(TRIGGER_MODE_FLAG_KEY);
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on' ? 'configured' : 'legacy';
-    } catch {
-      return 'legacy';
-    }
+    return (await flagEnabled(this.featureFlags, tenantId, TRIGGER_MODE_FLAG_KEY)) ? 'configured' : 'legacy';
   }
 
   async #listConfiguredRules(tenantId: string, eventType: EnrolmentTriggerEventType): Promise<ConfiguredRule[]> {
@@ -129,16 +126,27 @@ export function evaluateLegacyEnrolmentCreationTriggers(input: CreateEnrolmentIn
   return decisions;
 }
 
+/** BP-02 pre-review F3 (BL-214): a return to study from interruption or suspension. */
+function isResumption(input: EnrolmentStatusTransitionTriggerContext): boolean {
+  return input.newStatus === 'enrolled' && ['intermitting', 'suspended'].includes(input.current.statusCode);
+}
+
 export function evaluateLegacyEnrolmentStatusTransitionTriggers(
   input: EnrolmentStatusTransitionTriggerContext,
 ): EnrolmentTriggerDecision[] {
-  if (!input.current.slcReference || !['withdrawn', 'intermitting'].includes(input.newStatus)) return [];
+  if (!input.current.slcReference) return [];
+  // BP-02 pre-review F3 (BL-214): SLC is told of withdrawal, interruption and
+  // suspension, and of a return from either, or a returning student keeps a
+  // stopped SLC record and a suspended one may be overpaid.
+  const resuming = isResumption(input);
+  if (!resuming && !['withdrawn', 'intermitting', 'suspended'].includes(input.newStatus)) return [];
   return [
     triggerDecision('legacy', 'legacy.slc-status-change-on-withdrawal-or-intermission', 'slc-confirmation', {
       sourceReference: input.current.slcReference,
       payloadSummary: {
         slcReference: input.current.slcReference,
-        notificationType: input.newStatus,
+        notificationType: resuming ? 'resumption' : input.newStatus,
+        ...(input.effectiveFrom ? { effectiveFrom: input.effectiveFrom } : {}),
       },
     }),
   ];
@@ -186,6 +194,11 @@ function matchesCondition(
       return 'current' in context
         && Boolean(context.current.slcReference)
         && ['withdrawn', 'intermitting'].includes(context.newStatus);
+    // F3 (BL-214): also suspension, and a return from interruption or suspension.
+    case 'slcReference.present-and-status.change-of-circumstances':
+      return 'current' in context
+        && Boolean(context.current.slcReference)
+        && (['withdrawn', 'intermitting', 'suspended'].includes(context.newStatus) || isResumption(context));
     default:
       return false;
   }
@@ -222,7 +235,8 @@ function payloadSummaryForRule(
   if ('current' in context) {
     return {
       ...(triggerTypeCode === 'slc-confirmation' ? { slcReference: context.current.slcReference } : {}),
-      notificationType: context.newStatus,
+      notificationType: isResumption(context) ? 'resumption' : context.newStatus,
+      ...(context.effectiveFrom ? { effectiveFrom: context.effectiveFrom } : {}),
       ...override,
     };
   }

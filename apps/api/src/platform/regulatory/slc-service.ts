@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   enrolmentDownstreamTriggers,
+  enrolmentStatusTransitions,
   enrolments,
   feeLiabilities,
   integrationExchanges,
@@ -12,7 +13,9 @@ import {
   workflowInstances,
   workflowTasks,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -23,13 +26,14 @@ import {
 } from '@revelation-srs/domain';
 
 import type { EnrolmentService } from '../enrolment/service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import { GovernedReview, type ReviewEffectInput } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 
@@ -54,7 +58,7 @@ export interface SlcConfirmationRecord {
   slcReference: string;
   programmeId: string | null;
   modeOfStudyCode: string;
-  confirmationType: 'enrolment' | 'withdrawal' | 'intermission';
+  confirmationType: 'enrolment' | 'withdrawal' | 'intermission' | 'resumption';
   feeAmount: string | null;
   startDate: string;
   expectedEndDate: string | null;
@@ -62,6 +66,8 @@ export interface SlcConfirmationRecord {
 
 export interface SlcConfirmationPayload {
   confirmations: SlcConfirmationRecord[];
+  /** Lines held because the person's processing is restricted (ADR-040 2.1): left out of the file. */
+  held: Array<{ triggerId: string; enrolmentId: string }>;
 }
 
 export interface SlcNotificationInput {
@@ -99,7 +105,8 @@ export class SlcService {
 
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly valueSets: ValueSetService,
     private readonly enrolmentService: EnrolmentService,
     exchanges?: RegulatoryExchangeService,
@@ -107,6 +114,25 @@ export class SlcService {
     private readonly reviewExecution?: ReviewExecutionService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
+  }
+
+  #holds: RegulatoryLineHolds | null = null;
+
+  /**
+   * Holds a processing-paused person's line (ADR-040 2.1, BL-599). A released
+   * status-change line is sent again from current state.
+   */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+    holds.onRelease('slc-status-change', async (tenantId, line) => {
+      const enrolmentId = String((line.payloadSummary as Record<string, unknown>)['enrolmentId']);
+      await this.generateStatusChangeNotification(enrolmentId, tenantId, 'restriction-change');
+      // State changed while it was held: the line sent now replaces it.
+      await withTenantContext(this.db, tenantId, async (tx) => {
+        const [still] = await tx.select().from(integrationExchanges).where(and(eq(integrationExchanges.id, line.id), eq(integrationExchanges.statusCode, 'released')));
+        if (still) await holds.superseded(tx, tenantId, [line.id], 'restriction-change');
+      });
+    });
   }
 
   #submissionReview(): GovernedReview {
@@ -145,6 +171,7 @@ export class SlcService {
   ): Promise<{ processedCount: number; payload: SlcConfirmationPayload }> {
     const now = clockNow();
     const confirmations: SlcConfirmationRecord[] = [];
+    const held: SlcConfirmationPayload['held'] = [];
 
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx
@@ -159,7 +186,7 @@ export class SlcService {
           and(
             eq(enrolments.id, enrolmentDownstreamTriggers.enrolmentId),
             eq(enrolments.tenantId, tenantId),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .leftJoin(
@@ -184,7 +211,27 @@ export class SlcService {
       if (seenTriggers.has(row.trigger.id)) continue;
       seenTriggers.add(row.trigger.id);
 
-      const record = buildConfirmationRecord(row.trigger.id, row.enrolment, row.fee);
+      const record = buildConfirmationRecord(row.trigger.id, row.enrolment, row.fee,
+        (row.trigger.payloadSummary)?.['notificationType'] === 'resumption');
+      const line = {
+        directionCode: 'outbound' as const,
+        exchangeTypeCode: 'slc-confirmation',
+        idempotencyKey: `slc-confirmation:${row.trigger.id}`,
+        personId: row.enrolment.personId,
+        payloadHash: hashPayload(record),
+        payloadSummary: { ...record },
+      };
+
+      // A restricted person's line is stored, held and left out; the trigger stays pending for the next batch.
+      const personId = row.enrolment.personId;
+      const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.slc) ?? null;
+      if (blocker) {
+        held.push({ triggerId: row.trigger.id, enrolmentId: row.enrolment.id });
+        if (opts.dryRun) continue;
+        await this.exchanges.recordExchange(tenantId, 'slc-enrolment-exchange.v1', { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: REGULATOR_FLOWS.slc, restrictionId: blocker, actorId }));
+        continue;
+      }
       confirmations.push(record);
 
       if (opts.dryRun) continue;
@@ -192,18 +239,14 @@ export class SlcService {
       const exchange = await this.exchanges.recordExchange(
         tenantId,
         'slc-enrolment-exchange.v1',
-        {
-          directionCode: 'outbound',
-          exchangeTypeCode: 'slc-confirmation',
-          idempotencyKey: `slc-confirmation:${row.trigger.id}`,
-          payloadHash: hashPayload(record),
-          payloadSummary: { ...record },
-          sentAt: now,
-        },
+        { ...line, sentAt: now },
         actorId,
+        // A line held before goes now, as it is today.
+        async (tx, ex) => { await this.#holds?.sent(tx, tenantId, ex, actorId, { payloadSummary: line.payloadSummary, payloadHash: line.payloadHash }); },
       );
 
-      await withTenantContext(this.db, tenantId, async (tx) => {
+      // The event commits with the trigger's processing (ADR-038, BL-608).
+      const sentEvent = await withTenantContext(this.db, tenantId, async (tx) => {
         await tx
           .update(enrolmentDownstreamTriggers)
           .set({ statusCode: 'processed', sentAt: now })
@@ -214,16 +257,16 @@ export class SlcService {
               eq(enrolmentDownstreamTriggers.statusCode, 'pending'),
             ),
           );
+        return this.#publishConfirmationSent(tx, tenantId, actorId, {
+          enrolmentId: row.enrolment.id,
+          confirmationType: record.confirmationType,
+          exchangeId: exchange.id,
+        });
       });
-
-      await this.#publishConfirmationSent(tenantId, actorId, {
-        enrolmentId: row.enrolment.id,
-        confirmationType: record.confirmationType,
-        exchangeId: exchange.id,
-      });
+      await this.events.publishNow(tenantId, [sentEvent]);
     }
 
-    return { processedCount: confirmations.length, payload: { confirmations } };
+    return { processedCount: confirmations.length, payload: { confirmations, held } };
   }
 
   // ── Submission approval workflow ────────────────────────────────────────────
@@ -367,7 +410,7 @@ export class SlcService {
     enrolmentId: string,
     tenantId: string,
     actorId: string,
-  ): Promise<SlcConfirmationRecord> {
+  ): Promise<SlcConfirmationRecord & { held?: true }> {
     const enrolment = await this.enrolmentService.getEnrolment(enrolmentId, tenantId);
     if (!enrolment) throw new NotFoundError('Enrolment', enrolmentId);
     if (!enrolment.slcReference) {
@@ -388,30 +431,46 @@ export class SlcService {
       slcReference: enrolment.slcReference,
       programmeId: enrolment.programmeId,
       modeOfStudyCode: enrolment.modeOfStudyCode,
-      confirmationType: mapSlcConfirmationType(enrolment.statusCode),
+      confirmationType: mapSlcConfirmationType(enrolment.statusCode, await this.#resumed(tenantId, enrolmentId, enrolment.statusCode)),
       feeAmount: formatFeeAmount(feeRows[0]?.amountMinorUnits ?? null),
       startDate: enrolment.startDate,
       expectedEndDate: enrolment.expectedEndDate,
     };
 
-    const exchange = await this.exchanges.recordExchange(
+    const line = {
+      directionCode: 'outbound' as const,
+      exchangeTypeCode: 'slc-status-change',
+      idempotencyKey: `slc-status:${enrolmentId}:${enrolment.statusCode}:${record.confirmationType}`,
+      personId: enrolment.personId,
+      payloadHash: hashPayload(record),
+      payloadSummary: { ...record },
+    };
+
+    // A restricted person's notification is stored and held; it is sent from current state when released (ADR-040 2.1).
+    const blocker = await this.#holds?.blocking(tenantId, enrolment.personId, REGULATOR_FLOWS.slc) ?? null;
+    if (blocker) {
+      await this.exchanges.recordExchange(tenantId, 'slc-enrolment-exchange.v1', { ...line, statusCode: 'held' }, actorId,
+        (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId: enrolment.personId, flowCode: REGULATOR_FLOWS.slc, restrictionId: blocker, actorId }));
+      return { ...record, held: true };
+    }
+
+    // The event commits with the exchange (ADR-038, BL-608).
+    const statusEvents: string[] = [];
+    await this.exchanges.recordExchange(
       tenantId,
       'slc-enrolment-exchange.v1',
-      {
-        directionCode: 'outbound',
-        exchangeTypeCode: 'slc-status-change',
-        idempotencyKey: `slc-status:${enrolmentId}:${enrolment.statusCode}`,
-        payloadHash: hashPayload(record),
-        payloadSummary: { ...record },
-      },
+      line,
       actorId,
+      async (tx, exchange) => {
+        await this.#holds?.sent(tx, tenantId, exchange, actorId, { payloadSummary: line.payloadSummary, payloadHash: line.payloadHash });
+        statusEvents.push(await this.#publishConfirmationSent(tx, tenantId, actorId, {
+          enrolmentId,
+          confirmationType: record.confirmationType,
+          exchangeId: exchange.id,
+        }));
+      },
     );
-
-    await this.#publishConfirmationSent(tenantId, actorId, {
-      enrolmentId,
-      confirmationType: record.confirmationType,
-      exchangeId: exchange.id,
-    });
+    await this.events.publishNow(tenantId, statusEvents);
 
     return record;
   }
@@ -431,8 +490,9 @@ export class SlcService {
       ?? notification.notificationId
       ?? `slc-notification:${notification.enrolmentId}:${notification.notificationTypeCode}:${notification.effectiveDate}`;
 
-    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
+    // The event commits with the notification (ADR-038, BL-608).
+    const { notificationId, event: receivedEvent } = await withTenantContext(this.db, tenantId, async (tx) => {
+      const rows = await tx
         .insert(slcNotifications)
         .values({
           tenantId,
@@ -444,9 +504,20 @@ export class SlcService {
             : String(notification.amount),
           rawPayload,
         })
-        .returning({ id: slcNotifications.id }),
-    );
-    const notificationId = rows[0]!.id;
+        .returning({ id: slcNotifications.id });
+      const id = rows[0]!.id;
+      const event = await this.#publishNotificationReceived(tx, tenantId, actorId, {
+        enrolmentId: notification.enrolmentId,
+        notificationTypeCode: notification.notificationTypeCode,
+        amount: notification.amount === undefined || notification.amount === null
+          ? null
+          : String(notification.amount),
+        effectiveDate: notification.effectiveDate,
+        notificationId: id,
+      });
+      return { notificationId: id, event };
+    });
+    await this.events.publishNow(tenantId, [receivedEvent]);
 
     const exchange = await this.exchanges.recordExchange(
       tenantId,
@@ -464,17 +535,6 @@ export class SlcService {
       },
       actorId,
     );
-
-    await this.#publishNotificationReceived(tenantId, actorId, {
-      enrolmentId: notification.enrolmentId,
-      notificationTypeCode: notification.notificationTypeCode,
-      amount: notification.amount === undefined || notification.amount === null
-        ? null
-        : String(notification.amount),
-      effectiveDate: notification.effectiveDate,
-      notificationId,
-    });
-
     void exchange;
     for (const listener of this.#notificationListeners) await listener(tenantId, notification, actorId);
     return notificationId;
@@ -544,22 +604,32 @@ export class SlcService {
     }
   }
 
-  async #publishConfirmationSent(
+  #publishConfirmationSent(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatorySlcConfirmationSentV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_SLC_CONFIRMATION_SENT, '1.0.0', tenantId, actorId, 'sensitive', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishNotificationReceived(
+  /** Whether the enrolment's latest status change was a return from interruption or suspension (F3). */
+  async #resumed(tenantId: string, enrolmentId: string, statusCode: string): Promise<boolean> {
+    if (statusCode !== 'enrolled') return false;
+    const [latest] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ from: enrolmentStatusTransitions.fromStatusCode, to: enrolmentStatusTransitions.toStatusCode })
+      .from(enrolmentStatusTransitions)
+      .where(and(eq(enrolmentStatusTransitions.tenantId, tenantId as Uuid), eq(enrolmentStatusTransitions.enrolmentId, enrolmentId as Uuid)))
+      .orderBy(desc(enrolmentStatusTransitions.createdAt)).limit(1));
+    return latest?.to === 'enrolled' && ['intermitting', 'suspended'].includes(latest.from);
+  }
+
+  #publishNotificationReceived(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatorySlcNotificationReceivedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_SLC_NOTIFICATION_RECEIVED, '1.0.0', tenantId, actorId, 'sensitive', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_NOTIFICATION_RECEIVED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 }
 
@@ -570,6 +640,7 @@ function buildConfirmationRecord(
   triggerId: string,
   enrolment: EnrolmentRow,
   fee: FeeLiabilityRow | null,
+  resumed = false,
 ): SlcConfirmationRecord {
   return {
     triggerId,
@@ -577,14 +648,16 @@ function buildConfirmationRecord(
     slcReference: enrolment.slcReference ?? enrolment.id,
     programmeId: enrolment.programmeId,
     modeOfStudyCode: enrolment.modeOfStudyCode,
-    confirmationType: mapSlcConfirmationType(enrolment.statusCode),
+    confirmationType: mapSlcConfirmationType(enrolment.statusCode, resumed),
     feeAmount: formatFeeAmount(fee?.amountMinorUnits ?? null),
     startDate: enrolment.startDate,
     expectedEndDate: enrolment.expectedEndDate,
   };
 }
 
-function mapSlcConfirmationType(statusCode: string): 'enrolment' | 'withdrawal' | 'intermission' {
+/** F3 (BL-214): a return to study from interruption or suspension is a resumption, not a new enrolment. */
+function mapSlcConfirmationType(statusCode: string, resumed = false): 'enrolment' | 'withdrawal' | 'intermission' | 'resumption' {
+  if (resumed && statusCode === 'enrolled') return 'resumption';
   if (statusCode === 'withdrawn') return 'withdrawal';
   if (statusCode === 'intermitting' || statusCode === 'suspended') return 'intermission';
   return 'enrolment';

@@ -1,0 +1,119 @@
+# Scrape of the Temporal TypeScript SDK 1.25.0 Prometheus exporter (Runtime.install, default names:
+# temporal_ prefix, no _total suffix), from a worker that ran one deliberately failed workflow,
+# captured 2026-11-29. Refresh when @temporalio/worker changes; check:alerts reads names and labels from it.
+# HELP temporal_long_request Count of long-poll request successes by rpc name
+# TYPE temporal_long_request counter
+temporal_long_request{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe"} 11
+# HELP temporal_long_request_latency Histogram of client long-poll request latencies
+# TYPE temporal_long_request_latency histogram
+temporal_long_request_latency_bucket{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe",le="50"} 0
+temporal_long_request_latency_bucket{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe",le="100"} 1
+temporal_long_request_latency_bucket{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe",le="500"} 1
+temporal_long_request_latency_bucket{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe",le="1000"} 1
+temporal_long_request_latency_bucket{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe",le="2500"} 1
+temporal_long_request_latency_bucket{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe",le="10000"} 1
+temporal_long_request_latency_bucket{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe",le="+Inf"} 1
+temporal_long_request_latency_sum{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe"} 81
+temporal_long_request_latency_count{namespace="srs-local",operation="PollWorkflowTaskQueue",service_name="temporal-core-sdk",task_queue="bl423-probe"} 1
+# HELP temporal_num_pollers Current number of active pollers per queue type
+# TYPE temporal_num_pollers gauge
+temporal_num_pollers{namespace="srs-local",poller_type="sticky_workflow_task",service_name="temporal-core-sdk",task_queue="bl423-probe"} 8
+temporal_num_pollers{namespace="srs-local",poller_type="workflow_task",service_name="temporal-core-sdk",task_queue="bl423-probe"} 2
+# HELP temporal_request Count of client request successes by rpc name
+# TYPE temporal_request counter
+temporal_request{operation="GetSystemInfo",service_name="temporal-core-sdk"} 1
+temporal_request{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk"} 1
+temporal_request{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk"} 1
+# HELP temporal_request_latency Histogram of client request latencies
+# TYPE temporal_request_latency histogram
+temporal_request_latency_bucket{operation="GetSystemInfo",service_name="temporal-core-sdk",le="50"} 1
+temporal_request_latency_bucket{operation="GetSystemInfo",service_name="temporal-core-sdk",le="100"} 1
+temporal_request_latency_bucket{operation="GetSystemInfo",service_name="temporal-core-sdk",le="500"} 1
+temporal_request_latency_bucket{operation="GetSystemInfo",service_name="temporal-core-sdk",le="1000"} 1
+temporal_request_latency_bucket{operation="GetSystemInfo",service_name="temporal-core-sdk",le="2500"} 1
+temporal_request_latency_bucket{operation="GetSystemInfo",service_name="temporal-core-sdk",le="10000"} 1
+temporal_request_latency_bucket{operation="GetSystemInfo",service_name="temporal-core-sdk",le="+Inf"} 1
+temporal_request_latency_sum{operation="GetSystemInfo",service_name="temporal-core-sdk"} 0
+temporal_request_latency_count{operation="GetSystemInfo",service_name="temporal-core-sdk"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk",le="50"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk",le="100"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk",le="500"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk",le="1000"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk",le="2500"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk",le="10000"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk",le="+Inf"} 1
+temporal_request_latency_sum{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk"} 0
+temporal_request_latency_count{namespace="srs-local",operation="DescribeNamespace",service_name="temporal-core-sdk"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk",le="50"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk",le="100"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk",le="500"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk",le="1000"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk",le="2500"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk",le="10000"} 1
+temporal_request_latency_bucket{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk",le="+Inf"} 1
+temporal_request_latency_sum{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk"} 14
+temporal_request_latency_count{namespace="srs-local",operation="RespondWorkflowTaskCompleted",service_name="temporal-core-sdk"} 1
+# HELP temporal_sticky_cache_size Current number of cached workflows
+# TYPE temporal_sticky_cache_size gauge
+temporal_sticky_cache_size{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe"} 0
+# HELP temporal_worker_start Count of the number of initialized workers
+# TYPE temporal_worker_start counter
+temporal_worker_start{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe"} 1
+# HELP temporal_worker_task_slots_available Current number of available slots per task type
+# TYPE temporal_worker_task_slots_available gauge
+temporal_worker_task_slots_available{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",worker_type="WorkflowWorker"} 40
+# HELP temporal_worker_task_slots_used Current number of used slots per task type
+# TYPE temporal_worker_task_slots_used gauge
+temporal_worker_task_slots_used{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",worker_type="WorkflowWorker"} 0
+# HELP temporal_workflow_endtoend_latency Histogram of total workflow execution latencies
+# TYPE temporal_workflow_endtoend_latency histogram
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="100"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="500"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="1000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="1500"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="2000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="5000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="10000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="30000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="60000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="120000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="300000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="600000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="1800000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="3600000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="30600000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="86400000"} 1
+temporal_workflow_endtoend_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="+Inf"} 1
+temporal_workflow_endtoend_latency_sum{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing"} 79
+temporal_workflow_endtoend_latency_count{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing"} 1
+# HELP temporal_workflow_failed Count of failed workflows
+# TYPE temporal_workflow_failed counter
+temporal_workflow_failed{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing"} 1
+# HELP temporal_workflow_task_execution_latency Histogram of workflow task execution (not replay) latencies
+# TYPE temporal_workflow_task_execution_latency histogram
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="1"} 0
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="10"} 0
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="20"} 0
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="50"} 1
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="100"} 1
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="200"} 1
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="500"} 1
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="1000"} 1
+temporal_workflow_task_execution_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing",le="+Inf"} 1
+temporal_workflow_task_execution_latency_sum{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing"} 21
+temporal_workflow_task_execution_latency_count{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",workflow_type="failing"} 1
+# HELP temporal_workflow_task_queue_poll_succeed Count of workflow task queue poll successes
+# TYPE temporal_workflow_task_queue_poll_succeed counter
+temporal_workflow_task_queue_poll_succeed{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe"} 1
+# HELP temporal_workflow_task_schedule_to_start_latency Histogram of workflow task schedule-to-start latencies
+# TYPE temporal_workflow_task_schedule_to_start_latency histogram
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="100"} 1
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="500"} 1
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="1000"} 1
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="5000"} 1
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="10000"} 1
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="100000"} 1
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="1000000"} 1
+temporal_workflow_task_schedule_to_start_latency_bucket{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe",le="+Inf"} 1
+temporal_workflow_task_schedule_to_start_latency_sum{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe"} 31
+temporal_workflow_task_schedule_to_start_latency_count{namespace="srs-local",service_name="temporal-core-sdk",task_queue="bl423-probe"} 1

@@ -19,6 +19,8 @@ const AuditLogEntrySchema = Type.Object({
   workflowInstanceId: Type.Union([Type.String(), Type.Null()]),
   reasonCode:         Type.Union([Type.String(), Type.Null()]),
   reasonText:         Type.Union([Type.String(), Type.Null()]),
+  sourceEntityType:   Type.Union([Type.String(), Type.Null()]),
+  sourceEntityId:     Type.Union([Type.String(), Type.Null()]),
 });
 
 // eslint-disable-next-line @typescript-eslint/require-await

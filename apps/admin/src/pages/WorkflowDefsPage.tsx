@@ -174,7 +174,7 @@ function DefinitionsTab({ canWrite }: { canWrite: boolean }) {
                   <p className="text-xs font-mono text-neutral-600 mt-0.5">{selected.definitionCode}</p>
                   {selected.description && <p className="text-xs text-neutral-500 mt-1">{selected.description}</p>}
                 </div>
-                {canWrite && (
+                {canWrite && selected.tenantId !== null && (
                   <div className="flex gap-2">
                     {selected.ownerModuleCode === 'custom' && (
                       <Button variant="secondary" size="sm" onClick={() => setShowStepForm(true)}>
@@ -200,6 +200,10 @@ function DefinitionsTab({ canWrite }: { canWrite: boolean }) {
                 <p className="mb-4 text-xs text-neutral-500 bg-neutral-50 border border-neutral-200 rounded px-3 py-2">
                   This definition is owned by a developer-authored module ({selected.ownerModuleCode}) and its
                   steps can only be changed in code.
+                  {selected.tenantId === null && (
+                    <> It is a product workflow shared by every institution, so it cannot be switched off here.
+                    You can change who handles each step on the Assignment rules tab.</>
+                  )}
                 </p>
               )}
 

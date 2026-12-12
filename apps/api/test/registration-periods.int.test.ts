@@ -96,3 +96,30 @@ describe('annual re-registration', () => {
     expect((await call('POST', `/registration-periods/${period.periodId}/closure`, registryJwt)).statusCode).toBe(409);
   });
 });
+
+describe('a period left open after its close date (BL-463)', () => {
+  it('shows as overdue with the UKVI reporting date, and is closed by the system only where the tenant chooses', async () => {
+    const s = await student('Late', '2026-27');
+    const opened = await call('POST', '/registration-periods', registryJwt, { academicYear: '2029-30', opensAt: '2026-01-01T00:00:00Z', closesAt: '2026-06-01T00:00:00Z' });
+    expect(opened.statusCode).toBe(201);
+    const periodId = opened.json<{ periodId: string }>().periodId;
+    const get = async () => (await call('GET', `/registration-periods/${periodId}`, registryJwt)).json<{ overdue: boolean; ukviReportDueBy: string; closedAt: string | null; closedBy: string | null }>();
+    // 1 June 2026 is a Monday; ten working days later (England, no bank holiday in between) is 15 June.
+    expect(await get()).toMatchObject({ overdue: true, closedAt: null });
+    expect((await get()).ukviReportDueBy.slice(0, 10)).toBe('2026-06-15');
+
+    // By default the registry closes it: the system does not.
+    expect(await ctx.app.registrationPeriodService.closeOverduePeriods(ctx.tenantId)).toBe(0);
+    expect((await get()).closedAt).toBeNull();
+
+    expect((await call('PATCH', '/tenant/configuration', adminJwt, { registration: { periods: { closeAutomatically: true } } })).statusCode).toBe(200);
+    try {
+      expect(await ctx.app.registrationPeriodService.closeOverduePeriods(ctx.tenantId)).toBeGreaterThanOrEqual(1);
+      expect(await get()).toMatchObject({ overdue: false, closedBy: 'system:registration-period-close' });
+      expect((await registrations(s)).find((r) => r.period.periodId === periodId)?.confirmation.statusCode).toBe('lapsed');
+      expect(await ctx.app.registrationPeriodService.closeOverduePeriods(ctx.tenantId)).toBe(0);
+    } finally {
+      await call('PATCH', '/tenant/configuration', adminJwt, { registration: { periods: { closeAutomatically: null } } });
+    }
+  });
+});

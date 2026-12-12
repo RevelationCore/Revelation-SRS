@@ -1,17 +1,19 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import {
   type CandidateProfile,
   type ExamBoard,
   type ExamBoardDataPack,
   type ExamEntry,
   type PackVerification,
+  type ReassessmentException,
   generateDataPack,
   generateExamEntries,
   getCandidateProfile,
   getDataPack,
   getExamBoard,
   listExamEntries,
+  listReassessmentExceptions,
   ratifyExamBoard,
   signOffExternalExaminer,
   verifyDataPack,
@@ -447,7 +449,7 @@ function OverviewTab({
 
   return (
     <div className="space-y-6">
-      {actionError && <p className="text-sm text-danger-600">{actionError}</p>}
+      {actionError && <p role="alert" className="text-sm text-danger-600">{actionError}</p>}
 
       <Card>
         <CardHeader title="Board details" />
@@ -731,6 +733,35 @@ function SignoffTab({
   const [successMsg,       setSuccessMsg]       = useState('');
 
   const canRatify = roles.includes('exam-board-chair') || roles.includes('registry-administrator');
+  const [readyPack, setReadyPack] = useState<ExamBoardDataPack | null>(null);
+  const [checking, setChecking] = useState(true);
+  const prerequisites = 'Generate a data pack and record a Ratify decision on that pack before ratifying the board.';
+
+  async function loadRatifiablePack() {
+    const pack = await getDataPack(boardId);
+    if (!pack.packHash) return null;
+    const verification = await verifyDataPack(boardId, pack.dataPackId);
+    return !verification.superseded && verification.status === 'verified'
+      && verification.decisions.some(d => d.decisionTypeCode === 'ratify' && d.matches)
+      ? pack : null;
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setChecking(true);
+    setReadyPack(null);
+    void loadRatifiablePack().then(pack => {
+      if (!cancelled) setReadyPack(pack);
+    }).catch((err: unknown) => {
+      if (!cancelled && !(err instanceof ApiError && err.status === 404)) {
+        setActionError('The board prerequisites could not be checked. Reopen this tab to try again.');
+      }
+    }).finally(() => { if (!cancelled) setChecking(false); });
+    return () => { cancelled = true; };
+  // The check belongs to the board shown on this tab.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardId]);
+
 
   async function handleSignOff(e: FormEvent) {
     e.preventDefault();
@@ -753,14 +784,14 @@ function SignoffTab({
     setActionError('');
     setSuccessMsg('');
     try {
-      const pack = await getDataPack(boardId);
-      if (!pack.packHash) throw new Error('Generate the data pack and record the board\'s decision first');
+      const pack = await loadRatifiablePack();
+      if (!pack?.packHash) { setReadyPack(null); setActionError(prerequisites); return; }
       await ratifyExamBoard(boardId, pack.packHash);
       setConfirmRatify(false);
       setSuccessMsg('Board ratified successfully.');
       onRefresh();
     } catch (err) {
-      setActionError(err instanceof ApiError ? (err.detail ?? err.message) : err instanceof Error ? err.message : 'Ratification failed');
+      setActionError(err instanceof ApiError && err.status === 404 ? prerequisites : err instanceof ApiError ? (err.detail ?? err.message) : 'Ratification failed. Please try again.');
     } finally {
       setRatifying(false);
     }
@@ -768,11 +799,11 @@ function SignoffTab({
 
   return (
     <div className="space-y-6">
-      {actionError && <p className="text-sm text-danger-600">{actionError}</p>}
+      {actionError && <p role="alert" className="text-sm text-danger-600">{actionError}</p>}
       {successMsg  && <p className="text-sm text-success-600">{successMsg}</p>}
 
       <Card>
-        <CardHeader title="External examiner sign-off" />
+        <CardHeader title="External examiner sign-off" description="Registry staff record the external examiner’s sign-off on this page." />
         <CardBody>
         {userHasAnyPermission(roles, ['exam-board:write']) ? (
         <form onSubmit={(e) => void handleSignOff(e)} className="space-y-3">
@@ -813,19 +844,20 @@ function SignoffTab({
                   size="sm"
                   className="bg-success-600 hover:bg-success-700"
                   onClick={() => void handleRatify()}
-                  disabled={ratifying}
+                  disabled={ratifying || checking || !readyPack}
                 >
                   {ratifying ? 'Ratifying…' : 'Confirm ratify'}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setConfirmRatify(false)}>Cancel</Button>
               </span>
             ) : (
-              <Button size="sm" className="bg-success-600 hover:bg-success-700" onClick={() => setConfirmRatify(true)}>
+              <Button size="sm" disabled={checking || !readyPack} aria-describedby="ratify-prerequisites" className="bg-success-600 hover:bg-success-700" onClick={() => setConfirmRatify(true)}>
                 Ratify board
               </Button>
             )
           )}
         </div>
+        {!board.ratifiedAt && <p id="ratify-prerequisites" className="mt-2 text-sm text-neutral-600">{checking ? 'Checking the current pack and decision…' : !readyPack ? prerequisites : 'A Ratify decision is recorded on the current data pack.'}</p>}
         {board.ratifiedAt && (
           <p className="mt-2 text-xs text-neutral-500">
             Ratified {new Date(board.ratifiedAt).toLocaleString('en-GB')}
@@ -833,7 +865,42 @@ function SignoffTab({
         )}
         </CardBody>
       </Card>
+      {board.ratifiedAt && canRatify && <ReassessmentExceptionsCard boardId={boardId} />}
     </div>
+  );
+}
+
+/**
+ * SME-59 (BL-180): students whose resit or repeat-year decision has no
+ * reassessment plan because their programme's cap rule is not set. Nothing
+ * is guessed: registry sets the rule, then creates the plans.
+ */
+function ReassessmentExceptionsCard({ boardId }: { boardId: string }) {
+  const [rows, setRows] = useState<ReassessmentException[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    listReassessmentExceptions(boardId)
+      .then(setRows)
+      .catch((err: unknown) => setError(err instanceof ApiError ? (err.detail ?? err.message) : 'The students without a reassessment plan could not be loaded.'));
+  }, [boardId]);
+  if (error) return <p role="alert" className="text-sm text-danger-600">{error}</p>;
+  if (!rows || rows.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader
+        title="Students without a reassessment plan"
+        description="Their resit or repeat-year decision is ratified, but no reassessment was created because their programme had no mark cap rule. Set the rule under Academic rules, then create each student’s reassessment from their record; they stay listed until it exists."
+      />
+      <CardBody>
+        <ul className="space-y-1 text-sm text-neutral-800">
+          {rows.map((r) => (
+            <li key={r.progressionDecisionId}>
+              <span className="font-medium">{r.studentName ?? 'Student'}{r.studentNumber ? ` (${r.studentNumber})` : ''}</span>: {r.reason}.
+            </li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   );
 }
 

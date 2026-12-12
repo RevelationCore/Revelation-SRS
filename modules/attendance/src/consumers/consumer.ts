@@ -14,7 +14,9 @@ import type { DomainEventEnvelope } from '@revelation-srs/domain';
 import { EVENT_TYPES } from '@revelation-srs/domain';
 import type { ConsumerMessages, JetStreamClient, JetStreamManager, NatsConnection } from 'nats';
 import { AckPolicy, connect, DeliverPolicy, JSONCodec, ReplayPolicy } from 'nats';
+import { NATS_INBOX_PREFIX, natsConnectOptions } from '@revelation-srs/auth';
 import type { Logger } from 'pino';
+import { recordEventConsumed } from '@revelation-srs/telemetry/metrics';
 
 import type { AttendanceDb, AttendanceTx } from '../db/client.js';
 import { withAttendanceTenantContext } from '../db/client.js';
@@ -26,6 +28,9 @@ import {
   handleModuleRegistrationWithdrawn,
   handleModuleRegistrationCompleted,
 } from '../projections/context-projection.js';
+import { handlePersonMerged, handlePersonUnmerged } from '../projections/person-merge.js';
+import { handlePersonAnonymised } from '../projections/person-anonymised.js';
+import { handleRestrictionChanged } from '../projections/restriction.js';
 
 const STREAM_NAME   = 'SRS_EVENTS';
 const CONSUMER_NAME = 'attendance-context-consumer';
@@ -37,6 +42,13 @@ const SUBSCRIBED_SUBJECTS = [
   EVENT_TYPES.ENROLMENT_MODULE_REGISTERED,
   EVENT_TYPES.ENROLMENT_MODULE_REGISTRATION_WITHDRAWN,
   EVENT_TYPES.ENROLMENT_MODULE_REGISTRATION_COMPLETED,
+  // ADR-031 item 7 (BL-358).
+  EVENT_TYPES.PERSON_MERGED,
+  EVENT_TYPES.PERSON_UNMERGED,
+  // ADR-040 1.6 (BL-597): the person's processing restrictions.
+  EVENT_TYPES.PRIVACY_RESTRICTION_CHANGED,
+  // BL-291: core anonymised a person; dispose of what this module holds about them.
+  EVENT_TYPES.PRIVACY_PERSON_ANONYMISED,
 ] as const;
 
 export class AttendanceEventConsumer {
@@ -51,7 +63,7 @@ export class AttendanceEventConsumer {
   ) {}
 
   async connect(): Promise<void> {
-    this.nc = await connect({ servers: this.natsUrl });
+    this.nc = await connect(natsConnectOptions(this.natsUrl, process.env, { inboxPrefix: NATS_INBOX_PREFIX.attendance }));
     this.log.info({ natsUrl: this.natsUrl }, 'Attendance NATS consumer connected');
     await this.ensureConsumer(this.nc);
   }
@@ -89,9 +101,11 @@ export class AttendanceEventConsumer {
         const envelope = this.jc.decode(msg.data);
         await this.dispatch(envelope, BigInt(msg.seq));
         msg.ack();
+        recordEventConsumed(CONSUMER_NAME, 'ok');
       } catch (err) {
         this.log.error({ err, subject: msg.subject, seq: msg.seq }, 'Error processing event — nacking');
         msg.nak(30_000); // retry after 30 s
+        recordEventConsumed(CONSUMER_NAME, 'retry');
       }
     }
   }
@@ -155,7 +169,13 @@ export class AttendanceEventConsumer {
       });
       this.log.info({ consumer: CONSUMER_NAME }, 'Durable consumer created');
     } catch {
-      // Consumer already exists (normal on restart).
+      // Consumer already exists (normal on restart). Bring its filter up to
+      // date, or a subject added since it was created would never arrive.
+      try {
+        await jsm.consumers.update(STREAM_NAME, CONSUMER_NAME, { filter_subjects: [...SUBSCRIBED_SUBJECTS] });
+      } catch (err) {
+        this.log.warn({ err, consumer: CONSUMER_NAME }, 'Could not update the consumer filter');
+      }
       this.log.debug({ consumer: CONSUMER_NAME }, 'Consumer already exists — re-attaching');
     }
   }
@@ -179,6 +199,17 @@ export async function routeToHandler(
       return handleModuleRegistrationWithdrawn(tx, envelope as DomainEventEnvelope<any>);
     case EVENT_TYPES.ENROLMENT_MODULE_REGISTRATION_COMPLETED:
       return handleModuleRegistrationCompleted(tx, envelope as DomainEventEnvelope<any>);
+    case EVENT_TYPES.PERSON_MERGED:
+      await handlePersonMerged(tx, envelope as DomainEventEnvelope<any>);
+      return;
+    case EVENT_TYPES.PERSON_UNMERGED:
+      await handlePersonUnmerged(tx, envelope as DomainEventEnvelope<any>);
+      return;
+    case EVENT_TYPES.PRIVACY_RESTRICTION_CHANGED:
+      return handleRestrictionChanged(tx, envelope as DomainEventEnvelope<any>);
+    case EVENT_TYPES.PRIVACY_PERSON_ANONYMISED:
+      await handlePersonAnonymised(tx, envelope as DomainEventEnvelope<any>);
+      return;
     default:
       // Unknown subject — silently skip; event_log records it for observability.
       break;

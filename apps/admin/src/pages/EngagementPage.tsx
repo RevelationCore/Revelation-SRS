@@ -1,8 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 import {
-  createEngagementPolicy, listEngagementAlerts, listEngagementEvents, listEngagementPolicies,
+  approveEngagementPolicy, createEngagementPolicy, listEngagementAlerts, listEngagementEvents, listEngagementPolicies,
   triageAlert, type EngagementAlert, type EngagementEvent, type EngagementPolicy,
 } from '../api/engagement.js';
 import { ApiError } from '../api/client.js';
@@ -28,6 +28,7 @@ export function EngagementPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const canManagePolicy = userHasAnyPermission(roles, ['engagement:policy:manage']);
+  const canApprovePolicy = userHasAnyPermission(roles, ['engagement:policy:approve']);
   const canManageCases = userHasAnyPermission(roles, ['engagement:case:manage']);
 
   const load = useCallback(async () => {
@@ -76,7 +77,7 @@ export function EngagementPage() {
           <>
             <TabsContent value="alerts"><AlertQueue alerts={alerts} canManage={canManageCases} onOpen={openCase} /></TabsContent>
             <TabsContent value="events"><EventWorklist events={events} /></TabsContent>
-            <TabsContent value="policies"><PolicyPanel policies={policies} canManage={canManagePolicy} onCreated={load} /></TabsContent>
+            <TabsContent value="policies"><PolicyPanel policies={policies} canManage={canManagePolicy} canApprove={canApprovePolicy} onChanged={load} /></TabsContent>
           </>
         )}
       </Tabs>
@@ -128,22 +129,39 @@ function EventWorklist({ events }: { events: EngagementEvent[] }) {
   </Card>;
 }
 
-function PolicyPanel({ policies, canManage, onCreated }: {
-  policies: EngagementPolicy[]; canManage: boolean; onCreated: () => Promise<void>;
+/**
+ * BL-468: a policy version is created as a draft and approved by someone
+ * other than its author; the API refuses the author (403).
+ */
+function PolicyPanel({ policies, canManage, canApprove, onChanged }: {
+  policies: EngagementPolicy[]; canManage: boolean; canApprove: boolean; onChanged: () => Promise<void>;
 }) {
   const [showForm, setShowForm] = useState(false);
+  const [panelError, setPanelError] = useState('');
+  async function approve(policy: EngagementPolicy) {
+    setPanelError('');
+    try {
+      await approveEngagementPolicy(policy.policyVersionId);
+      await onChanged();
+    } catch (err) {
+      setPanelError(err instanceof ApiError && err.status === 403
+        ? 'You cannot approve this policy version. It must be approved by someone other than the person who created it.'
+        : 'The policy version could not be approved. Try again.');
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget);
     await createEngagementPolicy({
       policyCode: String(data.get('policyCode')), displayName: String(data.get('displayName')),
-      versionNumber: Number(data.get('versionNumber')), statusCode: 'approved',
+      versionNumber: Number(data.get('versionNumber')),
       validFrom: new Date(String(data.get('validFrom'))).toISOString(), evidenceWindowDays: 14,
       minimumExpectedEvents: 3, minimumAbsenceCount: 2, minimumAbsenceRate: 0.5,
       severityCode: 'medium', reviewDeadlineDays: 5,
     });
-    setShowForm(false); await onCreated();
+    setShowForm(false); await onChanged();
   }
   return <div>
+    {panelError && <p role="alert" className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{panelError}</p>}
     {canManage && <Button onClick={() => setShowForm(!showForm)} className="mb-4">New policy version</Button>}
     {showForm && (
       <Card className="mb-5">
@@ -153,7 +171,8 @@ function PolicyPanel({ policies, canManage, onCreated }: {
             <LabelledField label="Display name" htmlFor="ep-name" required><Input id="ep-name" required name="displayName" /></LabelledField>
             <LabelledField label="Version" htmlFor="ep-version" required><Input id="ep-version" required name="versionNumber" type="number" min="1" defaultValue="1" /></LabelledField>
             <LabelledField label="Effective from" htmlFor="ep-from" required><Input id="ep-from" required name="validFrom" type="date" /></LabelledField>
-            <Button type="submit" className="sm:col-span-2">Create approved version</Button>
+            <p className="text-sm text-neutral-600 sm:col-span-2">The version is created as a draft. Someone else with approval rights must approve it before it is used.</p>
+            <Button type="submit" className="sm:col-span-2">Create draft version</Button>
           </form>
         </CardBody>
       </Card>
@@ -162,6 +181,9 @@ function PolicyPanel({ policies, canManage, onCreated }: {
       <Card key={policy.policyVersionId}><CardBody>
         <div className="flex justify-between"><strong>{policy.displayName}</strong><CodeBadge entity="attendance.engagement_policy_version" field="status_code" code={policy.statusCode} /></div>
         <p className="mt-1 text-sm text-neutral-600">{policy.policyCode} · version {policy.versionNumber} · from {new Date(policy.validFrom).toLocaleDateString('en-GB')}</p>
+        {canApprove && policy.statusCode === 'draft' && (
+          <Button className="mt-3" onClick={() => void approve(policy)}>Approve {policy.policyCode} version {policy.versionNumber}</Button>
+        )}
       </CardBody></Card>
     ))}</div>
   </div>;

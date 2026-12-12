@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -9,7 +9,7 @@ import { renderWithProviders } from './render.js';
 import { AdjustmentRequestPage } from '../src/pages/AdjustmentRequestPage.js';
 import { AdjustmentCaseDetailPage } from '../src/pages/AdjustmentCaseDetailPage.js';
 
-const WELLBEING_API = 'http://localhost:3002';
+const WELLBEING_API = 'http://localhost:3000/bff/wellbeing';
 const PERSON_ID = 'test-student-001';
 const NEW_CASE_ID = 'new-case-001';
 
@@ -39,7 +39,7 @@ describe('adjustment request workflow — student portal', () => {
         recommendedAdjustment: null,
         rationale: 'I need extra time due to my condition.',
         validFrom: '2026-06-01T00:00:00Z',
-        evidence: [],
+        evidence: [{ id: 'e1', evidenceTypeCode: 'medical-letter', uploadedAt: '2026-12-05T00:00:00Z' }],
       })),
     );
 
@@ -49,6 +49,8 @@ describe('adjustment request workflow — student portal', () => {
     await userEvent.click(screen.getByRole('button', { name: /submit request/i }));
 
     await screen.findByRole('heading', { name: /your adjustment request/i });
+    expect(await screen.findByRole('button', { name: /Download .+/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Remove .+/ })).toBeVisible();
     expect(screen.getByText(/being reviewed/i)).toBeInTheDocument();
     expect(screen.getByText('I need extra time due to my condition.')).toBeInTheDocument();
 

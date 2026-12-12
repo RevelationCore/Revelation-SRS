@@ -12,6 +12,7 @@ import {
   sourceVersionReferences,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -23,7 +24,7 @@ import type { GovernanceRecordAmendedPostRatificationV1Payload } from '@revelati
 import type { MarkService } from '../assessment/mark-service.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ProgressionService } from '../progression/progression-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { TransitionValidator, type TransitionValidationResult } from '../workflow/transition-service.js';
@@ -104,7 +105,8 @@ export class CorrectionService {
 
   constructor(
     private readonly db:          Db,
-    private readonly eventBus:    IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly markService: MarkService,
     private readonly moduleResultService: ModuleResultService,
     private readonly progressionService:  ProgressionService,
@@ -112,6 +114,18 @@ export class CorrectionService {
     private readonly businessCases?: BusinessCaseService,
   ) {
     this.transitionValidator = new TransitionValidator(valueSets);
+  }
+
+  #appealListeners: Array<(tenantId: string, enrolmentId: string, changeKey: string) => Promise<void>> = [];
+
+  /** Told when an appeal opens or changes status (BL-186: a leaver's account is kept while one is open). */
+  onAppealChanged(listener: (tenantId: string, enrolmentId: string, changeKey: string) => Promise<void>): void {
+    this.#appealListeners.push(listener);
+  }
+
+  async #appealChanged(tenantId: string, caseTypeCode: string, enrolmentId: string, changeKey: string): Promise<void> {
+    if (caseTypeCode !== 'appeal') return;
+    for (const l of this.#appealListeners) await l(tenantId, enrolmentId, changeKey);
   }
 
   async openCase(tenantId: string, input: OpenCaseInput, actorId: string): Promise<string> {
@@ -141,6 +155,7 @@ export class CorrectionService {
       });
     });
 
+    await this.#appealChanged(tenantId, input.caseTypeCode, input.enrolmentId, `appeal-opened:${caseId}`);
     return caseId;
   }
 
@@ -215,6 +230,7 @@ export class CorrectionService {
       });
     });
 
+    await this.#appealChanged(tenantId, current.caseTypeCode, current.enrolmentId, `appeal-${newStatus}:${caseId}:${now.toISOString()}`);
     return transitionDecision;
   }
 
@@ -235,6 +251,8 @@ export class CorrectionService {
 
     const amendmentId = randomUUID();
     const now         = clockNow();
+
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       const { beforeValue, beforeVersionId, afterVersionId } = await this.#dispatchAmendment(tx, tenantId, currentCase.enrolmentId, input, actorId, now);
@@ -265,9 +283,9 @@ export class CorrectionService {
         beforeVersionRef: beforeVersionRef,
         afterVersionRef:  afterVersionRef,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: GovernanceRecordAmendedPostRatificationV1Payload = {
         amendmentId,
         caseId,
@@ -277,15 +295,11 @@ export class CorrectionService {
         amendedAt:  now.toISOString(),
         ...(currentCase.reference ? { appealReference: currentCase.reference } : {}),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.GOVERNANCE_RECORD_AMENDED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_RECORD_AMENDED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return amendmentId;
   }
@@ -365,6 +379,7 @@ export class CorrectionService {
           locked: marks.locked,
           sourceSystem: marks.sourceSystem,
           actorId: marks.actorId,
+          ruleVersions: marks.ruleVersions,
           validFrom: marks.validFrom,
           validTo: marks.validTo,
           recordedAt: marks.recordedAt,
@@ -415,6 +430,8 @@ export class CorrectionService {
           locked: true,
           sourceSystem: current.sourceSystem,
           actorId,
+          // BL-272 (BP-05 pre-review F10): the amended mark keeps the rule versions it was calculated under (D-35).
+          ruleVersions: current.ruleVersions,
           validFrom: current.validFrom,
           validTo: current.validTo,
           recordedAt: now,
@@ -435,6 +452,7 @@ export class CorrectionService {
           validFrom: moduleResults.validFrom,
           validTo: moduleResults.validTo,
           recordedAt: moduleResults.recordedAt,
+          ruleVersions: moduleResults.ruleVersions,
           recordedUntil: moduleResults.recordedUntil,
           enrolmentId: moduleRegistrations.enrolmentId,
         })
@@ -474,6 +492,8 @@ export class CorrectionService {
           resultCode,
           locked: true,
           calculatedAt: now,
+          // BL-272: the amended result keeps the rule versions it was calculated under (D-35).
+          ruleVersions: current.ruleVersions,
           validFrom: current.validFrom,
           validTo: current.validTo,
           recordedAt: now,
@@ -613,7 +633,7 @@ export class CorrectionService {
       tx.select({ id: enrolments.id }).from(enrolments).where(and(
         eq(enrolments.id,       enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId    as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);

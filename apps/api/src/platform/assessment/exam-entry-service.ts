@@ -10,11 +10,14 @@ import {
   examBoards,
   examEntries,
   examTimetableReceipts,
+  integrationExchanges,
   moduleRegistrations,
   reasonableAdjustments,
   type Db,
+  type TenantScopedDb,
   type ExamEntry,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   ConflictError,
@@ -26,14 +29,16 @@ import {
 } from '@revelation-srs/domain';
 
 import type { AdjustmentService } from '../adjustments/adjustment-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
 import { clockNow } from '../clock.js';
+import { PARTNER_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import {
   NO_AMOUNT_REASON,
   buildExamAccommodations,
   isExamAccommodations,
+  withAdjustment,
   withoutAdjustment,
   type ExamComponent,
   type InForceAdjustment,
@@ -93,11 +98,19 @@ export class ExamEntryService {
    */
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     exchanges?: RegulatoryExchangeService,
     private readonly adjustments?: AdjustmentService,
   ) {
     this.exchanges = exchanges ?? new RegulatoryExchangeService(db);
+  }
+
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused candidate's entries out of the submission (ADR-040, BL-607). */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
   }
 
   async generateExamEntries(
@@ -112,8 +125,12 @@ export class ExamEntryService {
     // Same rule as the board pack: adjustments in force on the board's date.
     const contextDate = board.meetingDate ? new Date(`${board.meetingDate}T00:00:00.000Z`) : now;
     const created: ExamEntryDto[] = [];
+    // A processing-paused candidate's entries are made and stored, but held out of the submission (ADR-040, BL-607).
+    const heldByPerson = new Map<string, { restrictionId: string; entries: ExamEntryDto[] }>();
 
     for (const candidate of candidates) {
+      const personId = await this.#holds?.personOfEnrolment(tenantId, candidate.enrolmentId) ?? null;
+      const blocker = await this.#holds?.blocking(tenantId, personId, PARTNER_FLOWS.exams) ?? null;
       const registrations = extractModuleRegistrations(candidate.profileData);
       const inForce = await this.#loadInForceAdjustments(candidate.enrolmentId, tenantId, contextDate);
 
@@ -151,7 +168,7 @@ export class ExamEntryService {
           });
         });
 
-        created.push({
+        const entry: ExamEntryDto = {
           examEntryId: entryId,
           moduleRegistrationId: registration.moduleRegistrationId,
           examBoardId,
@@ -162,10 +179,45 @@ export class ExamEntryService {
           accommodations,
           validFrom: now,
           recordedAt: now,
-        });
+        };
+        if (blocker && personId) {
+          const held = heldByPerson.get(personId) ?? { restrictionId: blocker, entries: [] };
+          held.entries.push(entry);
+          heldByPerson.set(personId, held);
+        } else {
+          created.push(entry);
+        }
       }
     }
 
+    if (this.#holds) {
+      // One held line per person, with the DPO's deadline.
+      for (const [personId, held] of heldByPerson) {
+        const entryIds = held.entries.map((e) => e.examEntryId);
+        await this.exchanges.recordExchange(tenantId, 'exam-scheduling.v1', {
+          directionCode: 'outbound', exchangeTypeCode: 'exam-entry-person', idempotencyKey: `exam-entries:${examBoardId}:${personId}`,
+          payloadHash: hashPayload({ examBoardId, entryIds }), payloadSummary: { examBoardId, entryIds }, statusCode: 'held',
+        }, actorId, (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: PARTNER_FLOWS.exams, restrictionId: held.restrictionId, actorId }));
+      }
+      // Entries released since an earlier submission go in this one.
+      const released = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(integrationExchanges).where(and(
+        eq(integrationExchanges.tenantId, tenantId as Uuid), eq(integrationExchanges.contractId, 'exam-scheduling.v1'),
+        eq(integrationExchanges.exchangeTypeCode, 'exam-entry-person'), eq(integrationExchanges.statusCode, 'released'),
+        sql`${integrationExchanges.payloadSummary}->>'examBoardId' = ${examBoardId}`,
+      )));
+      for (const line of released) {
+        const ids = ((line.payloadSummary as { entryIds?: string[] }).entryIds ?? []) as Uuid[];
+        if (ids.length > 0) {
+          const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(examEntries)
+            .where(and(inArray(examEntries.id, ids), isNull(examEntries.recordedUntil))));
+          created.push(...rows.map(toDto));
+        }
+        await withTenantContext(this.db, tenantId, (tx) => this.#holds!.sent(tx, tenantId, line, actorId));
+      }
+    }
+
+    // The event commits with the submission's exchange (ADR-038, BL-608).
+    const submittedEvents: string[] = [];
     await this.exchanges.recordExchange(
       tenantId,
       'exam-scheduling.v1',
@@ -177,13 +229,15 @@ export class ExamEntryService {
         payloadSummary: { examBoardId, entryCount: created.length },
       },
       actorId,
+      async (tx) => {
+        submittedEvents.push(await this.#publishEntriesSubmitted(tx, tenantId, actorId, {
+          examBoardId,
+          entryCount: created.length,
+          submittedAt: now.toISOString(),
+        }));
+      },
     );
-
-    await this.#publishEntriesSubmitted(tenantId, actorId, {
-      examBoardId,
-      entryCount: created.length,
-      submittedAt: now.toISOString(),
-    });
+    await this.events.publishNow(tenantId, submittedEvents);
 
     return { entryCount: created.length, entries: created };
   }
@@ -198,7 +252,8 @@ export class ExamEntryService {
     const now = clockNow();
     let receiptId = '';
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the receipt (ADR-038, BL-608).
+    const receivedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       const inserted = await tx
         .insert(examTimetableReceipts)
         .values({
@@ -211,7 +266,14 @@ export class ExamEntryService {
         })
         .returning({ id: examTimetableReceipts.id });
       receiptId = inserted[0]!.id;
+      return this.#publishScheduleReceived(tx, tenantId, actorId, {
+        examBoardId,
+        receiptId,
+        candidateCount: payload.candidates.length,
+        receivedAt: now.toISOString(),
+      });
     });
+    await this.events.publishNow(tenantId, [receivedEvent]);
 
     let updatedCount = 0;
     for (const candidate of payload.candidates) {
@@ -236,12 +298,6 @@ export class ExamEntryService {
       actorId,
     );
 
-    await this.#publishScheduleReceived(tenantId, actorId, {
-      examBoardId,
-      receiptId,
-      candidateCount: payload.candidates.length,
-      receivedAt: now.toISOString(),
-    });
 
     return { receiptId, updatedCount };
   }
@@ -384,20 +440,116 @@ export class ExamEntryService {
     return withdrawn;
   }
 
+  /**
+   * Add newly approved adjustments to exam entries generated before them
+   * (BL-058). For each pending 'exams' distribution in 'file' mode, every
+   * current entry of that enrolment for an exam not yet sat — unscheduled,
+   * or scheduled today or later — that does not already carry the
+   * adjustment gets it, if it is in force on the exam date (unscheduled: not
+   * yet ended). Entries for exams already sat are never rewritten. The
+   * distribution stays pending until the timetabling system's next schedule
+   * for the entry confirms it, as at generation. Called after an adjustment
+   * is recorded and by the worker's reconcile loop; idempotent.
+   */
+  async applyExamAdditions(tenantId: string): Promise<number> {
+    if (!this.adjustments) return 0;
+    const pending = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx
+        .select({
+          distributionId: adjustmentDistributions.id,
+          adjustmentId: reasonableAdjustments.id,
+          enrolmentId: reasonableAdjustments.enrolmentId,
+          adjustmentTypeCode: reasonableAdjustments.adjustmentTypeCode,
+          scopeCode: reasonableAdjustments.scopeCode,
+          amountValue: reasonableAdjustments.amountValue,
+          amountUnitCode: reasonableAdjustments.amountUnitCode,
+          validFrom: reasonableAdjustments.validFrom,
+          validTo: reasonableAdjustments.validTo,
+        })
+        .from(adjustmentDistributions)
+        .innerJoin(reasonableAdjustments, and(
+          eq(reasonableAdjustments.id, adjustmentDistributions.adjustmentId),
+          eq(reasonableAdjustments.tenantId, adjustmentDistributions.tenantId),
+          isNull(reasonableAdjustments.recordedUntil),
+        ))
+        .where(and(
+          eq(adjustmentDistributions.tenantId, tenantId as Uuid),
+          eq(adjustmentDistributions.targetSystem, 'exams'),
+          eq(adjustmentDistributions.fulfilmentModeCode, 'file'),
+          eq(adjustmentDistributions.statusCode, 'pending'),
+        )),
+    );
+
+    const now = clockNow();
+    const today = now.toISOString().slice(0, 10);
+    let refreshed = 0;
+    for (const p of pending) {
+      if (p.validTo !== null && p.validTo <= now) continue; // ended; withdrawal handles it
+      const entries = await withTenantContext(this.db, tenantId, async (tx) =>
+        tx
+          .select({ entry: examEntries })
+          .from(examEntries)
+          .innerJoin(moduleRegistrations, and(
+            eq(moduleRegistrations.id, examEntries.moduleRegistrationId),
+            eq(moduleRegistrations.tenantId, examEntries.tenantId),
+            isNull(moduleRegistrations.recordedUntil),
+          ))
+          .where(and(
+            eq(examEntries.tenantId, tenantId),
+            isNull(examEntries.recordedUntil),
+            eq(moduleRegistrations.enrolmentId, p.enrolmentId),
+            sql`(${examEntries.scheduledDate} IS NULL OR ${examEntries.scheduledDate} >= ${today})`,
+            sql`NOT (${examEntries.accommodations} -> 'adjustments' @> ${JSON.stringify([{ adjustmentId: p.adjustmentId }])}::jsonb)`,
+          )),
+      );
+
+      const added: InForceAdjustment = {
+        adjustmentId: p.adjustmentId,
+        distributionId: p.distributionId,
+        adjustmentTypeCode: p.adjustmentTypeCode,
+        scopeCode: p.scopeCode,
+        amount: p.amountValue !== null && p.amountUnitCode !== null ? { value: Number(p.amountValue), unitCode: p.amountUnitCode } : null,
+      };
+      for (const { entry } of entries) {
+        if (entry.scheduledDate !== null) {
+          const examDay = new Date(`${entry.scheduledDate}T00:00:00.000Z`);
+          if (p.validFrom > examDay || (p.validTo !== null && p.validTo <= examDay)) continue;
+        }
+        const current = isExamAccommodations(entry.accommodations)
+          ? entry.accommodations
+          : buildExamAccommodations([], await this.#loadExamComponents(entry.moduleRegistrationId, tenantId));
+        const rebuilt = withAdjustment(current, added);
+        const carried = rebuilt.adjustments.find((a) => a.adjustmentId === p.adjustmentId);
+        if (!carried) continue; // not an exam arrangement (scope or type)
+        await this.#replaceAccommodations(entry, tenantId, rebuilt as unknown as Record<string, unknown>);
+        refreshed += 1;
+        if (!carried.applied && carried.reason === NO_AMOUNT_REASON) {
+          await this.#reportExamsFailure(p.adjustmentId, p.distributionId, tenantId, carried.reason);
+        }
+      }
+    }
+    return refreshed;
+  }
+
   async #replaceAccommodations(entry: ExamEntry, tenantId: string, accommodations: Record<string, unknown>): Promise<void> {
     await withTenantContext(this.db, tenantId, async (tx) => {
-      const now = clockNow();
+      // The version being closed may have been recorded by the database's
+      // clock (#scheduleEntry uses NOW()), which can run ahead of this
+      // process's: close it no earlier than just after its own recorded_at,
+      // or the temporal check refuses the update. Whole milliseconds, so the
+      // new version (read back through a JS Date) starts exactly where the
+      // old one ends.
       const closed = await tx
         .update(examEntries)
-        .set({ recordedUntil: now })
+        .set({ recordedUntil: sql`GREATEST(${clockNow().toISOString()}::timestamptz, date_trunc('milliseconds', ${examEntries.recordedAt}) + interval '1 millisecond')` })
         .where(and(eq(examEntries.versionId, entry.versionId), isNull(examEntries.recordedUntil)))
-        .returning({ versionId: examEntries.versionId });
+        .returning({ versionId: examEntries.versionId, recordedUntil: examEntries.recordedUntil });
       if (closed.length === 0) return; // changed concurrently; the next run re-checks
       await tx.insert(examEntries).values({
         ...entry,
         versionId: randomUUID(),
         accommodations,
-        recordedAt: now,
+        recordedAt: closed[0]!.recordedUntil!,
         recordedUntil: null,
       });
     });
@@ -595,7 +747,7 @@ export class ExamEntryService {
           and(
             eq(enrolments.id, moduleRegistrations.enrolmentId),
             eq(enrolments.tenantId, tenantId),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .where(
@@ -610,22 +762,22 @@ export class ExamEntryService {
     return rows[0] ?? null;
   }
 
-  async #publishEntriesSubmitted(
+  #publishEntriesSubmitted(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: GovernanceExamEntrySubmittedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.GOVERNANCE_EXAM_ENTRY_SUBMITTED, '1.0.0', tenantId, actorId, 'standard', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_ENTRY_SUBMITTED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishScheduleReceived(
+  #publishScheduleReceived(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: GovernanceExamScheduleReceivedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.GOVERNANCE_EXAM_SCHEDULE_RECEIVED, '1.0.0', tenantId, actorId, 'standard', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_EXAM_SCHEDULE_RECEIVED, correlationId: actorId, dataClassification: 'standard', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

@@ -6,6 +6,7 @@ import {
   type Db,
   type IntegrationExchange,
   type IntegrationRegistration,
+  type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
 import { ConflictError, ForbiddenError, NotFoundError } from '@revelation-srs/domain';
@@ -33,6 +34,8 @@ export interface RegulatoryExchangeInput {
   receivedAt?: Date | null;
   sentAt?: Date | null;
   transportCode?: 'manual-file' | 'manual-api';
+  /** The person a per-person line is about, so a restriction can hold it and its recipient be told (ADR-040). */
+  personId?: string | null;
 }
 
 export class RegulatoryExchangeService {
@@ -117,11 +120,18 @@ export class RegulatoryExchangeService {
     return afterConflict[0];
   }
 
+  /**
+   * Records an exchange, or returns the one already recorded for its
+   * idempotency key. `inTransaction` runs in the same transaction, after the
+   * row is written or found, so whatever it saves (an event, ADR-038) commits
+   * with the exchange.
+   */
   async recordExchange(
     tenantId: string,
     contractId: string,
     input: RegulatoryExchangeInput,
     actorId = 'system',
+    inTransaction?: (tx: TenantScopedDb, exchange: IntegrationExchange) => Promise<void>,
   ): Promise<IntegrationExchange> {
     const registration = await this.ensureRegistration(
       tenantId,
@@ -140,12 +150,27 @@ export class RegulatoryExchangeService {
       liveTrafficApproved: liveTrafficApproved(registration.configuration),
     });
 
-    const inserted = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const exchange = await this.#insertOrFind(tx, tenantId, registration.id, contractId, input, statusCode, now);
+      if (inTransaction) await inTransaction(tx, exchange);
+      return exchange;
+    });
+  }
+
+  async #insertOrFind(
+    tx: TenantScopedDb,
+    tenantId: string,
+    registrationId: string,
+    contractId: string,
+    input: RegulatoryExchangeInput,
+    statusCode: string,
+    now: Date,
+  ): Promise<IntegrationExchange> {
+    const inserted = await tx
         .insert(integrationExchanges)
         .values({
           tenantId,
-          integrationRegistrationId: registration.id,
+          integrationRegistrationId: registrationId,
           contractId,
           directionCode: input.directionCode,
           exchangeTypeCode: input.exchangeTypeCode,
@@ -160,26 +185,24 @@ export class RegulatoryExchangeService {
           payloadSummary: input.payloadSummary ?? null,
           receivedAt: input.receivedAt ?? (input.directionCode === 'inbound' ? now : null),
           sentAt: input.sentAt ?? (input.directionCode === 'outbound' ? now : null),
+          personId: (input.personId ?? null) as `${string}-${string}-${string}-${string}-${string}` | null,
         })
         .onConflictDoNothing()
-        .returning(),
-    );
+        .returning();
 
     if (inserted[0]) return inserted[0];
 
-    const existing = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
+    const existing = await tx
         .select()
         .from(integrationExchanges)
         .where(
           and(
             eq(integrationExchanges.tenantId, tenantId),
-            eq(integrationExchanges.integrationRegistrationId, registration.id),
+            eq(integrationExchanges.integrationRegistrationId, registrationId),
             eq(integrationExchanges.idempotencyKey, input.idempotencyKey),
           ),
         )
-        .limit(1),
-    );
+        .limit(1);
 
     if (!existing[0]) {
       throw new ConflictError(`Could not record integration exchange '${input.idempotencyKey}'`);

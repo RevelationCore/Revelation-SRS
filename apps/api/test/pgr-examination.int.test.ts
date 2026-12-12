@@ -1,13 +1,17 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
+let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
+  director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -78,7 +82,7 @@ async function approvePanel(caseId: string): Promise<{ statusCode: number }> {
   return ctx.app.inject({
     method: 'POST',
     url: `/api/v1/pgr/examinations/${caseId}/examiners/approve`,
-    headers: { authorization: `Bearer ${jwt}` },
+    headers: { authorization: `Bearer ${director}` },
   });
 }
 
@@ -102,6 +106,26 @@ async function recordViva(caseId: string): Promise<{ statusCode: number; body: s
 }
 
 describe('PGR thesis submission and examination (BP-05-010)', () => {
+  it('a former supervisor cannot be recorded as an independent examiner (BL-465)', async () => {
+    const student = await createPerson('Former', 'Candidate');
+    const supervisor = await createPerson('Former', 'Supervisor');
+    const enrolmentId = await createEnrolment(student);
+    const post = (url: string, payload?: Record<string, unknown>, as = jwt) => ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${as}` }, ...(payload ? { payload } : {}) });
+    const caseId = (await post('/pgr/supervision-cases', { enrolmentId, ownerId: 'pgr-admin-01' })).json<{ supervisionCaseId: string }>().supervisionCaseId;
+    const nominationId = (await post(`/pgr/supervision-cases/${caseId}/nominations`, { personId: supervisor, roleDetailCode: 'principal' })).json<{ nominationId: string }>().nominationId;
+    expect((await post(`/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`, { ...ELIGIBLE_CHECK })).statusCode).toBe(204);
+    expect((await post(`/pgr/supervision-cases/${caseId}/decision`, { decisionTypeCode: 'approve' }, director)).statusCode).toBe(204);
+    // Supervision ends; the supervisor is a former supervisor, no longer current.
+    await ctx.app.supervisionService.closeCurrentAssignments(ctx.tenantId, enrolmentId);
+    expect(await ctx.app.supervisionService.listCurrentAssignments(ctx.tenantId, enrolmentId)).toEqual([]);
+
+    const { examinationCaseId } = await submitThesis(enrolmentId);
+    const appointmentId = await nominateExaminer(examinationCaseId, supervisor, 'internal');
+    const refused = await post(`/pgr/examinations/examiners/${appointmentId}/independence-check`);
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/supervised the candidate/);
+  });
+
   it('submits, nominates and approves examiners, records reports and viva, and ratifies a pass outcome', async () => {
     const student = await createPerson('Thesis', 'Candidate');
     const internalExaminer = await createPerson('Internal', 'Examiner');
@@ -133,7 +157,7 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
     const outcome = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/examinations/${examinationCaseId}/outcome`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { outcomeCode: 'pass' },
     });
     expect(outcome.statusCode).toBe(201);
@@ -160,7 +184,7 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
     const missingDeadline = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/examinations/${examinationCaseId}/outcome`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { outcomeCode: 'pass-minor-corrections' },
     });
     expect(missingDeadline.statusCode).toBe(422);
@@ -168,7 +192,7 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
     const outcome = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/examinations/${examinationCaseId}/outcome`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { outcomeCode: 'pass-minor-corrections', correctionsDeadline: '2029-04-01' },
     });
     expect(outcome.statusCode).toBe(201);
@@ -182,6 +206,9 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
     expect(requirements.statusCode).toBe(200);
     const [requirement] = requirements.json<Array<{ requirementId: string; completedAt: string | null }>>();
     expect(requirement).toMatchObject({ completedAt: null });
+    // The corrections deadline is the PGR office's, swept (BL-583).
+    const deadline = async () => ((await ctx.db.execute(sql`SELECT status_code, owner_role_code, due_at::date::text AS due FROM case_deadline WHERE subject_id = ${requirement!.requirementId}::uuid`)) as unknown as Array<{ status_code: string; owner_role_code: string; due: string }>)[0];
+    expect(await deadline()).toEqual({ status_code: 'open', owner_role_code: 'pgr-administrator', due: '2029-04-01' });
 
     const complete = await ctx.app.inject({
       method: 'POST',
@@ -189,6 +216,7 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(complete.statusCode).toBe(204);
+    expect((await deadline())!.status_code).toBe('met');
   });
 
   it('rejects approving the panel when independence has not been checked', async () => {

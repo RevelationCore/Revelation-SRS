@@ -49,9 +49,11 @@ This process manages a student's claim that specific circumstances affected thei
 | Actor/system | Responsibility |
 |---|---|
 | Enrolled Student | Initiates or owns the principal business action |
-| Case Officer | Provides evidence, decision, system processing or governed support |
-| Authorised Decision Maker | Provides evidence, decision, system processing or governed support |
-| Exam Board Chair | Provides evidence, decision, system processing or governed support |
+| Case Officer | Role `ec-case-officer`. Records the claim, gathers and reviews evidence and prepares it for decision; cannot decide it |
+| Authorised Decision Maker | Role `ec-decision-maker`. Decides the claim (`ec-claim:determine`, `circumstances:decide`); refused if they recorded, changed or reviewed evidence on it (ADR-028). By default a delegated officer: at least two holders, trained in the institution's EC policy, with no prior involvement with the student; a review is heard by someone other than the original decider |
+| Exam Board Chair | Reads decided outcomes; does not decide claims |
+
+Nobody holds `ec-case-officer` or `ec-decision-maker` until the institution assigns them (adoption checklist A-72), so no claim can be decided. Wellbeing advisers help the student make a claim but hold neither `ec-claim:read` nor `ec-claim:manage` (removed 2026-12-11, BL-469). Panel mode, with at least three voting members including the chair, one from outside the student's school and nobody conflicted, is BL-173 and BL-255. Decided by the AI SME delegate on 2026-11-29 ([record](../../decisions/sme-delegate-decisions-2026-11-29.md)), adopting the [delegate review of BP-04](../delegate-reviews/review-bp-04-001-006.md); ratifiable by the Academic Registrar with the EC process owner.
 
 **Accountable owner:** Enrolled Student service owner or delegated authority (TBC)
 
@@ -206,3 +208,4 @@ sequenceDiagram
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-07-26 | Codex | Initial research draft |
+| 0.1 | 2026-11-29 | AI SME delegate | Actors: the EC roles and their minimum standard named (BL-174) |

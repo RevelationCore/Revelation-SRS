@@ -6,19 +6,22 @@ import {
   progressionDecisions,
   reenrolmentConfirmations,
   reenrolmentPeriods,
-  tenants,
   type Db,
   type ReenrolmentConfirmation,
   type ReenrolmentPeriod,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type StudentReEnrolledV1Payload } from '@revelation-srs/domain';
 import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
+import { addWorkingDaysFor } from '../calendar/working-days.js';
 import { clockNow } from '../clock.js';
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -56,7 +59,16 @@ export interface OpenPeriodInput {
   periodTypeCode?: 'annual' | 'initial';
 }
 
-export interface PeriodDto extends ReenrolmentPeriod { counts: { pending: number; confirmed: number; lapsed: number } }
+export interface PeriodDto extends ReenrolmentPeriod {
+  counts: { pending: number; confirmed: number; lapsed: number };
+  /** Still open after closesAt: lapses, non-registration cases and UKVI alerts wait for the close (BL-463). */
+  overdue: boolean;
+  /** UKVI must be told of a sponsored student who did not enrol within 10 working days of the period ending (Sponsorship duties 7.5 c). */
+  ukviReportDueBy: Date;
+}
+
+/** The actor recorded when the system closes a period after closesAt (BL-463). */
+export const AUTO_CLOSE_ACTOR = 'system:registration-period-close';
 export interface ConfirmationDto extends ReenrolmentConfirmation { subject: EnrolmentSubject | undefined }
 export interface MyRegistrationDto {
   confirmation: ReenrolmentConfirmation;
@@ -79,9 +91,17 @@ export class RegistrationPeriodService {
   constructor(
     private readonly db: Db,
     private readonly valueSets: ValueSetService,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly blockers: RegistrationBlockerProvider = noRegistrationBlockers,
   ) {}
+
+  #deadlines: CaseDeadlineService | null = null;
+
+  /** The period's reminder and close, swept for the registry (ADR-039, BL-583). */
+  useCaseDeadlines(deadlines: CaseDeadlineService): void {
+    this.#deadlines = deadlines;
+  }
 
   #lapseHandler: RegistrationLapseHandler | null = null;
   #activate: ((tenantId: string, enrolmentId: string, actorId: string) => Promise<void>) | null = null;
@@ -102,11 +122,21 @@ export class RegistrationPeriodService {
     if (!(await this.termsVersion(tenantId))) {
       throw new ValidationError('Set the registration terms version (tenant configuration registrationTermsVersion) before opening a period');
     }
-    const [period] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(reenrolmentPeriods).values({
-      tenantId: tenantId as Uuid, academicYear: input.academicYear, programmeId: (input.programmeId ?? null) as Uuid | null,
-      opensAt: new Date(input.opensAt), closesAt: new Date(input.closesAt), reminderAt: input.reminderAt ? new Date(input.reminderAt) : null,
-      periodTypeCode: input.periodTypeCode ?? 'annual', openedBy: actorId,
-    }).returning());
+    const [period] = await withTenantContext(this.db, tenantId, async (tx) => {
+      const rows = await tx.insert(reenrolmentPeriods).values({
+        tenantId: tenantId as Uuid, academicYear: input.academicYear, programmeId: (input.programmeId ?? null) as Uuid | null,
+        opensAt: new Date(input.opensAt), closesAt: new Date(input.closesAt), reminderAt: input.reminderAt ? new Date(input.reminderAt) : null,
+        periodTypeCode: input.periodTypeCode ?? 'annual', openedBy: actorId,
+      }).returning();
+      // The reminder and the close are the registry's deadlines, swept (ADR-039, BL-583; BP-02-010 N1, N2).
+      const id = rows[0]!.id;
+      const deadline = (deadlineTypeCode: string, dueAt: Date) => this.#deadlines?.set(tx, {
+        tenantId, subjectType: 'reenrolment_period', subjectId: id, processId: 'BP-02-010', deadlineTypeCode, dueAt, ownerRoleCode: 'registry-administrator', actorId,
+      });
+      if (input.reminderAt) await deadline('re-registration-reminder', new Date(input.reminderAt));
+      await deadline('re-registration-close', new Date(input.closesAt));
+      return rows;
+    });
     await this.refreshPeriod(tenantId, period!.id);
     return this.getPeriod(tenantId, period!.id);
   }
@@ -123,7 +153,7 @@ export class RegistrationPeriodService {
     const yearStart = `${period.academicYear.slice(0, 4)}-08-01`;
     return withTenantContext(this.db, tenantId, async (tx) => {
       const eligible = await tx.select({ id: enrolments.id }).from(enrolments).where(and(
-        eq(enrolments.tenantId, tenantId as Uuid), isNull(enrolments.recordedUntil), isNull(enrolments.validTo),
+        eq(enrolments.tenantId, tenantId as Uuid), enrolmentCurrent(),
         ...(period.programmeId ? [eq(enrolments.programmeId, period.programmeId)] : []),
         ...(period.periodTypeCode === 'initial'
           ? [eq(enrolments.statusCode, 'pre-registration'), eq(enrolments.academicYearOfEntry, period.academicYear)]
@@ -143,6 +173,46 @@ export class RegistrationPeriodService {
       }));
       if (rows.length > 0) await tx.insert(reenrolmentConfirmations).values(rows);
       return rows.length;
+    });
+  }
+
+  /**
+   * BL-219 (BP-02 pre-review F8): a student returning from interruption is
+   * registered for the year they return in. Interrupted students are left out
+   * when a period opens, so if the year's annual period already exists (open
+   * or closed) the returner gets a pending confirmation in it; confirming it
+   * creates the year's fee liability as for anyone else. In a closed period
+   * only the registry can confirm it (assisted). With no period yet, opening
+   * one includes them, as they are enrolled again. Returns the confirmation
+   * created, or null when there was nothing to do.
+   */
+  async registerReturn(tenantId: string, enrolmentId: string, effectiveDate: string): Promise<ReenrolmentConfirmation | null> {
+    const year = Number(effectiveDate.slice(0, 4));
+    const startYear = Number(effectiveDate.slice(5, 7)) >= 8 ? year : year - 1;
+    const academicYear = `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const [enrolment] = await tx.select().from(enrolments)
+        .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1);
+      if (!enrolment || enrolment.academicYearOfEntry >= academicYear) return null;
+      const periods = await tx.select().from(reenrolmentPeriods).where(and(
+        eq(reenrolmentPeriods.tenantId, tenantId as Uuid), eq(reenrolmentPeriods.academicYear, academicYear),
+        eq(reenrolmentPeriods.periodTypeCode, 'annual'),
+        or(isNull(reenrolmentPeriods.programmeId), enrolment.programmeId ? eq(reenrolmentPeriods.programmeId, enrolment.programmeId) : sql`false`),
+      ));
+      // The programme's own period if there is one, else the institution-wide one.
+      const period = periods.find((p) => p.programmeId !== null) ?? periods[0];
+      if (!period) return null;
+      const [existing] = await tx.select({ id: reenrolmentConfirmations.id }).from(reenrolmentConfirmations).where(and(
+        eq(reenrolmentConfirmations.tenantId, tenantId as Uuid), eq(reenrolmentConfirmations.enrolmentId, enrolment.id),
+        eq(reenrolmentConfirmations.reenrolmentPeriodId, period.id), isNull(reenrolmentConfirmations.recordedUntil),
+      )).limit(1);
+      if (existing) return null;
+      const now = clockNow();
+      const [row] = await tx.insert(reenrolmentConfirmations).values({
+        versionId: randomUUID(), id: randomUUID(), tenantId: tenantId as Uuid, enrolmentId: enrolment.id,
+        reenrolmentPeriodId: period.id, statusCode: 'pending', validFrom: now, recordedAt: now,
+      }).returning();
+      return row!;
     });
   }
 
@@ -171,7 +241,7 @@ export class RegistrationPeriodService {
     const termsVersion = await this.termsVersion(tenantId);
     return withTenantContext(this.db, tenantId, async (tx) => {
       const mine = await tx.select().from(enrolments).where(and(
-        eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), isNull(enrolments.recordedUntil), isNull(enrolments.validTo),
+        eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.personId, personId as Uuid), enrolmentCurrent(), isNull(enrolments.validTo),
       ));
       if (mine.length === 0) return [];
       const rows = await tx.select({ confirmation: reenrolmentConfirmations, period: reenrolmentPeriods }).from(reenrolmentConfirmations)
@@ -228,6 +298,7 @@ export class RegistrationPeriodService {
     if (period.periodTypeCode === 'initial') await this.#activate?.(tenantId, current.enrolmentId, actorId);
 
     const now = clockNow();
+    const eventIds: string[] = [];
     const updated = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(reenrolmentConfirmations).set({ recordedUntil: now }).where(and(
         eq(reenrolmentConfirmations.versionId, current.versionId), isNull(reenrolmentConfirmations.recordedUntil),
@@ -238,23 +309,26 @@ export class RegistrationPeriodService {
         channelCode: input.channel, termsVersion, assistedReasonCode: input.channel === 'assisted' ? input.assistedReasonCode! : null,
         validFrom: now, recordedAt: now,
       }).returning();
-      const [enrolment] = await tx.select().from(enrolments).where(and(eq(enrolments.id, current.enrolmentId), isNull(enrolments.recordedUntil))).limit(1);
+      const [enrolment] = await tx.select().from(enrolments).where(and(eq(enrolments.id, current.enrolmentId), enrolmentCurrent())).limit(1);
       if (enrolment) {
         await tx.insert(feeLiabilities).values({
           tenantId: tenantId as Uuid, enrolmentId: enrolment.id, personId: enrolment.personId, academicYear: period.academicYear,
           feeBandCode: enrolment.feeBandCode ?? null, fundingSourceCode: enrolment.fundingSourceCode ?? null, feeStatusCode: enrolment.feeStatusCode ?? null, statusCode: 'generated', generatedAt: now,
         }).onConflictDoNothing();
+        // The event commits with the confirmation (ADR-038), which lifts the
+        // BP-02-010 interim rule that no adapter may depend on it alone.
+        const payload: StudentReEnrolledV1Payload = {
+          personId: enrolment.personId, enrolmentId: current.enrolmentId, academicYear: period.academicYear,
+          periodType: period.periodTypeCode, channel: input.channel, confirmedAt: now.toISOString(),
+        };
+        eventIds.push(await this.events.enqueue(tx, {
+          tenantId, type: EVENT_TYPES.STUDENT_RE_ENROLLED, partitionKey: enrolment.personId, correlationId: actorId, dataClassification: 'personal',
+          payload: payload as unknown as Record<string, unknown>,
+        }));
       }
       return { row: row!, personId: enrolment?.personId ?? null };
     });
-
-    if (updated.personId && this.eventBus.isConnected()) {
-      const payload: StudentReEnrolledV1Payload = {
-        personId: updated.personId, enrolmentId: current.enrolmentId, academicYear: period.academicYear,
-        periodType: period.periodTypeCode, channel: input.channel, confirmedAt: now.toISOString(),
-      };
-      await this.eventBus.publish(EVENT_TYPES.STUDENT_RE_ENROLLED, '1.0.0', tenantId, actorId, 'personal', payload);
-    }
+    await this.events.publishNow(tenantId, eventIds);
     if (current.statusCode === 'lapsed') await this.#lapseHandler?.confirmedLate(tenantId, current.id, actorId);
     return updated.row;
   }
@@ -267,6 +341,11 @@ export class RegistrationPeriodService {
     const now = clockNow();
     const lapsed = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(reenrolmentPeriods).set({ closedAt: now, closedBy: actorId }).where(eq(reenrolmentPeriods.id, period.id));
+      // Closing meets the close deadline, and ends the reminder's.
+      for (const type of ['re-registration-close', 're-registration-reminder']) {
+        const open = await this.#deadlines?.findOpen(tx, tenantId, 'reenrolment_period', period.id, type);
+        if (open) await this.#deadlines!.close(tx, tenantId, open.id, 'met', actorId);
+      }
       const pending = await tx.select().from(reenrolmentConfirmations).where(and(
         eq(reenrolmentConfirmations.reenrolmentPeriodId, period.id), eq(reenrolmentConfirmations.statusCode, 'pending'), isNull(reenrolmentConfirmations.recordedUntil),
       ));
@@ -282,11 +361,35 @@ export class RegistrationPeriodService {
     return { period: await this.getPeriod(tenantId, period.id), lapsed };
   }
 
+  /**
+   * Closes every period still open after closesAt, where the tenant has
+   * chosen to close periods automatically (BL-463); otherwise the missed
+   * re-registration-close deadline stays in the registry's queue. Closing
+   * lapses the pending confirmations into non-registration cases, as a
+   * registry close does.
+   */
+  async closeOverduePeriods(tenantId: string): Promise<number> {
+    if (!(await readTenantSettings(this.db, tenantId)).value<boolean>('registration.periods.closeAutomatically')) return 0;
+    const due = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: reenrolmentPeriods.id }).from(reenrolmentPeriods).where(and(
+      eq(reenrolmentPeriods.tenantId, tenantId as Uuid), isNull(reenrolmentPeriods.closedAt), lt(reenrolmentPeriods.closesAt, clockNow()),
+    )));
+    let closed = 0;
+    for (const { id } of due) {
+      try {
+        await this.closePeriod(tenantId, id, AUTO_CLOSE_ACTOR);
+        closed++;
+      } catch (err) {
+        if (!(err instanceof ConflictError)) throw err; // closed by someone else meanwhile
+      }
+    }
+    return closed;
+  }
+
   /** The person a confirmation belongs to, for ownership checks. */
   async personForConfirmation(tenantId: string, confirmationId: string): Promise<string> {
     const confirmation = await this.#confirmation(tenantId, confirmationId);
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ personId: enrolments.personId }).from(enrolments)
-      .where(and(eq(enrolments.id, confirmation.enrolmentId), isNull(enrolments.recordedUntil))).limit(1));
+      .where(and(eq(enrolments.id, confirmation.enrolmentId), enrolmentCurrent())).limit(1));
     if (!row) throw new NotFoundError('Enrolment', confirmation.enrolmentId);
     return row.personId;
   }
@@ -307,9 +410,7 @@ export class RegistrationPeriodService {
 
   /** The terms version students accept now (tenant configuration registrationTermsVersion). */
   async termsVersion(tenantId: string): Promise<string | null> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const version = row?.configuration?.['registrationTermsVersion'];
-    return typeof version === 'string' && version.trim() ? version : null;
+    return (await readTenantSettings(this.db, tenantId)).value<string | null>('registrationTermsVersion');
   }
 
   async #withCounts(tenantId: string, period: ReenrolmentPeriod): Promise<PeriodDto> {
@@ -317,7 +418,11 @@ export class RegistrationPeriodService {
       .from(reenrolmentConfirmations).where(and(eq(reenrolmentConfirmations.reenrolmentPeriodId, period.id), isNull(reenrolmentConfirmations.recordedUntil)))
       .groupBy(reenrolmentConfirmations.statusCode));
     const n = (s: string) => rows.find((r) => r.status === s)?.n ?? 0;
-    return { ...period, counts: { pending: n('pending'), confirmed: n('confirmed'), lapsed: n('lapsed') } };
+    return {
+      ...period, counts: { pending: n('pending'), confirmed: n('confirmed'), lapsed: n('lapsed') },
+      overdue: !period.closedAt && period.closesAt <= clockNow(),
+      ukviReportDueBy: await addWorkingDaysFor(this.db, tenantId, period.closesAt, 10, 'statutory'),
+    };
   }
 
   async #period(tenantId: string, periodId: string): Promise<ReenrolmentPeriod> {

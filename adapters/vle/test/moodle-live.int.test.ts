@@ -54,6 +54,16 @@ describe.skipIf(!configured)('MoodleDriver against a real Moodle', () => {
     expect(Object.entries(membership).filter(([, member]) => member).map(([id]) => id)).toEqual([`${SRS_TIME_GROUP_PREFIX}25`]);
   });
 
+  it('keeps the SRS groups hidden from participants and neutrally named (BL-244)', async () => {
+    const groups = (await ws<Array<{ idnumber: string; name: string; visibility?: number }>>('core_group_get_course_groups', { courseid: courseId! }))
+      .filter((g) => g.idnumber.startsWith(SRS_TIME_GROUP_PREFIX));
+    expect(groups.length).toBeGreaterThan(0);
+    for (const g of groups) {
+      expect(g.name).toBe(`SRS timing group ${g.idnumber.slice(SRS_TIME_GROUP_PREFIX.length)}`);
+      if (g.visibility !== undefined) expect(g.visibility).toBe(3);
+    }
+  });
+
   it('is idempotent: repeating the same entitlement changes nothing', async () => {
     const result = await driver.setTimeAccommodation(target, 25);
     expect(result.changes).toBe(0);

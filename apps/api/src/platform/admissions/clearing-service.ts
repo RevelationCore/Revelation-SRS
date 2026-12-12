@@ -4,7 +4,6 @@ import {
   caseDecisions,
   caseEvidenceReferences,
   studentApplications,
-  tenants,
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
@@ -14,6 +13,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import { addWorkingDaysFor } from '../calendar/working-days.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import type { ApplicationDto, ApplicationService, ReceiveApplicationInput } from './application-service.js';
 
@@ -48,7 +48,8 @@ export interface ClearingCallInput {
   intakeCode: string;
   modeOfStudyCode: string;
   declarations: ClearingDeclarations;
-  offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; feeStatusBasisCode?: string; conditions?: Array<{ conditionTypeCode: string; description: string; requiredValue?: string }> };
+  /** BL-195: termsVersion is the terms and conditions version the offer is made under; offerLetterRef defaults to the call. */
+  offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; feeStatusBasisCode?: string; conditions?: Array<{ conditionTypeCode: string; description: string; requiredValue?: string }>; termsVersion: string; offerLetterRef?: string };
 }
 
 export interface ClearingReviewDto {
@@ -160,7 +161,7 @@ export class ClearingService {
         caseId: c.id, statusCode: c.statusCode, applicationId: c.subjectId,
         sourceReference: data.apps.find((a) => a.id === c.subjectId)?.sourceReference ?? '',
         offerId: offer.id, offerTypeCode: offer.offerTypeCode, expiresOn: offer.expiresOn, programmeId: offer.programmeId,
-        decidedBy: offer.decidedBy, decidedAt: offer.decidedAt, reviewDueBy: await addWorkingDaysFor(this.db, tenantId, offer.decidedAt, 1),
+        decidedBy: offer.decidedBy, decidedAt: offer.decidedAt, reviewDueBy: await addWorkingDaysFor(this.db, tenantId, offer.decidedAt, 1, 'institutional'),
         review: decision ? { outcomeCode: decision.decisionTypeCode, reviewedBy: decision.authorityActorId, reviewedAt: decision.decidedAt, note: decision.reasonText } : null,
       });
     }
@@ -183,14 +184,12 @@ export class ClearingService {
   }
 
   async #settings(tenantId: string): Promise<ClearingSettings> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const c = (row?.configuration?.['clearing'] ?? {}) as Record<string, unknown>;
-    const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
-    const hours = c['verbalOfferHours'];
+    const settings = await readTenantSettings(this.db, tenantId);
     return {
-      opensAt: str(c['opensAt']), closesAt: str(c['closesAt']),
-      programmeIds: Array.isArray(c['programmeIds']) ? c['programmeIds'].filter((p): p is string => typeof p === 'string') : [],
-      verbalOfferHours: typeof hours === 'number' && hours > 0 ? hours : 48,
+      opensAt: settings.value<string | null>('clearing.opensAt'),
+      closesAt: settings.value<string | null>('clearing.closesAt'),
+      programmeIds: settings.value<string[]>('clearing.programmeIds'),
+      verbalOfferHours: settings.value<number>('clearing.verbalOfferHours'),
     };
   }
 }

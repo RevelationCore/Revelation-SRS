@@ -5,8 +5,8 @@ import {
 
 import { ApiError } from '../api/client.js';
 import {
-  type MyStatusCase, type StatusCaseOptions, type ValueSetDto,
-  getFieldValueSet, getStatusCaseOptions, listCatalogueProgrammes, listMyStatusCases, requestStatusCase, withdrawMyStatusCase,
+  type MyPendingChange, type MyStatusCase, type StatusCaseOptions, type ValueSetDto,
+  getFieldValueSet, getStatusCaseOptions, listCatalogueProgrammes, listMyPendingChanges, listMyStatusCases, requestStatusCase, withdrawMyStatusCase,
 } from '../api/me.js';
 
 
@@ -27,13 +27,15 @@ export function StatusChangesSection({ enrolmentId, modeOfStudyCode }: { enrolme
   const caseStatuses = useCodes('student_status_case', 'status_code');
   const [options, setOptions] = useState<StatusCaseOptions | null>(null);
   const [cases, setCases] = useState<MyStatusCase[]>([]);
+  const [pending, setPending] = useState<MyPendingChange[]>([]);
+  const enrolmentStatuses = useCodes('enrolment', 'status_code');
   const [error, setError] = useState('');
   const [requesting, setRequesting] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [o, c] = await Promise.all([getStatusCaseOptions(enrolmentId), listMyStatusCases(enrolmentId)]);
-      setOptions(o); setCases(c);
+      const [o, c, p] = await Promise.all([getStatusCaseOptions(enrolmentId), listMyStatusCases(enrolmentId), listMyPendingChanges(enrolmentId).catch(() => [])]);
+      setOptions(o); setCases(c); setPending(p);
     } catch (err) { setError(message(err, 'We could not load your study status changes.')); }
   }, [enrolmentId]);
   useEffect(() => { void load(); }, [load]);
@@ -44,9 +46,20 @@ export function StatusChangesSection({ enrolmentId, modeOfStudyCode }: { enrolme
 
   return (
     <Card>
-      <CardHeader title="Changes to my studies" description="Ask to take a break, return, leave or change course. The registry decides; your record changes only if your request is approved." />
+      <CardHeader title="Changes to my studies" description="Ask to take a break, return, leave or change course. The registry decides; if your request is approved, your record changes on the date it takes effect." />
       <CardBody>
         <div className="flex flex-col gap-4">
+          {pending.length > 0 && (
+            <StatusNotice>
+              {pending.map((p) => (
+                <span key={p.effectiveFrom} className="block">
+                  From {formatDate(p.effectiveFrom)}: {p.changes['statusCode']
+                    ? `your status will be ${enrolmentStatuses.label(p.statusCode).toLowerCase()}`
+                    : 'your course details will change'}. Until then your record stays as it is now.
+                </span>
+              ))}
+            </StatusNotice>
+          )}
           {cases.length > 0 && (
             <ul className="flex flex-col gap-2">
               {cases.map((c) => (

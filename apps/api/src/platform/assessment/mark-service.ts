@@ -10,10 +10,13 @@ import {
   reasonableAdjustments,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
+  ForbiddenError,
   NotFoundError,
+  RecordLockedError,
   RuleNotConfiguredError,
   ValidationError,
 } from '@revelation-srs/domain';
@@ -22,10 +25,12 @@ import type {
   AssessmentMarkUpdatedV1Payload,
 } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import { RuleTrace, type RulesEngine } from '../rules-engine/engine.js';
 import { clockNow } from '../clock.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 import { assertNotLocked } from './lock.js';
 import type { ModuleResultService } from './module-result-service.js';
@@ -41,9 +46,15 @@ export interface IngestMarkInput {
   rawPayload?: Record<string, unknown>;
 }
 
+/** The automated-outcome site for a late penalty (automated-outcome-register.ts). */
+export const LATE_PENALTY_SITE = 'assessment.late-penalty';
+
 export interface UpdateMarkInput {
   rawMark?: number;
-  reason?: string;
+  /** Why the mark is corrected (value set mark-change-reason, BL-489). */
+  reasonCode: string;
+  /** An optional note, kept on the new mark version; never audited or published (BL-489). */
+  note?: string;
   submittedAt?: string;
   dueAt?: string;
 }
@@ -65,6 +76,8 @@ export interface MarkDto {
   validTo: Date | null;
   recordedAt: Date;
   recordedUntil: Date | null;
+  changeReasonCode: string | null;
+  changeNote: string | null;
 }
 
 interface RegistrationContext {
@@ -91,11 +104,32 @@ interface PenaltyResult {
 export class MarkService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly rules: RulesEngine,
     private readonly moduleResults?: ModuleResultService,
     private readonly featureFlags?: FeatureFlagService,
   ) {}
+
+  /** The current mark recorded from a source submission, if any (ADR-032 idempotency). */
+  async findMarkBySource(tenantId: string, moduleRegistrationId: string, sourceSystem: string, sourceReference: string): Promise<string | null> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx
+      .select({ markId: marks.id })
+      .from(marks)
+      .innerJoin(assessmentSubmissions, and(
+        eq(assessmentSubmissions.id, marks.assessmentSubmissionId),
+        eq(assessmentSubmissions.tenantId, marks.tenantId),
+      ))
+      .where(and(
+        eq(marks.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(marks.moduleRegistrationId, moduleRegistrationId as `${string}-${string}-${string}-${string}-${string}`),
+        isNull(marks.recordedUntil),
+        eq(assessmentSubmissions.sourceSystem, sourceSystem),
+        eq(assessmentSubmissions.sourceReference, sourceReference),
+      ))
+      .limit(1));
+    return rows[0]?.markId ?? null;
+  }
 
   async ingestMark(
     tenantId: string,
@@ -107,12 +141,45 @@ export class MarkService {
     const registration = await this.#getRegistrationContext(moduleRegistrationId, tenantId);
     await this.#ensureComponentBelongsToOffering(input.assessmentComponentId, registration.moduleOfferingId, tenantId);
 
-    const penalty = await this.#applyLatePenalty(tenantId, registration, input.rawMark, input.attemptNumber ?? 1, input);
+    const proposedPenalty = await this.#applyLatePenalty(tenantId, registration, input.rawMark, input.attemptNumber ?? 1, input);
+    let penalty = proposedPenalty;
+    let referred = false;
     const markId = randomUUID();
     const now = clockNow();
+    const eventIds: string[] = [];
     let assessmentSubmissionId: string | null = null;
 
     await withTenantContext(this.db, tenantId, async (tx) => {
+      // A late penalty is an automated outcome: a restriction on the student
+      // keeps it for a module tutor to decide (ADR-040 4, BL-603). The mark
+      // stands without it until then.
+      if (proposedPenalty.penaltyApplied && this.#gate) {
+        const decision = await this.#gate.decide(tx, {
+          tenantId, personId: registration.personId, siteCode: LATE_PENALTY_SITE, family: 'assessment', decisionRoleCode: 'module-tutor',
+          subject: { type: 'mark', id: markId },
+          proposed: { markId, penaltyPercent: proposedPenalty.penaltyPercent, adjustedMark: proposedPenalty.adjustedMark, submittedAt: input.submittedAt ?? null, dueAt: input.dueAt ?? null },
+        });
+        if (decision.kind !== 'apply') {
+          referred = true;
+          penalty = { ...proposedPenalty, adjustedMark: input.rawMark, penaltyApplied: false, penaltyPercent: null };
+        }
+      }
+      // BL-269 (pre-review BP-05 F7): a ratified registration takes no new mark;
+      // a late mark goes through a correction case. Checked under a row lock on
+      // the current result, so ratification and this insert cannot interleave.
+      const lockedResult = await tx.execute(sql`
+        SELECT id FROM module_result
+        WHERE tenant_id = ${tenantId}::uuid AND module_registration_id = ${moduleRegistrationId}::uuid
+          AND recorded_until IS NULL AND locked
+        FOR UPDATE`) as unknown as unknown[];
+      const lockedMark = await tx.execute(sql`
+        SELECT id FROM mark
+        WHERE tenant_id = ${tenantId}::uuid AND module_registration_id = ${moduleRegistrationId}::uuid
+          AND recorded_until IS NULL AND locked
+        LIMIT 1`) as unknown as unknown[];
+      if (lockedResult.length > 0 || lockedMark.length > 0) {
+        throw new RecordLockedError('ModuleRegistration', moduleRegistrationId);
+      }
       if (input.sourceSystem) {
         assessmentSubmissionId = randomUUID();
         await tx.insert(assessmentSubmissions).values({
@@ -150,31 +217,40 @@ export class MarkService {
         recordedUntil: null,
       });
       await this.#writeMarkEvidence(tx, tenantId, markId, input.attemptNumber ?? 1, input.rawMark, penalty);
+      // The event commits with the mark (ADR-038) and is published once the result is recalculated.
+      const payload: AssessmentMarkReceivedV1Payload = {
+        markId, moduleRegistrationId, assessmentComponentId: input.assessmentComponentId,
+        ...(assessmentSubmissionId ? { assessmentSubmissionId } : {}),
+        rawMark: input.rawMark, adjustedMark: penalty.adjustedMark, attemptNumber: input.attemptNumber ?? 1,
+        penaltyApplied: penalty.penaltyApplied, ...(input.sourceSystem ? { sourceSystem: input.sourceSystem } : {}),
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MARK_RECEIVED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
 
-    await this.moduleResults?.recalculate(moduleRegistrationId, tenantId);
-
-    if (this.eventBus.isConnected()) {
-      const payload: AssessmentMarkReceivedV1Payload = {
-        markId,
-        moduleRegistrationId,
-        assessmentComponentId: input.assessmentComponentId,
-        ...(assessmentSubmissionId ? { assessmentSubmissionId } : {}),
-        rawMark: input.rawMark,
-        adjustedMark: penalty.adjustedMark,
-        attemptNumber: input.attemptNumber ?? 1,
-        penaltyApplied: penalty.penaltyApplied,
-        ...(input.sourceSystem ? { sourceSystem: input.sourceSystem } : {}),
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ASSESSMENT_MARK_RECEIVED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
+    try {
+      await this.moduleResults?.recalculate(moduleRegistrationId, tenantId);
+    } catch (err) {
+      // The result was locked after the mark was written (ratification in
+      // between): take the mark back out rather than leave an unlocked mark
+      // under a locked result (BL-269), and refuse as a locked record.
+      await withTenantContext(this.db, tenantId, async (tx) => {
+        // Its event too, if not yet published: the mark never stood.
+        // Each id bound on its own: a bound JS array is expanded into a list, not an array (BL-180 finding).
+        if (eventIds.length > 0) {
+          await tx.execute(sql`DELETE FROM event_outbox WHERE id IN (${sql.join(eventIds.map((id) => sql`${id}::uuid`), sql`, `)}) AND published_at IS NULL`);
+        }
+        await tx.execute(sql`DELETE FROM mark_calculation_evidence WHERE mark_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
+        await tx.execute(sql`DELETE FROM mark WHERE id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
+        // A penalty kept for review goes with it: there is no mark to apply it to.
+        if (referred) await tx.execute(sql`UPDATE automated_outcome SET status_code = 'rejected', decided_by = 'mark-withdrawn', decided_at = now() WHERE subject_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
+        if (assessmentSubmissionId) await tx.execute(sql`DELETE FROM assessment_submission WHERE id = ${assessmentSubmissionId}::uuid AND tenant_id = ${tenantId}::uuid`);
+      });
+      if (err instanceof ForbiddenError) throw new RecordLockedError('ModuleRegistration', moduleRegistrationId);
+      throw err;
     }
+
+    await this.events.publishNow(tenantId, eventIds);
+    if (referred) await this.#gate?.startReviews(tenantId);
 
     return markId;
   }
@@ -214,6 +290,7 @@ export class MarkService {
     const registration = await this.#getRegistrationContext(current.moduleRegistrationId, tenantId);
     const penalty = await this.#applyLatePenaltyForUpdate(tenantId, registration, current, rawMark, input);
     const now = clockNow();
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx
@@ -243,33 +320,22 @@ export class MarkService {
         sourceSystem: current.sourceSystem,
         actorId,
         ruleVersions: penalty.trace.entries,
+        changeReasonCode: input.reasonCode,
+        changeNote: input.note?.trim() || null,
         validFrom: now,
         validTo: null,
         recordedAt: now,
         recordedUntil: null,
       });
+      // The event commits with the correction (ADR-038).
+      const payload: AssessmentMarkUpdatedV1Payload = {
+        markId, moduleRegistrationId: current.moduleRegistrationId, previousMark: current.rawMark, newMark: rawMark, reasonCode: input.reasonCode, actorId,
+      };
+      eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MARK_UPDATED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
 
     await this.moduleResults?.recalculate(current.moduleRegistrationId, tenantId);
-
-    if (this.eventBus.isConnected()) {
-      const payload: AssessmentMarkUpdatedV1Payload = {
-        markId,
-        moduleRegistrationId: current.moduleRegistrationId,
-        previousMark: current.rawMark,
-        newMark: rawMark,
-        ...(input.reason ? { reason: input.reason } : {}),
-        actorId,
-      };
-      await this.eventBus.publish(
-        EVENT_TYPES.ASSESSMENT_MARK_UPDATED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+    await this.events.publishNow(tenantId, eventIds);
   }
 
   /**
@@ -291,6 +357,9 @@ export class MarkService {
     const adjustedMark = patch.adjustedMark ?? current.adjustedMark;
 
     await withTenantContext(this.db, tenantId, async (tx) => {
+      const [{ ruleVersions } = { ruleVersions: [] }] = await tx.select({ ruleVersions: marks.ruleVersions }).from(marks).where(and(
+        eq(marks.id, markId as `${string}-${string}-${string}-${string}-${string}`), isNull(marks.recordedUntil),
+      )).limit(1);
       await tx.update(marks)
         .set({ recordedUntil: now })
         .where(and(
@@ -314,6 +383,8 @@ export class MarkService {
         locked:                true,  // re-lock after authorised amendment
         sourceSystem:          current.sourceSystem,
         actorId,
+        // BL-272: keep the rule versions the mark was calculated under (D-35).
+        ruleVersions:          ruleVersions,
         validFrom:             current.validFrom,
         validTo:               current.validTo,
         recordedAt:            now,
@@ -380,7 +451,7 @@ export class MarkService {
             eq(moduleRegistrations.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
             eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
             isNull(moduleRegistrations.recordedUntil),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .limit(1),
@@ -411,6 +482,22 @@ export class MarkService {
     );
 
     if (rows.length === 0) throw new NotFoundError('AssessmentComponent', assessmentComponentId);
+  }
+
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /**
+   * ADR-040 4 (BL-603): a late penalty passes the automated-outcome gate; a
+   * module tutor approving its review applies it, as a penalty review.
+   */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+    gate.registerSite(LATE_PENALTY_SITE, async ({ tenantId, outcome, actorId }) => {
+      const p = outcome.proposed as { markId: string; submittedAt: string | null; dueAt: string | null };
+      await this.updateMark(p.markId, tenantId, {
+        reasonCode: 'penalty-review', ...(p.submittedAt ? { submittedAt: p.submittedAt } : {}), ...(p.dueAt ? { dueAt: p.dueAt } : {}),
+      }, actorId);
+    });
   }
 
   #validateMarkInput(rawMark: number, attemptNumber = 1): void {
@@ -448,7 +535,7 @@ export class MarkService {
     };
 
     // Stage 3: honour assessment.late-penalty.enabled flag
-    const latePenaltyEnabled = await this.#evaluateBooleanFlag(tenantId, 'assessment.late-penalty.enabled', true);
+    const latePenaltyEnabled = await flagEnabled(this.featureFlags, tenantId, 'assessment.late-penalty.enabled');
     if (!latePenaltyEnabled) {
       // Apply resit cap even when late penalty is disabled, if configured
       return this.#applyResitCap(tenantId, registration, rawMark, attemptNumber, {
@@ -541,18 +628,13 @@ export class MarkService {
     // Stage 3: resit-cap only applies to attempts >= 2 when flag is on
     if (attemptNumber < 2) return partial;
 
-    const resitCapEnabled = await this.#evaluateBooleanFlag(tenantId, 'assessment.resit-cap.enabled', false);
+    const resitCapEnabled = await flagEnabled(this.featureFlags, tenantId, 'assessment.resit-cap.enabled');
     if (!resitCapEnabled) return partial;
 
     const ctx = { tenantId, programmeId: registration.programmeId ?? '' };
-    let cap: number;
-    try {
-      cap = await this.rules.getResitMarkCap(ctx, partial.trace);
-    } catch (err) {
-      if (!(err instanceof RuleNotConfiguredError)) throw err;
-      // No resit cap configured: the UK HE convention of 40, recorded as a built-in default (D-35).
-      cap = await this.rules.builtInDefault(ctx, 'resit-mark-cap', 'default', 40, partial.trace);
-    }
+    // SME-59: the programme's rule; with none, its pass mark as a built-in
+    // default (demo, development and test), refused in production (D-35).
+    const cap = await this.rules.resolveResitMarkCap(ctx, partial.trace);
     if (Number.isFinite(cap) && currentMark > cap) {
       return { ...partial, adjustedMark: cap, resitCapApplied: true, resitCapMark: cap };
     }
@@ -599,17 +681,6 @@ export class MarkService {
       trace: new RuleTrace(),
     };
     return this.#applyResitCap(tenantId, registration, rawMark, current.attemptNumber, noPenalty);
-  }
-
-  async #evaluateBooleanFlag(tenantId: string, flagKey: string, fallback: boolean): Promise<boolean> {
-    if (!this.featureFlags) return fallback;
-    try {
-      const flag = await this.featureFlags.getFlagByKey(flagKey);
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on';
-    } catch {
-      return fallback;
-    }
   }
 
   /** Written in the mark's transaction: an evidence failure fails the mark (D-35). */
@@ -689,6 +760,8 @@ function markToDto(row: typeof marks.$inferSelect): MarkDto {
     validTo: row.validTo,
     recordedAt: row.recordedAt,
     recordedUntil: row.recordedUntil,
+    changeReasonCode: row.changeReasonCode,
+    changeNote: row.changeNote,
   };
 }
 

@@ -82,7 +82,7 @@ Same principles this repo already uses for its other plans, restated for this on
 
 - **Manual assistive-technology testing** (NVDA, JAWS, VoiceOver, TalkBack) — genuinely requires a human with real AT hardware/software; not possible from this environment. The rewritten statement (A2) says this plainly instead of claiming it happened.
 - **An independent/professional accessibility audit** — same reason; A2 states none has occurred rather than implying one has.
-- **WCAG 2.2** — the statements target 2.1 AA; moving the target itself is a separate, later decision, not a silent scope change inside this remediation.
+- **WCAG 2.2** — the statements targeted 2.1 AA; moving the target was left as a separate decision, not a silent scope change inside this remediation. **Decided 2026-11-29 (SME-49):** the product target is WCAG 2.2 Level AA, all 55 A and AA criteria. The scans gain `wcag22aa` and the six new criteria are checked by hand (BL-314); both statements say 2.2 once BL-314 and BL-315 are done. Decided by the AI SME delegate under the product owner's delegation; ratifiable by the product owner, with the institution's digital accessibility lead. See [SME delegate decisions, 2026-11-29](../decisions/sme-delegate-decisions-2026-11-29.md).
 - **Full keyboard-only manual walkthroughs of every page** — axe's automated rules don't catch everything (e.g. logical tab order across a whole page, or whether an interaction *makes sense* via keyboard, not just whether it's reachable); this plan closes the automated gap and the most systemic structural issue (tabs), not a full manual audit.
 
 These are candidates for a later cycle once this pass has actually shipped and the statements' honesty can be trusted as a baseline.

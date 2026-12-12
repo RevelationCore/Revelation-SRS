@@ -3,7 +3,8 @@
 #
 # This manifest deploys the Revelation SRS observability stack:
 #   Prometheus — metrics collection
-#   Grafana     — dashboards and alerting
+#   Grafana     — dashboards, and a view of the alerts (it evaluates none)
+#   Alertmanager — routes the alerts Prometheus and the Loki ruler raise
 #   Loki        — log aggregation
 #   Promtail    — log shipping (DaemonSet)
 #   Tempo       — distributed traces (OTel OTLP receiver)
@@ -34,13 +35,18 @@ data:
     rule_files:
       - /etc/prometheus/rules/*.yml
 
+    # Rules: observability/rules/prometheus/ (configMapGenerator srs-prometheus-rules).
     alerting:
       alertmanagers:
         - static_configs:
-            - targets: []   # configure alertmanager endpoint in overlay
+            - targets: [srs-alertmanager:9093]
 
     scrape_configs:
-      - job_name: srs-api
+      # Every SRS pod annotated prometheus.io/scrape, on each container port
+      # named metrics or sdk-metrics (ADR-035 item 5): one target per port, so
+      # the worker's SRS and Temporal SDK metrics are separate targets, and
+      # the NATS exporter sidecar is scraped as service=srs-nats.
+      - job_name: srs-services
         kubernetes_sd_configs:
           - role: pod
             namespaces:
@@ -49,113 +55,25 @@ data:
           - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
             action: keep
             regex: "true"
-          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
-            action: replace
-            target_label: __metrics_path__
-            regex: (.+)
-          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
-            action: replace
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: metrics|sdk-metrics
           - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
             target_label: service
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
           - source_labels: [__meta_kubernetes_namespace]
             target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            target_label: port_name
 
-      - job_name: nats-monitoring
-        static_configs:
-          - targets: [srs-nats:8222]
-
-      - job_name: temporal-metrics
+      - job_name: temporal-server
         static_configs:
           - targets: [srs-temporal:9090]
 
----
-# ── Prometheus — Alert Rules ──────────────────────────────────────────────────
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: prometheus-rules
-  namespace: revelation-srs
-data:
-  srs-alerts.yml: |
-    groups:
-      - name: srs-api
-        rules:
-          - alert: ApiHighErrorRate
-            expr: |
-              sum(rate(http_request_duration_seconds_count{job="srs-api",status=~"5.."}[5m]))
-              / sum(rate(http_request_duration_seconds_count{job="srs-api"}[5m])) > 0.01
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "API error rate > 1% for 5 minutes"
-              description: "{{ $value | humanizePercentage }} of requests are errors"
-
-          - alert: ApiHighLatency
-            expr: |
-              histogram_quantile(0.95,
-                sum(rate(http_request_duration_seconds_bucket{job="srs-api"}[5m])) by (le)
-              ) > 0.5
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "API p95 latency > 500ms"
-              description: "p95 latency is {{ $value | humanizeDuration }}"
-
-          - alert: DatabaseConnectionPoolSaturation
-            expr: |
-              db_connection_pool_in_use{job="srs-api"}
-              / db_connection_pool_max{job="srs-api"} > 0.8
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "DB connection pool > 80% utilised"
-
-          - alert: NatsConsumerLag
-            expr: nats_consumer_num_pending > 1000
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "NATS consumer lag > 1000 messages"
-
-          - alert: TemporalWorkflowFailureRate
-            expr: |
-              increase(temporal_workflow_failed_total[10m]) > 5
-            for: 0m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Temporal workflow failures in last 10 minutes"
-
-          - alert: IntegrationDeadLetterQueueNonEmpty
-            expr: nats_consumer_num_pending{consumer=~".*dead.*"} > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Integration dead-letter queue has pending messages"
-
-          - alert: BackupStale
-            expr: time() - srs_last_backup_timestamp_seconds > 90000   # 25h
-            for: 0m
-            labels:
-              severity: critical
-            annotations:
-              summary: "Last successful backup older than 25 hours"
-
-          - alert: DemoRotationFailed
-            expr: srs_demo_rotation_last_success_timestamp_seconds < (time() - 86400 * 2)
-            for: 0m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Demo rotation has not succeeded in >2 days"
+      - job_name: prometheus
+        static_configs:
+          - targets: [localhost:9090]
 
 ---
 # ── Prometheus — Deployment ───────────────────────────────────────────────────
@@ -225,7 +143,7 @@ spec:
             name: prometheus-config
         - name: rules
           configMap:
-            name: prometheus-rules
+            name: srs-prometheus-rules
         - name: data
           persistentVolumeClaim:
             claimName: prometheus-data
@@ -424,6 +342,14 @@ data:
             datasourceUid: loki
           serviceMap:
             datasourceUid: prometheus
+      # Grafana shows the alerts Prometheus and the Loki ruler send here; it evaluates none itself (ADR-035).
+      - name: Alertmanager
+        type: alertmanager
+        uid: alertmanager
+        url: http://srs-alertmanager:9093
+        jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false
 
 ---
 # ── Loki — Deployment ─────────────────────────────────────────────────────────
@@ -476,6 +402,9 @@ spec:
             - name: config
               mountPath: /etc/loki
               readOnly: true
+            - name: rules
+              mountPath: /etc/loki-rules/fake
+              readOnly: true
             - name: data
               mountPath: /loki
             - name: tmp
@@ -484,6 +413,9 @@ spec:
         - name: config
           configMap:
             name: srs-loki-config
+        - name: rules
+          configMap:
+            name: srs-loki-rules
         - name: data
           persistentVolumeClaim:
             claimName: loki-data
@@ -506,7 +438,6 @@ data:
       storage:
         filesystem:
           chunks_directory: /loki/chunks
-          rules_directory: /loki/rules
       replication_factor: 1
       ring:
         instance_addr: 127.0.0.1
@@ -525,6 +456,21 @@ data:
       retention_period: 90d
     compactor:
       retention_enabled: true
+      delete_request_store: filesystem
+    # Log-based alerts (ADR-035 item 6): rules from observability/rules/loki/
+    # (configMapGenerator srs-loki-rules), mounted for the single tenant
+    # "fake" that Loki uses with auth disabled, and sent to Alertmanager.
+    ruler:
+      alertmanager_url: http://srs-alertmanager:9093
+      enable_api: true
+      rule_path: /tmp/loki-ruler
+      storage:
+        type: local
+        local:
+          directory: /etc/loki-rules
+      ring:
+        kvstore:
+          store: inmemory
 
 ---
 apiVersion: v1
@@ -842,3 +788,111 @@ spec:
   resources:
     requests:
       storage: 50Gi
+
+---
+# ── Alertmanager (ADR-035 items 6 and 8) ──────────────────────────────────────
+# Routes alerts from Prometheus and the Loki ruler. The routing tree and
+# receivers are observability/alertmanager/alertmanager.yml; the base
+# receivers have no integrations (UI only), and the staging and production
+# overlays replace the file and mount Secret srs-alertmanager-receivers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: srs-alertmanager
+  namespace: revelation-srs
+  labels:
+    app.kubernetes.io/name: srs-alertmanager
+    app.kubernetes.io/component: observability
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # one writer for the silences and notification log
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: srs-alertmanager
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: srs-alertmanager
+        app.kubernetes.io/component: observability
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+            - --cluster.listen-address=   # one replica: no gossip port
+          ports:
+            - name: http
+              containerPort: 9093
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alertmanager
+              readOnly: true
+            - name: data
+              mountPath: /alertmanager
+      volumes:
+        - name: config
+          configMap:
+            name: srs-alertmanager-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: alertmanager-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: srs-alertmanager
+  namespace: revelation-srs
+  labels:
+    app.kubernetes.io/name: srs-alertmanager
+spec:
+  selector:
+    app.kubernetes.io/name: srs-alertmanager
+  ports:
+    - name: http
+      port: 9093
+      targetPort: http
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanager-data
+  namespace: revelation-srs
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

@@ -190,7 +190,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Introduce a durable closure workflow and entitlement policy matrix? | Product/integration owner | Open |
+| OQ-1 | Introduce a durable closure workflow and entitlement policy matrix? | Product/integration owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar, with the integration owner) — the entitlement matrix is D-19 (built) and the `leaver-closure` status case is the workflow; opening it automatically with generated items (BL-230) and assigning the retention schedule on closure (BL-186) are build work; see [delegate review of BP-02-011 and 012](../delegate-reviews/review-bp-02-011-012.md) (Q5) |
 
 ## Sources
 

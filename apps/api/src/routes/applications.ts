@@ -66,8 +66,8 @@ export function applicationRoutes(fastify: FastifyInstance): void {
     }, async (request, reply) => {
       const { id } = request.params as { id: string };
       const result = await run(request, id);
-      const [entityType, reason] = describe(id);
-      await audit(fastify, request, entityType, id, 'update', reason);
+      const [entityType, summary] = describe(id);
+      await audit(fastify, request, entityType, id, 'update', summary);
       await reply.send(wire(result));
     });
   };
@@ -91,6 +91,8 @@ export function applicationRoutes(fastify: FastifyInstance): void {
     offer: Type.Optional(Type.Object({
       offerTypeCode: Type.Union([Type.Literal('conditional'), Type.Literal('unconditional')]), feeStatusBasisCode: Type.Optional(Type.String()),
       expiresOn: Type.Optional(DateString), conditions: Type.Optional(Conditions),
+      // BL-195 (CMA182): the terms version and the offer letter sent.
+      termsVersion: Type.String({ minLength: 1, maxLength: 50 }), offerLetterRef: Type.String({ minLength: 1, maxLength: 200 }),
     })),
   }), (r, id) => fastify.applicationService.decide(r.tenantId, id, r.body as never, r.user.sub), () => ['student_application', 'Decision recorded']);
 
@@ -103,11 +105,17 @@ export function applicationRoutes(fastify: FastifyInstance): void {
   }), () => ['admissions_offer', 'Applicant response']);
   action('/admissions-offers/:id/change', 'offer:decide', Type.Object({
     reason: Type.String({ minLength: 1, maxLength: 2000 }), programmeId: Type.Optional(Type.String()), modeOfStudyCode: Type.Optional(Type.String()),
+    // BL-195: each version has its own letter; the terms version carries over unless given.
+    offerLetterRef: Type.String({ minLength: 1, maxLength: 200 }), termsVersion: Type.Optional(Type.String({ minLength: 1, maxLength: 50 })),
     offerTypeCode: Type.Optional(Type.Union([Type.Literal('conditional'), Type.Literal('unconditional')])),
     expiresOn: Type.Optional(DateString), conditions: Type.Optional(Conditions),
   }), (r, id) => fastify.applicationService.changeOffer(r.tenantId, id, r.body as never, r.user.sub), () => ['admissions_offer', 'Offer changed (new version)']);
-  action('/admissions-offers/:id/withdrawal', 'offer:decide', Type.Object({}),
-    (r, id) => fastify.applicationService.withdrawOffer(r.tenantId, id), () => ['admissions_offer', 'Offer withdrawn']);
+  // BL-193: a reason code and note; an accepted offer's withdrawal is proposed here and approved by someone else.
+  action('/admissions-offers/:id/withdrawal', 'offer:decide', Type.Object({
+    reasonCode: Type.String({ minLength: 1 }), note: Type.String({ minLength: 1, maxLength: 2000 }),
+  }), (r, id) => fastify.applicationService.withdrawOffer(r.tenantId, id, r.body as never, r.user.sub), () => ['admissions_offer', 'Offer withdrawal recorded']);
+  action('/admissions-offers/:id/withdrawal/approval', 'offer:decide', Type.Object({}),
+    (r, id) => fastify.applicationService.approveOfferWithdrawal(r.tenantId, id, r.user.sub), () => ['admissions_offer', 'Offer withdrawal approved']);
   action('/admissions-offers/:id/confirmation', 'offer:decide', Type.Object({
     decisionCode: Type.Union([Type.Literal('confirmed'), Type.Literal('confirmed-alternative'), Type.Literal('unsuccessful')]),
     alternativeProgrammeId: Type.Optional(Type.String()), reason: Type.Optional(Type.String({ maxLength: 2000 })),
@@ -115,8 +123,11 @@ export function applicationRoutes(fastify: FastifyInstance): void {
 
   action('/offer-conditions/:id/evidence', 'application:receive', Type.Object({
     provenanceCode: Type.String(), evidenceRef: Type.String({ minLength: 1, maxLength: 200 }),
-    reportedValue: Type.Optional(Type.String({ maxLength: 200 })), verified: Type.Optional(Type.Boolean()),
+    reportedValue: Type.Optional(Type.String({ maxLength: 200 })),
   }), (r, id) => fastify.applicationService.recordEvidence(r.tenantId, id, r.body as never, r.user.sub), () => ['offer_condition', 'Evidence recorded']);
+  // BL-191: verifying evidence is its own action; staff evidence is always recorded unverified.
+  action('/condition-evidence/:id/verification', 'application:receive', Type.Object({}),
+    (r, id) => fastify.applicationService.verifyEvidence(r.tenantId, id, r.user.sub), () => ['condition_evidence', 'Evidence verified']);
   action('/offer-conditions/:id/decision', 'offer:decide', Type.Object({
     statusCode: Type.Union([Type.Literal('met'), Type.Literal('waived'), Type.Literal('unmet')]), note: Type.Optional(Type.String({ maxLength: 2000 })),
   }), (r, id) => fastify.applicationService.decideCondition(r.tenantId, id, r.body as never, r.user.sub), () => ['offer_condition', 'Condition decided']);
@@ -172,6 +183,8 @@ export function applicationRoutes(fastify: FastifyInstance): void {
           offerTypeCode: Type.Union([Type.Literal('clearing-verbal'), Type.Literal('conditional'), Type.Literal('unconditional')]),
           feeStatusBasisCode: Type.Optional(Type.String()),
           conditions: Type.Optional(Type.Array(Type.Object({ conditionTypeCode: Type.String(), description: Type.String(), requiredValue: Type.Optional(Type.String()) }), { maxItems: 30 })),
+          // BL-195: the terms version; a verbal offer's letter defaults to the call reference.
+          termsVersion: Type.String({ minLength: 1, maxLength: 50 }), offerLetterRef: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
         }),
       }),
       response: { 201: ClearingJson, 409: ErrorSchema, 422: ErrorSchema },

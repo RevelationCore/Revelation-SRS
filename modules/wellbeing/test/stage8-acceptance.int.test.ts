@@ -70,8 +70,12 @@ class ControllableSrsEcClient implements SrsEcClient {
 describe('Stage 8 — End-to-End Acceptance Review', () => {
   let ctx:        TestWellbeingApp;
   let advisorJwt: string;
+  let officerJwt: string;
+  // ADR-028: a different person, holding ec-decision-maker, decides the claim.
+  let deciderJwt: string;
   let mhJwt:      string;
   let panelJwt:   string;
+  let approverJwt: string;  // a second chair: the one who records the panel decision does not approve (BL-492)
   let auditorJwt: string;
   let srsAdj:     ControllableSrsAdjustmentClient;
   let srsEc:      ControllableSrsEcClient;
@@ -86,8 +90,12 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
     });
 
     advisorJwt = ctx.makeJwt({ roles: ['wellbeing-advisor'] });
+    // BL-469: EC claims are run by an EC case officer, not a wellbeing adviser.
+    officerJwt = ctx.makeJwt({ sub: 'ec-officer-001', roles: ['ec-case-officer'] });
+    deciderJwt = ctx.makeJwt({ sub: 'ec-decider-001', roles: ['ec-decision-maker'] });
     mhJwt      = ctx.makeJwt({ roles: ['wellbeing-mental-health-advisor'] });
-    panelJwt   = ctx.makeJwt({ roles: ['wellbeing-panel-chair'] });
+    panelJwt   = ctx.makeJwt({ sub: 'panel-chair-001', roles: ['wellbeing-panel-chair'] });
+    approverJwt = ctx.makeJwt({ sub: 'panel-chair-002', roles: ['wellbeing-panel-chair'] });
     auditorJwt = ctx.makeJwt({ roles: ['wellbeing-auditor'] });
 
     // Seed SRS context projections so approve can validate module registrations
@@ -226,7 +234,6 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
         url:     `/api/v1/adjustment-cases/${adjustmentCaseId}/assessments`,
         headers: { authorization: `Bearer ${advisorJwt}` },
         payload: {
-          assessorId:        'disability-advisor-001',
           assessedAt:        '2026-06-15T10:00:00Z',
           outcomeCode:       'recommended',
           findings:          'Student meets DSA criteria for additional time.',
@@ -242,7 +249,6 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
         url:     `/api/v1/adjustment-cases/${adjustmentCaseId}/panel-decisions`,
         headers: { authorization: `Bearer ${panelJwt}` },
         payload: {
-          panelChairId: 'chair-001',
           panelDate:    '2026-06-20T14:00:00Z',
           decisionCode: 'upheld',
           decisionRationale: 'Evidence is sufficient.',
@@ -251,13 +257,13 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       expect(res.statusCode).toBe(201);
     });
 
-    it('1.10 — panel chair approves → SRS API is called, adjustment ID returned', async () => {
+    it('1.10 — another panel chair approves → SRS API is called, adjustment ID returned', async () => {
       const submissionsBefore = srsAdj.submissions.length;
 
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/adjustment-cases/${adjustmentCaseId}/approve`,
-        headers: { authorization: `Bearer ${panelJwt}` },
+        headers: { authorization: `Bearer ${approverJwt}` },
         payload: {
           enrolmentId:           ENROLMENT_ID,
           adjustmentTypeCode:    'extra-time',
@@ -319,7 +325,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'POST',
         url:     '/api/v1/ec-claims',
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: {
           personId:            PERSON_ID_EC,
           enrolmentId:         ENROLMENT_ID_EC,
@@ -340,7 +346,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'PATCH',
         url:     `/api/v1/ec-claims/${ecClaimId}/status`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: { statusCode: 'under_review' },
       });
       expect(res.statusCode).toBe(204);
@@ -350,9 +356,8 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${ecClaimId}/evidence-reviews`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: {
-          reviewerId:         'reviewer-001',
           reviewedAt:         '2026-05-20T14:00:00Z',
           evidenceStatusCode: 'sufficient',
         },
@@ -366,9 +371,8 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${ecClaimId}/determine`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
-          authorisedById:    'panel-chair-001',
           determinationCode: 'upheld',
           determinedAt:      '2026-05-25T14:00:00Z',
           moduleOutcomes:    [{ moduleCode: 'CS101', outcome: 'defer' }],
@@ -389,7 +393,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const res = await ctx.app.inject({
         method:  'GET',
         url:     `/api/v1/ec-claims/${ecClaimId}`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
       });
       const body = res.json<{
         statusCode:      string;
@@ -406,7 +410,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       const newClaim = await ctx.app.inject({
         method:  'POST',
         url:     '/api/v1/ec-claims',
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${officerJwt}` },
         payload: {
           personId:            PERSON_ID_EC,
           enrolmentId:         ENROLMENT_ID_EC,
@@ -421,9 +425,8 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${newId}/determine`,
-        headers: { authorization: `Bearer ${advisorJwt}` },
+        headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
-          authorisedById:    'chair-001',
           determinationCode: 'not_upheld',
           determinedAt:      '2026-05-26T14:00:00Z',
           moduleOutcomes:    [{ moduleCode: 'MA201', outcome: 'no-action' }],
@@ -678,7 +681,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       await ctx.app.inject({
         method: 'POST', url: `/api/v1/adjustment-cases/${adjCaseId}/assessments`,
         headers: { authorization: `Bearer ${advisorJwt}` },
-        payload: { assessorId: 'disability-advisor-001', assessedAt: '2026-06-15T10:00:00Z', outcomeCode: 'recommended' },
+        payload: { assessedAt: '2026-06-15T10:00:00Z', outcomeCode: 'recommended' },
       });
     });
 
@@ -774,7 +777,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       await ctx.app.inject({
         method: 'POST', url: `/api/v1/adjustment-cases/${adjCaseId}/assessments`,
         headers: { authorization: `Bearer ${advisorJwt}` },
-        payload: { assessorId: 'disability-advisor-001', assessedAt: '2026-06-15T10:00:00Z', outcomeCode: 'recommended' },
+        payload: { assessedAt: '2026-06-15T10:00:00Z', outcomeCode: 'recommended' },
       });
     });
 
@@ -876,7 +879,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
       await ctx.app.inject({
         method: 'POST', url: `/api/v1/adjustment-cases/${adjId}/assessments`,
         headers: { authorization: `Bearer ${advisorJwt}` },
-        payload: { assessorId: 'disability-advisor-001', assessedAt: '2026-06-15T10:00:00Z', outcomeCode: 'recommended' },
+        payload: { assessedAt: '2026-06-15T10:00:00Z', outcomeCode: 'recommended' },
       });
 
       await ctx.app.inject({

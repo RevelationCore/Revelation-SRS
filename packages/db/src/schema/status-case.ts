@@ -1,4 +1,4 @@
-import { date, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { date, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { tenants } from './tenant.js';
 
@@ -7,6 +7,24 @@ import { tenants } from './tenant.js';
  * business_case per ADR-023. Approval applies the change to the enrolment
  * and records the resulting enrolment_status_transition here.
  */
+/** What the first decider approved and was shown, for the second person to confirm (BL-216). */
+export interface RetrospectiveProposal {
+  decisionReason: string;
+  effectiveDate: string;
+  returnDate: string | null;
+  daysBack: number;
+  limitDays: number;
+  effect: RetrospectiveEffect;
+}
+
+/** The funding and reporting effect of dating a change back (SME-30). */
+export interface RetrospectiveEffect {
+  slcFunded: boolean;
+  sponsored: boolean;
+  feeLiabilities: Array<{ academicYear: string; statusCode: string; feeBandCode: string | null }>;
+  notes: string[];
+}
+
 export const studentStatusCases = pgTable('student_status_case', {
   id:                          uuid('id').primaryKey().defaultRandom(),
   tenantId:                    uuid('tenant_id').notNull().references(() => tenants.id),
@@ -28,6 +46,17 @@ export const studentStatusCases = pgTable('student_status_case', {
   decidedAt:                   timestamp('decided_at', { withTimezone: true }),
   decisionReason:              text('decision_reason'),
   approvedEffectiveDate:       date('approved_effective_date'),
+  /** ADR-037 item 6: an approved change rescinded before it took effect. */
+  rescindedAt:                 timestamp('rescinded_at', { withTimezone: true }),
+  rescindedBy:                 text('rescinded_by'),
+  rescindReason:               text('rescind_reason'),
+  /** BL-216 (SME-30): an approval dated beyond statusCase.retrospectiveLimitDays, held until a second person confirms it. */
+  retrospectiveReasonCode:     text('retrospective_reason_code'),
+  retrospectiveProposedBy:     text('retrospective_proposed_by'),
+  retrospectiveProposedAt:     timestamp('retrospective_proposed_at', { withTimezone: true }),
+  retrospectiveProposal:       jsonb('retrospective_proposal').$type<RetrospectiveProposal>(),
+  retrospectiveConfirmedBy:    text('retrospective_confirmed_by'),
+  retrospectiveConfirmedAt:    timestamp('retrospective_confirmed_at', { withTimezone: true }),
   approvedReturnDate:          date('approved_return_date'),
   enrolmentStatusTransitionId: uuid('enrolment_status_transition_id'),
   createdBy:                   text('created_by').notNull(),

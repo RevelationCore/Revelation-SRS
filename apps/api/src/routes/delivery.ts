@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
-import { ValidationError, hasPermission } from '@revelation-srs/domain';
+import { ForbiddenError, ValidationError, hasPermission } from '@revelation-srs/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { DeliveryItemDto, DeliveryReplyActor, DeliveryTaskDto, FlowConfigDto } from '../platform/delivery/delivery-service.js';
 import { INBOUND_FLOWS, type ExternalRecordDto } from '../platform/delivery/inbound.js';
 import { runExtract } from '../platform/delivery/producers/extracts.js';
+import { RestrictionGuard } from '../platform/privacy/restriction-guard.js';
 import { TIMETABLING_FLOW, runTimetableDemandSnapshot } from '../platform/delivery/producers/timetable-demand.js';
 
 const ErrorSchema = Type.Object({
@@ -97,7 +98,20 @@ const InboundFlowSchema = Type.Object({
 });
 
 function actorOf(request: FastifyRequest): DeliveryReplyActor {
-  return hasPermission(request.user.roles, 'integration:manage') ? 'connector' : 'person';
+  return hasPermission(request.user.roles, 'integration:manage') || hasPermission(request.user.roles, 'delivery:reply:vle') ? 'connector' : 'person';
+}
+
+/**
+ * A target's connector replies only to items for its own target (ADR-040):
+ * staff with delivery:fulfil and integration managers reply to any.
+ */
+async function assertMayReply(fastify: FastifyInstance, request: FastifyRequest, deliveryItemId: string): Promise<void> {
+  const roles = request.user.roles;
+  if (hasPermission(roles, 'integration:manage') || hasPermission(roles, 'delivery:fulfil')) return;
+  const target = await fastify.deliveryService.targetOf(request.tenantId, deliveryItemId);
+  if (!(target === 'vle' && hasPermission(roles, 'delivery:reply:vle'))) {
+    throw new ForbiddenError('A connector may reply only to delivery items for its own target system');
+  }
 }
 
 /**
@@ -161,7 +175,7 @@ export function deliveryRoutes(fastify: FastifyInstance): void {
     // F-SIS-TTB-01 runs a roster snapshot for reconciliation (Phase 4 D-26); the others are aggregate extracts.
     const result = flowCode === TIMETABLING_FLOW
       ? { flowCode, ...(await runTimetableDemandSnapshot(fastify.deliveryService, fastify.db, request.tenantId, academicPeriodId)) }
-      : await runExtract(fastify.deliveryService, fastify.db, request.tenantId, flowCode, academicPeriodId);
+      : await runExtract(fastify.deliveryService, fastify.db, request.tenantId, flowCode, academicPeriodId, new RestrictionGuard(fastify.db));
     await fastify.audit.record({
       tenantId: request.tenantId,
       entityType: 'delivery_flow_config',
@@ -215,11 +229,12 @@ export function deliveryRoutes(fastify: FastifyInstance): void {
     schema: {
       params: Type.Object({ deliveryItemId: Type.String() }),
       // Optional { targetCount }: what the target now holds, for a roster snapshot (Phase 4 D-26).
-      response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      response: { 204: Type.Null(), 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
     },
-    preHandler: [requireAnyPermission('integration:manage', 'delivery:fulfil')],
+    preHandler: [requireAnyPermission('integration:manage', 'delivery:fulfil', 'delivery:reply:vle')],
   }, async (request, reply) => {
     const { deliveryItemId } = request.params as { deliveryItemId: string };
+    await assertMayReply(fastify, request, deliveryItemId);
     const actor = actorOf(request);
     const targetCount = (request.body as { targetCount?: unknown } | null | undefined)?.targetCount;
     if (targetCount !== undefined && (typeof targetCount !== 'number' || !Number.isInteger(targetCount) || targetCount < 0)) {
@@ -234,11 +249,12 @@ export function deliveryRoutes(fastify: FastifyInstance): void {
     schema: {
       params: Type.Object({ deliveryItemId: Type.String() }),
       body: Type.Object({ reason: Type.String({ minLength: 1, maxLength: 2000 }) }),
-      response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema },
+      response: { 204: Type.Null(), 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema },
     },
-    preHandler: [requireAnyPermission('integration:manage', 'delivery:fulfil')],
+    preHandler: [requireAnyPermission('integration:manage', 'delivery:fulfil', 'delivery:reply:vle')],
   }, async (request, reply) => {
     const { deliveryItemId } = request.params as { deliveryItemId: string };
+    await assertMayReply(fastify, request, deliveryItemId);
     const { reason } = request.body as { reason: string };
     const actor = actorOf(request);
     await fastify.deliveryService.reportFailure(request.tenantId, deliveryItemId, reason, actor);

@@ -18,7 +18,7 @@ beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt({ sub: 'registry-admin-1' });
   chairJwt = await ctx.makeJwt({ sub: 'board-chair-1', roles: ['exam-board-chair'] });
-  conferrerJwt = await ctx.makeJwt({ sub: 'senate-delegate-1', roles: ['registry-administrator'] });
+  conferrerJwt = await ctx.makeJwt({ sub: 'senate-delegate-1', roles: ['conferment-authority'] });
   await seedClassificationRules();
 }, 120_000);
 
@@ -54,7 +54,7 @@ describe('award recommendation and conferment', () => {
     })).statusCode).toBe(409);
 
     // The recommender cannot confer.
-    const chairAsConferrer = await ctx.makeJwt({ sub: 'board-chair-1', roles: ['registry-administrator'] });
+    const chairAsConferrer = await ctx.makeJwt({ sub: 'board-chair-1', roles: ['conferment-authority'] });
     expect((await call('POST', `/award-recommendations/${recommendation.recommendationId}/conferment`, chairAsConferrer, {
       confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07',
     })).statusCode).toBe(409);
@@ -158,7 +158,11 @@ describe('reassessment plans', () => {
     const second = (await call('POST', `/progression-decisions/${resit}/reassessment-plans`, jwt, { planTypeCode: 'additional-attempt', moduleRegistrationId })).json<{ attemptNumber: number }>();
     expect(second.attemptNumber).toBe(3);
 
+    // A dated plan is the registry's deadline (BL-583); completing it meets it.
+    const planDeadline = async () => ((await ctx.db.execute(sql`SELECT status_code, deadline_type_code FROM case_deadline WHERE subject_id = ${first.reassessmentPlanId}::uuid`)) as unknown as Array<{ status_code: string; deadline_type_code: string }>)[0];
+    expect(await planDeadline()).toEqual({ status_code: 'open', deadline_type_code: 'reassessment-due' });
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'completed', note: 'Passed at 45, capped 40' })).json<{ statusCode: string }>().statusCode).toBe('completed');
+    expect((await planDeadline())!.status_code).toBe('met');
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'expired' })).statusCode).toBe(409);
     expect((await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<unknown[]>()).toHaveLength(3);
   });
@@ -187,6 +191,31 @@ describe('reassessment plans', () => {
     expect(plans).toEqual([expect.objectContaining({
       progressionDecisionId: resit, planTypeCode: 'referral', moduleRegistrationId, attemptNumber: 2, markCap: 40, dueDate: '2026-08-21',
     })]);
+  });
+
+  it("names a failed module's reassessment as the institution's regulations do (progression.reassessment.modulePlanType, SME-60)", async () => {
+    const admin = await ctx.makeJwt({ sub: 'rea-settings-admin', roles: ['tenant-administrator'] });
+    const setKind = (kind: string | null) => ctx.app.inject({ method: 'PATCH', url: '/api/v1/tenant/configuration', headers: { authorization: `Bearer ${admin}` }, payload: { progression: { reassessment: { modulePlanType: kind } } } });
+    expect((await setKind('resit-without-attendance')).statusCode).toBe(200);
+    try {
+      const f = await createAwardFixture('REA4');
+      const moduleId = (await call('POST', '/modules', jwt, { code: 'REA4F', title: 'Failed Module', creditValue: 20 })).json<{ moduleId: string }>().moduleId;
+      const academicPeriodId = (await call('POST', '/academic-periods', jwt, {
+        academicYear: '2025-26', periodCode: 'REA4-SEM1', periodTypeCode: 'semester', startDate: '2025-09-22', endDate: '2026-01-16',
+      })).json<{ academicPeriodId: string }>().academicPeriodId;
+      const moduleOfferingId = (await call('POST', '/module-offerings', jwt, { moduleId, academicPeriodId, deliveryModeCode: 'in-person', capacity: 100 })).json<{ moduleOfferingId: string }>().moduleOfferingId;
+      const moduleRegistrationId = (await call('POST', '/module-registrations', jwt, { enrolmentId: f.enrolmentId, moduleOfferingId, registrationDate: '2025-10-01' })).json<{ moduleRegistrationId: string }>().moduleRegistrationId;
+      const componentId = (await call('POST', `/module-offerings/${moduleOfferingId}/components`, jwt, { componentTypeCode: 'coursework', title: 'Coursework', weighting: 100 })).json<{ assessmentComponentId: string }>().assessmentComponentId;
+      expect((await call('POST', `/module-registrations/${moduleRegistrationId}/marks`, jwt, { assessmentComponentId: componentId, rawMark: 22 })).statusCode).toBe(201);
+      await decision(f.enrolmentId, 'resit', false);
+      const boardId = (await call('POST', '/exam-boards', jwt, { boardTypeCode: 'award', academicYear: '2025-26', academicPeriodId })).json<{ examBoardId: string }>().examBoardId;
+      await signoffBoard(boardId);
+      await ratifyBoard(boardId);
+      const plans = (await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<Array<{ planTypeCode: string; moduleRegistrationId: string }>>();
+      expect(plans).toEqual([expect.objectContaining({ planTypeCode: 'resit-without-attendance', moduleRegistrationId })]);
+    } finally {
+      await setKind(null);
+    }
   });
 
   it('a repeat-year decision leads to a repeat stage', async () => {
@@ -251,3 +280,148 @@ async function seedClassificationRules(): Promise<void> {
     description: 'Standard UK HE classification boundaries',
   });
 }
+
+describe('who may confer (BL-279)', () => {
+  it('only the conferment authority confers: registry and the PGR director get 403 on both conferment routes (SME-23, BL-545)', async () => {
+    const registry = await ctx.makeJwt({ sub: 'registry-no-confer', roles: ['registry-administrator'] });
+    const director = await ctx.makeJwt({ sub: 'director-no-confer', roles: ['pgr-director'] });
+    for (const as of [registry, director]) {
+      expect((await call('POST', `/award-recommendations/${randomUUID()}/conferment`, as, { confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(403);
+      expect((await call('POST', `/pgr/completions/${randomUUID()}/award`, as, { qualificationCode: 'PhD', awardDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(403);
+    }
+  });
+
+  it('a tenant administrator may not; a conferment authority may', async () => {
+    const missing = '00000000-0000-4000-8000-000000000279';
+    const tenantAdmin = await ctx.makeJwt({ roles: ['tenant-administrator'] });
+    expect((await call('POST', `/award-recommendations/${missing}/conferment`, tenantAdmin, { confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(403);
+    const authority = await ctx.makeJwt({ sub: 'senate-delegate-2', roles: ['conferment-authority'] });
+    // Past the permission check: the recommendation does not exist.
+    expect((await call('POST', `/award-recommendations/${missing}/conferment`, authority, { confermentDate: '2026-07-15', authorityRef: 'Senate 2026/07' })).statusCode).toBe(404);
+  });
+});
+
+
+/**
+ * BL-180 (SME-59): the resit cap comes from the programme's rule; with none,
+ * production creates no plan and lists the student for the board, never a
+ * guessed 40; demo and test use the pass mark; a cap below the pass mark is
+ * refused; a repeated stage has its own cap rule.
+ */
+describe('reassessment caps at ratification (BL-180, SME-59)', () => {
+  let admin: string;
+  let registry: string;
+  beforeAll(async () => {
+    admin = await ctx.makeJwt({ sub: 'cap-admin', roles: ['tenant-administrator'] });
+    registry = await ctx.makeJwt({ sub: 'cap-registry', roles: ['registry-administrator'] });
+  });
+
+  const rule = (programmeId: string, ruleTypeCode: string, ruleValue: Record<string, unknown>, ruleKey = 'default') =>
+    call('POST', '/academic-rules', admin, { programmeId, ruleTypeCode, ruleKey, ruleValue, validFrom: '2020-01-01T00:00:00.000Z' });
+
+  /** A student on their own programme with a failed module and a `decisionCode` decision, on a ratified board. */
+  async function ratified(code: string, decisionCode: 'resit' | 'repeat-year', withRules: (programmeId: string) => Promise<void>) {
+    const programmeId = (await call('POST', '/programmes', jwt, { code, title: `${code} Programme`, fheqLevel: 7, creditTotal: 180 })).json<{ programmeId: string }>().programmeId;
+    await withRules(programmeId);
+    const personId = (await call('POST', '/students', jwt, { legalFirstName: code, legalFamilyName: 'Capped' })).json<{ personId: string }>().personId;
+    const enrolmentId = (await call('POST', '/enrolments', jwt, { personId, programmeId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2025-26', startDate: '2025-09-22' })).json<{ enrolmentId: string }>().enrolmentId;
+    const moduleId = (await call('POST', '/modules', jwt, { code: `${code}F`, title: 'Failed Module', creditValue: 20 })).json<{ moduleId: string }>().moduleId;
+    const academicPeriodId = (await call('POST', '/academic-periods', jwt, {
+      academicYear: '2025-26', periodCode: `${code}-SEM1`, periodTypeCode: 'semester', startDate: '2025-09-22', endDate: '2026-01-16',
+    })).json<{ academicPeriodId: string }>().academicPeriodId;
+    const moduleOfferingId = (await call('POST', '/module-offerings', jwt, { moduleId, academicPeriodId, deliveryModeCode: 'in-person', capacity: 100 })).json<{ moduleOfferingId: string }>().moduleOfferingId;
+    const moduleRegistrationId = (await call('POST', '/module-registrations', jwt, { enrolmentId, moduleOfferingId, registrationDate: '2025-10-01' })).json<{ moduleRegistrationId: string }>().moduleRegistrationId;
+    const componentId = (await call('POST', `/module-offerings/${moduleOfferingId}/components`, jwt, { componentTypeCode: 'coursework', title: 'Coursework', weighting: 100 })).json<{ assessmentComponentId: string }>().assessmentComponentId;
+    expect((await call('POST', `/module-registrations/${moduleRegistrationId}/marks`, jwt, { assessmentComponentId: componentId, rawMark: 22 })).statusCode).toBe(201);
+    const decisionId = randomUUID();
+    await ctx.db.execute(sql`
+      INSERT INTO progression_decision (version_id, id, tenant_id, enrolment_id, academic_year, year_of_study, decision_code, locked, actor_id, valid_from)
+      VALUES (${randomUUID()}, ${decisionId}, ${ctx.tenantId}, ${enrolmentId}, '2025-26', '1', ${decisionCode}, false, 'board', now())`);
+    const boardId = (await call('POST', '/exam-boards', jwt, { boardTypeCode: 'award', academicYear: '2025-26', academicPeriodId })).json<{ examBoardId: string }>().examBoardId;
+    await signoffBoard(boardId);
+    await ratifyBoard(boardId);
+    const plans = (await call('GET', `/enrolments/${enrolmentId}/reassessment-plans`, jwt)).json<Array<{ planTypeCode: string; markCap: number | null }>>();
+    const exceptions = async () => (await call('GET', `/exam-boards/${boardId}/reassessment-exceptions`, chairJwt)).json<Array<{ progressionDecisionId: string; ruleTypeCode: string; ruleSet: boolean; reason: string }>>();
+    return { programmeId, enrolmentId, moduleRegistrationId, decisionId, boardId, plans, exceptions };
+  }
+
+  /** As a real institution: built-in defaults refused (restored to the test default afterwards). */
+  async function asProduction<T>(f: () => Promise<T>): Promise<T> {
+    expect((await call('PATCH', '/tenant/configuration', admin, { rules: { builtInDefaults: 'refuse' } })).statusCode).toBe(200);
+    try { return await f(); } finally {
+      await ctx.db.execute(sql`UPDATE tenant SET configuration = jsonb_set(configuration, '{rules}', '{"builtInDefaults":"allow"}') WHERE id = ${ctx.tenantId}::uuid`);
+    }
+  }
+
+  it('in production with no resit cap rule, creates no plan and lists the student until a plan exists', async () => {
+    await asProduction(async () => {
+      const r = await ratified('CAP1', 'resit', async (programmeId) => {
+        expect((await rule(programmeId, 'pass-mark', { mark: 50 }, 'undergraduate-default')).statusCode).toBe(201);
+      });
+      expect(r.plans).toEqual([]);
+      expect(await r.exceptions()).toEqual([expect.objectContaining({ progressionDecisionId: r.decisionId, ruleTypeCode: 'resit-mark-cap', ruleSet: false, reason: 'Resit mark cap not set for CAP1 Programme' })]);
+      // Setting the rule does not hide the student: they stay listed until registry creates the plan.
+      const set = await rule(r.programmeId, 'resit-mark-cap', { cap: 50 });
+      expect(set.statusCode, set.body).toBe(201);
+      expect(await r.exceptions()).toEqual([expect.objectContaining({ ruleSet: true })]);
+      expect((await call('POST', `/progression-decisions/${r.decisionId}/reassessment-plans`, registry, { planTypeCode: 'referral', moduleRegistrationId: r.moduleRegistrationId, markCap: 50 })).statusCode).toBe(201);
+      expect(await r.exceptions()).toEqual([]);
+    });
+    // Only those who ratify see names (not external examiners).
+    expect((await call('GET', `/exam-boards/${randomUUID()}/reassessment-exceptions`, await ctx.makeJwt({ roles: ['external-examiner'] }))).statusCode).toBe(403);
+  });
+
+  it('a mark the result cannot be calculated for is refused with the reason, and not kept (BL-269 clean-up)', async () => {
+    await asProduction(async () => {
+      const programmeId = (await call('POST', '/programmes', jwt, { code: 'CAP0', title: 'CAP0 Programme', fheqLevel: 6, creditTotal: 360 })).json<{ programmeId: string }>().programmeId;
+      const personId = (await call('POST', '/students', jwt, { legalFirstName: 'CAP0', legalFamilyName: 'Unruled' })).json<{ personId: string }>().personId;
+      const enrolmentId = (await call('POST', '/enrolments', jwt, { personId, programmeId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2025-26', startDate: '2025-09-22' })).json<{ enrolmentId: string }>().enrolmentId;
+      const moduleId = (await call('POST', '/modules', jwt, { code: 'CAP0M', title: 'Unruled', creditValue: 20 })).json<{ moduleId: string }>().moduleId;
+      const academicPeriodId = (await call('POST', '/academic-periods', jwt, { academicYear: '2025-26', periodCode: 'CAP0-SEM1', periodTypeCode: 'semester', startDate: '2025-09-22', endDate: '2026-01-16' })).json<{ academicPeriodId: string }>().academicPeriodId;
+      const moduleOfferingId = (await call('POST', '/module-offerings', jwt, { moduleId, academicPeriodId, deliveryModeCode: 'in-person', capacity: 10 })).json<{ moduleOfferingId: string }>().moduleOfferingId;
+      const moduleRegistrationId = (await call('POST', '/module-registrations', jwt, { enrolmentId, moduleOfferingId, registrationDate: '2025-10-01' })).json<{ moduleRegistrationId: string }>().moduleRegistrationId;
+      const componentId = (await call('POST', `/module-offerings/${moduleOfferingId}/components`, jwt, { componentTypeCode: 'coursework', title: 'Coursework', weighting: 100 })).json<{ assessmentComponentId: string }>().assessmentComponentId;
+      // No pass mark is set for this programme and built-in rules are refused: the result cannot be worked out.
+      const res = await call('POST', `/module-registrations/${moduleRegistrationId}/marks`, jwt, { assessmentComponentId: componentId, rawMark: 55 });
+      expect(res.statusCode, res.body).toBe(422);
+      expect(res.json<{ detail: string }>().detail).toMatch(/pass-mark/);
+      const [{ n }] = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM mark WHERE module_registration_id = ${moduleRegistrationId}::uuid`) as unknown as Array<{ n: number }>;
+      expect(n).toBe(0);
+    });
+  });
+
+  it('in demo and test with no rule, caps a resit at the programme’s pass mark, not 40', async () => {
+    const r = await ratified('CAP2', 'resit', async (programmeId) => {
+      expect((await rule(programmeId, 'pass-mark', { mark: 50 }, 'undergraduate-default')).statusCode).toBe(201);
+    });
+    expect(r.plans).toEqual([expect.objectContaining({ planTypeCode: 'referral', markCap: 50 })]);
+    expect(await r.exceptions()).toEqual([]);
+  });
+
+  it('refuses a resit cap below the pass mark in force, and a malformed cap', async () => {
+    const programmeId = (await call('POST', '/programmes', jwt, { code: 'CAP3', title: 'CAP3 Programme', fheqLevel: 7, creditTotal: 180 })).json<{ programmeId: string }>().programmeId;
+    expect((await rule(programmeId, 'pass-mark', { mark: 50 }, 'undergraduate-default')).statusCode).toBe(201);
+    const low = await rule(programmeId, 'resit-mark-cap', { cap: 40 });
+    expect(low.statusCode).toBe(422);
+    expect(low.json<{ detail: string }>().detail).toMatch(/below the pass mark of 50/);
+    expect((await rule(programmeId, 'resit-mark-cap', { cap: 'forty' })).statusCode).toBe(422);
+    expect((await rule(programmeId, 'repeat-stage-mark-cap', { cap: 120 })).statusCode).toBe(422);
+    expect((await rule(programmeId, 'resit-mark-cap', { cap: 50 })).statusCode).toBe(201);
+  });
+
+  it('a repeated stage takes its own cap rule: uncapped by decision, or listed in production when unset', async () => {
+    const uncapped = await ratified('CAP4', 'repeat-year', async (programmeId) => {
+      expect((await rule(programmeId, 'repeat-stage-mark-cap', { cap: null })).statusCode).toBe(201);
+      expect((await rule(programmeId, 'resit-mark-cap', { cap: 40 })).statusCode).toBe(201);
+    });
+    expect(uncapped.plans).toEqual([expect.objectContaining({ planTypeCode: 'repeat-stage', markCap: null })]);
+    await asProduction(async () => {
+      const unset = await ratified('CAP5', 'repeat-year', async (programmeId) => {
+        expect((await rule(programmeId, 'pass-mark', { mark: 40 }, 'undergraduate-default')).statusCode).toBe(201);
+        expect((await rule(programmeId, 'resit-mark-cap', { cap: 40 })).statusCode).toBe(201);
+      });
+      expect(unset.plans).toEqual([]);
+      expect(await unset.exceptions()).toEqual([expect.objectContaining({ ruleTypeCode: 'repeat-stage-mark-cap', reason: 'Repeat-stage mark cap not set for CAP5 Programme' })]);
+    });
+  });
+});

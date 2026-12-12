@@ -1,7 +1,7 @@
 # Domain Event Taxonomy
 
 > Status: Reconciled with implementation — Phase 7 Stage 2
-> Last updated: 2026-11-18 (engagement, delivery and module-selection events added; checked against `schemas/events/registry.json`, 68 published events)
+> Last updated: 2026-11-30 (ADR-038: every event goes through the event outbox; envelope `partitionKey` and `sequence`; the publishing and ordering contract. 2026-11-18: engagement, delivery and module-selection events added; checked against `schemas/events/registry.json`)
 > Authoritative source of truth: `packages/domain/src/events/index.ts` (`EVENT_TYPES`) and `schemas/events/registry.json`.
 >
 > The Phase 2 draft of this document described planned events. Phases 4–6 implementation introduced domain namespace restructuring and additions. This document reflects the **as-built** state. Planned events that are not yet implemented are listed in the [Backlog](#backlog--not-yet-implemented) section.
@@ -28,9 +28,13 @@ interface DomainEventEnvelope<T> {
   causationId:        string;   // UUID — the ID of the event or command that caused this event
   source:             string;   // "srs-core" / "wellbeing-module" / etc.
   dataClassification: string;   // "standard" | "personal" | "sensitive" | "special-category" | "regulatory"
+  partitionKey?:      string;   // the ordering key, usually the personId; the tenantId when the event has none (ADR-038)
+  sequence?:          number;   // the event's place in the publishing order; increases for each partitionKey (ADR-038)
   payload:            T;        // Event-specific typed payload (validate against schemaRef)
 }
 ```
+
+`partitionKey` and `sequence` are optional, so they are non-breaking under [Schema Versioning](#schema-versioning). Events from the event outbox carry both; the two per-target ledgers' events (adjustment instructions and delivery items) do not.
 
 `id` doubles as the **idempotency key**: consumers store processed event IDs and discard duplicates on retry.
 
@@ -45,6 +49,44 @@ interface DomainEventEnvelope<T> {
 | `sensitive` | Sensitive personal data — access controls required |
 | `special-category` | Special category data (UK GDPR Art. 9) — strict access controls |
 | `regulatory` | Regulatory submission data — audit retention requirements |
+
+## Publishing and ordering (ADR-038)
+
+**How an event is published.** A service never publishes to NATS. It saves the event with `EventOutbox.enqueue(tx, ...)` in the transaction that makes the change, and the outbox publishes it:
+
+- If the change rolls back, no event exists. If it commits, the event is saved, even if NATS is down or the process crashes.
+- `enqueue` checks the type against `EVENT_TYPES` and the payload against its schema. A bad event fails the change, while the user is still there, rather than blocking the relay later.
+- `publishNow` sends it just after the commit. The worker's reconcile loop (every 15 seconds) sends anything left, with exponential backoff capped at 5 minutes.
+- Only three relays publish: the event outbox, the adjustment distribution dispatcher and the delivery ledger's dispatch. `apps/api/test/architecture/event-publish.test.ts` keeps it so.
+- A few events are saved just after their change, in their own transaction, where the change spans several transactions (module selection, the regulatory services, exam entries and the student routes). They are durable and ordered, but a crash between the change and the save loses the event. BL-608 moves them into their changes' transactions.
+
+**Delivery is at least once.** The outbox row's id is the event's `id` and its JetStream `Nats-Msg-Id`:
+
+- The `SRS_EVENTS` stream drops a republish within its 10-minute duplicate window. That window is longer than the relay's backoff cap, so it catches a republish after a crash between publish and stamp.
+- Beyond the window, consumers de-duplicate on `id`. Their `event_log` is the authoritative record.
+- The stream keeps events for `EVENT_STREAM_MAX_AGE_DAYS` (default 30), in file storage. The outbox purges published rows after `EVENT_OUTBOX_RETENTION_DAYS` (default 7).
+
+**Ordering contract.**
+
+| Side | Promise |
+|---|---|
+| Producer | Events with the same `(tenantId, partitionKey)` are published in `sequence` order. `sequence` follows commit order for one aggregate. A failed publish holds back only its own key: other keys carry on, and no event overtakes an earlier one for the same key. |
+| Consumer | JetStream redelivery can reorder messages. A consumer that applies state where order matters keeps the last `sequence` it applied for each `partitionKey`, and ignores an older one. For example, the wellbeing and attendance restriction projections do this. |
+| Across keys | There is no global order. Do not rely on the order of events about different people. |
+
+The partition key is the catalogue's ordering field for the event (usually `personId`). When the payload has no such field, it is the tenant.
+
+## Who may receive an event (ADR-040)
+
+Every event type has an audience in `EVENT_AUDIENCE` (`packages/domain/src/events/audience.ts`). A new event type that is not classified fails to compile.
+
+| Audience | Meaning | Who subscribes |
+|---|---|---|
+| `connector` | The payload carries no person data (no person, student, enrolment, registration, application or HESA identifier, and no personal attribute). Today these are the catalogue events | External connectors and SRS modules |
+| `target` | A per-target ledger instruction: `srs.adjustment.distribution-requested`, `srs.adjustment.distribution-withdrawal-requested` and `srs.delivery.requested` | Only the connector whose target or flow is the final subject token, for example `srs.delivery.requested.f-sis-vle-01` |
+| `internal` | Everything else | Only the SRS's own modules (wellbeing, attendance) |
+
+An external connector therefore receives a person's data only through its own ledger items, which core holds while the person's processing is restricted (Art. 18). `apps/api/test/architecture/connector-subscriptions.test.ts` checks every connector's subscription list.
 
 ---
 
@@ -67,6 +109,15 @@ interface DomainEventEnvelope<T> {
 |---|---|---|---|
 | `srs.identity.verification-requested` | personal | `personId` | identity-service |
 | `srs.identity.verification-completed` | personal | `personId` | identity-service, admissions-adapter |
+
+### Person (`srs.person.*`)
+
+| Subject | Data class | Partition key | Consumers |
+|---|---|---|---|
+| `srs.person.merged` | personal | `survivorPersonId` | wellbeing-module, attendance-module, vle-connector |
+| `srs.person.unmerged` | personal | `survivorPersonId` | wellbeing-module, attendance-module, vle-connector |
+
+Published from the core outbox when an identity merge has moved current ownership to the survivor (ADR-031 item 7). The payload is `{ mergeId, survivorPersonId, mergedPersonId, effectiveAt }`: ids only, never names or identifiers. Consumers re-key their own records idempotently by `mergeId` (BL-358). `srs.person.unmerged` `{ mergeId, survivorPersonId, restoredPersonId, effectiveAt, reallocatedToRestored }` is published when a governed unmerge reverses the merge; consumers reverse the moves they recorded for that `mergeId` (BL-359).
 
 ### Enrolment (`srs.enrolment.*`)
 
@@ -123,6 +174,22 @@ Published by the attendance and engagement module (`modules/attendance`) and the
 | `srs.assessment.mark-updated` | standard | `moduleRegistrationId` | bi-adapter |
 | `srs.assessment.module-result-calculated` | standard | `moduleRegistrationId` | bi-adapter, transcript-service |
 | `srs.assessment.module-result-ratified` | standard | `moduleRegistrationId` | bi-adapter, transcript-service, hear-service |
+
+### Case deadlines (`srs.case.*`)
+
+| Subject | Data Class | Partition Key | Consumers |
+|---|---|---|---|
+| `srs.case.deadline-missed` | personal | `subjectId` | none yet: staff see the missed deadline on its row in the Deadlines queue (ADR-041); statutory misses alert through `StatutoryDeadlineMissed` (BL-584) |
+
+Published by the case-deadlines sweep through the event outbox when an open deadline passes (ADR-039). Ids and codes only, because the subject may be a person; its audience is `internal`.
+
+### Privacy (`srs.privacy.*`)
+
+| Subject | Data Class | Partition Key | Consumers |
+|---|---|---|---|
+| `srs.privacy.restriction-changed` | personal | `personId` | wellbeing-module, attendance-module |
+
+Enqueued in the transaction that applies or lifts a processing restriction, or releases a flow from one or withdraws the release (ADR-040 decision 1.6). Payload: `{ personId, restrictionId, restrictionTypeCode, state: 'applied' | 'lifted', releasedFlowCodes }`, with no reason. Audience `internal`: the modules keep a `person_restriction` projection and ask the shared rule `restrictionEffect` whether an automated outcome applies, goes to a person, or is held.
 
 ### Adjustments (`srs.adjustment.*`)
 
@@ -203,9 +270,9 @@ These events are published to the `SRS_EVENTS` stream but are **not part of the 
 
 ## Backlog — Not Yet Implemented
 
-These events were planned in Phase 2 but not implemented in Phases 4–6. They remain on the product roadmap but have no `EVENT_TYPES` entries and no schemas.
+These events were planned in Phase 2 but not implemented in Phases 4–6. They remain on the product roadmap but have no `EVENT_TYPES` entries and no schemas. Each group below is a row in the [backlog](../product/backlog.md) (BL-091 to BL-099).
 
-> **Not covered by this backlog**: CRM, Library, Accommodation, Estates, Online ID Verification, Student Evaluation of Teaching Software, Payroll, Research Proposals, Content Management Systems and IT Service Management are deliberately absent from the list below — they are not "planned but unbuilt". Their contracts are seeded (migration `0006_adjustments_integration_and_support` (section `0019_partner_systems_contracts`)); there is no simulator for them yet (Phase 3 D-14) — see `docs/architecture/integration-contract-catalogue.md`.
+> **Not covered by this backlog**: CRM, Library, Accommodation, Estates, Online ID Verification, Student Evaluation of Teaching Software, Payroll, Research Proposals, Content Management Systems and IT Service Management are deliberately absent from the list below — they are not "planned but unbuilt". Their contracts are seeded (migration `0000_baseline` (section `0006_adjustments_integration_and_support` / `0019_partner_systems_contracts`)); there is no simulator for them yet (Phase 3 D-14) — see `docs/architecture/integration-contract-catalogue.md`.
 
 ### Student lifecycle
 - `srs.student.hold-applied` / `srs.student.hold-released` — Account holds

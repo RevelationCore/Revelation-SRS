@@ -7,12 +7,14 @@ import {
   type Db,
   type FoiRequest,
   withTenantContext,
+  enrolmentCurrentSql,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { ValueSetService } from '../value-sets/service.js';
 import { addWorkingDaysFor } from '../calendar/working-days.js';
 import { clockNow } from '../clock.js';
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 
 export interface FoiRequestInput {
   requestReference: string;
@@ -64,15 +66,22 @@ export class FoiService {
     private readonly valueSets: ValueSetService,
   ) {}
 
+  #deadlines: CaseDeadlineService | null = null;
+
+  /** The 20-working-day response deadline, swept for the regulatory officer (ADR-039, BL-583). */
+  useCaseDeadlines(deadlines: CaseDeadlineService): void {
+    this.#deadlines = deadlines;
+  }
+
   async recordRequest(
     tenantId: string,
     input: FoiRequestInput,
-    _actorId: string,
+    actorId: string,
   ): Promise<{ requestId: string; statutoryDeadlineDate: string }> {
     if (!input.requestReference.trim()) throw new ValidationError('FOI request reference is required');
     if (!input.description.trim()) throw new ValidationError('FOI request description is required');
     const receivedDate = parseIsoDate(input.receivedDate, 'receivedDate');
-    const statutoryDeadlineDate = await addWorkingDaysFor(this.db, tenantId, receivedDate, 20);
+    const statutoryDeadlineDate = await addWorkingDaysFor(this.db, tenantId, receivedDate, 20, 'statutory');
     const requestId = randomUUID();
     const now = clockNow();
 
@@ -92,6 +101,11 @@ export class FoiService {
         validTo: null,
         recordedAt: now,
         recordedUntil: null,
+      });
+      // FOIA 2000 s.10: the end of the 20th working day.
+      await this.#deadlines?.set(tx, {
+        tenantId, subjectType: 'foi_request', subjectId: requestId, processId: 'FOIA-s10', deadlineTypeCode: 'foi-response',
+        dueAt: new Date(statutoryDeadlineDate.getTime() + 24 * 60 * 60 * 1000 - 1000), ownerRoleCode: 'regulatory-officer', actorId,
       });
     });
 
@@ -173,7 +187,7 @@ export class FoiService {
     requestId: string,
     tenantId: string,
     statusCode: string,
-    _actorId: string,
+    actorId: string,
   ): Promise<FoiRequestDto> {
     await this.#validateStatus(tenantId, statusCode);
     const current = await this.#requireRequest(requestId, tenantId);
@@ -210,6 +224,11 @@ export class FoiService {
         recordedAt: now,
         recordedUntil: null,
       });
+      // A response or a refusal answers the request: its deadline is met.
+      if (statusCode === 'responded' || statusCode === 'refused') {
+        const open = await this.#deadlines?.findOpen(tx, tenantId, 'foi_request', requestId, 'foi-response');
+        if (open) await this.#deadlines!.close(tx, tenantId, open.id, 'met', actorId);
+      }
     });
 
     return {
@@ -284,7 +303,7 @@ export class FoiService {
             COUNT(*) FILTER (WHERE status_code = 'withdrawn') AS withdrawn_count
           FROM enrolment
           WHERE tenant_id = ${tenantId}
-            AND recorded_until IS NULL
+            AND ${enrolmentCurrentSql()}
             AND status_code <> 'pre-registration'
           GROUP BY academic_year_of_entry
         ),
@@ -296,7 +315,7 @@ export class FoiService {
           JOIN enrolment e
             ON e.id = a.enrolment_id
            AND e.tenant_id = ${tenantId}
-           AND e.recorded_until IS NULL
+           AND ${enrolmentCurrentSql('e')}
           WHERE a.tenant_id = ${tenantId}
             AND a.recorded_until IS NULL
           GROUP BY e.academic_year_of_entry
@@ -333,7 +352,7 @@ export class FoiService {
          AND pi.tenant_id = ${tenantId}
          AND pi.recorded_until IS NULL
         WHERE e.tenant_id = ${tenantId}
-          AND e.recorded_until IS NULL
+          AND ${enrolmentCurrentSql('e')}
         ORDER BY p.student_number
       `),
     )) as unknown as PiiRow[];

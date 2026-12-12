@@ -7,10 +7,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
+/**
+ * Last year: an approved change dated then takes effect at once (ADR-037); a
+ * future date would stay pending until the day, which
+ * enrolment-effective-dating.int.test.ts covers. Each test student's
+ * enrolment record begins two years ago so these dates fall within it.
+ */
+const Y = new Date().getUTCFullYear() - 1;
 let registryJwt: string;
 let deciderJwt: string;
 let academicJwt: string;
 let financeJwt: string;
+let complianceJwt: string;
 
 interface Case {
   statusCaseId: string; statusCode: string; caseTypeCode: string; initiatedByCode: string;
@@ -22,27 +30,34 @@ interface Case {
 
 beforeAll(async () => {
   ctx = await startTestApp();
+  // This file tests the status-case workflow with dates months back; the
+  // 30-day back-dating limit (BL-216) has its own tests, so it is set to the
+  // maximum here, as an institution would in its settings.
+  await ctx.db.execute(sql`UPDATE tenant SET configuration = configuration || '{"statusCase":{"retrospectiveLimitDays":3660}}'::jsonb WHERE id = ${ctx.tenantId}::uuid`);
   registryJwt = await ctx.makeJwt({ sub: 'registry-officer-1', roles: ['registry-administrator'] });
   deciderJwt = await ctx.makeJwt({ sub: 'registry-officer-2', roles: ['registry-administrator'] });
   academicJwt = await ctx.makeJwt({ sub: 'academic-1', roles: ['programme-approver'] });
   financeJwt = await ctx.makeJwt({ sub: 'finance-1', roles: ['finance-administrator'] });
+  complianceJwt = await ctx.makeJwt({ sub: 'compliance-1', roles: ['regulatory-officer'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
 
-async function call(method: 'GET' | 'POST', url: string, jwt: string, payload?: Record<string, unknown>) {
+async function call(method: 'GET' | 'POST' | 'PATCH', url: string, jwt: string, payload?: Record<string, unknown>) {
   return ctx.app.inject({ method, url: `/api/v1${url}`, headers: { authorization: `Bearer ${jwt}` }, ...(payload ? { payload } : {}) });
 }
 
-async function student(name: string): Promise<{ personId: string; enrolmentId: string; jwt: string }> {
+async function student(name: string, academicYearOfEntry = '2026-27'): Promise<{ personId: string; enrolmentId: string; jwt: string }> {
   const person = await call('POST', '/students', registryJwt, { legalFirstName: name, legalFamilyName: 'Status' });
   const personId = person.json<{ personId: string }>().personId;
   const enrolment = await call('POST', '/enrolments', registryJwt, {
-    personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21',
+    personId, modeOfStudyCode: 'full-time', academicYearOfEntry, startDate: '2026-09-21',
   });
   expect(enrolment.statusCode).toBe(201);
+  const enrolmentId = enrolment.json<{ enrolmentId: string }>().enrolmentId;
+  await ctx.fixture(sql`UPDATE enrolment SET valid_from = ${`${Y - 1}-01-01`}::timestamptz, recorded_at = ${`${Y - 1}-01-01`}::timestamptz WHERE id = ${enrolmentId}::uuid`);
   const jwt = await ctx.makeJwt({ sub: `student-${name}`, roles: ['student'], srsPersonId: personId });
-  return { personId, enrolmentId: enrolment.json<{ enrolmentId: string }>().enrolmentId, jwt };
+  return { personId, enrolmentId, jwt };
 }
 
 const enrolmentStatus = async (enrolmentId: string) => (await call('GET', `/enrolments/${enrolmentId}`, registryJwt))
@@ -62,14 +77,14 @@ describe('interruption and return', () => {
     const s = await student('Ina');
     const c = await open(s.enrolmentId, s.jwt, {
       caseTypeCode: 'interruption', reasonCategoryCode: 'health',
-      requestedEffectiveDate: '2030-01-15', expectedReturnDate: '2030-09-21',
+      requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-09-21`,
     });
     expect(c).toMatchObject({ statusCode: 'requested', initiatedByCode: 'student' });
 
     expect((await call('POST', `/status-cases/${c.statusCaseId}/assessments`, academicJwt, { assessorRoleCode: 'academic', outcomeCode: 'supports', note: 'Restart at semester 1' })).statusCode).toBe(200);
     expect((await call('POST', `/status-cases/${c.statusCaseId}/assessments`, financeJwt, { assessorRoleCode: 'finance', outcomeCode: 'supports' })).statusCode).toBe(200);
     const withCondition = (await call('POST', `/status-cases/${c.statusCaseId}/conditions`, deciderJwt, {
-      conditionTypeCode: 'fitness-to-study', description: 'Fitness to study confirmation before return', dueDate: '2030-09-01',
+      conditionTypeCode: 'fitness-to-study', description: 'Fitness to study confirmation before return', dueDate: `${Y}-09-01`,
     })).json<Case>();
     expect(withCondition.assessments).toHaveLength(2);
 
@@ -82,7 +97,7 @@ describe('interruption and return', () => {
     expect(transition[0]?.to_status_code).toBe('intermitting');
 
     // The return is held until the interruption's condition is met.
-    const back = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'return', requestedEffectiveDate: '2030-09-21' });
+    const back = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'return', requestedEffectiveDate: `${Y}-09-21` });
     expect(back.relatedCaseId).toBe(c.statusCaseId);
     expect(back.outstandingReturnConditions).toHaveLength(1);
     const held = await decide(back.statusCaseId, 'approved');
@@ -96,10 +111,37 @@ describe('interruption and return', () => {
     expect((await enrolmentStatus(s.enrolmentId)).statusCode).toBe('enrolled');
   });
 
+  // BL-219 (BP-02 pre-review F8): a period opened while the student was
+  // interrupted leaves them out; approving the return registers them for it.
+  it('registers a returning student in the year\'s registration period, once', async () => {
+    const academicYear = `${Y}-${String((Y + 1) % 100).padStart(2, '0')}`;
+    const s = await student('Ret', `${Y - 1}-${String(Y % 100).padStart(2, '0')}`);
+    const brk = await open(s.enrolmentId, s.jwt, {
+      caseTypeCode: 'interruption', reasonCategoryCode: 'personal', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-09-21`,
+    });
+    expect((await decide(brk.statusCaseId, 'approved')).statusCode).toBe(200);
+
+    const admin = await ctx.makeJwt({ sub: 'sc-terms-admin', roles: ['tenant-administrator'] });
+    expect((await call('PATCH', '/tenant/configuration', admin, { registrationTermsVersion: 'RET.1' })).statusCode).toBe(200);
+    const period = await call('POST', '/registration-periods', registryJwt, { academicYear, opensAt: `${Y}-01-01T00:00:00Z`, closesAt: `${Y + 2}-01-01T00:00:00Z` });
+    expect(period.statusCode, period.body).toBe(201);
+    const periodId = period.json<{ periodId: string }>().periodId;
+    const confirmationsFor = async () => (await call('GET', `/registration-periods/${periodId}/confirmations`, registryJwt))
+      .json<Array<{ enrolmentId: string; statusCode: string }>>().filter((c) => c.enrolmentId === s.enrolmentId);
+    expect(await confirmationsFor()).toEqual([]);
+
+    const back = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'return', requestedEffectiveDate: `${Y}-09-21` });
+    expect((await decide(back.statusCaseId, 'approved')).statusCode).toBe(200);
+    expect(await confirmationsFor()).toEqual([expect.objectContaining({ statusCode: 'pending' })]);
+    // Refreshing the period does not add a second one.
+    expect((await call('POST', `/registration-periods/${periodId}/refresh`, registryJwt)).statusCode).toBeLessThan(300);
+    expect(await confirmationsFor()).toHaveLength(1);
+  });
+
   it('whoever opened a case cannot decide it', async () => {
     const s = await student('Sod');
     const c = await open(s.enrolmentId, registryJwt, {
-      caseTypeCode: 'interruption', reasonCategoryCode: 'personal', requestedEffectiveDate: '2030-01-15', expectedReturnDate: '2030-09-21',
+      caseTypeCode: 'interruption', reasonCategoryCode: 'personal', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-09-21`,
     });
     const res = await decide(c.statusCaseId, 'approved', registryJwt);
     expect(res.statusCode).toBe(409);
@@ -108,16 +150,16 @@ describe('interruption and return', () => {
 
   it('an interruption must be time-bound, and a rejection changes nothing', async () => {
     const s = await student('Rej');
-    expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: '2030-01-15' })).statusCode).toBe(422);
-    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: '2030-01-15', expectedReturnDate: '2030-06-01' });
+    expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: `${Y}-01-15` })).statusCode).toBe(422);
+    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-06-01` });
     expect((await decide(c.statusCaseId, 'rejected')).json<Case>().statusCode).toBe('rejected');
     expect((await enrolmentStatus(s.enrolmentId)).statusCode).toBe('enrolled');
   });
 
   it('allows one open status case per enrolment', async () => {
     const s = await student('One');
-    await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: '2030-01-15', expectedReturnDate: '2030-06-01' });
-    const second = await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: '2030-01-20' });
+    await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-06-01` });
+    const second = await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-01-20` });
     expect(second.statusCode).toBe(409);
   });
 });
@@ -125,13 +167,13 @@ describe('interruption and return', () => {
 describe('withdrawal and leaver closure', () => {
   it('withdraws, then closes the leaver record once its closure items are resolved', async () => {
     const s = await student('Wit');
-    const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', reasonCategoryCode: 'employment', requestedEffectiveDate: '2030-02-01' });
+    const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', reasonCategoryCode: 'employment', requestedEffectiveDate: `${Y}-02-01` });
     expect((await decide(w.statusCaseId, 'approved')).json<Case>().statusCode).toBe('approved');
     expect((await enrolmentStatus(s.enrolmentId)).statusCode).toBe('withdrawn');
 
     // Leaver closure is institutional only.
-    expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2030-02-10' })).statusCode).toBe(403);
-    const closure = await open(s.enrolmentId, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2030-02-10' });
+    expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: `${Y}-02-10` })).statusCode).toBe(403);
+    const closure = await open(s.enrolmentId, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: `${Y}-02-10` });
     const withItem = (await call('POST', `/status-cases/${closure.statusCaseId}/conditions`, registryJwt, {
       conditionTypeCode: 'fee-clearance', description: 'Final liability recorded by finance',
     })).json<Case>();
@@ -143,11 +185,11 @@ describe('withdrawal and leaver closure', () => {
 
   it('an institutional withdrawal must reference the authorising outcome', async () => {
     const s = await student('Ins');
-    const res = await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2030-02-01' });
+    const res = await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: `${Y}-02-01` });
     expect(res.statusCode).toBe(422);
     const ok = await open(s.enrolmentId, registryJwt, {
       caseTypeCode: 'withdrawal', initiatedByCode: 'institution', reasonCategoryCode: 'non-engagement',
-      requestedEffectiveDate: '2030-02-01', institutionalOutcomeRef: 'engagement-case:EC-123',
+      requestedEffectiveDate: `${Y}-02-01`, institutionalOutcomeRef: 'engagement-case:EC-123',
     });
     expect(ok.initiatedByCode).toBe('institution');
   });
@@ -156,7 +198,7 @@ describe('withdrawal and leaver closure', () => {
 describe('transfer', () => {
   it('changes the mode of study and keeps the student enrolled', async () => {
     const s = await student('Tra');
-    const t = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'transfer', destinationModeOfStudyCode: 'part-time', requestedEffectiveDate: '2030-01-15' });
+    const t = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'transfer', destinationModeOfStudyCode: 'part-time', requestedEffectiveDate: `${Y}-01-15` });
     const approved = (await decide(t.statusCaseId, 'approved')).json<Case>();
     expect(approved.enrolmentStatusTransitionId).not.toBeNull();
     expect(await enrolmentStatus(s.enrolmentId)).toMatchObject({ statusCode: 'enrolled', modeOfStudyCode: 'part-time' });
@@ -166,7 +208,7 @@ describe('transfer', () => {
     const s = await student('Tdp');
     const programme = await call('POST', '/programmes', registryJwt, { code: 'TDP-DEST', title: 'Destination Programme', fheqLevel: 6, creditTotal: 360 });
     const destinationProgrammeId = programme.json<{ programmeId: string }>().programmeId;
-    const t = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'transfer', destinationProgrammeId, requestedEffectiveDate: '2030-01-15' });
+    const t = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'transfer', destinationProgrammeId, requestedEffectiveDate: `${Y}-01-15` });
     const refused = await decide(t.statusCaseId, 'approved');
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ detail: string }>().detail).toMatch(/destination programme/);
@@ -182,7 +224,7 @@ describe('what a student may request', () => {
     const options = async () => (await call('GET', `/enrolments/${s.enrolmentId}/status-case-options`, s.jwt)).json<Options>();
     expect(await options()).toMatchObject({ requestableTypes: ['interruption', 'withdrawal', 'transfer'], openCaseId: null, returnFrom: null, sponsored: false });
 
-    const i = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: '2030-03-01', expectedReturnDate: '2030-09-01', reasonCategoryCode: 'health' });
+    const i = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', requestedEffectiveDate: `${Y}-03-01`, expectedReturnDate: `${Y}-09-01`, reasonCategoryCode: 'health' });
     expect(await options()).toMatchObject({ requestableTypes: [], openCaseId: i.statusCaseId });
 
     await call('POST', `/status-cases/${i.statusCaseId}/conditions`, registryJwt, { conditionTypeCode: 'fitness-to-study', description: 'Fit-to-study note' });
@@ -195,6 +237,23 @@ describe('what a student may request', () => {
     const other = await student('Oth');
     expect((await call('GET', `/enrolments/${other.enrolmentId}/status-case-options`, s.jwt)).statusCode).toBe(403);
   });
+
+  it("offers only the changes the institution allows, and always withdrawal (statusCase.studentRequestTypes, SME-67)", async () => {
+    const admin = await ctx.makeJwt({ sub: 'sc-settings-admin', roles: ['tenant-administrator'] });
+    const setTypes = (types: string[] | null) => ctx.app.inject({ method: 'PATCH', url: '/api/v1/tenant/configuration', headers: { authorization: `Bearer ${admin}` }, payload: { statusCase: { studentRequestTypes: types } } });
+    expect((await setTypes(['interruption'])).statusCode).toBe(200);
+    try {
+      const s = await student('Lim');
+      const opts = (await call('GET', `/enrolments/${s.enrolmentId}/status-case-options`, s.jwt)).json<{ requestableTypes: string[] }>();
+      expect(opts.requestableTypes).toEqual(['interruption', 'withdrawal']);
+      const refused = await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'transfer', requestedEffectiveDate: `${Y}-03-01`, reasonCategoryCode: 'academic' });
+      expect(refused.statusCode).toBe(403);
+      // Staff can still start any change for the student.
+      expect((await call('GET', `/enrolments/${s.enrolmentId}/status-case-options`, registryJwt)).json<{ requestableTypes: string[] }>().requestableTypes).toContain('transfer');
+    } finally {
+      await setTypes(null);
+    }
+  });
 });
 
 describe('sponsored students', () => {
@@ -205,14 +264,70 @@ describe('sponsored students', () => {
       VALUES (gen_random_uuid(), ${ctx.tenantId}, ${s.enrolmentId}, 'CAS-SPO-1', 'active', '2026-09-01', now())
     `);
     expect((await call('GET', `/enrolments/${s.enrolmentId}/status-case-options`, s.jwt)).json<{ sponsored: boolean }>().sponsored).toBe(true);
-    const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: '2030-02-01', reasonCategoryCode: 'personal' });
+    const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
     const refused = await decide(w.statusCaseId, 'approved');
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ detail: string }>().detail).toMatch(/UKVI compliance advice/);
-    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, registryJwt, {
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, complianceJwt, {
       assessorRoleCode: 'compliance', outcomeCode: 'supports', note: 'Report to UKVI within 10 working days',
     })).statusCode).toBe(200);
     expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
+  });
+
+  // BL-459 (BP-02 delegate review N2): a decider cannot satisfy a gate with
+  // their own advice; the same advice from someone else does.
+  it('ignores compliance advice recorded by the decider', async () => {
+    const s = await student('Own');
+    await ctx.db.execute(sql`
+      INSERT INTO ukvi_visa_status (id, tenant_id, enrolment_id, cas_reference, status_code, effective_date, valid_from)
+      VALUES (gen_random_uuid(), ${ctx.tenantId}, ${s.enrolmentId}, 'CAS-OWN-1', 'active', '2026-09-01', now())
+    `);
+    const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
+    const deciderAndCompliance = await ctx.makeJwt({ sub: 'registry-officer-2', roles: ['registry-administrator', 'regulatory-officer'] });
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, deciderAndCompliance, {
+      assessorRoleCode: 'compliance', outcomeCode: 'supports',
+    })).statusCode).toBe(200);
+    const refused = await decide(w.statusCaseId, 'approved', deciderAndCompliance);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/UKVI compliance advice/);
+    expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, complianceJwt, {
+      assessorRoleCode: 'compliance', outcomeCode: 'supports',
+    })).statusCode).toBe(200);
+    expect((await decide(w.statusCaseId, 'approved', deciderAndCompliance)).statusCode).toBe(200);
+  });
+
+  // BL-220 (BP-02 delegate review F9, R8): each assessor code needs its own role.
+  it('records advice under an assessor code only from that code\'s role', async () => {
+    const s = await student('Bind');
+    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
+    const advise = (jwt: string, assessorRoleCode: string) =>
+      call('POST', `/status-cases/${c.statusCaseId}/assessments`, jwt, { assessorRoleCode, outcomeCode: 'supports' });
+    expect((await advise(registryJwt, 'compliance')).statusCode).toBe(403);
+    expect((await advise(registryJwt, 'finance')).statusCode).toBe(403);
+    expect((await advise(registryJwt, 'academic')).statusCode).toBe(403);
+    expect((await advise(academicJwt, 'compliance')).statusCode).toBe(403);
+    expect((await advise(financeJwt, 'destination-academic')).statusCode).toBe(403);
+    expect((await advise(complianceJwt, 'compliance')).statusCode).toBe(200);
+    expect((await advise(financeJwt, 'finance')).statusCode).toBe(200);
+    expect((await advise(academicJwt, 'academic')).statusCode).toBe(200);
+    const recorded = (await call('GET', `/status-cases/${c.statusCaseId}`, registryJwt)).json<Case>().assessments;
+    expect(recorded.map((a) => a.assessorRoleCode).sort()).toEqual(['academic', 'compliance', 'finance']);
+  });
+
+  it('ignores destination support recorded by the decider of a transfer', async () => {
+    const s = await student('OwnT');
+    const programme = await call('POST', '/programmes', registryJwt, { code: 'TDP-OWN', title: 'Own Destination', fheqLevel: 6, creditTotal: 360 });
+    const t = await open(s.enrolmentId, s.jwt, {
+      caseTypeCode: 'transfer', requestedEffectiveDate: `${Y}-02-01`,
+      destinationProgrammeId: programme.json<{ programmeId: string }>().programmeId,
+    });
+    const both = await ctx.makeJwt({ sub: 'registry-officer-2', roles: ['registry-administrator', 'programme-approver'] });
+    expect((await call('POST', `/status-cases/${t.statusCaseId}/assessments`, both, {
+      assessorRoleCode: 'destination-academic', outcomeCode: 'supports',
+    })).statusCode).toBe(200);
+    const refused = await decide(t.statusCaseId, 'approved', both);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ detail: string }>().detail).toMatch(/destination programme's support/);
   });
 });
 
@@ -221,13 +336,13 @@ describe('access and failure', () => {
     const a = await student('Aaa');
     const b = await student('Bbb');
     expect((await call('GET', `/enrolments/${b.enrolmentId}/status-cases`, a.jwt)).statusCode).toBe(403);
-    expect((await call('POST', `/enrolments/${b.enrolmentId}/status-cases`, a.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: '2030-01-15' })).statusCode).toBe(403);
-    expect((await call('POST', `/enrolments/${a.enrolmentId}/status-cases`, a.jwt, { caseTypeCode: 'suspension', requestedEffectiveDate: '2030-01-15' })).statusCode).toBe(403);
+    expect((await call('POST', `/enrolments/${b.enrolmentId}/status-cases`, a.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-01-15` })).statusCode).toBe(403);
+    expect((await call('POST', `/enrolments/${a.enrolmentId}/status-cases`, a.jwt, { caseTypeCode: 'suspension', requestedEffectiveDate: `${Y}-01-15` })).statusCode).toBe(403);
   });
 
   it('a change the enrolment refuses leaves the case open', async () => {
     const s = await student('Fail');
-    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: '2030-02-01' });
+    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01` });
     // An effective date before the current enrolment version is refused.
     const res = await decide(c.statusCaseId, 'approved', deciderJwt, { effectiveDate: '2001-01-01' });
     expect(res.statusCode).toBe(422);

@@ -1,13 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 let jwt: string;
+let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
 
 beforeAll(async () => {
   ctx = await startTestApp();
   jwt = await ctx.makeJwt();
+  director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -64,11 +67,12 @@ describe('PGR student self-service views', () => {
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${supervisionCaseId}/nominations/${nominationId}/eligibility-check`,
       headers: { authorization: `Bearer ${jwt}` },
+      payload: ELIGIBLE_CHECK,
     });
     await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${supervisionCaseId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${director}` },
       payload: { decisionTypeCode: 'approve' },
     });
 

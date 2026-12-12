@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { expectNoA11yViolations } from '../../../test/axe.mjs';
 import { server } from '../../../test/msw-server.mjs';
@@ -13,7 +13,7 @@ import { IdentityVerificationSection } from '../src/pages/IdentityVerificationSe
 import { CurriculumPublicationDetailPage } from '../src/pages/CurriculumPublicationsPage.js';
 import { GraduationCycleDetailPage } from '../src/pages/GraduationCycleDetailPage.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 const ME = 'test-user-001';
 const valueSets = http.get(`${API}/api/v1/fields/:entity/:field/value-set`, ({ params }) => HttpResponse.json({
   setCode: 'x', displayName: 'x',

@@ -73,8 +73,8 @@ An authorised admissions decision permits an offer.
 2. **Admissions Officer** create individually testable academic and non-academic conditions.
 3. **Admissions System** applies the delegated-authority decision and creates the authorised offer record.
 4. **UCAS/Admissions Service** publish the offer through the authoritative channel.
-5. **Prospective Student** submits their response — accept, decline or request a change — with source timestamp.
-6. **Admissions System** version any authorised change and close declined, withdrawn or expired offers.
+5. **Prospective Student** submits their response — accept, decline or request a change — with source timestamp. Each offer version records the terms and conditions version and the offer-letter reference it was made with, and an acceptance records which of them the applicant accepted (CMA182; BL-195).
+6. **Admissions System** version any authorised change and close declined, withdrawn or expired offers. A withdrawal by the institution records who, a reason code and a note; withdrawing an accepted offer is proposed by one person and approved by another, and the offer stays accepted until then. An applicant withdrawing their own application closes its offers at once (BL-193).
 
 ## Alternative flows
 

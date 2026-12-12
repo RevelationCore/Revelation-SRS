@@ -52,7 +52,7 @@ export function TimetablePage() {
       {error && <Problem title={t('status.error')} detail={error} />}
 
       {!error && Object.keys(byPeriod).length === 0 && (
-        <EmptyState title="No timetable entries found for the current enrolment." />
+        <EmptyState title={currentEnrolment ? "No timetable entries found for the current enrolment." : "You do not have an enrolment yet."} />
       )}
 
       <div className="space-y-6">

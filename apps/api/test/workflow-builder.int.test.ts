@@ -218,7 +218,7 @@ describe('generic workflow: start, decide, and audit', () => {
     const rejectInvalidRes = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/workflow-tasks/${workflowTaskId}/completion`,
-      headers: { authorization: `Bearer ${registryJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(registryJwt)}` },
       payload: { decisionCode: 'not-a-real-option' },
     });
     expect(rejectInvalidRes.statusCode).toBe(422);
@@ -226,7 +226,7 @@ describe('generic workflow: start, decide, and audit', () => {
     const decideRes = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/workflow-tasks/${workflowTaskId}/completion`,
-      headers: { authorization: `Bearer ${registryJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(registryJwt)}` },
       payload: { decisionCode: 'approved', note: 'looks fine' },
     });
     expect(decideRes.statusCode).toBe(204);

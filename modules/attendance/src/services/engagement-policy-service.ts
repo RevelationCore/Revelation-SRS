@@ -5,17 +5,33 @@ import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { AttendanceDb } from '../db/client.js';
 import { withAttendanceTenantContext } from '../db/client.js';
 import { engagementAlerts, engagementObservations, engagementPolicyVersions, expectedEngagementEvents } from '../db/schema/index.js';
+import { outcomeRestriction } from '../projections/restriction.js';
 import { findPersonIdByEnrolmentId } from '../repositories/projection-repository.js';
 import type { SrsEngagementOutcomeClient } from '../srs/srs-engagement-outcome-client.js';
 
-import { NotFoundError, ValidationError } from './engagement-service.js';
+import { CalculationHeldError, ConflictError, NotFoundError, SeparationOfDutiesError, ValidationError } from './engagement-service.js';
 import type { LocalEventSink } from './engagement-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
+/**
+ * ADR-040 4 (BL-625): the at-risk engagement outcome that a matched policy
+ * records in core without anyone deciding it. A processing-paused student's
+ * evaluation is held (no rule run); under no-automated-decision the alert is
+ * raised but at-risk is recorded only when a person opens an intervention.
+ */
+export const AT_RISK_SITE = 'engagement.at-risk';
+/** On an alert's explanation: at-risk waits for the person who triages the alert. */
+export const AT_RISK_REFERRED = 'referred-to-triage';
+
+/**
+ * BL-468 (BP-04 delegate review N1, C2): a policy version is always created
+ * as a draft. It is approved by a separate call, by someone with
+ * engagement:policy:approve who is not its author (approvePolicy).
+ */
 export interface CreateEngagementPolicyInput {
   policyCode: string; versionNumber: number; displayName: string;
-  statusCode: 'draft' | 'approved'; validFrom: string; validTo?: string;
+  validFrom: string; validTo?: string;
   applicability?: Record<string, unknown>; evidenceWindowDays: number;
   minimumExpectedEvents: number; minimumAbsenceCount: number;
   minimumAbsenceRate: number; severityCode: 'low' | 'medium' | 'high';
@@ -38,6 +54,65 @@ export interface EngagementAlertDto {
   evidenceHash: string; explanation: Record<string, unknown>; severityCode: string;
   statusCode: string; reevaluationRequired: boolean; recordedAt: Date;
 }
+/**
+ * BL-250 (SME-71): UKVI Student sponsor guidance Document 2, s.7.27 caps the
+ * non-engagement period before intervention at 60 calendar days, 30 for
+ * remote delivery, with research students excluded. The limits are a
+ * regulatory maximum, so they are fixed here; a tenant may choose less.
+ */
+export const STUDENT_ROUTE_ENGAGEMENT_LIMITS = {
+  guidanceVersion: 'Student sponsor guidance 10/2026', maxInterventionDays: 60, maxRemoteInterventionDays: 30,
+} as const;
+
+/** The structured applicability keys the limit reads, with their allowed values (SME-71). */
+const APPLICABILITY_VALUES = {
+  studentRoute: ['included', 'excluded'],
+  deliveryMode: ['in-person', 'remote', 'mixed'],
+  studyType: ['taught', 'research', 'all'],
+} as const;
+
+export interface SponsorGuidanceCheck {
+  guidanceVersion: string; result: 'within-limit' | 'exempt-research' | 'not-student-route';
+  limitDays: number | null; interventionPeriodDays: number; checkedAt: string;
+}
+
+/**
+ * Checks a policy's intervention period (evidence window plus review
+ * deadline: the latest an intervention can start after non-engagement
+ * begins) against the Student-route limit, and returns the record to stamp
+ * on the policy. Undeclared keys are read the strict way: Student route
+ * included, remote delivery, all study types.
+ */
+export function checkSponsorGuidance(applicability: Record<string, unknown>, evidenceWindowDays: number, reviewDeadlineDays: number, now: Date): SponsorGuidanceCheck {
+  const limits = STUDENT_ROUTE_ENGAGEMENT_LIMITS;
+  const interventionPeriodDays = evidenceWindowDays + reviewDeadlineDays;
+  const base = { guidanceVersion: limits.guidanceVersion, interventionPeriodDays, checkedAt: now.toISOString() };
+  if (applicability['studentRoute'] === 'excluded') return { ...base, result: 'not-student-route', limitDays: null };
+  if (applicability['studyType'] === 'research') return { ...base, result: 'exempt-research', limitDays: null };
+  const inPerson = applicability['deliveryMode'] === 'in-person';
+  const limitDays = inPerson ? limits.maxInterventionDays : limits.maxRemoteInterventionDays;
+  if (interventionPeriodDays > limitDays) {
+    throw new ValidationError(
+      `The intervention period (evidence window ${evidenceWindowDays} days plus review deadline ${reviewDeadlineDays} days = ${interventionPeriodDays} days) `
+      + `exceeds the ${limitDays}-day maximum for Student-route students${inPerson ? '' : ' on remote, mixed or undeclared delivery'} (${limits.guidanceVersion}). `
+      + 'Shorten the window or the deadline, or declare the policy\'s applicability (studentRoute, deliveryMode, studyType).',
+    );
+  }
+  return { ...base, result: 'within-limit', limitDays };
+}
+
+function validateApplicability(applicability: Record<string, unknown>): void {
+  if ('sponsorGuidanceCheck' in applicability) {
+    throw new ValidationError('applicability.sponsorGuidanceCheck is recorded by the system and cannot be supplied');
+  }
+  for (const [key, allowed] of Object.entries(APPLICABILITY_VALUES)) {
+    const value = applicability[key];
+    if (value !== undefined && !(allowed as readonly unknown[]).includes(value)) {
+      throw new ValidationError(`applicability.${key} must be one of ${allowed.join(', ')}`);
+    }
+  }
+}
+
 interface Rules {
   minimumExpectedEvents: number; minimumAbsenceCount: number;
   minimumAbsenceRate: number; severityCode: string;
@@ -65,23 +140,61 @@ export class EngagementPolicyService {
       throw new ValidationError('minimumAbsenceRate must be between 0 and 1');
     }
     const now = new Date();
+    const applicability = input.applicability ?? {};
+    validateApplicability(applicability);
+    const sponsorGuidanceCheck = checkSponsorGuidance(applicability, input.evidenceWindowDays, input.reviewDeadlineDays, now);
     const rows = await withAttendanceTenantContext(this.db, tenantId, (tx) =>
       tx.insert(engagementPolicyVersions).values({
         versionId: randomUUID(), id: randomUUID(), tenantId: tenantId as Uuid,
         policyCode: input.policyCode, versionNumber: input.versionNumber, displayName: input.displayName,
-        statusCode: input.statusCode, applicability: input.applicability ?? {},
+        statusCode: 'draft', applicability: { ...applicability, sponsorGuidanceCheck },
         evidenceWindow: { durationDays: input.evidenceWindowDays },
         alertRules: {
           minimumExpectedEvents: input.minimumExpectedEvents, minimumAbsenceCount: input.minimumAbsenceCount,
           minimumAbsenceRate: input.minimumAbsenceRate, severityCode: input.severityCode,
         },
         reviewDeadline: { durationDays: input.reviewDeadlineDays },
-        approvedBy: input.statusCode === 'approved' ? actorId : null,
-        approvedAt: input.statusCode === 'approved' ? now : null,
+        approvedBy: null, approvedAt: null,
         actorId, validFrom, validTo, recordedAt: now, recordedUntil: null,
       }).returning(),
     );
     return this.#policy(rows[0]!);
+  }
+
+  /**
+   * Approve a draft policy version (BL-468). The approval is a new recorded
+   * version of the same policy version (ADR-013): the draft is closed and the
+   * approved version, with a new policyVersionId, replaces it. The author of
+   * the draft may not approve it, whatever roles they hold.
+   */
+  async approvePolicy(tenantId: string, policyVersionId: string, actorId: string): Promise<EngagementPolicyDto> {
+    const row = await withAttendanceTenantContext(this.db, tenantId, async (tx) => {
+      const [draft] = await tx.select().from(engagementPolicyVersions).where(and(
+        eq(engagementPolicyVersions.tenantId, tenantId as Uuid),
+        eq(engagementPolicyVersions.versionId, policyVersionId as Uuid),
+        isNull(engagementPolicyVersions.recordedUntil),
+      )).limit(1).for('update');
+      if (!draft) throw new NotFoundError(`Engagement policy version ${policyVersionId} not found`);
+      if (draft.statusCode !== 'draft') throw new ValidationError(`Engagement policy version ${policyVersionId} is ${draft.statusCode}, not draft`);
+      if (draft.actorId === actorId) {
+        throw new SeparationOfDutiesError('An engagement policy is approved by someone other than its author');
+      }
+      const now = new Date();
+      // BL-250 (SME-71): the limit is checked again on what is stored, so a draft made earlier is caught too.
+      const sponsorGuidanceCheck = checkSponsorGuidance(
+        draft.applicability, Number(draft.evidenceWindow['durationDays']), Number(draft.reviewDeadline['durationDays']), now,
+      );
+      const closed = await tx.update(engagementPolicyVersions).set({ recordedUntil: now }).where(and(
+        eq(engagementPolicyVersions.versionId, draft.versionId), isNull(engagementPolicyVersions.recordedUntil),
+      )).returning({ versionId: engagementPolicyVersions.versionId });
+      if (closed.length !== 1) throw new ConflictError(`Engagement policy version ${policyVersionId} changed while it was being approved`);
+      const [approved] = await tx.insert(engagementPolicyVersions).values({
+        ...draft, versionId: randomUUID(), statusCode: 'approved', applicability: { ...draft.applicability, sponsorGuidanceCheck },
+        approvedBy: actorId, approvedAt: now, actorId, recordedAt: now, recordedUntil: null,
+      }).returning();
+      return approved!;
+    });
+    return this.#policy(row);
   }
 
   async listPolicies(tenantId: string, policyCode?: string): Promise<EngagementPolicyDto[]> {
@@ -107,6 +220,9 @@ export class EngagementPolicyService {
       throw new ValidationError('Evidence window exceeds the approved policy duration');
     }
     await this.#ensureEnrolment(input.enrolmentId, input.personId, tenantId);
+    // The person's restrictions, from this module's projection (ADR-040 1.6), at site 'engagement.at-risk'.
+    const restriction = await withAttendanceTenantContext(this.db, tenantId, (tx) => outcomeRestriction(tx, tenantId, input.personId, 'engagement'));
+    if (restriction === 'hold') throw new CalculationHeldError('The engagement evaluation');
     const rules = this.#rules(policy.alertRules);
     const evidence = await withAttendanceTenantContext(this.db, tenantId, async (tx) => {
       const events = await tx.select().from(expectedEngagementEvents).where(and(
@@ -149,6 +265,7 @@ export class EngagementPolicyService {
       facts: { expectedEventCount: items.length, absenceCount, absenceRate, unsafeEvidenceCount },
       decision: unsafeEvidenceCount > 0 ? 'reconciliation-required' : 'human-review-required',
       automatedAdverseActionPermitted: false,
+      ...(restriction === 'refer' ? { atRiskOutcome: AT_RISK_REFERRED } : {}),
     };
     const existing = await withAttendanceTenantContext(this.db, tenantId, (tx) =>
       tx.select().from(engagementAlerts).where(and(
@@ -182,7 +299,7 @@ export class EngagementPolicyService {
     // Hand off the recorded outcome to core SRS — core is the system of
     // record for the operational effect; this module owns only the evidence
     // and evaluation that produced it.
-    if (statusCode !== 'suspended-reconciliation') {
+    if (statusCode !== 'suspended-reconciliation' && restriction === 'apply') {
       await this.srsOutcomeClient.submitOutcome({
         idempotencyKey: alert.alertId,
         personId: alert.personId,

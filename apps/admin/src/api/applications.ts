@@ -44,6 +44,9 @@ export interface ConditionEvidence {
   evidenceRef: string;
   reportedValue: string | null;
   verified: boolean;
+  /** BL-191: who verified it (a separate action, or the trusted feed that sent it). */
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
   receivedBy: string;
   receivedAt: string;
   /** What the UCAS results matcher suggested (D-15); a person still decides. */
@@ -87,6 +90,16 @@ export interface Offer {
   changeReason: string | null;
   responseCode: 'accept' | 'decline' | null;
   responseSourceAt: string | null;
+  /** BL-195: the terms version and letter of this version, and what the applicant accepted. */
+  termsVersion?: string | null;
+  offerLetterRef?: string | null;
+  acceptedTermsVersion?: string | null;
+  acceptedOfferLetterRef?: string | null;
+  /** BL-193: an accepted offer's withdrawal is proposed by one person and approved by another. */
+  withdrawalReasonCode?: string | null;
+  withdrawalNote?: string | null;
+  withdrawalProposedBy?: string | null;
+  withdrawnBy?: string | null;
   conditions: OfferCondition[];
   confirmation: OfferConfirmation | null;
 }
@@ -97,7 +110,8 @@ export interface ApplicationDetail extends Application {
 }
 
 export interface ConditionInput { conditionTypeCode: string; description: string; requiredValue?: string }
-export interface OfferTermsInput { offerTypeCode: 'conditional' | 'unconditional'; expiresOn?: string; conditions?: ConditionInput[] }
+/** BL-195 (CMA182): an offer records the terms version and the offer letter sent. */
+export interface OfferTermsInput { offerTypeCode: 'conditional' | 'unconditional'; expiresOn?: string; conditions?: ConditionInput[]; termsVersion: string; offerLetterRef: string }
 
 export const listApplicationWorklist = () => api.get<Application[]>('/api/v1/applications');
 export const getApplication = (id: string) => api.get<ApplicationDetail>(`/api/v1/applications/${id}`);
@@ -115,14 +129,21 @@ export const decideApplication = (id: string, body: { decisionCode: 'offer' | 'r
 
 export const recordOfferResponse = (offerId: string, body: { responseCode: 'accept' | 'decline'; sourceTimestamp: string }) =>
   api.post(`/api/v1/admissions-offers/${offerId}/response`, body);
-export const changeOffer = (offerId: string, body: { reason: string; offerTypeCode?: 'conditional' | 'unconditional'; expiresOn?: string; conditions?: ConditionInput[] }) =>
+export const changeOffer = (offerId: string, body: { reason: string; offerTypeCode?: 'conditional' | 'unconditional'; expiresOn?: string; conditions?: ConditionInput[]; offerLetterRef: string; termsVersion?: string }) =>
   api.post(`/api/v1/admissions-offers/${offerId}/change`, body);
-export const withdrawOffer = (offerId: string) => api.post(`/api/v1/admissions-offers/${offerId}/withdrawal`, {});
+/** BL-193: a made offer is withdrawn at once; an accepted offer's withdrawal is only proposed. */
+export const withdrawOffer = (offerId: string, body: { reasonCode: string; note: string }) =>
+  api.post(`/api/v1/admissions-offers/${offerId}/withdrawal`, body);
+export const approveOfferWithdrawal = (offerId: string) =>
+  api.post(`/api/v1/admissions-offers/${offerId}/withdrawal/approval`, {});
 export const confirmOffer = (offerId: string, body: { decisionCode: 'confirmed' | 'confirmed-alternative' | 'unsuccessful'; alternativeProgrammeId?: string; reason?: string }) =>
   api.post(`/api/v1/admissions-offers/${offerId}/confirmation`, body);
 
-export const recordConditionEvidence = (conditionId: string, body: { provenanceCode: string; evidenceRef: string; reportedValue?: string; verified?: boolean }) =>
+export const recordConditionEvidence = (conditionId: string, body: { provenanceCode: string; evidenceRef: string; reportedValue?: string }) =>
   api.post(`/api/v1/offer-conditions/${conditionId}/evidence`, body);
+/** BL-191: verifying evidence is its own action; whoever verifies cannot also decide the condition met. */
+export const verifyConditionEvidence = (evidenceId: string) =>
+  api.post(`/api/v1/condition-evidence/${evidenceId}/verification`, {});
 export const decideCondition = (conditionId: string, body: { statusCode: 'met' | 'waived' | 'unmet'; note?: string }) =>
   api.post(`/api/v1/offer-conditions/${conditionId}/decision`, body);
 
@@ -148,7 +169,7 @@ export interface ClearingCall {
   callReference: string; reason: string; cycle: string; ucasPersonalId?: string;
   applicant: { legalFirstName: string; legalFamilyName: string; dateOfBirth?: string; emailPersonal?: string };
   programmeId: string; intakeCode: string; modeOfStudyCode: string; declarations: ClearingDeclarations;
-  offer: { offerTypeCode: 'clearing-verbal' | 'unconditional' };
+  offer: { offerTypeCode: 'clearing-verbal' | 'unconditional'; termsVersion: string };
 }
 export interface ClearingReview {
   caseId: string; statusCode: string; applicationId: string; sourceReference: string; offerId: string; offerTypeCode: string; expiresOn: string | null;

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
   academicPeriods,
   assessmentComponents,
@@ -110,6 +110,7 @@ import { deterministicId } from '../generators/ids.js';
 import { STORY_MARKERS } from '../story-markers.js';
 import type { ScenarioManifest } from '../types.js';
 import { batchInsert } from '../utils/batch.js';
+import { publishRatifiedBoards } from '../utils/publish-results.js';
 
 export const manifest: ScenarioManifest = {
   slug:             'institution-year',
@@ -538,13 +539,13 @@ async function loadWellbeing(db: Db, tenantId: string): Promise<void> {
           scopeCode:          'exam',
           amountValue:        '25.00',
           amountUnitCode:     'percent-of-duration',
-          notes:              'DEMO - additional time on timed written exams. Synthetic record.',
           actorId:            ACTOR,
           validFrom:          VALID_FROM,
           recordedAt:         VALID_FROM,
           // Genuine cross-service link back to the wellbeing case that
           // approved it — previously these were fabricated independently.
           sourceCaseId:       adjustmentCaseId(tenantId, seq),
+          provenanceCode:       'wellbeing-case', // ADR-033
         });
       }
     }
@@ -588,6 +589,19 @@ async function loadIntegration(db: Db, tenantId: string): Promise<void> {
     return;
   }
   await batchInsert(db, integrationRegistrations, [buildVleRegistration(tenantId, vleContractId)]);
+
+  // BL-399: the demo tenant records adjustments through the wellbeing module
+  // (its srs-wellbeing-svc client is in the dev realm), so its go-live
+  // readiness check passes on an enabled hand-off registration.
+  const [wellbeingContract] = await db.execute(sql`SELECT id FROM integration_contract WHERE contract_id = 'wellbeing-adjustment-handoff.v1' LIMIT 1`) as unknown as Array<{ id: string }>;
+  if (wellbeingContract) {
+    await batchInsert(db, integrationRegistrations, [{
+      id: deterministicId('wellbeing-adjustment-registration', tenantId), tenantId,
+      integrationContractId: wellbeingContract.id, integrationCode: 'wellbeing-adjustment-handoff.v1',
+      displayName: 'DEMO - Wellbeing adjustment hand-off', contractVersion: '1.0.0', transportCode: 'manual-api', enabled: true,
+      configuration: { systemManaged: false, ownerModuleCode: 'wellbeing', endpointSafetyClass: 'simulator', liveTrafficApproved: false },
+    }]);
+  }
 
   const vleRegId     = vleRegistrationId(tenantId);
   const offerings    = getModuleOfferingsForYear(tenantId, CURRENT_YEAR);
@@ -772,6 +786,8 @@ async function loadBoards(db: Db, tenantId: string): Promise<void> {
     }
     await batchInsert(db, externalExaminerSignoffs, signoffs);
   }
+  // Students see ratified results once the registry publishes them (BL-470).
+  await publishRatifiedBoards(db, tenantId);
 }
 
 // ─── Phase: progression ───────────────────────────────────────────────────────

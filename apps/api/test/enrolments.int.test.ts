@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { EnrolmentService } from '../src/platform/enrolment/service.js';
+import { EventOutbox } from '../src/platform/integration-bus/event-outbox.js';
+import type { IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 import { transitionEnrolment } from './helpers/transition.js';
@@ -254,7 +256,10 @@ describe('Status transitions', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(history.statusCode).toBe(200);
-    expect(history.json<Array<{ statusCode: string }>>().map((h) => h.statusCode)).toEqual([
+    // ADR-037: the history holds every recorded version; the current ones
+    // (recordedUntil null), in valid-time order, are the enrolment's periods.
+    const versions = history.json<Array<{ statusCode: string; validFrom: string; recordedUntil: string | null }>>();
+    expect(versions.filter((h) => h.recordedUntil === null).sort((a, b) => a.validFrom.localeCompare(b.validFrom)).map((h) => h.statusCode)).toEqual([
       'enrolled',
       'intermitting',
       'enrolled',
@@ -309,6 +314,14 @@ describe('Invalid status transitions', () => {
 
 describe('Enrolment domain events', () => {
   it('publishes enrolment, fee liability, and downstream trigger events', async () => {
+    // A person of its own: the shared person's earlier events wait in the
+    // outbox (this file's bus is not connected), and a person's events are
+    // published in order (ADR-038), so they would hold these back.
+    const created = await ctx.app.inject({
+      method: 'POST', url: '/api/v1/students', headers: { authorization: `Bearer ${await ctx.makeJwt()}` },
+      payload: { legalFirstName: 'Events', legalFamilyName: 'Only' },
+    });
+    const personId = created.json<{ personId: string }>().personId;
     const events: Array<{ type: string; classification: string; payload: Record<string, unknown> }> = [];
     const fakeBus = {
       isConnected: () => true,
@@ -325,9 +338,10 @@ describe('Enrolment domain events', () => {
       },
     };
 
+    // Events now go through the event outbox (ADR-038), published to the bus after the commit.
     const service = new EnrolmentService(
       ctx.db,
-      fakeBus as unknown as ConstructorParameters<typeof EnrolmentService>[1],
+      new EventOutbox(ctx.db, fakeBus as unknown as IntegrationBusPublisher),
       ctx.app.valueSetService,
     );
 
@@ -347,11 +361,14 @@ describe('Enrolment domain events', () => {
     );
 
     expect(enrolmentId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(events.map((e) => e.type).sort()).toEqual([
-      'srs.enrolment.downstream-trigger-created',
-      'srs.enrolment.downstream-trigger-created',
-      'srs.enrolment.fee-liability-generated',
+    // In the person's order (ADR-038): their srs.student.created, still waiting
+    // in the outbox (this file's bus is not connected), goes out first.
+    expect(events.map((e) => e.type)).toEqual([
+      'srs.student.created',
       'srs.student.enrolled',
+      'srs.enrolment.fee-liability-generated',
+      'srs.enrolment.downstream-trigger-created',
+      'srs.enrolment.downstream-trigger-created',
     ]);
     expect(events.filter((e) => e.type === 'srs.enrolment.downstream-trigger-created')).toHaveLength(2);
   });

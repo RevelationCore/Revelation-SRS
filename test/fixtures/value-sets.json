@@ -194,6 +194,15 @@
     "selectable": true
    },
    {
+    "code": "repeat-stage-mark-cap",
+    "displayLabel": "Repeat stage mark cap",
+    "description": null,
+    "sortOrder": 250,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
     "code": "compensation-threshold",
     "displayLabel": "Compensation threshold",
     "description": null,
@@ -388,6 +397,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "held",
+    "displayLabel": "Held: the person's processing is restricted",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -418,6 +436,85 @@
    {
     "code": "exams",
     "displayLabel": "Exams",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "adjustment_proposal/manual_reason_code": {
+  "setCode": "adjustment-manual-reason-code",
+  "displayName": "Manual Adjustment Reason",
+  "entityName": "adjustment_proposal",
+  "fieldName": "manual_reason_code",
+  "members": [
+   {
+    "code": "external-case-system",
+    "displayLabel": "Decided in the disability service's own case system",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "paper-record",
+    "displayLabel": "A signed paper support plan",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "prior-provider-plan",
+    "displayLabel": "A plan from a previous or partner provider",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "migration-correction",
+    "displayLabel": "Re-entering a legacy adjustment the migration could not express",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "adjustment_proposal/status_code": {
+  "setCode": "adjustment-proposal-status-code",
+  "displayName": "Adjustment Proposal Status",
+  "entityName": "adjustment_proposal",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "proposed",
+    "displayLabel": "Proposed",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "approved",
+    "displayLabel": "Approved",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rejected",
+    "displayLabel": "Rejected",
     "description": null,
     "sortOrder": 30,
     "active": true,
@@ -499,6 +596,94 @@
     "displayLabel": "Exams",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "adjustment_withdrawal/status_code": {
+  "setCode": "adjustment-proposal-status-code",
+  "displayName": "Adjustment Proposal Status",
+  "entityName": "adjustment_withdrawal",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "proposed",
+    "displayLabel": "Proposed",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "approved",
+    "displayLabel": "Approved",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rejected",
+    "displayLabel": "Rejected",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "adjustment_withdrawal/withdrawal_reason_code": {
+  "setCode": "adjustment-withdrawal-reason-code",
+  "displayName": "Adjustment Withdrawal Reason",
+  "entityName": "adjustment_withdrawal",
+  "fieldName": "withdrawal_reason_code",
+  "members": [
+   {
+    "code": "student-request",
+    "displayLabel": "The student asked to stop it",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "no-longer-needed",
+    "displayLabel": "A review found it is no longer needed",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "recorded-in-error",
+    "displayLabel": "It should never have been recorded",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "superseded",
+    "displayLabel": "Replaced by another adjustment",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "enrolment-ended",
+    "displayLabel": "The enrolment it belongs to has ended",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -763,6 +948,77 @@
     "displayLabel": "Unsuccessful",
     "description": null,
     "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "admissions_offer/withdrawal_reason_code": {
+  "setCode": "offer-withdrawal-reason-code",
+  "displayName": "Offer Withdrawal Reason",
+  "entityName": "admissions_offer",
+  "fieldName": "withdrawal_reason_code",
+  "members": [
+   {
+    "code": "applicant-request",
+    "displayLabel": "At the applicant's request",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "made-in-error",
+    "displayLabel": "Offer made in error",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "misrepresentation",
+    "displayLabel": "False or misleading information",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "course-discontinued",
+    "displayLabel": "Course or intake discontinued",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "fitness-to-practise",
+    "displayLabel": "Fitness to practise or professional checks",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "immigration",
+    "displayLabel": "Immigration requirements not met",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "other",
+    "displayLabel": "Other",
+    "description": null,
+    "sortOrder": 90,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -1225,6 +1481,87 @@
     "displayLabel": "PGR examiner",
     "description": null,
     "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -2750,6 +3087,15 @@
   "fieldName": "check_type_code",
   "members": [
    {
+    "code": "identity",
+    "displayLabel": "Identity and nationality",
+    "description": null,
+    "sortOrder": 5,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
     "code": "genuine-student",
     "displayLabel": "Genuine student requirement",
     "description": null,
@@ -2768,6 +3114,15 @@
     "selectable": true
    },
    {
+    "code": "english-language",
+    "displayLabel": "English language",
+    "description": null,
+    "sortOrder": 25,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
     "code": "financial-requirement",
     "displayLabel": "Financial requirement",
     "description": null,
@@ -2781,6 +3136,15 @@
     "displayLabel": "Immigration history",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "atas",
+    "displayLabel": "ATAS certificate (where the course needs one)",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -2816,6 +3180,759 @@
     "displayLabel": "Referred for review",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exempt",
+    "displayLabel": "Exempt (with a recorded reason)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "case_deadline/deadline_type_code": {
+  "setCode": "case-deadline-type-code",
+  "displayName": "Case Deadline Type",
+  "entityName": "case_deadline",
+  "fieldName": "deadline_type_code",
+  "members": [
+   {
+    "code": "restriction-statutory-release",
+    "displayLabel": "Release a held regulator line by its statutory date",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-request-response",
+    "displayLabel": "Respond to an individual-rights request",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-complaint-acknowledgement",
+    "displayLabel": "Acknowledge a data protection complaint",
+    "description": null,
+    "sortOrder": 25,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "foi-response",
+    "displayLabel": "Respond to a freedom of information request",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "re-registration-reminder",
+    "displayLabel": "Remind continuing students to re-register",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "re-registration-close",
+    "displayLabel": "Close the re-registration period",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "thesis-corrections",
+    "displayLabel": "Thesis corrections due",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "status-case-condition",
+    "displayLabel": "A return condition is due",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "reassessment-due",
+    "displayLabel": "A reassessment is due",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "personal-data-breach-assessment",
+    "displayLabel": "Assess a possible personal-data breach",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "case_deadline/escalated_to_role_code": {
+  "setCode": "srs-role-code",
+  "displayName": "Role",
+  "entityName": "case_deadline",
+  "fieldName": "escalated_to_role_code",
+  "members": [
+   {
+    "code": "student",
+    "displayLabel": "Student",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "applicant",
+    "displayLabel": "Applicant",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "module-tutor",
+    "displayLabel": "Module tutor",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "personal-tutor",
+    "displayLabel": "Personal tutor",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "engagement-officer",
+    "displayLabel": "Engagement officer",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-supervisor",
+    "displayLabel": "Research supervisor",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-advisor",
+    "displayLabel": "Wellbeing advisor",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-mental-health-advisor",
+    "displayLabel": "Mental health advisor",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-specialist-assessor",
+    "displayLabel": "Specialist assessor",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-panel-chair",
+    "displayLabel": "Wellbeing panel chair",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-auditor",
+    "displayLabel": "Wellbeing auditor",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-member",
+    "displayLabel": "Exam board member",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-chair",
+    "displayLabel": "Exam board chair",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "external-examiner",
+    "displayLabel": "External examiner",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integrity-officer",
+    "displayLabel": "Academic integrity officer",
+    "description": null,
+    "sortOrder": 150,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "registry-administrator",
+    "displayLabel": "Registry administrator",
+    "description": null,
+    "sortOrder": 160,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulatory-officer",
+    "displayLabel": "Regulatory officer",
+    "description": null,
+    "sortOrder": 170,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-administrator",
+    "displayLabel": "Finance administrator",
+    "description": null,
+    "sortOrder": 180,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dpo",
+    "displayLabel": "Data protection officer",
+    "description": null,
+    "sortOrder": 190,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "tenant-administrator",
+    "displayLabel": "Tenant administrator",
+    "description": null,
+    "sortOrder": 200,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "system-administrator",
+    "displayLabel": "System administrator",
+    "description": null,
+    "sortOrder": 210,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integration-service",
+    "displayLabel": "Integration service",
+    "description": null,
+    "sortOrder": 220,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "programme-approver",
+    "displayLabel": "Programme approver",
+    "description": null,
+    "sortOrder": 230,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-administrator",
+    "displayLabel": "PGR administrator",
+    "description": null,
+    "sortOrder": 240,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-director",
+    "displayLabel": "PGR director",
+    "description": null,
+    "sortOrder": 250,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-examiner",
+    "displayLabel": "PGR examiner",
+    "description": null,
+    "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "case_deadline/owner_role_code": {
+  "setCode": "srs-role-code",
+  "displayName": "Role",
+  "entityName": "case_deadline",
+  "fieldName": "owner_role_code",
+  "members": [
+   {
+    "code": "student",
+    "displayLabel": "Student",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "applicant",
+    "displayLabel": "Applicant",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "module-tutor",
+    "displayLabel": "Module tutor",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "personal-tutor",
+    "displayLabel": "Personal tutor",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "engagement-officer",
+    "displayLabel": "Engagement officer",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-supervisor",
+    "displayLabel": "Research supervisor",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-advisor",
+    "displayLabel": "Wellbeing advisor",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-mental-health-advisor",
+    "displayLabel": "Mental health advisor",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-specialist-assessor",
+    "displayLabel": "Specialist assessor",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-panel-chair",
+    "displayLabel": "Wellbeing panel chair",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-auditor",
+    "displayLabel": "Wellbeing auditor",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-member",
+    "displayLabel": "Exam board member",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-chair",
+    "displayLabel": "Exam board chair",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "external-examiner",
+    "displayLabel": "External examiner",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integrity-officer",
+    "displayLabel": "Academic integrity officer",
+    "description": null,
+    "sortOrder": 150,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "registry-administrator",
+    "displayLabel": "Registry administrator",
+    "description": null,
+    "sortOrder": 160,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulatory-officer",
+    "displayLabel": "Regulatory officer",
+    "description": null,
+    "sortOrder": 170,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-administrator",
+    "displayLabel": "Finance administrator",
+    "description": null,
+    "sortOrder": 180,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dpo",
+    "displayLabel": "Data protection officer",
+    "description": null,
+    "sortOrder": 190,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "tenant-administrator",
+    "displayLabel": "Tenant administrator",
+    "description": null,
+    "sortOrder": 200,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "system-administrator",
+    "displayLabel": "System administrator",
+    "description": null,
+    "sortOrder": 210,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integration-service",
+    "displayLabel": "Integration service",
+    "description": null,
+    "sortOrder": 220,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "programme-approver",
+    "displayLabel": "Programme approver",
+    "description": null,
+    "sortOrder": 230,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-administrator",
+    "displayLabel": "PGR administrator",
+    "description": null,
+    "sortOrder": 240,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-director",
+    "displayLabel": "PGR director",
+    "description": null,
+    "sortOrder": 250,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-examiner",
+    "displayLabel": "PGR examiner",
+    "description": null,
+    "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -3482,6 +4599,41 @@
    }
   ]
  },
+ "delivery_item/exception_reason_code": {
+  "setCode": "restriction-notice-exception-reason",
+  "displayName": "Restriction Notice Exception Reason",
+  "entityName": "delivery_item",
+  "fieldName": "exception_reason_code",
+  "members": [
+   {
+    "code": "recipient-no-longer-exists",
+    "displayLabel": "The recipient no longer exists",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "disproportionate-effort",
+    "displayLabel": "Telling the recipient would involve disproportionate effort (Art. 19)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "recipient-is-regulator-statutory",
+    "displayLabel": "The recipient is a regulator receiving under a statutory duty",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "delivery_item/fulfilment_mode_code": {
   "setCode": "distribution-fulfilment-mode-code",
   "displayName": "Adjustment Target Fulfilment Mode",
@@ -3564,6 +4716,24 @@
     "displayLabel": "Superseded",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "held",
+    "displayLabel": "Held: the person's processing is restricted",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "accepted-exception",
+    "displayLabel": "Accepted exception: not sent, by a recorded decision",
+    "description": null,
+    "sortOrder": 60,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -4250,6 +5420,50 @@
     "code": "unsigned",
     "displayLabel": "Not signed",
     "description": "Issued before documents were signed",
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "documents.document/status_code": {
+  "setCode": "document-status-code",
+  "displayName": "Document Status",
+  "entityName": "documents.document",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "pending-scan",
+    "displayLabel": "Being checked",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "clean",
+    "displayLabel": "Accepted",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "infected",
+    "displayLabel": "Rejected by malware check",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "system-generated",
+    "displayLabel": "Generated by the system",
+    "description": null,
     "sortOrder": 40,
     "active": true,
     "hidden": false,
@@ -6373,6 +7587,87 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -7027,6 +8322,32 @@
    }
   ]
  },
+ "identity_merge_proposal/identifier_keep": {
+  "setCode": "identity-merge-keep-code",
+  "displayName": "Identity Merge: Value Kept",
+  "entityName": "identity_merge_proposal",
+  "fieldName": "identifier_keep",
+  "members": [
+   {
+    "code": "survivor",
+    "displayLabel": "The surviving record's value",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "merged",
+    "displayLabel": "The merged record's value",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "identity_resolution_candidate/match_reason_code": {
   "setCode": "identity-match-reason-code",
   "displayName": "Identity Match Reason",
@@ -7106,6 +8427,32 @@
    }
   ]
  },
+ "identity_unmerge_case/reason_code": {
+  "setCode": "identity-unmerge-reason-code",
+  "displayName": "Identity Unmerge Reason",
+  "entityName": "identity_unmerge_case",
+  "fieldName": "reason_code",
+  "members": [
+   {
+    "code": "different-people",
+    "displayLabel": "The merge joined two different people",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "merge-reversed-other",
+    "displayLabel": "Reversed for another reason",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "identity_verification_check/status_code": {
   "setCode": "identity-verification-status-code",
   "displayName": "Identity Verification Status",
@@ -7144,6 +8491,58 @@
     "displayLabel": "Flagged for fraud",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "individual_rights_request/clock_pause_reason_code": {
+  "setCode": "rights-request-clock-pause-reason",
+  "displayName": "Rights Request Clock Pause Reason",
+  "entityName": "individual_rights_request",
+  "fieldName": "clock_pause_reason_code",
+  "members": [
+   {
+    "code": "awaiting-identity",
+    "displayLabel": "Waiting for proof of the requester's identity",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "awaiting-clarification",
+    "displayLabel": "Waiting for the requester to clarify a large request",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "individual_rights_request/extension_reason_code": {
+  "setCode": "rights-request-extension-reason",
+  "displayName": "Rights Request Extension Reason",
+  "entityName": "individual_rights_request",
+  "fieldName": "extension_reason_code",
+  "members": [
+   {
+    "code": "complex",
+    "displayLabel": "The request is complex",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "numerous",
+    "displayLabel": "The person has made a number of requests",
+    "description": null,
+    "sortOrder": 20,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -7206,6 +8605,15 @@
     "displayLabel": "Right to object",
     "description": null,
     "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "complaint",
+    "displayLabel": "Data protection complaint (DPA 2018 s.164A)",
+    "description": null,
+    "sortOrder": 70,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -7448,6 +8856,24 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "held",
+    "displayLabel": "Held: processing restricted",
+    "description": null,
+    "sortOrder": 95,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "released",
+    "displayLabel": "Released: goes in the next file or call",
+    "description": null,
+    "sortOrder": 96,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -7559,6 +8985,86 @@
     "displayLabel": "External production endpoint",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "mark/change_reason_code": {
+  "setCode": "mark-change-reason",
+  "displayName": "Mark Change Reason",
+  "entityName": "mark",
+  "fieldName": "change_reason_code",
+  "members": [
+   {
+    "code": "entry-error",
+    "displayLabel": "The mark was entered or transcribed wrongly",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "marking-error",
+    "displayLabel": "A marking or totalling error was found",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "moderation",
+    "displayLabel": "Changed after internal moderation or second marking",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "external-examiner",
+    "displayLabel": "Changed on the external examiner's recommendation",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "penalty-review",
+    "displayLabel": "A late or other penalty was reviewed",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "appeal-outcome",
+    "displayLabel": "Changed as the outcome of an academic appeal",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "board-decision",
+    "displayLabel": "Changed by decision of the examination board",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "other",
+    "displayLabel": "Another reason (state it in the note)",
+    "description": null,
+    "sortOrder": 80,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -10061,6 +11567,94 @@
    }
   ]
  },
+ "pgr_supervisor_nomination/eligibility_fact_code": {
+  "setCode": "pgr-supervisor-eligibility-fact-code",
+  "displayName": "PGR Supervisor Eligibility Fact",
+  "entityName": "pgr_supervisor_nomination",
+  "fieldName": "eligibility_fact_code",
+  "members": [
+   {
+    "code": "employment-status",
+    "displayLabel": "Employed or affiliated (HR)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "contract-covers-candidature",
+    "displayLabel": "Contract runs to the expected submission date",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "supervisor-register",
+    "displayLabel": "On the register of approved supervisors",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "supervisor-training",
+    "displayLabel": "Supervisor training up to date",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "supervision-capacity",
+    "displayLabel": "Within the supervision workload limit",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "no-conflict-of-interest",
+    "displayLabel": "No conflict of interest with the student",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "pgr_supervisor_nomination/eligibility_result_code": {
+  "setCode": "pgr-supervisor-eligibility-result-code",
+  "displayName": "PGR Supervisor Eligibility Result",
+  "entityName": "pgr_supervisor_nomination",
+  "fieldName": "eligibility_result_code",
+  "members": [
+   {
+    "code": "eligible",
+    "displayLabel": "Eligible",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not-eligible",
+    "displayLabel": "Not eligible",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "pgr_supervisor_nomination/role_detail_code": {
   "setCode": "pgr-supervisor-role-code",
   "displayName": "PGR Supervisor Role",
@@ -10219,6 +11813,59 @@
    }
   ]
  },
+ "processing_restriction/lift_reason_code": {
+  "setCode": "restriction-lift-reason-code",
+  "displayName": "Restriction Lift Reason",
+  "entityName": "processing_restriction",
+  "fieldName": "lift_reason_code",
+  "members": [
+   {
+    "code": "accuracy-verified",
+    "displayLabel": "The contested accuracy has been verified (Art. 18(1)(a))",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "objection-decided",
+    "displayLabel": "The objection is decided: the institution's grounds override (Art. 18(1)(d))",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-claims-concluded",
+    "displayLabel": "The person no longer needs the data kept for legal claims (Art. 18(1)(c))",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "person-withdrew",
+    "displayLabel": "The person withdrew the request for restriction",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "applied-in-error",
+    "displayLabel": "The restriction was applied in error",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "processing_restriction/restriction_type_code": {
   "setCode": "processing-restriction-type-code",
   "displayName": "Processing Restriction Type",
@@ -10248,6 +11895,59 @@
     "displayLabel": "Processing paused",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "processing_restriction_release/ground_code": {
+  "setCode": "restriction-release-ground",
+  "displayName": "Restriction Release Ground",
+  "entityName": "processing_restriction_release",
+  "fieldName": "ground_code",
+  "members": [
+   {
+    "code": "consent",
+    "displayLabel": "The person consents (Art. 18(2))",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-claims",
+    "displayLabel": "Establishing, exercising or defending legal claims (Art. 18(2))",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "protect-another-person",
+    "displayLabel": "Protecting the rights of another natural or legal person (Art. 18(2))",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "important-public-interest",
+    "displayLabel": "Important public interest, for example a statutory duty (Art. 18(2))",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "required-by-enactment",
+    "displayLabel": "Disclosure required by an enactment, rule of law or court order (DPA 2018 Sch. 2 para 5(2))",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -10518,6 +12218,15 @@
     "selectable": true
    },
    {
+    "code": "defer",
+    "displayLabel": "Deferred until results are complete",
+    "description": null,
+    "sortOrder": 25,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
     "code": "repeat-year",
     "displayLabel": "Repeat Year",
     "description": null,
@@ -10557,6 +12266,15 @@
     "displayLabel": "Resit Required",
     "description": null,
     "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "defer",
+    "displayLabel": "Deferred until results are complete",
+    "description": null,
+    "sortOrder": 25,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -10678,6 +12396,50 @@
    }
   ]
  },
+ "reasonable_adjustment/provenance_code": {
+  "setCode": "adjustment-provenance-code",
+  "displayName": "Adjustment Provenance",
+  "entityName": "reasonable_adjustment",
+  "fieldName": "provenance_code",
+  "members": [
+   {
+    "code": "wellbeing-case",
+    "displayLabel": "Approved in a wellbeing case",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "manual-approved",
+    "displayLabel": "Manual, approved by a second person",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "migrated",
+    "displayLabel": "Migrated from the previous system",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legacy-direct",
+    "displayLabel": "Recorded directly before 22 November 2026",
+    "description": null,
+    "sortOrder": 40,
+    "active": false,
+    "hidden": false,
+    "selectable": false
+   }
+  ]
+ },
  "reasonable_adjustment/scope_code": {
   "setCode": "adjustment-scope-code",
   "displayName": "Reasonable Adjustment Scope",
@@ -10716,6 +12478,94 @@
     "displayLabel": "Attendance only",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "reasonable_adjustment/withdrawal_authority_code": {
+  "setCode": "adjustment-withdrawal-authority-code",
+  "displayName": "Adjustment Withdrawal Authority",
+  "entityName": "reasonable_adjustment",
+  "fieldName": "withdrawal_authority_code",
+  "members": [
+   {
+    "code": "wellbeing-case",
+    "displayLabel": "Withdrawn through its wellbeing case",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "approved-withdrawal",
+    "displayLabel": "Withdrawn, approved by a second person",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "enrolment-ended",
+    "displayLabel": "Ended with the enrolment",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "reasonable_adjustment/withdrawal_reason_code": {
+  "setCode": "adjustment-withdrawal-reason-code",
+  "displayName": "Adjustment Withdrawal Reason",
+  "entityName": "reasonable_adjustment",
+  "fieldName": "withdrawal_reason_code",
+  "members": [
+   {
+    "code": "student-request",
+    "displayLabel": "The student asked to stop it",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "no-longer-needed",
+    "displayLabel": "A review found it is no longer needed",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "recorded-in-error",
+    "displayLabel": "It should never have been recorded",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "superseded",
+    "displayLabel": "Replaced by another adjustment",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "enrolment-ended",
+    "displayLabel": "The enrolment it belongs to has ended",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -10951,6 +12801,59 @@
    }
   ]
  },
+ "record_disposition/record_class_code": {
+  "setCode": "retention-record-class",
+  "displayName": "Retention Record Class",
+  "entityName": "record_disposition",
+  "fieldName": "record_class_code",
+  "members": [
+   {
+    "code": "student-record",
+    "displayLabel": "Student record (from end of study)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-record",
+    "displayLabel": "Finance record (from end of study)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-record",
+    "displayLabel": "Research degree record (from end of study)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "award-record",
+    "displayLabel": "Award record (from conferral)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-request",
+    "displayLabel": "Rights-request case (from closure)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "record_hold/hold_reason_code": {
   "setCode": "record-hold-reason-code",
   "displayName": "Record Hold Reason",
@@ -10989,6 +12892,42 @@
     "displayLabel": "Audit",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "academic-appeal",
+    "displayLabel": "Academic appeal",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "complaint",
+    "displayLabel": "Student complaint",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ombudsman-case",
+    "displayLabel": "Ombudsman case (OIA, SPSO or NIPSO)",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ico-complaint",
+    "displayLabel": "ICO complaint",
+    "description": null,
+    "sortOrder": 80,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -11381,6 +13320,191 @@
    }
   ]
  },
+ "retention_disposal_plan/status_code": {
+  "setCode": "retention-disposal-plan-status-code",
+  "displayName": "Retention Disposal Plan Status",
+  "entityName": "retention_disposal_plan",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "prepared",
+    "displayLabel": "Prepared",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "approved",
+    "displayLabel": "Approved",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rejected",
+    "displayLabel": "Rejected",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "executed",
+    "displayLabel": "Executed",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "retention_disposal_plan_item/action_code": {
+  "setCode": "record-disposition-type-code",
+  "displayName": "Record Disposition Type",
+  "entityName": "retention_disposal_plan_item",
+  "fieldName": "action_code",
+  "members": [
+   {
+    "code": "anonymised",
+    "displayLabel": "Anonymised",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "deleted",
+    "displayLabel": "Deleted",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "transferred",
+    "displayLabel": "Transferred",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "retention_disposal_plan_item/record_class_code": {
+  "setCode": "retention-record-class",
+  "displayName": "Retention Record Class",
+  "entityName": "retention_disposal_plan_item",
+  "fieldName": "record_class_code",
+  "members": [
+   {
+    "code": "student-record",
+    "displayLabel": "Student record (from end of study)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-record",
+    "displayLabel": "Finance record (from end of study)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-record",
+    "displayLabel": "Research degree record (from end of study)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "award-record",
+    "displayLabel": "Award record (from conferral)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-request",
+    "displayLabel": "Rights-request case (from closure)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "retention_schedule/entity_type": {
+  "setCode": "retention-record-class",
+  "displayName": "Retention Record Class",
+  "entityName": "retention_schedule",
+  "fieldName": "entity_type",
+  "members": [
+   {
+    "code": "student-record",
+    "displayLabel": "Student record (from end of study)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-record",
+    "displayLabel": "Finance record (from end of study)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-record",
+    "displayLabel": "Research degree record (from end of study)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "award-record",
+    "displayLabel": "Award record (from conferral)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rights-request",
+    "displayLabel": "Rights-request case (from closure)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "retention_schedule/trigger_event_code": {
   "setCode": "retention-trigger-event-code",
   "displayName": "Retention Trigger Event",
@@ -11654,6 +13778,140 @@
    }
   ]
  },
+ "rights_decision/decision_reason_code": {
+  "setCode": "rights-decision-reason",
+  "displayName": "Rights Decision Reason",
+  "entityName": "rights_decision",
+  "fieldName": "decision_reason_code",
+  "members": [
+   {
+    "code": "exemption-applies",
+    "displayLabel": "An exemption applies (DPA 2018 Schedules 2 to 4)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "manifestly-unfounded",
+    "displayLabel": "The request is manifestly unfounded (Art. 12(5))",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "manifestly-excessive",
+    "displayLabel": "The request is manifestly excessive (Art. 12(5))",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-not-verified",
+    "displayLabel": "The requester's identity could not be confirmed (Art. 12(6))",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "data-accurate",
+    "displayLabel": "The data is accurate (Art. 16)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "erasure-ground-not-met",
+    "displayLabel": "None of the grounds for erasure applies (Art. 17(1))",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-obligation-to-retain",
+    "displayLabel": "The data must be kept to meet a legal obligation (Art. 17(3)(b))",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "archiving-research-statistics",
+    "displayLabel": "Kept for archiving, research or statistics (Art. 17(3)(d))",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "legal-claims",
+    "displayLabel": "Needed for legal claims (Art. 17(3)(e), Art. 21(1))",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "restriction-ground-not-met",
+    "displayLabel": "None of the grounds for restriction applies (Art. 18(1))",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "portability-not-applicable",
+    "displayLabel": "The processing is not based on consent or contract, or is not automated (Art. 20(1))",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adverse-effect-on-others",
+    "displayLabel": "Providing the data would adversely affect others (Art. 20(4))",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "compelling-legitimate-grounds",
+    "displayLabel": "Compelling legitimate grounds override the objection (Art. 21(1))",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "objection-not-applicable",
+    "displayLabel": "The processing is not on public-task or legitimate-interest grounds (Art. 21(1))",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "rights_decision/decision_type_code": {
   "setCode": "rights-decision-type-code",
   "displayName": "Rights Decision Type",
@@ -11683,6 +13941,194 @@
     "displayLabel": "Refused",
     "description": null,
     "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "upheld",
+    "displayLabel": "Complaint upheld",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "partially-upheld",
+    "displayLabel": "Complaint partly upheld",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not-upheld",
+    "displayLabel": "Complaint not upheld",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "rights_decision/exemption_codes": {
+  "setCode": "rights-exemption-code",
+  "displayName": "Data Protection Exemption",
+  "entityName": "rights_decision",
+  "fieldName": "exemption_codes",
+  "members": [
+   {
+    "code": "sch2-para2-crime-taxation",
+    "displayLabel": "Crime and taxation (DPA 2018 Sch. 2 para 2)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para4-immigration",
+    "displayLabel": "Immigration (DPA 2018 Sch. 2 para 4)",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para5-legal-disclosure",
+    "displayLabel": "Disclosure required by law or for legal proceedings (DPA 2018 Sch. 2 para 5)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para7-protection-of-public",
+    "displayLabel": "Functions designed to protect the public (DPA 2018 Sch. 2 para 7)",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para16-third-party",
+    "displayLabel": "Protection of the rights of others: third-party data (DPA 2018 Sch. 2 para 16)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para19-legal-privilege",
+    "displayLabel": "Legal professional privilege (DPA 2018 Sch. 2 para 19)",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para20-self-incrimination",
+    "displayLabel": "Self-incrimination (DPA 2018 Sch. 2 para 20)",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para22-management-forecasts",
+    "displayLabel": "Management forecasts (DPA 2018 Sch. 2 para 22)",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para23-negotiations",
+    "displayLabel": "Negotiations with the requester (DPA 2018 Sch. 2 para 23)",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para24-confidential-references",
+    "displayLabel": "Confidential references (DPA 2018 Sch. 2 para 24)",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para25-exam-scripts-marks",
+    "displayLabel": "Exam scripts and exam marks (DPA 2018 Sch. 2 para 25)",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para27-research-statistics",
+    "displayLabel": "Research and statistics (DPA 2018 Sch. 2 para 27)",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch2-para28-archiving",
+    "displayLabel": "Archiving in the public interest (DPA 2018 Sch. 2 para 28)",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch3-health-serious-harm",
+    "displayLabel": "Health data: serious harm (DPA 2018 Sch. 3 Part 2)",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch3-social-work-serious-harm",
+    "displayLabel": "Social work data: serious harm (DPA 2018 Sch. 3 Part 3)",
+    "description": null,
+    "sortOrder": 150,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch3-education-serious-harm",
+    "displayLabel": "Education data: serious harm (DPA 2018 Sch. 3 Part 4)",
+    "description": null,
+    "sortOrder": 160,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sch4-enactment-prohibits",
+    "displayLabel": "Disclosure prohibited or restricted by an enactment (DPA 2018 Sch. 4)",
+    "description": null,
+    "sortOrder": 170,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -11815,6 +14261,41 @@
     "displayLabel": "Built-in default (no rule configured)",
     "description": null,
     "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "scheduled_effect/change_kind": {
+  "setCode": "scheduled-effect-kind",
+  "displayName": "Scheduled Effect Kind",
+  "entityName": "scheduled_effect",
+  "fieldName": "change_kind",
+  "members": [
+   {
+    "code": "status",
+    "displayLabel": "Status change",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "arrangement",
+    "displayLabel": "Programme, mode or intensity change",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "fee-status",
+    "displayLabel": "Fee status change",
+    "description": null,
+    "sortOrder": 30,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -13002,6 +15483,59 @@
    }
   ]
  },
+ "student_status_case/retrospective_reason_code": {
+  "setCode": "retrospective-change-reason-code",
+  "displayName": "Retrospective Change Reason",
+  "entityName": "student_status_case",
+  "fieldName": "retrospective_reason_code",
+  "members": [
+   {
+    "code": "late-notification",
+    "displayLabel": "Told late",
+    "description": "The student or a department told the registry after the change happened",
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "attendance-evidence",
+    "displayLabel": "Attendance evidence",
+    "description": "Engagement or attendance records show the student stopped studying earlier",
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "administrative-error",
+    "displayLabel": "Administrative error",
+    "description": "The change was decided on time but not recorded",
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "appeal-or-complaint-outcome",
+    "displayLabel": "Appeal or complaint outcome",
+    "description": "An appeal, complaint or OIA outcome requires an earlier date",
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulation-permits",
+    "displayLabel": "Regulations allow it",
+    "description": "The institution's regulations allow this date in this case",
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "student_status_case/status_code": {
   "setCode": "student-status-case-status-code",
   "displayName": "Status Case Status",
@@ -13040,6 +15574,15 @@
     "displayLabel": "Withdrawn",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rescinded",
+    "displayLabel": "Rescinded before it took effect",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -15039,6 +17582,87 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -15278,6 +17902,87 @@
     "displayLabel": "PGR examiner",
     "description": null,
     "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -15699,6 +18404,87 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -16000,6 +18786,87 @@
     "displayLabel": "PGR examiner",
     "description": null,
     "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
     "active": true,
     "hidden": false,
     "selectable": true

@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Select, Spinner, Problem, Badge, CodeBadge, CodeLabel, CodeSelect,
@@ -75,7 +75,7 @@ function EvidenceSection({
 }: {
   caseId: string;
   isOpen: boolean;
-  evidence: Array<{ id: string; evidenceTypeCode: string; uploadedAt: string }>;
+  evidence: Array<{ id: string; evidenceTypeCode: string; uploadedAt: string; documentStatusCode: 'pending-scan' | 'clean' | 'infected' | null }>;
   onChanged: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
@@ -139,12 +139,16 @@ function EvidenceSection({
               <li key={e.id} className="flex items-center justify-between py-2 text-sm">
                 <CodeLabel entity="wellbeing.adjustment_case_evidence" field="evidence_type_code" code={e.evidenceTypeCode} />
                 <div className="flex gap-3">
-                  <button type="button" onClick={() => void handleDownload(e.id, e.evidenceTypeCode)} className="text-primary-600 hover:underline">
-                    Download
-                  </button>
+                  {e.documentStatusCode === 'clean' ? (
+                    <button type="button" onClick={() => void handleDownload(e.id, e.evidenceTypeCode)} className="text-primary-600 hover:underline">
+                      Download<span className="sr-only"> <CodeLabel entity="wellbeing.adjustment_case_evidence" field="evidence_type_code" code={e.evidenceTypeCode} /></span>
+                    </button>
+                  ) : e.documentStatusCode && (
+                    <span className="text-neutral-700"><CodeLabel entity="documents.document" field="status_code" code={e.documentStatusCode} /></span>
+                  )}
                   {isOpen && (
                     <button type="button" onClick={() => void handleRemove(e.id)} className="text-danger-600 hover:underline">
-                      Remove
+                      Remove<span className="sr-only"> <CodeLabel entity="wellbeing.adjustment_case_evidence" field="evidence_type_code" code={e.evidenceTypeCode} /></span>
                     </button>
                   )}
                 </div>

@@ -4,10 +4,15 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 type Tx = Parameters<Parameters<typeof withTenantContext>[2]>[0];
 
-/** The plan type a failed module gets by default (D-12; an institution may prefer resit-without-attendance). */
-export const DEFAULT_MODULE_PLAN_TYPE = 'referral';
-/** Used when no resit-mark-cap rule is configured (D-12). */
-export const DEFAULT_RESIT_MARK_CAP = 40;
+/** The plan types a failed module can get at ratification (setting progression.reassessment.modulePlanType, SME-60). */
+export type ModulePlanType = 'referral' | 'resit-without-attendance';
+/**
+ * A student's reassessment caps from their programme's rules (SME-59).
+ * `undefined`: the rule is not set and no built-in default may be used, so
+ * no plan is created and the board lists the student; `null` on a repeat
+ * stage: uncapped by decision.
+ */
+export interface ReassessmentCaps { resit: number | undefined; repeatStage: number | null | undefined }
 
 const FAILED = ['fail', 'resit-required'];
 
@@ -30,7 +35,9 @@ export interface RatifiedResult { moduleRegistrationId: string; enrolmentId: str
 export async function planReassessmentsAtRatification(tx: Tx, tenantId: string, input: {
   decisions: RatifiedDecision[];
   results: RatifiedResult[];
-  markCapFor: (enrolmentId: string) => number;
+  capsFor: (enrolmentId: string) => ReassessmentCaps;
+  /** The kind of reassessment a failed module gets (the institution's setting, SME-60). */
+  modulePlanType: ModulePlanType;
   actorId: string;
 }): Promise<number> {
   const decisions = input.decisions.filter((d) => d.decisionCode === 'resit' || d.decisionCode === 'repeat-year');
@@ -64,16 +71,21 @@ export async function planReassessmentsAtRatification(tx: Tx, tenantId: string, 
     const period = periods.find((p) => p.academicYear === d.academicYear) ?? null;
     const timing = { academicPeriodId: (period?.id ?? null) as Uuid | null, dueDate: period?.endDate ?? null };
     const base = { tenantId: tenantId as Uuid, enrolmentId: d.enrolmentId as Uuid, progressionDecisionId: d.progressionDecisionId as Uuid, createdBy: input.actorId, ...timing };
+    const caps = input.capsFor(d.enrolmentId);
     if (d.decisionCode === 'repeat-year') {
-      if (!has(d.progressionDecisionId, null)) rows.push({ ...base, planTypeCode: 'repeat-stage', attemptNumber: used(d.enrolmentId, null) + 1, markCap: input.markCapFor(d.enrolmentId) });
+      // SME-59: the repeated stage has its own cap; not set in production, no plan (listed for the board).
+      if (caps.repeatStage !== undefined && !has(d.progressionDecisionId, null)) {
+        rows.push({ ...base, planTypeCode: 'repeat-stage', attemptNumber: used(d.enrolmentId, null) + 1, markCap: caps.repeatStage });
+      }
       continue;
     }
     for (const r of input.results.filter((x) => x.enrolmentId === d.enrolmentId)) {
       if (has(d.progressionDecisionId, r.moduleRegistrationId)) continue;
       if (r.resultCode === 'deferred') {
         rows.push({ ...base, planTypeCode: 'deferral', moduleRegistrationId: r.moduleRegistrationId, attemptNumber: Math.max(2, used(d.enrolmentId, r.moduleRegistrationId)), markCap: null });
-      } else if (FAILED.includes(r.resultCode)) {
-        rows.push({ ...base, planTypeCode: DEFAULT_MODULE_PLAN_TYPE, moduleRegistrationId: r.moduleRegistrationId, attemptNumber: used(d.enrolmentId, r.moduleRegistrationId) + 1, markCap: input.markCapFor(d.enrolmentId) });
+      } else if (FAILED.includes(r.resultCode) && caps.resit !== undefined) {
+        // SME-59: no resit cap rule in production, no plan (listed for the board), never a guessed cap.
+        rows.push({ ...base, planTypeCode: input.modulePlanType, moduleRegistrationId: r.moduleRegistrationId, attemptNumber: used(d.enrolmentId, r.moduleRegistrationId) + 1, markCap: caps.resit });
       }
     }
   }

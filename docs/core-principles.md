@@ -1,7 +1,7 @@
 # Revelation SRS — Core Principles
 
 > Status: Draft for review
-> Last updated: 2026-06-14
+> Last updated: 2026-11-29
 
 This document defines the foundational principles that govern the design, development, and operation of Revelation SRS. These principles apply across all modules, integrations, and deployment contexts and must be respected by any party contributing to or extending the system.
 
@@ -53,7 +53,7 @@ Bitemporal recording applies to (but is not limited to):
 - Institutional rules, assessment regulations, and classification algorithms
 - Address and contact data
 
-There is no destructive update of temporal records. Prior states are always recoverable. This principle is distinct from, but complementary to, the audit trail (§5): bitemporal data records *what was true and when*; the audit trail records *who changed it and why*.
+There is no destructive update of temporal records. Prior states are always recoverable. A change with a future or past effective date is recorded as new versions split at that date, the superseded version is closed only in transaction time, and current state is read as at a valid time, never as "the latest row" (ADR-037). An identity merge follows the same rule: it is a governed decision that moves current ownership to the surviving person as new versions, leaves the record of what happened in place, redirects the old identifier, and can be reversed by a governed unmerge (ADR-031). This principle is distinct from, but complementary to, the audit trail (§5): bitemporal data records *what was true and when*; the audit trail records *who changed it and why*.
 
 ---
 
@@ -68,6 +68,8 @@ Each workflow instance records its current state, history of transitions, actor 
 - Enforces deadlines and supports configurable escalation paths.
 - Handles step failure with retry and compensating transaction support.
 - Writes all state transitions to the audit trail (§5).
+
+A governed case (`business_case` and its decisions) is the process engine for case-shaped processes; Temporal executes review tasks started through the workflow bridge, and a case that needs a review starts one rather than becoming a workflow. Every stored deadline is registered and swept, so something acts when it passes (ADR-039). Staff are told about work through role-scoped queues over the record that needs action (the Task Inbox for review tasks, the Deadlines queue for case deadlines), not through per-person notification rows, which are for people with an SRS person record (ADR-041).
 
 Examples of workflow-managed processes include:
 
@@ -107,6 +109,11 @@ All access to the system — human and machine — is authenticated and authoris
 - **Authorisation**: access control is role-based (RBAC) with attribute-based extensions where required. Roles are defined at the application level; group membership is resolved from the institutional directory.
 - **Row-level security**: data-access scoping (by institution, faculty, cohort, or individual student) is enforced at the database layer, not application code alone.
 - **Least privilege**: every user and integration receives the minimum permissions required to perform its function.
+- **Separation of duties**: permission to decide a governed outcome is separate from permission to prepare it, and the service refuses a decision by anyone who recorded or assessed the case. The acting user is always taken from the authenticated token, never from the request body (ADR-028). A decided outcome is written only by its decision, or by the authenticated hand-off of a decision taken in the service that owns the case; no route lets one person write it directly (ADR-031, ADR-033). Withdrawing or revoking a decided outcome is governed the same way: through the owning case, a second person, or a system effect of an authoritative upstream record, and the record states which (ADR-034).
+- **Browser sessions**: browser applications never hold OAuth tokens; they use a same-origin backend-for-frontend with an HTTP-only session cookie (ADR-026).
+- **Service identity**: a service calling another service authenticates as itself with client credentials, through a client the identity provider binds to one tenant. The tenant always comes from the verified token, never from the caller, and a service role is honoured only from its own client (ADR-029, ADR-032).
+- **Event-bus identity**: each service connects to the event bus as its own user, allowed only the subjects and streams its code uses. An external connector reads only a stream that carries its own subjects, never the shared event stream (ADR-042).
+- **Uploaded files**: every uploaded file is scanned for malware before it is stored, and a document that has not passed the scan is never served. When the scanner cannot answer, the upload is refused (ADR-030).
 - **API security**: all API endpoints are protected. No unauthenticated endpoints exist outside of publicly documented health and readiness probes.
 - **Secrets management**: credentials, certificates, and API keys are managed through a dedicated secrets store; they are never baked into container images or committed to source control.
 
@@ -161,6 +168,7 @@ All services are containerised. The deployment topology is defined as code and v
 - Non-production environments must be production-like enough to validate integrations, workflows, migrations, feature flags, accessibility, security, performance, and operational runbooks.
 - Production data must not be copied into non-production environments unless it is anonymised, minimised, access-controlled, and approved under the privacy and security principles.
 - Each environment has isolated secrets, identity configuration, integration endpoints, feature flag state, tenant configuration, observability, audit, and data stores.
+- Pods deny egress by default. A workload reaches only the destinations its network policy names, and reaches the internet only through the egress proxy, to exact host names on that workload's own allow-list, declared per deployment (ADR-036).
 - UAT and pre-production environments may connect to external test endpoints or simulators, but must never accidentally send live statutory, financial, admissions, identity, or student communications traffic.
 
 ---
@@ -196,7 +204,7 @@ System capabilities are exposed through a defined, documented integration layer 
 
 **REST APIs** — synchronous request/response integrations. All endpoints are described by versioned OpenAPI specifications. Versioning uses URL path prefixes (`/v1/`, `/v2/`). Error responses follow RFC 7807 (Problem Details). Pagination, filtering, and sorting follow consistent conventions across all collection endpoints.
 
-**Event-driven interfaces** — the SIS emits domain events for all significant state changes (enrolment confirmed, result ratified, adjustment approved, workflow state changed, etc.). External systems and SRS modules subscribe to these events rather than polling the SIS. Events are durable, ordered within a partition, and carried via a message broker. This is the primary integration mechanism for asynchronous and high-volume flows.
+**Event-driven interfaces** — the SIS emits domain events for all significant state changes (enrolment confirmed, result ratified, adjustment approved, workflow state changed, etc.). External systems and SRS modules subscribe to these events rather than polling the SIS. Events are durable, ordered within a partition, and carried via a message broker. This is the primary integration mechanism for asynchronous and high-volume flows. Every domain event is written to the event outbox in the same transaction as the change it describes and published by a relay; no service publishes to the broker directly (ADR-038). Personal data reaches an external system only through a per-target ledger item addressed to that system, never through a general domain event: external connectors subscribe only to events that carry no personal data and to their own ledger subjects (ADR-040).
 
 **File-based integration** — a legitimate and supported pattern for bulk data exchange with external systems, particularly statutory bodies. Supported formats and exchange protocols (e.g. SFTP, secure file drop) are defined per integration. File-based integrations are treated as first-class citizens of the integration layer and subject to the same versioning and audit requirements as API and event integrations.
 
@@ -243,7 +251,7 @@ Flags are tenant-scoped by default and administered through authorised admin scr
 
 Feature flag changes are audited, versioned, and time-aware. The system must be able to reconstruct which flags were active when a workflow decision, data change, communication, or integration trigger occurred. Long-running workflow instances record the flag configuration they were started under, or explicitly record when a flag change is adopted mid-process.
 
-Flags must not bypass mandatory legal, privacy, audit, security, or bitemporal integrity controls. A disabled feature may suppress optional workflow steps or integrations; it must not create inconsistent core data or hide statutory obligations.
+Flags must not bypass mandatory legal, privacy, audit, security, or bitemporal integrity controls. A disabled feature may suppress optional workflow steps or integrations; it must not create inconsistent core data or hide statutory obligations. How far a process may vary is set by its class in the process register ([ADR-043](decisions/ADR-043-process-variation-classes-and-pinned-process-versions.md)); separation-of-duties floors and statutory clocks are never flags.
 
 Migration flags are temporary by design. They must have an owner, expiry or review date, retirement condition, and removal plan. Compatibility paths may exist to protect live transitions, but the clean target architecture must not retain duplicate legacy and workflow-native implementations indefinitely.
 
@@ -294,6 +302,7 @@ Personal data handling is considered at the design stage of every feature, not a
 - **Purpose limitation**: data collected for one purpose is not repurposed without a documented lawful basis.
 - **Retention and erasure**: all data classes have a defined retention period. Automated or managed deletion and anonymisation processes are implemented. Right-to-erasure requests are handled through a workflow that respects overriding legal obligations (e.g. statutory retention requirements).
 - **Subject access**: the system supports data subject access requests by design, drawing on the audit trail, bitemporal record, and data classification to produce accurate and complete disclosures.
+- **Restriction of processing**: every outbound flow and every automated outcome about a person is registered and checks the person's restrictions at the point where the data would leave the SRS or the outcome take effect; a restricted item is held, never silently dropped (ADR-040).
 
 ---
 
@@ -318,6 +327,7 @@ The system is designed to operate responsively under the load profile of a large
 - Interactive API responses return within 500ms at the 95th percentile under normal load.
 - Batch and bulk operations (HESA return generation, exam board data preparation) are non-blocking and run asynchronously.
 - The system scales horizontally: adding instances increases throughput without requiring architectural changes.
+- State shared between instances (cache invalidation, live notification fan-out, rate-limit counters, job exclusivity) lives in PostgreSQL, never in process memory, and no second state store is added without an ADR (ADR-027).
 - Performance benchmarks are defined, documented, and verified as part of the CI/release process.
 
 ---
@@ -328,6 +338,7 @@ The system is designed to be operated and diagnosed without requiring direct dat
 
 - **Structured logging**: all application logs are structured (JSON), include a correlation ID for request tracing, and are written to a centralised log store with a defined retention policy.
 - **Metrics**: services expose Prometheus-compatible metrics covering throughput, error rates, latency, and queue depths. Alert thresholds are defined and maintained alongside the metrics.
+- **Alerts that can fire**: every alert rule queries a metric or log event that a service in the same build is shown to emit, and reaches a named receiver; an alert that cannot fire is a defect. Metric labels never carry personal data or raw paths (ADR-035).
 - **Distributed tracing**: inter-service calls carry trace context to support end-to-end request tracing across the integration layer.
 - **Health endpoints**: every service exposes `/health` (liveness) and `/ready` (readiness) endpoints.
 - **Runbooks**: operational runbooks for common failure scenarios are maintained alongside the codebase.

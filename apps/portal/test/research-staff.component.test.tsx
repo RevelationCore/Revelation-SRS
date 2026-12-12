@@ -1,13 +1,13 @@
 import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { expectNoA11yViolations } from '../../../test/axe.mjs';
 import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
 import { ExaminationPage, ResearchPage } from '../src/pages/ResearchPages.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 const ME = 'examiner-001';
 const valueSet = (members: Array<{ code: string; displayLabel: string }>) => ({ valueSetId: 'vs', setCode: 'x', displayName: 'x', members });
 

@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/PrivacyRestrictionChangedV1Payload",
+  "definitions": {
+    "PrivacyRestrictionChangedV1Payload": {
+      "type": "object",
+      "properties": {
+        "personId": {
+          "type": "string"
+        },
+        "restrictionId": {
+          "type": "string"
+        },
+        "restrictionTypeCode": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "lifted"
+          ]
+        },
+        "releasedFlowCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "personId",
+        "restrictionId",
+        "restrictionTypeCode",
+        "state",
+        "releasedFlowCodes"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$id": "https://schemas.revelation-srs.io/events/privacy/restriction-changed/v1.json",
+  "title": "PrivacyRestrictionChangedV1Payload",
+  "description": "Payload schema for srs.privacy.restriction-changed v1.0.0"
+}

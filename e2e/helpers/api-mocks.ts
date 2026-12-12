@@ -63,6 +63,26 @@ export const MOCK = {
     ucasProviderCode:    'T99',
     updatedAt:           '2026-01-01T00:00:00Z',
   },
+  // Matches apps/admin/src/api/settings.ts's SettingsCatalogue (BL-633): the
+  // Institution settings page reads this, not tenantConfig above.
+  settingsCatalogue: {
+    sections: [
+      { code: 'institution', title: 'Institution', description: 'Who the institution is, and the identifiers regulators and UCAS know it by.' },
+    ],
+    settings: [
+      {
+        key: 'institutionName', section: 'institution', label: 'Institution name',
+        type: { kind: 'text', maxLength: 200 }, default: null,
+        defaultRationale: 'Every institution has its own name; there is no product default.',
+        purpose: 'The name the institution is known by.',
+        effect: 'Recorded for reference only at present.',
+        consequence: 'Changing it changes nothing else at present.',
+        owner: 'Academic Registrar', setupDecision: true, checklistItem: null, reference: 'No decision record (institution identity)',
+        value: 'Test University', source: 'institution', lastChange: null,
+      },
+    ],
+    unrecognised: [],
+  },
   // Matches apps/admin/src/api/globalisation.ts's LocaleConfig/CurrencyConfig
   // — the previous field names (availableLocales/availableCurrencies)
   // matched neither contract, so GlobalisationPage always rendered these
@@ -77,6 +97,8 @@ export const MOCK = {
     acceptedCurrencies:  ['GBP'],
   },
   environmentRuntime: {
+    environmentCode:     'test',
+    registered:          true,
     environment: {
       deploymentEnvironmentId: 'env-001',
       environmentCode:         'test',
@@ -167,6 +189,20 @@ export async function mockApiRoutes(page: Page): Promise<void> {
     // blank against this mock rather than pre-populated.
     if (/\/tenant\/configuration$/.test(url)) {
       await route.fulfill({ json: MOCK.tenantConfig });
+      return;
+    }
+    // Object-shaped: the empty-array fallback crashed the page on `.settings.filter`.
+    if (/\/tenant\/configuration\/catalogue$/.test(url)) {
+      await route.fulfill({ json: MOCK.settingsCatalogue });
+      return;
+    }
+    // Object-shaped, with one student so the Programme rules page renders its list (BL-264).
+    if (/\/curriculum-binding-exceptions(\?.*)?$/.test(url)) {
+      await route.fulfill({ json: { total: 1, items: [{
+        enrolmentId: MOCK.enrolment.enrolmentId, personId: MOCK.student.personId, programmeId: 'prog-001', programmeCode: MOCK.enrolment.programmeCode,
+        academicYearOfEntry: '2025-26', enrolmentStatusCode: 'enrolled', reasonCode: 'ambiguous', ruleSetCodes: ['MAIN', 'PATHWAY'],
+        detail: 'More than one programme rule set matches this enrolment equally (MAIN, PATHWAY); the registry must bind the student',
+      }] } });
       return;
     }
     if (/\/locale-config$/.test(url)) {

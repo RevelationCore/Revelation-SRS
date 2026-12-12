@@ -100,7 +100,7 @@ function ReviewsList() {
                   <TableCell className="text-xs">{r.moderatorActorId}</TableCell>
                   <TableCell className="text-xs">{r.ruleVersion}</TableCell>
                   <TableCell className="text-neutral-500">{new Date(r.startedAt).toLocaleDateString('en-GB')}</TableCell>
-                  <TableCell>{r.outcomeCode ? <CodeBadge entity="moderation_review" field="outcome_code" code={r.outcomeCode} /> : <span className="text-xs text-neutral-400">In progress</span>}</TableCell>
+                  <TableCell>{r.outcomeCode ? <CodeBadge entity="moderation_review" field="outcome_code" code={r.outcomeCode} /> : <span className="text-xs text-neutral-500">In progress</span>}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

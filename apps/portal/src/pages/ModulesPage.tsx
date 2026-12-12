@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router';
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext.js';
@@ -7,7 +7,7 @@ import { useApiData } from '../hooks/useApiData.js';
 import { useFormSubmit } from '../hooks/useFormSubmit.js';
 import { getEnrolments, getModuleRegistrations, getTimetable, requestWithdrawal, getMyModuleRegistrationRequests } from '../api/me.js';
 import {
-  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge,
+  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, CodeBadge,
   Card, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell,
 } from '@revelation-srs/ui';
 
@@ -42,7 +42,7 @@ export function ModulesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [currentEnrolment?.enrolmentId, refreshKey],
   );
-  const { data: timetable, loading: tLoading } = useApiData(currentEnrolment ? fetchTimetable : null);
+  const { data: timetable, loading: tLoading, error: tError } = useApiData(currentEnrolment ? fetchTimetable : null);
 
   const fetchRequests = useCallback(
     () => personId ? getMyModuleRegistrationRequests(personId) : Promise.reject(new Error('')),
@@ -70,7 +70,7 @@ export function ModulesPage() {
   };
 
   const loading = eLoading || rLoading || tLoading;
-  const error   = eError ?? rError;
+  const error   = eError ?? rError ?? tError;
 
   if (loading) {
     return <div className="flex justify-center py-16"><Spinner size="lg" label={t('status.loading')} /></div>;
@@ -81,7 +81,7 @@ export function ModulesPage() {
       <PageHeader
         title={t('portal.nav.modules')}
         description={currentEnrolment ? `Academic year ${currentEnrolment.academicYearOfEntry}` : undefined}
-        actions={
+        actions={currentEnrolment &&
           <div className="flex items-center gap-2">
             <Link to="/modules/select">
               <Button variant="secondary">{t('portal.moduleSelection.heading')}</Button>
@@ -121,8 +121,8 @@ export function ModulesPage() {
         </Card>
       )}
 
-      {!error && registrations?.length === 0 && (
-        <EmptyState title="No module registrations found for the current enrolment." />
+      {!error && (!registrations || registrations.length === 0) && (
+        <EmptyState title={currentEnrolment ? "No module registrations found for the current enrolment." : "You do not have an enrolment yet."} />
       )}
 
       {registrations && registrations.length > 0 && (
@@ -148,7 +148,7 @@ export function ModulesPage() {
                   <TableCell>{r.periodCode}</TableCell>
                   <TableCell>{r.creditValue ?? '—'}</TableCell>
                   <TableCell>
-                    <Badge value={r.statusCode} label={t(`portal.modules.status.${r.statusCode}`, { defaultValue: r.statusCode })} />
+                    <CodeBadge entity="module_registration" field="status_code" code={r.statusCode} />
                   </TableCell>
                   <TableCell>{formatDate(r.registrationDate)}</TableCell>
                   <TableCell className="text-right">

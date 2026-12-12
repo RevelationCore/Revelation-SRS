@@ -44,9 +44,11 @@ export function AccessibilityStatementPage() {
           <li>Manual code-level review of heading structure, form label association, ARIA roles, and focus-visible styling, using semantic HTML and Radix UI accessible primitives (dialogs, tabs) as the underlying implementation</li>
         </ul>
         <p className="text-sm text-neutral-700 mt-2">
-          Colour contrast has not been separately verified against WCAG AA thresholds
-          beyond what the automated axe-core scans check; a manual contrast review has
-          not been carried out.
+          The colour tokens used for status text, placeholders, buttons and
+          form-control borders are checked by an automated test against the WCAG
+          AA thresholds (4.5:1 for text, 3:1 for control boundaries). Beyond that
+          and the automated axe-core scans, a manual contrast review of every screen
+          has not been carried out.
         </p>
       </section>
 

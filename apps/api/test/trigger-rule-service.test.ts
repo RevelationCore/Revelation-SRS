@@ -93,6 +93,28 @@ describe('enrolment trigger rule evaluation', () => {
     });
   });
 
+  it('BL-214 (F3): tells SLC of a suspension, and of a return from interruption or suspension as a resumption', () => {
+    const suspended = evaluateLegacyEnrolmentStatusTransitionTriggers({ current: currentEnrolment, newStatus: 'suspended' });
+    expect(suspended[0]?.payloadSummary).toMatchObject({ notificationType: 'suspended' });
+    for (const from of ['intermitting', 'suspended'] as const) {
+      const back = evaluateLegacyEnrolmentStatusTransitionTriggers({ current: { ...currentEnrolment, statusCode: from }, newStatus: 'enrolled' });
+      expect(back, from).toHaveLength(1);
+      expect(back[0]?.payloadSummary).toMatchObject({ notificationType: 'resumption' });
+    }
+    // Enrolling from pre-registration is not a resumption.
+    expect(evaluateLegacyEnrolmentStatusTransitionTriggers({ current: { ...currentEnrolment, statusCode: 'pre-registration' }, newStatus: 'enrolled' })).toEqual([]);
+  });
+
+  it('BL-458: the status-change payload carries the effective date, in legacy and configured mode', () => {
+    const legacy = evaluateLegacyEnrolmentStatusTransitionTriggers({ current: currentEnrolment, newStatus: 'intermitting', effectiveFrom: '2027-01-11' });
+    expect(legacy[0]?.payloadSummary).toMatchObject({ notificationType: 'intermitting', effectiveFrom: '2027-01-11' });
+    const configured = evaluateConfiguredEnrolmentTriggers('enrolment.status-transition', { current: currentEnrolment, newStatus: 'withdrawn', effectiveFrom: '2027-02-01' }, [{
+      triggerKey: 'slc-status', eventType: 'enrolment.status-transition', targetWorkflowCode: 'slc-confirmation',
+      conditionExpression: 'slcReference.present-and-status.withdrawn-or-intermitting', active: true, configuration: {},
+    } satisfies ConfiguredRule]);
+    expect(configured[0]?.payloadSummary).toMatchObject({ notificationType: 'withdrawn', effectiveFrom: '2027-02-01' });
+  });
+
   it('allows configured mode to disable a trigger by omitting its active rule', () => {
     const decisions = evaluateConfiguredEnrolmentTriggers(
       'enrolment.created',
