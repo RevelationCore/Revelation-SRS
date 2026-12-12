@@ -33,43 +33,8 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1785000093000,
-      "tag": "0004_pgr_supervision_eligibility_checker",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1785000094000,
-      "tag": "0005_research_award_conferment",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1785000095000,
-      "tag": "0006_condition_evidence_verification",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1785000096000,
-      "tag": "0007_offer_withdrawal_authority",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1785000097000,
-      "tag": "0008_offer_terms_version",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
       "when": 1785000098000,
-      "tag": "0009_pgr_supervisor_eligibility_result",
+      "tag": "0004_admissions_and_pgr_controls",
       "breakpoints": true
     }
   ]

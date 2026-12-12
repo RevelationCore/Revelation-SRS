@@ -23,6 +23,7 @@ Until there are production tenants, the core set stays small by re-squashing. `n
 | 2026-11-17 | `0008`–`0009` (that file and the Phase 4 rule-depth migration) became `0008_registration_integrations_and_rule_depth` |
 | 2026-11-19 | The whole core set, `0000`–`0009`, became one baseline, `0000_baseline` (enterprise readiness plan item 4.1). From here on each feature adds its own migration, and an applied migration is never edited |
 | 2026-12-06 | `0001`–`0015` became `0001_security_identity_and_adjustments`; `0016`–`0031` became `0002_regulatory_audit_and_restrictions`; `0032`–`0044` became `0003_rights_retention_and_progression` (BL-631). `0000_baseline` is unchanged |
+| 2026-12-12 | `0004`–`0009` (supervisor eligibility checker and result, research award conferment, condition evidence verification, offer withdrawal authority, offer terms version) became `0004_admissions_and_pgr_controls` |
 
 To squash:
 
