@@ -42,6 +42,8 @@ export interface StatusCase {
   decidedBy: string | null;
   decidedAt: string | null;
   decisionReason: string | null;
+  /** SME-72: the reason the student sees in their decision notice. */
+  studentReason: string | null;
   approvedEffectiveDate: string | null;
   approvedReturnDate: string | null;
   /** Set when an approved change was rescinded before it took effect (ADR-037). */
@@ -96,7 +98,7 @@ export interface RetrospectiveEffect {
   notes: string[];
 }
 export interface RetrospectiveProposal {
-  decisionReason: string; effectiveDate: string; returnDate: string | null; daysBack: number; limitDays: number; effect: RetrospectiveEffect;
+  decisionReason: string; studentReason?: string | null; effectiveDate: string; returnDate: string | null; daysBack: number; limitDays: number; effect: RetrospectiveEffect;
 }
 export interface RetrospectiveCheck { daysBack: number; limitDays: number; beyondLimit: boolean; effect: RetrospectiveEffect }
 /** How far back a date is against statusCase.retrospectiveLimitDays, and its funding effect (BL-216). */
@@ -104,7 +106,7 @@ export const checkRetrospective = (id: string, effectiveDate: string) =>
   api.get<RetrospectiveCheck>(`/api/v1/status-cases/${id}/retrospective-check?effectiveDate=${encodeURIComponent(effectiveDate)}`);
 /** A second decider confirms an approval dated beyond the limit. */
 export const confirmRetrospective = (id: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/retrospective-confirmation`, {});
-export const decideStatusCase = (id: string, body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string }) =>
+export const decideStatusCase = (id: string, body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string }) =>
   api.post<StatusCase>(`/api/v1/status-cases/${id}/decision`, body);
 export const withdrawStatusCase = (id: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/withdrawal`, {});
 /** Rescind an approved change before its effective date (ADR-037 item 6). */

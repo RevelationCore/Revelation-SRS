@@ -9845,6 +9845,7 @@
                       "decidedBy",
                       "decidedAt",
                       "decisionReason",
+                      "studentReason",
                       "approvedEffectiveDate",
                       "approvedReturnDate",
                       "rescindedAt",
@@ -10038,6 +10039,17 @@
                           }
                         ]
                       },
+                      "studentReason": {
+                        "anyOf": [
+                          {
+                            "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "approvedEffectiveDate": {
                         "anyOf": [
                           {
@@ -10133,6 +10145,16 @@
                             "properties": {
                               "decisionReason": {
                                 "type": "string"
+                              },
+                              "studentReason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "effectiveDate": {
                                 "type": "string"
@@ -10563,6 +10585,7 @@
                       "decidedBy",
                       "decidedAt",
                       "decisionReason",
+                      "studentReason",
                       "approvedEffectiveDate",
                       "approvedReturnDate",
                       "rescindedAt",
@@ -10756,6 +10779,17 @@
                           }
                         ]
                       },
+                      "studentReason": {
+                        "anyOf": [
+                          {
+                            "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "approvedEffectiveDate": {
                         "anyOf": [
                           {
@@ -10851,6 +10885,16 @@
                             "properties": {
                               "decisionReason": {
                                 "type": "string"
+                              },
+                              "studentReason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "effectiveDate": {
                                 "type": "string"
@@ -11436,6 +11480,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -11629,6 +11674,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -11724,6 +11780,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -12688,6 +12754,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -12881,6 +12948,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -12976,6 +13054,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -13487,6 +13575,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -13680,6 +13769,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -13775,6 +13875,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -14346,6 +14456,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -14539,6 +14650,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -14634,6 +14756,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -15388,6 +15520,12 @@
                     "minLength": 1,
                     "maxLength": 80,
                     "type": "string"
+                  },
+                  "studentReason": {
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason",
+                    "type": "string"
                   }
                 }
               }
@@ -15434,6 +15572,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -15627,6 +15766,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -15722,6 +15872,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -16374,6 +16534,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -16567,6 +16728,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -16662,6 +16834,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -17225,6 +17407,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -17418,6 +17601,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -17513,6 +17707,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -18027,6 +18231,7 @@
                     "decidedBy",
                     "decidedAt",
                     "decisionReason",
+                    "studentReason",
                     "approvedEffectiveDate",
                     "approvedReturnDate",
                     "rescindedAt",
@@ -18220,6 +18425,17 @@
                         }
                       ]
                     },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "approvedEffectiveDate": {
                       "anyOf": [
                         {
@@ -18315,6 +18531,16 @@
                           "properties": {
                             "decisionReason": {
                               "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "effectiveDate": {
                               "type": "string"
@@ -77389,6 +77615,12 @@
                   "type": "string",
                   "enum": [
                     "status-changes"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "decision-notices"
                   ]
                 },
                 {

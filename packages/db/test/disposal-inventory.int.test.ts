@@ -75,7 +75,7 @@ describe('DISPOSAL_INVENTORY (BL-291)', () => {
       const has = (c: string) => byKey.get(`${key(e)}.${c}`);
       const linkColumn = e.link.by === 'person' ? e.link.column
         : e.link.by === 'enrolment' ? 'enrolment_id' : e.link.by === 'application' ? 'application_id'
-        : e.link.by === 'student-document' ? 'student_document_id' : e.link.by === 'application-payload' ? 'source_reference' : 'id';
+        : e.link.by === 'student-document' ? 'student_document_id' : e.link.by === 'ec-claim' ? 'exceptional_circumstances_id' : e.link.by === 'application-payload' ? 'source_reference' : 'id';
       if (!has(linkColumn)) problems.push(`${key(e)} has no ${linkColumn} for its ${e.link.by} link`);
       for (const c of Object.keys(e.kept ?? {})) if (!has(c)) problems.push(`${key(e)}.${c} is kept but does not exist`);
       if (e.disposal.action === 'keep') continue;

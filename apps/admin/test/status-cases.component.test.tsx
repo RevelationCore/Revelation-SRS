@@ -72,9 +72,27 @@ describe('status cases', () => {
         return HttpResponse.json({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'This student is sponsored on a Student visa: record UKVI compliance advice before deciding' }, { status: 409 });
       }));
     renderCase(['registry-administrator']);
-    await userEvent.type(await screen.findByLabelText(/^Reason/), 'Medical evidence seen');
+    await userEvent.type(await screen.findByLabelText(/^Reason \(staff only\)/), 'Medical evidence seen');
     await userEvent.click(screen.getByRole('button', { name: 'Record decision' }));
     expect(await screen.findByText(/record UKVI compliance advice/)).toBeVisible();
     expect(body).toEqual({ decisionCode: 'approved', reason: 'Medical evidence seen', effectiveDate: '2027-01-10', returnDate: '2027-09-20' });
+  });
+
+  it('a case the institution started needs a reason for the student before it can be decided (SME-72)', async () => {
+    let body: unknown;
+    server.use(valueSets, http.get(`${API}/api/v1/status-cases/sc-1`, () => HttpResponse.json(statusCase({
+      caseTypeCode: 'suspension', initiatedByCode: 'institution', expectedReturnDate: null, institutionalOutcomeRef: 'conduct-panel:1', createdBy: 'registry-1',
+    }))), http.post(`${API}/api/v1/status-cases/sc-1/decision`, async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json(statusCase({ statusCode: 'approved' }));
+    }));
+    renderCase(['registry-administrator']);
+    await userEvent.type(await screen.findByLabelText(/^Reason \(staff only\)/), 'Panel minute 4');
+    const submit = screen.getByRole('button', { name: 'Record decision' });
+    expect(submit).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/^Reason for the student/), 'The conduct panel found the allegation proven.');
+    expect(submit).toBeEnabled();
+    await userEvent.click(submit);
+    await expect.poll(() => body).toEqual({ decisionCode: 'approved', reason: 'Panel minute 4', effectiveDate: '2027-01-10', studentReason: 'The conduct panel found the allegation proven.' });
   });
 });

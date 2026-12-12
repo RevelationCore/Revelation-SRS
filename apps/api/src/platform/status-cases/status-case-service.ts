@@ -29,12 +29,15 @@ import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import { dateInZone, startOfDayInZone, tenantTimeZone } from '../calendar/day-boundary.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
+import type { DecisionNoticeService } from '../decision-notices/decision-notice-service.js';
 import type { EnrolmentService } from '../enrolment/service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import { deterministicUuid } from '../platform-controls/governed-review.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { readTenantSettings } from '../settings/tenant-settings.js';
+
+import { decisionKindPhrase, nonRegistrationNotice, type NonRegistrationNoticeFacts, type NoticeCaseType, statusCaseNotice } from './status-case-notice.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -144,6 +147,8 @@ export interface StatusCaseDto {
   decidedBy: string | null;
   decidedAt: Date | null;
   decisionReason: string | null;
+  /** SME-72: the reason written for the student, shown in their notice; decisionReason is for staff only. */
+  studentReason: string | null;
   approvedEffectiveDate: string | null;
   /** ADR-037 item 6: set when an approved change was rescinded before it took effect. */
   rescindedAt: Date | null;
@@ -179,6 +184,15 @@ export const DEFAULT_FUTURE_LIMIT_DAYS = 366;
 /** SME-30 (A-81): how far back a change may be dated before it needs a reason code and a second person, unless statusCase.retrospectiveLimitDays says otherwise. */
 export const DEFAULT_RETROSPECTIVE_LIMIT_DAYS = 30;
 
+/**
+ * The non-registration case decision a withdrawal follows (BP-02-011), whose
+ * notice has a fixed reason (SME-72 (b)), or null for any other case.
+ */
+function nonRegistrationDecisionId(c: { reasonCategoryCode: string | null; institutionalOutcomeRef: string | null }): string | null {
+  const ref = c.institutionalOutcomeRef;
+  return c.reasonCategoryCode === 'non-registration' && ref?.startsWith('case-decision:') ? ref.slice('case-decision:'.length) : null;
+}
+
 const SPONSOR_REPORTABLE: StatusCaseType[] = ['interruption', 'suspension', 'withdrawal', 'transfer'];
 
 /**
@@ -201,6 +215,14 @@ export async function isSponsoredEnrolment(db: Db, tenantId: string, enrolmentId
   });
 }
 
+/** What the status-case service needs to send decision notices (BL-223). */
+export interface StatusCaseNoticeWiring {
+  service: Pick<DecisionNoticeService, 'notify'>;
+  /** The facts for a withdrawal that follows a non-registration case decision, or null if the decision is not one. */
+  nonRegistrationFacts: (tenantId: string, caseDecisionId: string) => Promise<NonRegistrationNoticeFacts | null>;
+  warn: (context: Record<string, unknown>, message: string) => void;
+}
+
 export class StatusCaseService {
   constructor(
     private readonly db: Db,
@@ -215,6 +237,17 @@ export class StatusCaseService {
   /** Dated return conditions are registry deadlines, swept (ADR-039, BL-583). */
   useCaseDeadlines(deadlines: CaseDeadlineService): void {
     this.#deadlines = deadlines;
+  }
+
+  #notices: StatusCaseNoticeWiring | null = null;
+
+  /**
+   * BL-223 (SME-72): tell the student when a status case is decided. The
+   * non-registration facts come from the non-registration service, which
+   * itself depends on this one.
+   */
+  useDecisionNotices(notices: StatusCaseNoticeWiring): void {
+    this.#notices = notices;
   }
 
   async openCase(tenantId: string, enrolmentId: string, input: OpenStatusCaseInput, actorId: string): Promise<StatusCaseDto> {
@@ -433,22 +466,46 @@ export class StatusCaseService {
     returnDate?: string;
     /** Needed when the date is further back than statusCase.retrospectiveLimitDays (BL-216). */
     retrospectiveReasonCode?: string;
+    /**
+     * SME-72: the reason written for the student, shown in their notice (the
+     * staff reason never is). Required to refuse, to decide a case the
+     * institution started, and to approve dates other than those requested.
+     */
+    studentReason?: string;
   }, actorId: string, options: { confirmingRetrospective?: boolean } = {}): Promise<StatusCaseDto> {
     const row = await this.#requireOpen(tenantId, statusCaseId);
     if (row.createdBy === actorId) {
       throw new ConflictError('The person who opened a status case cannot decide it');
     }
     const now = clockNow();
+    const type = row.caseTypeCode as StatusCaseType;
+    const studentReason = input.studentReason?.trim() || null;
+    if (studentReason && studentReason.length > 2000) throw new ValidationError('The reason for the student may be at most 2000 characters');
+    // A withdrawal for not registering has a fixed reason sentence instead (SME-72 (b)); a leaver closure sends no notice.
+    if (!studentReason && type !== 'leaver-closure' && !nonRegistrationDecisionId(row)) {
+      const datesChanged = input.decisionCode === 'approved' && (
+        (input.effectiveDate ?? row.requestedEffectiveDate) !== row.requestedEffectiveDate
+        || (input.returnDate ?? row.expectedReturnDate) !== row.expectedReturnDate);
+      const why = input.decisionCode === 'rejected' ? 'a refusal'
+        : row.initiatedByCode === 'institution' ? 'a decision the institution started'
+        : datesChanged ? 'an approval with dates other than those the student asked for'
+        : null;
+      if (why) {
+        throw new ValidationError(`Write a reason for the student: it is required for ${why}`, [
+          { field: 'studentReason', message: 'The student sees this reason in their decision notice' },
+        ]);
+      }
+    }
 
     if (input.decisionCode === 'rejected') {
       await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
-        statusCode: 'rejected', decidedBy: actorId, decidedAt: now, decisionReason: input.reason, updatedAt: now,
+        statusCode: 'rejected', decidedBy: actorId, decidedAt: now, decisionReason: input.reason, studentReason, updatedAt: now,
       }).where(eq(studentStatusCases.id, row.id)));
       await this.#recordDecision(tenantId, row, 'rejected', input.reason, actorId, now);
+      await this.#sendNotice(tenantId, statusCaseId, actorId);
       return this.getCase(tenantId, statusCaseId);
     }
 
-    const type = row.caseTypeCode as StatusCaseType;
     const effectiveDate = input.effectiveDate ?? row.requestedEffectiveDate;
     const returnDate = input.returnDate ?? row.expectedReturnDate;
     if (type === 'interruption' && !returnDate) throw new ValidationError('An approved interruption needs a return date');
@@ -507,7 +564,7 @@ export class StatusCaseService {
           }
           await this.#code(tenantId, 'student_status_case', 'retrospective_reason_code', input.retrospectiveReasonCode);
           const proposal: RetrospectiveProposal = {
-            decisionReason: input.reason, effectiveDate, returnDate: returnDate ?? null, daysBack: check.daysBack, limitDays: check.limitDays, effect: check.effect,
+            decisionReason: input.reason, studentReason, effectiveDate, returnDate: returnDate ?? null, daysBack: check.daysBack, limitDays: check.limitDays, effect: check.effect,
           };
           await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
             retrospectiveReasonCode: input.retrospectiveReasonCode, retrospectiveProposedBy: actorId, retrospectiveProposedAt: now,
@@ -541,7 +598,7 @@ export class StatusCaseService {
     }
 
     await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
-      statusCode: 'approved', decidedBy: actorId, decidedAt: now, decisionReason: input.reason,
+      statusCode: 'approved', decidedBy: actorId, decidedAt: now, decisionReason: input.reason, studentReason,
       approvedEffectiveDate: effectiveDate, approvedReturnDate: returnDate ?? null,
       enrolmentStatusTransitionId: transitionId, updatedAt: now,
       ...(retrospectiveConfirmation ? { retrospectiveConfirmedBy: retrospectiveConfirmation.by, retrospectiveConfirmedAt: retrospectiveConfirmation.at } : {}),
@@ -555,7 +612,86 @@ export class StatusCaseService {
     if (type === 'return') {
       for (const listener of this.#returnListeners) await listener(tenantId, { enrolmentId: row.enrolmentId, statusCaseId: row.id, effectiveDate }, actorId);
     }
+    if (type !== 'leaver-closure') await this.#sendNotice(tenantId, statusCaseId, actorId);
     return this.getCase(tenantId, statusCaseId);
+  }
+
+  /**
+   * BL-223 (SME-72): the student's notice of a decided status case, after the
+   * decision has committed. It never holds the staff reason, assessment
+   * advice, names or evidence. A notice that cannot be sent never undoes the
+   * decision: it is logged (BL-702 adds the registry queue item).
+   */
+  async #sendNotice(tenantId: string, statusCaseId: string, actorId: string): Promise<void> {
+    const notices = this.#notices;
+    if (!notices) return;
+    try {
+      const c = await this.getCase(tenantId, statusCaseId);
+      if (c.caseTypeCode === 'leaver-closure' || (c.statusCode !== 'approved' && c.statusCode !== 'rejected')) return;
+      const approved = c.statusCode === 'approved';
+      const subjects = await withTenantContext(this.db, tenantId, (tx) => subjectsForEnrolments(tx, tenantId, [c.enrolmentId]));
+      const programmeTitle = subjects.get(c.enrolmentId)?.programmeTitle ?? null;
+      const withdrawnGraceDays = (await readTenantSettings(this.db, tenantId)).value<number>('access.graceDays.withdrawn');
+      const effectiveDate = approved ? c.approvedEffectiveDate : null;
+      const effect = effectiveDate ? (await this.retrospectiveCheck(tenantId, statusCaseId, effectiveDate)).effect : { slcFunded: false, sponsored: false };
+      const base = {
+        personId: c.personId, subjectEntityType: 'student_status_case', subjectEntityId: c.statusCaseId,
+        route: 'status' as const, linkPath: `/enrolments/${c.enrolmentId}`, actorId,
+      };
+
+      const nonRegistrationId = nonRegistrationDecisionId(c);
+      if (nonRegistrationId) {
+        if (!approved) return; // SME-72 (b): a refused withdrawal sends nothing
+        const facts = await notices.nonRegistrationFacts(tenantId, nonRegistrationId);
+        if (facts) {
+          const n = nonRegistrationNotice({ ...facts, programmeTitle, effectiveDate, slcFunded: effect.slcFunded, sponsored: effect.sponsored, withdrawnGraceDays });
+          await notices.service.notify(tenantId, {
+            ...base, kind: 'non-registration-withdrawal', title: n.title, body: n.body,
+            emailTemplateKey: 'student-decision.non-registration-withdrawal', emailPayload: { programme: n.programme },
+          });
+          return;
+        }
+      }
+
+      const transfer = c.caseTypeCode === 'transfer' ? {
+        programmeTitle: c.destinationProgrammeId ? await this.#programmeTitle(tenantId, c.destinationProgrammeId) : null,
+        modeLabel: c.destinationModeOfStudyCode ? await this.#label(tenantId, 'mode-of-study-code', c.destinationModeOfStudyCode) : null,
+        intensityPercent: c.destinationStudyIntensityPercent,
+      } : null;
+      const facts = {
+        caseType: c.caseTypeCode as NoticeCaseType,
+        outcome: c.statusCode as 'approved' | 'rejected',
+        initiatedBy: c.initiatedByCode === 'institution' ? 'institution' as const : 'student' as const,
+        programmeTitle,
+        studentReason: c.studentReason,
+        reasonCategoryLabel: c.initiatedByCode === 'institution' && c.reasonCategoryCode
+          ? await this.#label(tenantId, 'student-status-reason-code', c.reasonCategoryCode) : null,
+        effectiveDate,
+        returnDate: approved ? c.approvedReturnDate : null,
+        transfer,
+        conditions: approved ? c.conditions.map((x) => ({ description: x.description, dueDate: x.dueDate })) : [],
+        slcFunded: effect.slcFunded, sponsored: effect.sponsored, withdrawnGraceDays,
+      };
+      const n = statusCaseNotice(facts);
+      await notices.service.notify(tenantId, {
+        ...base, kind: 'status-case', title: n.title, body: n.body,
+        emailTemplateKey: 'student-decision.status-case', emailPayload: { decisionKind: decisionKindPhrase(facts) },
+      });
+    } catch (err) {
+      notices.warn({ err, statusCaseId }, 'The decision notice for a status case was not sent');
+    }
+  }
+
+  async #programmeTitle(tenantId: string, programmeId: string): Promise<string | null> {
+    const [p] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ title: programmes.title }).from(programmes)
+      .where(eq(programmes.id, programmeId as Uuid)).limit(1));
+    return p?.title ?? null;
+  }
+
+  /** A value's display label in the institution's wording, or the code if the value is unknown. */
+  async #label(tenantId: string, setCode: string, code: string): Promise<string> {
+    const set = await this.valueSets.getValueSet(setCode, tenantId, { include: 'all' });
+    return set?.members.find((m) => m.code === code)?.displayLabel ?? code;
   }
 
   /**
@@ -608,6 +744,7 @@ export class StatusCaseService {
     }
     return this.decide(tenantId, statusCaseId, {
       decisionCode: 'approved', reason: proposal.decisionReason, effectiveDate: proposal.effectiveDate,
+      ...(proposal.studentReason ? { studentReason: proposal.studentReason } : {}),
       ...(proposal.returnDate ? { returnDate: proposal.returnDate } : {}),
       ...(row.retrospectiveReasonCode ? { retrospectiveReasonCode: row.retrospectiveReasonCode } : {}),
     }, actorId, { confirmingRetrospective: true });
@@ -795,6 +932,7 @@ export class StatusCaseService {
       decidedBy: row.decidedBy,
       decidedAt: row.decidedAt,
       decisionReason: row.decisionReason,
+      studentReason: row.studentReason,
       approvedEffectiveDate: row.approvedEffectiveDate,
       approvedReturnDate: row.approvedReturnDate,
       rescindedAt: row.rescindedAt, rescindedBy: row.rescindedBy, rescindReason: row.rescindReason,

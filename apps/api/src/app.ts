@@ -780,6 +780,11 @@ export async function buildApp(
 
   const nonRegistration = new NonRegistrationService(db, valueSets, businessCases, statusCases, notificationService);
   registrationPeriods.onLapse(nonRegistration);
+  statusCases.useDecisionNotices({
+    service: decisionNotices,
+    nonRegistrationFacts: (tenantId, caseDecisionId) => nonRegistration.noticeFacts(tenantId, caseDecisionId),
+    warn: (context, message) => fastify.log.warn(context, message),
+  });
   registrationPeriods.onInitialRegistration(async (tenantId, enrolmentId, actorId) => {
     const enrolment = await enrolments.getEnrolment(enrolmentId, tenantId);
     if (enrolment?.statusCode === 'pre-registration') {

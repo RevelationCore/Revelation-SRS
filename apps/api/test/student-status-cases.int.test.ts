@@ -70,7 +70,7 @@ async function open(enrolmentId: string, jwt: string, body: Record<string, unkno
 }
 
 const decide = (id: string, decisionCode: 'approved' | 'rejected', jwt = deciderJwt, extra: Record<string, unknown> = {}) =>
-  call('POST', `/status-cases/${id}/decision`, jwt, { decisionCode, reason: 'Decided at registry review', ...extra });
+  call('POST', `/status-cases/${id}/decision`, jwt, { decisionCode, reason: 'Decided at registry review', studentReason: 'Decided at the registry review of your request.', ...extra });
 
 describe('interruption and return', () => {
   it('a student requests an interruption; reviewers advise; the registry approves with a return condition', async () => {

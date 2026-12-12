@@ -3,7 +3,7 @@
 > Status: Draft
 > Domain: 02 — Registration and student status
 > Owner: TBC
-> Version: 0.1
+> Version: 0.2
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
 
@@ -150,6 +150,7 @@ The deadline or configured escalation point passes, or a partner/service reports
 | BR-3 | MANDATED | Sponsored-student non-enrolment/status reporting follows current sponsor guidance | UK; sponsored students | SRC-001, SRC-002 |
 | BR-4 | PROPOSED | W010 lapse must create this decision process, not automatically commit withdrawal | Revelation target | SRC-015 |
 | BR-5 | REVELATION | `srs.student.status-changed` is emitted only for a committed enrolment status transition | Revelation | Domain Events catalogue |
+| BR-6 | IMPLEMENTED | Nothing is sent when the non-registration decision is recorded. When someone else approves the withdrawal, the student is told in the portal and in full by email, because a student who has not registered may not sign in. The notice has a fixed reason: the period close date and the dates of the counted contact attempts, or the date of the student's written statement. It never holds the staff reason. It also gives the withdrawal consequences, the review route and the ombudsman. If the withdrawal is refused, nothing is sent (SME-72, BL-223) | Revelation | [SME-72](../../decisions/sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name) |
 
 ## National and institutional variations
 
@@ -262,3 +263,4 @@ sequenceDiagram
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-07-26 | Codex | Initial UK-wide draft |
+| 0.2 | 2026-12-12 | Claude | BR-6 added: the decision notice for a withdrawal after non-registration (SME-72, BL-223). |

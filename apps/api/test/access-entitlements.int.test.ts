@@ -46,13 +46,16 @@ describe('access and entitlements (D-19)', () => {
 
     // Withdrawal: study access is revoked (library), the account stays limited for results and appeals.
     const withdrawal = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2026-06-01', institutionalOutcomeRef: 'board:1' })).json<{ statusCaseId: string }>();
-    expect((await call('POST', `/status-cases/${withdrawal.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Withdrawn' })).statusCode).toBe(200);
+    expect((await call('POST', `/status-cases/${withdrawal.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Withdrawn', studentReason: 'The programme board decided you cannot continue.' })).statusCode).toBe(200);
     expect((await iamItems(personId)).at(-1)?.payload).toMatchObject({ accessLevel: 'limited', enrolmentStatuses: ['withdrawn'] });
 
     // Leaver closure ends the account 45 days on (the tenant's grace for a withdrawal).
     await call('PATCH', '/tenant/configuration', adminJwt, { access: { graceDays: { withdrawn: 45, graduated: 90 } } });
     const closure = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2027-02-01' })).json<{ statusCaseId: string }>();
     expect((await call('POST', `/status-cases/${closure.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Closed' })).statusCode).toBe(200);
+    // BL-223 (SME-72): the withdrawal told the student; a leaver closure sends no notice.
+    const notices = await ctx.db.execute(sql`SELECT subject_entity_id::text AS id FROM student_decision_notice WHERE person_id = ${personId}::uuid`) as unknown as Array<{ id: string }>;
+    expect(notices.map((n) => n.id)).toEqual([withdrawal.statusCaseId]);
     const ended = (await iamItems(personId)).at(-1)!;
     const expected = new Date(Date.now() + 45 * 86_400_000).toISOString().slice(0, 10);
     expect(ended.payload).toMatchObject({ accessLevel: 'ended', effectiveFrom: `${expected}T00:00:00.000Z` });

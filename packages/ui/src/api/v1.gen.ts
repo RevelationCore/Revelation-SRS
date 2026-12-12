@@ -11626,6 +11626,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -11636,6 +11637,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -11746,6 +11748,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -11756,6 +11759,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -11909,6 +11913,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -11919,6 +11924,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -12223,6 +12229,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -12233,6 +12240,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -12379,6 +12387,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -12389,6 +12398,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -12563,6 +12573,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -12573,6 +12584,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -12780,6 +12792,8 @@ export interface operations {
                     effectiveDate?: string;
                     returnDate?: string;
                     retrospectiveReasonCode?: string;
+                    /** @description The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason */
+                    studentReason?: string;
                 };
             };
         };
@@ -12818,6 +12832,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -12828,6 +12843,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -13032,6 +13048,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -13042,6 +13059,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -13214,6 +13232,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -13224,6 +13243,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -13376,6 +13396,7 @@ export interface operations {
                         decidedBy: string | null;
                         decidedAt: string | null;
                         decisionReason: string | null;
+                        studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
                         rescindedAt: string | null;
@@ -13386,6 +13407,7 @@ export interface operations {
                         retrospectiveProposedAt: string | null;
                         retrospectiveProposal: {
                             decisionReason: string;
+                            studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
                             daysBack: number;
@@ -36602,7 +36624,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                section: "institution" | "calendar" | "registration" | "status-changes" | "access" | "module-selection" | "curriculum" | "assessment" | "pgr" | "admissions" | "immigration" | "privacy" | "documents" | "timetabling";
+                section: "institution" | "calendar" | "registration" | "status-changes" | "decision-notices" | "access" | "module-selection" | "curriculum" | "assessment" | "pgr" | "admissions" | "immigration" | "privacy" | "documents" | "timetabling";
             };
             cookie?: never;
         };

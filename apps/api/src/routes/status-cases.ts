@@ -24,7 +24,7 @@ const RetrospectiveEffectSchema = Type.Object({
   notes: Type.Array(Type.String()),
 });
 const RetrospectiveProposalSchema = Type.Object({
-  decisionReason: Type.String(), effectiveDate: Type.String(), returnDate: Nullable(Type.String()),
+  decisionReason: Type.String(), studentReason: Type.Optional(Nullable(Type.String())), effectiveDate: Type.String(), returnDate: Nullable(Type.String()),
   daysBack: Type.Integer(), limitDays: Type.Integer(), effect: RetrospectiveEffectSchema,
 });
 
@@ -41,6 +41,7 @@ const CaseSchema = Type.Object({
   })),
   relatedCaseId: Nullable(Type.String()), institutionalOutcomeRef: Nullable(Type.String()), statusCode: Type.String(),
   decidedBy: Nullable(Type.String()), decidedAt: Nullable(Type.String()), decisionReason: Nullable(Type.String()),
+  studentReason: Nullable(Type.String({ description: 'The reason written for the student and shown in their decision notice; decisionReason is for staff only' })),
   approvedEffectiveDate: Nullable(Type.String()), approvedReturnDate: Nullable(Type.String()),
   rescindedAt: Nullable(Type.String()), rescindedBy: Nullable(Type.String()), rescindReason: Nullable(Type.String()),
   retrospectiveReasonCode: Nullable(Type.String()), retrospectiveProposedBy: Nullable(Type.String()), retrospectiveProposedAt: Nullable(Type.String()),
@@ -224,6 +225,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
         reason: Type.String({ minLength: 1, maxLength: 2000 }),
         effectiveDate: Type.Optional(DateString), returnDate: Type.Optional(DateString),
         retrospectiveReasonCode: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+        studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason' })),
       }),
       response: { 200: CaseSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
     },

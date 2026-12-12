@@ -3,7 +3,7 @@
 > Status: Draft
 > Domain: 02 — Registration and student status
 > Owner: TBC
-> Version: 0.1
+> Version: 0.2
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
 
@@ -123,6 +123,7 @@ Scheduled return review or student request.
 | BR-1 | SECTOR | Return requires confirmation of academic restart point and any stated conditions | UK | SRC-020, SRC-022–SRC-025 |
 | BR-2 | INSTITUTIONAL | Health/fitness evidence and curriculum transition rules vary | UK | SRC-020, SRC-022–SRC-023 |
 | BR-3 | PROPOSED | Return is a distinct workflow, not a direct status edit | Revelation | Gap analysis |
+| BR-4 | IMPLEMENTED | The decision notice (step 8) gives the outcome, a reason written for the student (required on refusal, on a case the institution started and on changed dates), the dates, any conditions, the funding, visa, fees and account consequences, the review route with an "ask by" date when the institution has set one, and the ombudsman as the last step. It never holds the staff reason, advice, names or evidence. The email only says a decision has been made (SME-72, BL-223) | Revelation | [SME-72](../../decisions/sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name) |
 
 ## National and institutional variations
 
@@ -213,3 +214,4 @@ sequenceDiagram
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-07-26 | Codex | Initial draft |
+| 0.2 | 2026-12-12 | Claude | BR-4 added: what the student's decision notice contains (SME-72, BL-223). |

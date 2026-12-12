@@ -3,7 +3,7 @@
 > Status: Draft
 > Domain: 02 — Registration and student status
 > Owner: TBC
-> Version: 0.1
+> Version: 0.2
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
 
@@ -128,6 +128,7 @@ The student submits a transfer/change request or an authorised board outcome pro
 | BR-2 | INSTITUTIONAL | Windows, capacity, entry criteria and credit treatment vary | UK | SRC-026–SRC-029 |
 | BR-3 | MANDATED/contractual | Funding and sponsor consequences require applicable notifications/permission | Applicable students | SRC-001–SRC-003 |
 | BR-4 | PROPOSED | Prior enrolment/result versions must never be overwritten by transfer | Revelation | SRC-018 |
+| BR-5 | IMPLEMENTED | The decision notice (step 8) gives the outcome, a reason written for the student (required on refusal, on a case the institution started and on changed dates), the dates, any conditions, the funding, visa, fees and account consequences, the review route with an "ask by" date when the institution has set one, and the ombudsman as the last step. It never holds the staff reason, advice, names or evidence. The email only says a decision has been made (SME-72, BL-223) | Revelation | [SME-72](../../decisions/sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name) |
 
 ## National and institutional variations
 
@@ -218,3 +219,4 @@ BP-02-007; BP-02-010; BP-03-002; BP-03-005; BP-07-002; BP-07-003.
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-07-26 | Codex | Initial draft |
+| 0.2 | 2026-12-12 | Claude | BR-5 added: what the student's decision notice contains (SME-72, BL-223). |

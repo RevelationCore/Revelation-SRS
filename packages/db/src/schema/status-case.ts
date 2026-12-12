@@ -10,6 +10,7 @@ import { tenants } from './tenant.js';
 /** What the first decider approved and was shown, for the second person to confirm (BL-216). */
 export interface RetrospectiveProposal {
   decisionReason: string;
+  studentReason?: string | null;
   effectiveDate: string;
   returnDate: string | null;
   daysBack: number;
@@ -45,6 +46,8 @@ export const studentStatusCases = pgTable('student_status_case', {
   decidedBy:                   text('decided_by'),
   decidedAt:                   timestamp('decided_at', { withTimezone: true }),
   decisionReason:              text('decision_reason'),
+  /** SME-72: the reason written for the student; decisionReason is for staff and is never shown to them. */
+  studentReason:               text('student_reason'),
   approvedEffectiveDate:       date('approved_effective_date'),
   /** ADR-037 item 6: an approved change rescinded before it took effect. */
   rescindedAt:                 timestamp('rescinded_at', { withTimezone: true }),

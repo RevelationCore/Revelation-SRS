@@ -27,6 +27,7 @@ export function linkCondition(link: DisposalLink, tenantId: string, personId: st
     case 'application-payload': return sql`(channel_code, source_reference, cycle) IN (
       SELECT channel_code, source_reference, cycle FROM student_application WHERE tenant_id = ${t} AND person_id = ${p})`;
     case 'student-document': return sql`student_document_id IN (SELECT id FROM student_document WHERE tenant_id = ${t} AND person_id = ${p})`;
+    case 'ec-claim': return sql`exceptional_circumstances_id IN (SELECT id FROM exceptional_circumstances WHERE tenant_id = ${t} AND person_id = ${p})`;
     case 'stored-document': return sql`id IN (
       SELECT di.rendered_document_id FROM document_issue di JOIN student_document sd ON sd.id = di.student_document_id
       WHERE sd.tenant_id = ${t} AND sd.person_id = ${p} AND di.rendered_document_id IS NOT NULL

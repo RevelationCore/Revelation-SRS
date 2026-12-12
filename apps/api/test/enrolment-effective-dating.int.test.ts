@@ -201,7 +201,7 @@ describe('through a status case', () => {
     const s = await enrolled('Case', 3);
     const tooFar = iso(new Date(Date.now() + 400 * DAY));
     const far = await openInterruption(s.enrolmentId, tooFar, iso(new Date(Date.now() + 500 * DAY)));
-    const refused = await call('POST', `/status-cases/${far}/decision`, decider, { decisionCode: 'approved', reason: 'ok' });
+    const refused = await call('POST', `/status-cases/${far}/decision`, decider, { decisionCode: 'approved', reason: 'ok', studentReason: 'As discussed with you.' });
     expect(refused.statusCode).toBe(422);
     expect(refused.body).toMatch(/futureLimitDays/);
     await call('POST', `/status-cases/${far}/withdrawal`, registry);
@@ -212,7 +212,7 @@ describe('through a status case', () => {
     if (target.getTime() - Date.now() > 360 * DAY) target.setUTCFullYear(target.getUTCFullYear() - 1);
     const date = iso(target.getTime() < Date.now() ? new Date(`${target.getUTCFullYear() + 1}-07-01T00:00:00Z`) : target);
     const id = await openInterruption(s.enrolmentId, date, `${Number(date.slice(0, 4)) + 1}-01-10`);
-    const approved = await call('POST', `/status-cases/${id}/decision`, decider, { decisionCode: 'approved', reason: 'Health' });
+    const approved = await call('POST', `/status-cases/${id}/decision`, decider, { decisionCode: 'approved', reason: 'Health', studentReason: 'As discussed with you.' });
     expect(approved.statusCode, approved.body).toBe(200);
     const versions = await currentVersions(s.enrolmentId);
     const pending = versions.find((v) => v.status_code === 'intermitting')!;

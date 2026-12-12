@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import {
-  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, LabelledField, Badge, Spinner, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeLabel, CodeSelect, useCodes,
+  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, LabelledField, Badge, Spinner, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeLabel, CodeSelect, useCodes,
 } from '@revelation-srs/ui';
 import { canRecordStatusCaseAdvice, type Permission } from '@revelation-srs/domain';
 
@@ -102,6 +102,9 @@ export function StatusCaseDetailPage() {
                 {found.statusCode === 'approved' ? 'Approved' : found.statusCode === 'rejected' ? 'Rejected' : 'Closed'} by {found.decidedBy} on {new Date(found.decidedAt).toLocaleDateString('en-GB')}: {found.decisionReason}
                 {found.approvedEffectiveDate && ` (effective ${found.approvedEffectiveDate}${found.approvedReturnDate ? `, return ${found.approvedReturnDate}` : ''})`}
               </p>
+            )}
+            {found.decidedAt && found.studentReason && (
+              <p className="mt-1 text-sm text-neutral-700">Reason given to the student: {found.studentReason}</p>
             )}
             {found.rescindedAt && (
               <p className="mt-2 text-sm">
@@ -302,9 +305,10 @@ function ConditionForm({ onSubmit }: { onSubmit: (body: { conditionTypeCode: str
   );
 }
 
-function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string }) => Promise<boolean> }) {
+function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string }) => Promise<boolean> }) {
   const [decision, setDecision] = useState<'approved' | 'rejected'>('approved');
   const [reason, setReason] = useState('');
+  const [studentReason, setStudentReason] = useState('');
   const [effective, setEffective] = useState(found.requestedEffectiveDate);
   const [retroReason, setRetroReason] = useState('');
   const [check, setCheck] = useState<RetrospectiveCheck | null>(null);
@@ -318,6 +322,11 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
   const [returnDate, setReturnDate] = useState(found.expectedReturnDate ?? '');
   const interruption = found.caseTypeCode === 'interruption';
   const concerns = found.assessments.filter((a) => a.outcomeCode === 'concerns').length;
+  // SME-72: a withdrawal for not registering has a fixed reason; a leaver closure sends no notice.
+  const fixedNotice = found.caseTypeCode === 'leaver-closure'
+    || (found.reasonCategoryCode === 'non-registration' && (found.institutionalOutcomeRef ?? '').startsWith('case-decision:'));
+  const studentReasonRequired = !fixedNotice && (decision === 'rejected' || found.initiatedByCode === 'institution'
+    || (decision === 'approved' && (effective !== found.requestedEffectiveDate || (interruption && returnDate !== (found.expectedReturnDate ?? '')))));
   return (
     <Card>
       <CardHeader title="Decide" description="Approving records the change on the enrolment from the effective date: a date that has passed takes effect at once, a later one on the day (it can be rescinded until then). If the enrolment refuses the change, the case stays open." />
@@ -330,6 +339,7 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
             ...(decision === 'approved' && effective ? { effectiveDate: effective } : {}),
             ...(decision === 'approved' && interruption && returnDate ? { returnDate } : {}),
             ...(beyond && retroReason ? { retrospectiveReasonCode: retroReason } : {}),
+            ...(!fixedNotice && studentReason.trim() ? { studentReason: studentReason.trim() } : {}),
           });
         }}>
           <LabelledField label="Decision" htmlFor="case-decision">
@@ -350,10 +360,18 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
               <CodeSelect entity="student_status_case" field="retrospective_reason_code" id="case-retro-reason" value={retroReason} onChange={setRetroReason} emptyLabel="Choose a reason" />
             </LabelledField>
           )}
-          <LabelledField label="Reason" htmlFor="case-reason" required>
+          <LabelledField label="Reason (staff only)" htmlFor="case-reason" required>
             <Input id="case-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
           </LabelledField>
-          <Button type="submit" disabled={!reason.trim() || (decision === 'approved' && interruption && !returnDate) || (beyond && !retroReason)}>
+          {!fixedNotice && (
+            <div className="md:col-span-4">
+              <LabelledField label="Reason for the student (the student sees this)" htmlFor="case-student-reason" required={studentReasonRequired}
+                hint={studentReasonRequired ? 'Required to refuse, to decide a case the institution started, or to approve other dates than those asked for.' : 'Optional: otherwise the notice says the request was approved as asked.'}>
+                <Textarea id="case-student-reason" rows={2} maxLength={2000} value={studentReason} onChange={(e) => setStudentReason(e.target.value)} />
+              </LabelledField>
+            </div>
+          )}
+          <Button type="submit" disabled={!reason.trim() || (studentReasonRequired && !studentReason.trim()) || (decision === 'approved' && interruption && !returnDate) || (beyond && !retroReason)}>
             {beyond ? 'Propose for confirmation' : 'Record decision'}
           </Button>
         </form>
