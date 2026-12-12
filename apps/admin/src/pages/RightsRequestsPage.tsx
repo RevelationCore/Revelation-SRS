@@ -694,8 +694,8 @@ function BrowsePanel() {
                     <TableCell className="font-mono text-xs">{a.retentionAssignmentId}</TableCell>
                     <TableCell className="text-xs">{a.entityType} / {a.entityId}</TableCell>
                     <TableCell className="text-neutral-500">{a.scheduledDisposalDate ?? '—'}</TableCell>
-                    <TableCell>{a.hasActiveHold ? <Badge value="held" /> : <span className="text-xs text-neutral-400">None</span>}</TableCell>
-                    <TableCell>{a.disposed ? <Badge value="disposed" /> : <span className="text-xs text-neutral-400">No</span>}</TableCell>
+                    <TableCell>{a.hasActiveHold ? <Badge value="held" /> : <span className="text-xs text-neutral-500">None</span>}</TableCell>
+                    <TableCell>{a.disposed ? <Badge value="disposed" /> : <span className="text-xs text-neutral-500">No</span>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

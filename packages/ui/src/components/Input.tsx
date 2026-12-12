@@ -3,13 +3,14 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTML
 
 const FIELD_BASE = [
   'w-full rounded-md border px-3 py-2 text-sm text-neutral-900',
-  'placeholder:text-neutral-400',
+  'placeholder:text-neutral-500',
   'focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
   'disabled:bg-neutral-100 disabled:text-neutral-500',
 ].join(' ');
 
 function fieldBorder(invalid?: boolean): string {
-  return invalid ? 'border-danger-400' : 'border-neutral-300';
+  // BL-318 (WCAG 1.4.11): a control's boundary is at least 3:1 against white and the page.
+  return invalid ? 'border-danger-600' : 'border-neutral-500';
 }
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -71,7 +72,7 @@ export const Checkbox = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInp
     <input
       ref={ref}
       type="checkbox"
-      className={`h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-2 focus:ring-primary-500 ${className}`}
+      className={`h-4 w-4 rounded border-neutral-500 text-primary-600 focus:ring-2 focus:ring-primary-500 ${className}`}
       {...rest}
     />
   );

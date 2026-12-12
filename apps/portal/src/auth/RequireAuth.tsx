@@ -25,7 +25,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         <p className="mt-2 text-sm text-neutral-500">{t('auth.sessionExpiredDetail')}</p>
         <a
           href="/login"
-          className="mt-6 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500"
+          className="mt-6 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
         >
           {t('auth.signInWithKeycloak')}
         </a>

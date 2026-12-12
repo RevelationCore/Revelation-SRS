@@ -42,8 +42,8 @@ export function Field({
           'w-full rounded-md border px-3 py-2 text-sm',
           'focus:outline-none focus:ring-2 focus:ring-primary-500',
           error
-            ? 'border-danger-400 focus:ring-danger-500'
-            : 'border-neutral-300',
+            ? 'border-danger-600 focus:ring-danger-500'
+            : 'border-neutral-500',
         ].join(' ')}
         {...registration}
       />

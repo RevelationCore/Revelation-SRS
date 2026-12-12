@@ -104,7 +104,7 @@ export function LoginPage() {
               type="button"
               onClick={() => void handleSignIn()}
               disabled={starting}
-              className="w-full rounded-md bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:opacity-60"
+              className="w-full rounded-md bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:opacity-60"
             >
               {starting ? t('auth.signingIn') : t('auth.signInWithKeycloak')}
             </button>
@@ -127,7 +127,7 @@ export function LoginPage() {
             {error && <p className="text-sm text-danger-600">{error}</p>}
             <button
               type="submit"
-              className="w-full rounded-md bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-600"
+              className="w-full rounded-md bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-600"
             >
               {t('actions.submit')}
             </button>

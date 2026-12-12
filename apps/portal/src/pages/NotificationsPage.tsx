@@ -142,7 +142,7 @@ export function NotificationsPage() {
                       View details →
                     </a>
                   )}
-                  <p className="mt-1 text-xs text-neutral-400">{formatDate(item.createdAt)}</p>
+                  <p className="mt-1 text-xs text-neutral-500">{formatDate(item.createdAt)}</p>
                 </div>
                 {item.readAt === null && (
                   <Button

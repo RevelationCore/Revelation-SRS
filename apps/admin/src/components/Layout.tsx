@@ -299,7 +299,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <h1 className="mt-4 text-xl font-semibold text-neutral-800">{t('auth.sessionExpired')}</h1>
         <a
           href="/login"
-          className="mt-6 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500"
+          className="mt-6 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
         >
           {t('auth.signInWithKeycloak')}
         </a>
