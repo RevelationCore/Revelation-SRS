@@ -438,6 +438,15 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     consequence: 'Applies the next time each examiner’s account is worked out.',
     owner: OWNERS.research, setupDecision: false, checklistItem: null, reference: 'Phase 5 D-38',
   },
+  {
+    key: 'pgr.progressReview.minIndependentReviewers', section: 'pgr', label: 'Independent reviewers on a progress review panel',
+    type: { kind: 'integer', min: 1, max: 5, unit: 'reviewers' }, default: 1,
+    defaultRationale: 'A progress review exists so that a supervisor’s view of the student’s progress is checked by someone who is not supervising them. One independent reviewer is the common minimum in UK research degree regulations and the QAA Doctoral Characteristics Statement.',
+    purpose: 'How many independent reviewers a PGR progress review panel needs before an outcome can be recorded.',
+    effect: 'An outcome is refused until the panel has at least this many independent reviewers who have not stood aside. The student’s current supervisors can never be added to the panel, whatever this is set to.',
+    consequence: 'Takes effect at once, including for reviews already open.',
+    owner: OWNERS.research, setupDecision: false, checklistItem: null, reference: 'BL-251, BP-04-003',
+  },
 
   // ── Admissions ────────────────────────────────────────────────────────────
   {

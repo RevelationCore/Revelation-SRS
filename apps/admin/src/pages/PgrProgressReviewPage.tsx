@@ -122,6 +122,8 @@ function ReviewWorkspace({
 
   const isDecided = review.statusCode !== 'open';
   const hasUnresolvedConflict = members.some((m) => m.declaredAt && !m.recusedAt);
+  // The tenant minimum is never below one (BL-251); the API enforces the actual number.
+  const hasIndependentReviewer = members.some((m) => m.roleCode === 'independent-reviewer' && !m.recusedAt);
 
   return (
     <div className="space-y-6">
@@ -182,10 +184,11 @@ function ReviewWorkspace({
       {!isDecided && canDecide && (
         <OutcomeForm
           reviewId={review.reviewId}
-          disabled={hasUnresolvedConflict || !evidenceRecorded}
+          disabled={hasUnresolvedConflict || !evidenceRecorded || !hasIndependentReviewer}
           disabledReason={hasUnresolvedConflict
             ? 'Resolve every declared conflict before deciding.'
-            : !evidenceRecorded ? 'Record at least one piece of evidence before deciding.' : undefined}
+            : !evidenceRecorded ? 'Record at least one piece of evidence before deciding.'
+            : !hasIndependentReviewer ? 'Add an independent reviewer who does not supervise the student before deciding.' : undefined}
           onDecided={load}
         />
       )}

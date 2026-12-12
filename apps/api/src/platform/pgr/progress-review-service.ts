@@ -1,20 +1,22 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, lte, or } from 'drizzle-orm';
 import {
   caseEvidenceReferences,
   pgrProgressReviews,
   pgrReviewMembers,
   researchMilestones,
+  staffAssignments,
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import { PARTNER_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 import type { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 import type { ValueSetService } from '../value-sets/service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -129,10 +131,26 @@ export class ProgressReviewService {
   }
 
   async addMember(tenantId: string, reviewId: string, input: AddReviewMemberInput, actorId: string): Promise<string> {
-    await this.#getReview(tenantId, reviewId);
+    const review = await this.#getReview(tenantId, reviewId);
     const isValidRole = await this.valueSets.validateFieldValue('pgr_review_member', 'role_code', input.roleCode, tenantId);
     if (isValidRole === false) {
       throw new ValidationError(`Invalid PGR review member role '${input.roleCode}'`);
+    }
+
+    // The panel checks the supervisors' view of progress, so a current
+    // supervisor of the student cannot sit on it in any role (BL-251).
+    const now = clockNow();
+    const supervising = await withTenantContext(this.db, tenantId, (tx) =>
+      tx.select({ id: staffAssignments.id }).from(staffAssignments).where(and(
+        eq(staffAssignments.tenantId, tenantId as Uuid),
+        eq(staffAssignments.enrolmentId, review.enrolmentId as Uuid),
+        eq(staffAssignments.personId, input.personId as Uuid),
+        isNull(staffAssignments.recordedUntil),
+        lte(staffAssignments.validFrom, now),
+        or(isNull(staffAssignments.validTo), gt(staffAssignments.validTo, now)),
+      )).limit(1));
+    if (supervising.length > 0) {
+      throw new ConflictError('This person supervises the student, so they cannot sit on the student’s progress review panel');
     }
 
     const memberId = randomUUID();
@@ -196,7 +214,9 @@ export class ProgressReviewService {
 
   /**
    * Records the panel's outcome. Requires every declared conflict to be
-   * resolved (recused) first, and at least one evidence record — missing
+   * resolved (recused) first, the tenant's minimum of independent reviewers
+   * still sitting (pgr.progressReview.minIndependentReviewers, BL-251), and
+   * at least one evidence record — missing
    * evidence or an unresolved conflict must postpone the review, not default
    * to an outcome (BP-04-003 exception E1).
    */
@@ -224,6 +244,11 @@ export class ProgressReviewService {
     );
     if ((evidenceRows[0]?.total ?? 0) === 0) {
       throw new ValidationError('At least one evidence record must be considered before recording an outcome');
+    }
+    const required = (await readTenantSettings(this.db, tenantId)).value<number>('pgr.progressReview.minIndependentReviewers');
+    const independent = members.filter((m) => m.roleCode === 'independent-reviewer' && !m.recusedAt).length;
+    if (independent < required) {
+      throw new ConflictError(`The panel needs at least ${required} independent reviewer${required === 1 ? '' : 's'} who has not stood aside before an outcome can be recorded`);
     }
 
     await this.businessCases.recordDecision(review.businessCaseId, tenantId, {
