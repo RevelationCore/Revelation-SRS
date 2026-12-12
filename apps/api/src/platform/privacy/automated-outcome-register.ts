@@ -29,6 +29,11 @@ const API = 'apps/api/src/platform';
 
 export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
   {
+    file: `${API}/registration-periods/service.ts`, site: 'a registration period closed by the system after its close date (BL-463)',
+    status: 'not-a-decision',
+    reason: 'Closing marks unconfirmed registrations lapsed and opens a non-registration case for each; nothing about the student changes until people decide that case, the withdrawal by a second person (D-9). It runs only where the tenant has chosen it.',
+  },
+  {
     file: `${API}/module-selection/service.ts`, site: 'auto-confirmation of a valid module selection proposal',
     status: 'gated', siteCode: 'selection.auto-confirmation', family: 'selection', kind: 'outcome', decisionRoleCode: 'registry-administrator',
   },

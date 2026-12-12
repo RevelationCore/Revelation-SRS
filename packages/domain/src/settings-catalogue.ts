@@ -247,6 +247,15 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     owner: OWNERS.registrar, setupDecision: false, checklistItem: 'A-37', reference: 'SME-27; BL-206',
   },
   {
+    key: 'registration.periods.closeAutomatically', section: 'registration', label: 'Close registration periods automatically when they end',
+    type: YES_NO, default: false,
+    defaultRationale: 'Closing a period lapses everyone who has not registered and opens a non-registration case for each, so by default the registry closes it by hand, after chasing late students; an overdue period is shown in the registry’s deadlines queue with the date UKVI must be told.',
+    purpose: 'Whether the system closes a registration period itself once its closing date has passed.',
+    effect: 'When yes, a period still open after its closing date is closed within minutes, exactly as if the registry had closed it: pending registrations lapse and non-registration cases open. When no, the period stays open and is shown as overdue in the registry’s deadlines queue and on the registration periods page, with the date by which UKVI must be told about sponsored students who did not enrol.',
+    consequence: 'Applies from the next check after the change, including to periods whose closing date has already passed.',
+    owner: OWNERS.registrar, setupDecision: false, checklistItem: null, reference: 'BP-02-010 delegate review N2',
+  },
+  {
     key: 'registration.financialHoldBlocks', section: 'registration', label: 'Does an unpaid tuition fee block registration?',
     type: { kind: 'choice', options: [
       { code: 'none', label: 'No: registration goes ahead' }, { code: 'tuition-hold', label: 'Yes: an unpaid tuition hold from an earlier year blocks re-registration' },

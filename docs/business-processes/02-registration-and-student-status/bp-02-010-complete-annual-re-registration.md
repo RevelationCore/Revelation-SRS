@@ -208,6 +208,7 @@ A configured re-registration period opens. The SRS evaluates potentially continu
 | BR-8 | REVELATION | The current data model stores period, status and confirmation time but not accepted terms version, channel or assisted-confirmation authority | Revelation | SRC-018 |
 | BR-9 | REVELATION | `srs.student.re-enrolled` is published on every confirmation, through the event outbox: saved in the confirmation's transaction, delivered at least once and in order for the student (v0.2; it was listed as not implemented in v0.1) | Revelation | SRC-017 and Domain Events catalogue; ADR-038 |
 | BR-10 | PROPOSED | Failure to re-register must enter BP-02-011 before a withdrawal/status change is committed | Revelation target | Process analysis |
+| BR-11 | REVELATION | A period still open after its close date is shown as overdue with the UKVI non-enrolment reporting date (10 working days after the end), and stays in the registry's deadline queue until closed; a tenant may have the system close it automatically (`registration.periods.closeAutomatically`, off by default). Built 2026-12-12, BL-463. | Revelation | Delegate review BP-02-010 N2 |
 
 ## National and institutional variations
 

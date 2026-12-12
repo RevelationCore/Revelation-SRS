@@ -69,7 +69,10 @@ export function RegistrationPeriodsPage() {
                           <TableCell className="text-sm">{day(p.opensAt)} – {day(p.closesAt)}</TableCell>
                           <TableCell>{p.counts.confirmed}</TableCell>
                           <TableCell>{p.counts.pending}{p.counts.lapsed ? <div className="text-xs text-neutral-500"><Link to="/registration/non-registration" className="hover:underline">{p.counts.lapsed} lapsed</Link></div> : null}</TableCell>
-                          <TableCell><Badge value={p.closedAt ? 'ratified' : 'pending'} label={p.closedAt ? 'Closed' : 'Open'} /></TableCell>
+                          <TableCell>
+                            <Badge value={p.closedAt ? 'ratified' : p.overdue ? 'blocking' : 'pending'} label={p.closedAt ? 'Closed' : p.overdue ? 'Overdue: close it' : 'Open'} />
+                            {p.overdue && <div className="text-xs text-neutral-600">UKVI reports due {day(p.ukviReportDueBy)}</div>}
+                          </TableCell>
                           <TableCell className="text-right"><Link to={`/registration/${p.periodId}`} className="text-sm text-primary-600 hover:underline">View<span className="sr-only"> {p.academicYear} registration</span></Link></TableCell>
                         </TableRow>
                       ))}
@@ -167,6 +170,12 @@ export function RegistrationPeriodDetailPage() {
       />
       {actionError && <p className="mb-4 text-sm text-danger-600" role="alert">{actionError}</p>}
       {notice && <p className="mb-4 text-sm text-success-700" role="status">{notice}</p>}
+      {period.overdue && (
+        <div className="mb-4"><StatusNotice>
+          This period ended on {day(period.closesAt)} and is still open. Until it is closed, students who did not register are not lapsed and no non-registration cases open.
+          UKVI must be told about sponsored students who did not enrol by {day(period.ukviReportDueBy)}.
+        </StatusNotice></div>
+      )}
       <p className="mb-4 text-sm text-neutral-700">{period.counts.confirmed} registered · {period.counts.pending} not yet registered · {period.counts.lapsed} lapsed{period.closedAt ? ` · closed ${day(period.closedAt)}` : !ended ? ' · can be closed once it ends' : ''}</p>
       <Card>
         <CardHeader title="Students" actions={

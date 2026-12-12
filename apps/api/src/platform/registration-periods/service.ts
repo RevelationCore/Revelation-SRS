@@ -15,6 +15,7 @@ import {
 import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type StudentReEnrolledV1Payload } from '@revelation-srs/domain';
 import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
+import { addWorkingDaysFor } from '../calendar/working-days.js';
 import { clockNow } from '../clock.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
@@ -58,7 +59,16 @@ export interface OpenPeriodInput {
   periodTypeCode?: 'annual' | 'initial';
 }
 
-export interface PeriodDto extends ReenrolmentPeriod { counts: { pending: number; confirmed: number; lapsed: number } }
+export interface PeriodDto extends ReenrolmentPeriod {
+  counts: { pending: number; confirmed: number; lapsed: number };
+  /** Still open after closesAt: lapses, non-registration cases and UKVI alerts wait for the close (BL-463). */
+  overdue: boolean;
+  /** UKVI must be told of a sponsored student who did not enrol within 10 working days of the period ending (Sponsorship duties 7.5 c). */
+  ukviReportDueBy: Date;
+}
+
+/** The actor recorded when the system closes a period after closesAt (BL-463). */
+export const AUTO_CLOSE_ACTOR = 'system:registration-period-close';
 export interface ConfirmationDto extends ReenrolmentConfirmation { subject: EnrolmentSubject | undefined }
 export interface MyRegistrationDto {
   confirmation: ReenrolmentConfirmation;
@@ -351,6 +361,30 @@ export class RegistrationPeriodService {
     return { period: await this.getPeriod(tenantId, period.id), lapsed };
   }
 
+  /**
+   * Closes every period still open after closesAt, where the tenant has
+   * chosen to close periods automatically (BL-463); otherwise the missed
+   * re-registration-close deadline stays in the registry's queue. Closing
+   * lapses the pending confirmations into non-registration cases, as a
+   * registry close does.
+   */
+  async closeOverduePeriods(tenantId: string): Promise<number> {
+    if (!(await readTenantSettings(this.db, tenantId)).value<boolean>('registration.periods.closeAutomatically')) return 0;
+    const due = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: reenrolmentPeriods.id }).from(reenrolmentPeriods).where(and(
+      eq(reenrolmentPeriods.tenantId, tenantId as Uuid), isNull(reenrolmentPeriods.closedAt), lt(reenrolmentPeriods.closesAt, clockNow()),
+    )));
+    let closed = 0;
+    for (const { id } of due) {
+      try {
+        await this.closePeriod(tenantId, id, AUTO_CLOSE_ACTOR);
+        closed++;
+      } catch (err) {
+        if (!(err instanceof ConflictError)) throw err; // closed by someone else meanwhile
+      }
+    }
+    return closed;
+  }
+
   /** The person a confirmation belongs to, for ownership checks. */
   async personForConfirmation(tenantId: string, confirmationId: string): Promise<string> {
     const confirmation = await this.#confirmation(tenantId, confirmationId);
@@ -384,7 +418,11 @@ export class RegistrationPeriodService {
       .from(reenrolmentConfirmations).where(and(eq(reenrolmentConfirmations.reenrolmentPeriodId, period.id), isNull(reenrolmentConfirmations.recordedUntil)))
       .groupBy(reenrolmentConfirmations.statusCode));
     const n = (s: string) => rows.find((r) => r.status === s)?.n ?? 0;
-    return { ...period, counts: { pending: n('pending'), confirmed: n('confirmed'), lapsed: n('lapsed') } };
+    return {
+      ...period, counts: { pending: n('pending'), confirmed: n('confirmed'), lapsed: n('lapsed') },
+      overdue: !period.closedAt && period.closesAt <= clockNow(),
+      ukviReportDueBy: await addWorkingDaysFor(this.db, tenantId, period.closesAt, 10, 'statutory'),
+    };
   }
 
   async #period(tenantId: string, periodId: string): Promise<ReenrolmentPeriod> {
