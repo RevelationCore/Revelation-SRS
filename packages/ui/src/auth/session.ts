@@ -15,6 +15,10 @@ export interface BffSession {
   displayName?:  string | null;
   email?:        string | null;
   expiresAt?:    string;
+  /** The idle window: any request through the BFF restarts it (BL-326). */
+  idleSeconds?:  number;
+  /** When the session ends however active the user is. */
+  absoluteExpiresAt?: string;
 }
 
 /** The custom header the BFF requires on non-safe requests (CSRF, ADR-026 item 11). */
@@ -62,6 +66,30 @@ export function broadcastSignedOut(): void {
   const ch = new BroadcastChannel(CHANNEL);
   ch.postMessage('signed-out');
   ch.close();
+}
+
+/**
+ * BL-326: a request went through the BFF, so the session's idle window
+ * restarted. Tells this tab's auth provider and the other tabs (no data in
+ * the message, only the word).
+ */
+export function noteSessionActivity(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(ACTIVITY_EVENT));
+  if (typeof BroadcastChannel === 'undefined') return;
+  const ch = new BroadcastChannel(CHANNEL);
+  ch.postMessage('activity');
+  ch.close();
+}
+
+const ACTIVITY_EVENT = 'srs-session-activity';
+
+/** Calls `onActivity` when this or another tab makes a request through the BFF; returns an unsubscribe. */
+export function onSessionActivity(onActivity: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  window.addEventListener(ACTIVITY_EVENT, onActivity);
+  const ch = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL);
+  if (ch) ch.onmessage = (e: MessageEvent) => { if (e.data === 'activity') onActivity(); };
+  return () => { window.removeEventListener(ACTIVITY_EVENT, onActivity); ch?.close(); };
 }
 
 /** Calls `onSignedOut` when another tab signs out; returns an unsubscribe. */

@@ -115,6 +115,9 @@ describe('sign-in and cookies (ADR-026 items 3 and 4)', () => {
     const res = await app.inject({ method: 'GET', url: '/bff/session', headers: { cookie } });
     const body = res.json<Record<string, unknown>>();
     expect(body).toMatchObject({ authenticated: true, sub: 'user-1', tenantId: 'tenant-1', roles: ['registry-administrator'], displayName: 'Sam Registrar' });
+    // BL-326: enough for the SPA to warn before the session ends.
+    expect(body).toMatchObject({ idleSeconds: config().idleSeconds });
+    expect(Date.parse(body['expiresAt'] as string)).toBeLessThanOrEqual(Date.parse(body['absoluteExpiresAt'] as string));
     expect(res.body).not.toMatch(/eyJ[\w-]+\.[\w-]+\.[\w-]+/); // no JWT anywhere
     const [row] = await sql<Array<{ tokens: string }>>`SELECT tokens FROM bff.session ORDER BY created_at DESC LIMIT 1`;
     expect(row!.tokens).not.toContain('eyJ'); // encrypted at rest

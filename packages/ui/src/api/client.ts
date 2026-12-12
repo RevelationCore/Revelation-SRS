@@ -1,3 +1,5 @@
+import { noteSessionActivity } from '../auth/session.js';
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -27,6 +29,7 @@ export async function bffFetch(input: string, init: RequestInit = {}, onUnauthor
   headers.set('X-SRS-Request', '1');
   const res = await fetch(input, { ...init, headers, credentials: 'same-origin' });
   if (res.status === 401) onUnauthorized?.();
+  else noteSessionActivity(); // the BFF restarted the session's idle window (BL-326)
   return res;
 }
 

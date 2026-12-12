@@ -95,7 +95,12 @@ export async function buildBff(cfg: BffConfig, deps: BffDeps): Promise<FastifyIn
     const session = await store.get(readCookie(req.headers.cookie, SESSION_COOKIE));
     if (!session) return { authenticated: false };
     // Never the token: only the claims the SPA needs.
-    return { authenticated: true, ...sessionClaims(session.tokens.accessToken), expiresAt: session.idleExpiresAt.toISOString() };
+    // BL-326: the idle window and the absolute limit let the SPA warn before the
+    // session ends; any request through the BFF restarts the idle window.
+    return {
+      authenticated: true, ...sessionClaims(session.tokens.accessToken),
+      expiresAt: session.idleExpiresAt.toISOString(), idleSeconds: cfg.idleSeconds, absoluteExpiresAt: session.absoluteExpiresAt.toISOString(),
+    };
   });
 
   app.post('/bff/auth/logout', async (req, reply) => {
