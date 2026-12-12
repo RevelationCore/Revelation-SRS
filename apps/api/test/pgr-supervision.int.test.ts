@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -70,6 +71,7 @@ async function recordEligibility(caseId: string, nominationId: string): Promise<
     method: 'POST',
     url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`,
     headers: { authorization: `Bearer ${jwt}` },
+    payload: ELIGIBLE_CHECK,
   });
   expect(res.statusCode).toBe(204);
 }
@@ -291,7 +293,7 @@ describe('PGR supervision and research context (BP-03-007)', () => {
     // A director who recorded an eligibility check cannot either.
     const checkingDirector = await ctx.makeJwt({ sub: 'director-checker', roles: ['pgr-director', 'pgr-administrator'] });
     expect((await ctx.app.inject({
-      method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId2}/eligibility-check`, headers: { authorization: `Bearer ${checkingDirector}` },
+      method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId2}/eligibility-check`, headers: { authorization: `Bearer ${checkingDirector}` }, payload: ELIGIBLE_CHECK,
     })).statusCode).toBe(204);
     const [checked] = await ctx.db.execute(sql`SELECT eligibility_checked_by FROM pgr_supervisor_nomination WHERE id = ${nominationId2}`) as unknown as Array<{ eligibility_checked_by: string }>;
     expect(checked!.eligibility_checked_by).toBe('director-checker');
@@ -319,5 +321,80 @@ describe('PGR supervision and research context (BP-03-007)', () => {
       headers: { authorization: `Bearer ${secondTenantJwt}` },
     });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('the eligibility check records its result, the facts checked and the HR as-at time (BL-259)', () => {
+  const check = (caseId: string, nominationId: string, payload: Record<string, unknown>, as = jwt) => ctx.app.inject({
+    method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`, headers: { authorization: `Bearer ${as}` }, payload,
+  });
+  const exception = (caseId: string, nominationId: string, as: string, reasonText = 'Contract extension agreed by the Dean; HR record to follow') => ctx.app.inject({
+    method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-exception`, headers: { authorization: `Bearer ${as}` }, payload: { reasonText },
+  });
+  const decide = (caseId: string) => ctx.app.inject({
+    method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/decision`, headers: { authorization: `Bearer ${director}` }, payload: { decisionTypeCode: 'approve' },
+  });
+  const nominee = async (name: string) => {
+    const caseId = await openCase(await createEnrolment(await createPerson(name, 'Student')));
+    const nominationId = await nominate(caseId, await createPerson(name, 'Supervisor'), 'principal');
+    return { caseId, nominationId };
+  };
+  const NOT_ELIGIBLE = {
+    resultCode: 'not-eligible',
+    facts: [{ factCode: 'employment-status', met: true }, { factCode: 'contract-covers-candidature', met: false }],
+    hrDataAsAt: '2026-01-05T09:00:00.000Z', hrSourceRef: 'hr-extract-2026-01-05',
+  };
+
+  it('keeps what was checked, and shows it on the nomination and the HR exchange', async () => {
+    const { caseId, nominationId } = await nominee('Recorded');
+    expect((await check(caseId, nominationId, { ...ELIGIBLE_CHECK })).statusCode).toBe(204);
+    const [n] = (await ctx.app.inject({ method: 'GET', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations`, headers: { authorization: `Bearer ${jwt}` } }))
+      .json<Array<{ eligibilityResultCode: string; eligibilityFacts: unknown; hrDataAsAt: string; hrSourceRef: string; eligibilityException: unknown }>>();
+    expect(n).toMatchObject({
+      eligibilityResultCode: 'eligible', eligibilityFacts: ELIGIBLE_CHECK.facts, hrDataAsAt: ELIGIBLE_CHECK.hrDataAsAt,
+      hrSourceRef: 'hr-extract-2026-01-05', eligibilityException: null,
+    });
+    const [exchange] = await ctx.db.execute(sql`SELECT payload_summary FROM integration_exchange WHERE exchange_type_code = 'pgr-supervisor-eligibility-check' AND payload_summary->>'supervisionCaseId' = ${caseId}`) as unknown as Array<{ payload_summary: Record<string, unknown> }>;
+    expect(exchange!.payload_summary).toMatchObject({ resultCode: 'eligible', hrDataAsAt: ELIGIBLE_CHECK.hrDataAsAt });
+    expect((await decide(caseId)).statusCode).toBe(204);
+  });
+
+  it('refuses a check with no result or facts, an unmet fact recorded as eligible, an unknown fact, or HR data from the future', async () => {
+    const { caseId, nominationId } = await nominee('Refused');
+    expect((await check(caseId, nominationId, {})).statusCode).toBe(400);
+    expect((await check(caseId, nominationId, { ...ELIGIBLE_CHECK, facts: [] })).statusCode).toBe(400);
+    expect((await check(caseId, nominationId, { ...ELIGIBLE_CHECK, facts: [{ factCode: 'supervisor-training', met: false }] })).statusCode).toBe(422);
+    expect((await check(caseId, nominationId, { ...ELIGIBLE_CHECK, facts: [{ factCode: 'shoe-size', met: true }] })).statusCode).toBe(422);
+    expect((await check(caseId, nominationId, { ...ELIGIBLE_CHECK, hrDataAsAt: '2999-01-01T00:00:00.000Z' })).statusCode).toBe(422);
+    expect((await decide(caseId)).statusCode).toBe(422); // still unchecked
+  });
+
+  it('does not approve a nominee found not eligible until the PGR Director records an exception, which the checker cannot make', async () => {
+    const { caseId, nominationId } = await nominee('Ineligible');
+    const checkingDirector = await ctx.makeJwt({ sub: 'director-eligibility-checker', roles: ['pgr-director', 'pgr-administrator'] });
+    expect((await check(caseId, nominationId, NOT_ELIGIBLE, checkingDirector)).statusCode).toBe(204);
+    expect((await decide(caseId)).statusCode).toBe(409);
+
+    expect((await exception(caseId, nominationId, jwt)).statusCode).toBe(403);              // not the PGR Director
+    expect((await exception(caseId, nominationId, checkingDirector)).statusCode).toBe(403); // made the check
+    expect((await exception(caseId, nominationId, director)).statusCode).toBe(204);
+    expect((await exception(caseId, nominationId, director)).statusCode).toBe(409);        // once only
+    const [n] = (await ctx.app.inject({ method: 'GET', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations`, headers: { authorization: `Bearer ${jwt}` } }))
+      .json<Array<{ eligibilityException: { recordedBy: string; reasonText: string } | null }>>();
+    expect(n!.eligibilityException).toMatchObject({ recordedBy: 'pgr-director-01', reasonText: expect.stringContaining('Contract extension') as unknown });
+
+    // A fresh check replaces the earlier one and clears its exception.
+    expect((await check(caseId, nominationId, NOT_ELIGIBLE)).statusCode).toBe(204);
+    expect((await decide(caseId)).statusCode).toBe(409);
+    expect((await exception(caseId, nominationId, director)).statusCode).toBe(204);
+    expect((await decide(caseId)).statusCode).toBe(204);
+  });
+
+  it('makes no exception for an eligible nominee, and needs a result for a check recorded before results were kept', async () => {
+    const { caseId, nominationId } = await nominee('Legacy');
+    expect((await check(caseId, nominationId, { ...ELIGIBLE_CHECK })).statusCode).toBe(204);
+    expect((await exception(caseId, nominationId, director)).statusCode).toBe(409);
+    await ctx.db.execute(sql`UPDATE pgr_supervisor_nomination SET eligibility_result_code = NULL, eligibility_facts = NULL, hr_data_as_at = NULL, hr_source_ref = NULL WHERE id = ${nominationId}`);
+    expect((await decide(caseId)).statusCode).toBe(409);
   });
 });

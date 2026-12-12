@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -125,6 +126,7 @@ describe('PGR completion and research award conferral (BP-06-006)', () => {
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${supervisionCaseId}/nominations/${nominationId}/eligibility-check`,
       headers: { authorization: `Bearer ${jwt}` },
+      payload: ELIGIBLE_CHECK,
     });
     await ctx.app.inject({
       method: 'POST',

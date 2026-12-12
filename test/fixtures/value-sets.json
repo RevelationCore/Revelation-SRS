@@ -11488,6 +11488,94 @@
    }
   ]
  },
+ "pgr_supervisor_nomination/eligibility_fact_code": {
+  "setCode": "pgr-supervisor-eligibility-fact-code",
+  "displayName": "PGR Supervisor Eligibility Fact",
+  "entityName": "pgr_supervisor_nomination",
+  "fieldName": "eligibility_fact_code",
+  "members": [
+   {
+    "code": "employment-status",
+    "displayLabel": "Employed or affiliated (HR)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "contract-covers-candidature",
+    "displayLabel": "Contract runs to the expected submission date",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "supervisor-register",
+    "displayLabel": "On the register of approved supervisors",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "supervisor-training",
+    "displayLabel": "Supervisor training up to date",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "supervision-capacity",
+    "displayLabel": "Within the supervision workload limit",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "no-conflict-of-interest",
+    "displayLabel": "No conflict of interest with the student",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "pgr_supervisor_nomination/eligibility_result_code": {
+  "setCode": "pgr-supervisor-eligibility-result-code",
+  "displayName": "PGR Supervisor Eligibility Result",
+  "entityName": "pgr_supervisor_nomination",
+  "fieldName": "eligibility_result_code",
+  "members": [
+   {
+    "code": "eligible",
+    "displayLabel": "Eligible",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not-eligible",
+    "displayLabel": "Not eligible",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "pgr_supervisor_nomination/role_detail_code": {
   "setCode": "pgr-supervisor-role-code",
   "displayName": "PGR Supervisor Role",

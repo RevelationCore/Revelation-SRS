@@ -24,7 +24,21 @@ export interface SupervisorNomination {
   contractualStatusCode: string | null;
   accessLevelCode:       string | null;
   eligibilityCheckedAt:  string | null;
+  eligibilityResultCode: string | null;
+  eligibilityFacts:      EligibilityFact[] | null;
+  hrDataAsAt:            string | null;
+  hrSourceRef:           string | null;
+  eligibilityException:  { reasonText: string; recordedBy: string; recordedAt: string } | null;
   nominatedAt:           string;
+}
+
+export interface EligibilityFact { factCode: string; met: boolean }
+
+export interface EligibilityCheckInput {
+  resultCode:   string;
+  facts:        EligibilityFact[];
+  hrDataAsAt:   string;
+  hrSourceRef?: string;
 }
 
 export interface StaffAssignment {
@@ -72,8 +86,13 @@ export function listNominations(caseId: string): Promise<SupervisorNomination[]>
   return api.get(`/api/v1/pgr/supervision-cases/${caseId}/nominations`);
 }
 
-export function recordEligibilityCheck(caseId: string, nominationId: string): Promise<void> {
-  return api.post(`/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`, {});
+export function recordEligibilityCheck(caseId: string, nominationId: string, body: EligibilityCheckInput): Promise<void> {
+  return api.post(`/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`, body);
+}
+
+/** The PGR Director accepts a nominee found not eligible (BL-259). */
+export function recordEligibilityException(caseId: string, nominationId: string, reasonText: string): Promise<void> {
+  return api.post(`/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-exception`, { reasonText });
 }
 
 export function recordDirectorDecision(caseId: string, body: {

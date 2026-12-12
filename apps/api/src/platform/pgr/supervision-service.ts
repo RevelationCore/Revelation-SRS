@@ -9,7 +9,7 @@ import {
   type TenantScopedDb,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
@@ -18,6 +18,7 @@ import type { DeliveryService } from '../delivery/delivery-service.js';
 import { requestAccountAccess } from '../delivery/producers/access.js';
 import { requestResearchPortalSnapshot } from '../delivery/producers/research-flows.js';
 import type { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
+import type { ValueSetService } from '../value-sets/service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -80,7 +81,25 @@ export interface SupervisorNominationDto {
   contractualStatusCode:  string | null;
   accessLevelCode:        string | null;
   eligibilityCheckedAt:   Date | null;
+  /** BL-259: what the check found; null for a check recorded before results were kept. */
+  eligibilityResultCode:  string | null;
+  eligibilityFacts:       EligibilityFact[] | null;
+  hrDataAsAt:             Date | null;
+  hrSourceRef:            string | null;
+  eligibilityException:   { reasonText: string; recordedBy: string; recordedAt: Date } | null;
   nominatedAt:            Date;
+}
+
+export interface EligibilityFact { factCode: string; met: boolean }
+
+export interface EligibilityCheckInput {
+  resultCode:   'eligible' | 'not-eligible';
+  /** Each fact checked, and whether it was met. */
+  facts:        EligibilityFact[];
+  /** When the HR data the check relied on was current. */
+  hrDataAsAt:   string;
+  /** Where the HR data came from, e.g. an HR extract or record reference. */
+  hrSourceRef?: string;
 }
 
 export interface StaffAssignmentDto {
@@ -110,6 +129,7 @@ export class SupervisionService {
     private readonly db: Db,
     private readonly businessCases: BusinessCaseService,
     private readonly exchanges: RegulatoryExchangeService,
+    private readonly valueSets: ValueSetService,
     /** F-SIS-RP-01 carries the current supervisory team. */
     private readonly delivery?: DeliveryService,
   ) {}
@@ -176,15 +196,37 @@ export class SupervisionService {
    * Records the HR eligibility/capacity/conflict check as a recorded
    * exchange (BP-03-007 step 3) rather than a bespoke local audit row —
    * matches how every other external-system check is recorded in this
-   * codebase (RegulatoryExchangeService.recordExchange). Also stamps the
-   * nomination so an approval can confirm every nominee was checked.
+   * codebase (RegulatoryExchangeService.recordExchange). Stamps the
+   * nomination with the result, the facts checked and how current the HR
+   * data was (BL-259), so approval can require an eligible result.
+   * A check may be recorded again while the case is undecided (for example
+   * when HR data is refreshed); the latest replaces the earlier one and
+   * clears any exception made against it.
    */
   async recordEligibilityCheck(
     tenantId: string,
     nominationId: string,
+    input: EligibilityCheckInput,
     actorId: string,
   ): Promise<void> {
     const nomination = await this.#getNomination(tenantId, nominationId);
+    const supervisionCase = await this.#getSupervisionCase(tenantId, nomination.supervisionCaseId);
+    if (supervisionCase.statusCode !== 'proposed') {
+      throw new ConflictError(`Cannot record an eligibility check for a case in status '${supervisionCase.statusCode}'`);
+    }
+    if (input.facts.length === 0) throw new ValidationError('Record at least one fact that was checked');
+    const factSet = await this.valueSets.getValueSet('pgr-supervisor-eligibility-fact-code', tenantId, { include: 'active' });
+    const known = new Set(factSet?.members.map((m) => m.code) ?? []);
+    const unknown = input.facts.filter((f) => !known.has(f.factCode)).map((f) => f.factCode);
+    if (unknown.length > 0) throw new ValidationError(`Unknown eligibility fact '${unknown.join("', '")}'`);
+    if (new Set(input.facts.map((f) => f.factCode)).size !== input.facts.length) throw new ValidationError('Each fact may be recorded once');
+    if (input.resultCode === 'eligible' && input.facts.some((f) => !f.met)) {
+      throw new ValidationError('A nominee cannot be recorded as eligible when a fact checked was not met; record not-eligible and ask the PGR Director for an exception');
+    }
+    const hrDataAsAt = new Date(input.hrDataAsAt);
+    const now = clockNow();
+    if (Number.isNaN(hrDataAsAt.getTime())) throw new ValidationError('hrDataAsAt must be a date and time');
+    if (hrDataAsAt > now) throw new ValidationError('The HR data cannot be current as at a time in the future');
 
     await this.exchanges.recordExchange(
       tenantId,
@@ -192,20 +234,51 @@ export class SupervisionService {
       {
         directionCode:    'inbound',
         exchangeTypeCode: 'pgr-supervisor-eligibility-check',
-        idempotencyKey:   `pgr-supervisor-eligibility:${nominationId}`,
-        payloadSummary:   { supervisionCaseId: nomination.supervisionCaseId, personId: nomination.personId },
+        idempotencyKey:   `pgr-supervisor-eligibility:${nominationId}:${now.toISOString()}`,
+        payloadSummary:   {
+          supervisionCaseId: nomination.supervisionCaseId, personId: nomination.personId,
+          resultCode: input.resultCode, facts: input.facts, hrDataAsAt: hrDataAsAt.toISOString(), hrSourceRef: input.hrSourceRef ?? null,
+        },
       },
       actorId,
     );
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.update(pgrSupervisorNominations)
-        .set({ eligibilityCheckedAt: clockNow(), eligibilityCheckedBy: actorId })
+        .set({
+          eligibilityCheckedAt: now, eligibilityCheckedBy: actorId,
+          eligibilityResultCode: input.resultCode, eligibilityFacts: input.facts,
+          hrDataAsAt, hrSourceRef: input.hrSourceRef ?? null,
+          eligibilityExceptionReason: null, eligibilityExceptionBy: null, eligibilityExceptionAt: null,
+        })
         .where(and(
           eq(pgrSupervisorNominations.id, nominationId as Uuid),
           eq(pgrSupervisorNominations.tenantId, tenantId as Uuid),
         ));
     });
+  }
+
+  /**
+   * The PGR Director accepts a nominee whose check found them not eligible,
+   * with a reason (BL-259). The checker cannot make the exception.
+   */
+  async recordEligibilityException(tenantId: string, nominationId: string, reasonText: string, actorId: string): Promise<void> {
+    const row = await this.#getNomination(tenantId, nominationId);
+    const supervisionCase = await this.#getSupervisionCase(tenantId, row.supervisionCaseId);
+    if (supervisionCase.statusCode !== 'proposed') {
+      throw new ConflictError(`Cannot record an exception for a case in status '${supervisionCase.statusCode}'`);
+    }
+    if (row.eligibilityResultCode !== 'not-eligible') {
+      throw new ConflictError('An exception is recorded only for a nominee whose eligibility check found them not eligible');
+    }
+    if (row.eligibilityExceptionBy) throw new ConflictError('An exception has already been recorded for this nominee');
+    if (row.eligibilityCheckedBy === actorId) {
+      throw new ForbiddenError('You recorded this eligibility check, so someone else must make the exception');
+    }
+    if (reasonText.trim() === '') throw new ValidationError('Give the reason for the exception');
+    await withTenantContext(this.db, tenantId, (tx) => tx.update(pgrSupervisorNominations)
+      .set({ eligibilityExceptionReason: reasonText.trim(), eligibilityExceptionBy: actorId, eligibilityExceptionAt: clockNow() })
+      .where(and(eq(pgrSupervisorNominations.tenantId, tenantId as Uuid), eq(pgrSupervisorNominations.id, nominationId as Uuid))));
   }
 
   /**
@@ -237,6 +310,13 @@ export class SupervisionService {
       }
       if (nominations.some((n) => !n.eligibilityCheckedAt)) {
         throw new ValidationError('Every nominated supervisor must have a recorded eligibility check before approval');
+      }
+      // BL-259: a check without a result (recorded before results were kept) is recorded again.
+      if (nominations.some((n) => n.eligibilityResultCode === null)) {
+        throw new ConflictError('Every nominated supervisor needs an eligibility check with a recorded result before approval');
+      }
+      if (nominations.some((n) => n.eligibilityResultCode !== 'eligible' && !n.eligibilityException)) {
+        throw new ConflictError('A nominee was found not eligible; record the PGR Director\'s exception or replace the nominee before approval');
       }
       // Separation of duties (BP-03-007 step 6, BL-466): whoever nominated a
       // supervisor or recorded their eligibility check cannot approve the team.
@@ -465,6 +545,13 @@ function nominationToDto(row: PgrSupervisorNominationRow): SupervisorNominationD
     contractualStatusCode: row.contractualStatusCode,
     accessLevelCode:       row.accessLevelCode,
     eligibilityCheckedAt:  row.eligibilityCheckedAt,
+    eligibilityResultCode: row.eligibilityResultCode,
+    eligibilityFacts:      row.eligibilityFacts ?? null,
+    hrDataAsAt:            row.hrDataAsAt,
+    hrSourceRef:           row.hrSourceRef,
+    eligibilityException:  row.eligibilityExceptionBy && row.eligibilityExceptionAt && row.eligibilityExceptionReason
+      ? { reasonText: row.eligibilityExceptionReason, recordedBy: row.eligibilityExceptionBy, recordedAt: row.eligibilityExceptionAt }
+      : null,
     nominatedAt:           row.nominatedAt,
   };
 }

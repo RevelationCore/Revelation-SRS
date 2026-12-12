@@ -135,6 +135,7 @@ Acceptance/enrolment preparation, research project allocation, transfer of resea
 | BR-4 | REVELATION | HR assignment confirmation does not replace the academic nomination and approval decision | Revelation target | HRP-002; F-HR-SIS-01 |
 | BR-5 | PROPOSED | Assignments are effective-dated and changes preserve prior teams and approval provenance | Revelation target | Data governance control |
 | BR-6 | PROPOSED | External supervisors require an accountable internal relationship and governed identity/access | Where applicable | Process control |
+| BR-7 | REVELATION | An eligibility check records its result, the facts checked (met or not) and how current the HR data was; a team is approved only when every nominee is eligible or the PGR Director has recorded an exception with a reason. The checker cannot make the exception. Built 2026-12-12, BL-259. | Revelation | Pre-review BP-03-001–007 F5; OQ-2 |
 
 ## National and institutional variations
 

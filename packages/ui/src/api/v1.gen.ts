@@ -3354,6 +3354,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pgr/supervision-cases/{caseId}/nominations/{nominationId}/eligibility-exception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createPgrSupervisionCasesByCaseIdNominationsByNominationIdEligibilityException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pgr/supervision-cases/{caseId}/decision": {
         parameters: {
             query?: never;
@@ -23458,6 +23474,18 @@ export interface operations {
                         contractualStatusCode: string | null;
                         accessLevelCode: string | null;
                         eligibilityCheckedAt: string | null;
+                        eligibilityResultCode: string | null;
+                        eligibilityFacts: {
+                            factCode: string;
+                            met: boolean;
+                        }[] | null;
+                        hrDataAsAt: string | null;
+                        hrSourceRef: string | null;
+                        eligibilityException: {
+                            reasonText: string;
+                            recordedBy: string;
+                            recordedAt: string;
+                        } | null;
                         nominatedAt: string;
                     }[];
                 };
@@ -23537,7 +23565,20 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    resultCode: "eligible" | "not-eligible";
+                    facts: {
+                        factCode: string;
+                        met: boolean;
+                    }[];
+                    /** Format: date-time */
+                    hrDataAsAt: string;
+                    hrSourceRef?: string;
+                };
+            };
+        };
         responses: {
             /** @description Default Response */
             204: {
@@ -23548,6 +23589,117 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createPgrSupervisionCasesByCaseIdNominationsByNominationIdEligibilityException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: string;
+                nominationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reasonText: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

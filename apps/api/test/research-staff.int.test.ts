@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 /** Supervisor, review panel and examiner self-service (Phase 5 D-40, ADR-025). */
@@ -38,7 +39,7 @@ async function pgrStudent(): Promise<{ enrolmentId: string }> {
 async function supervise(enrolmentId: string, supervisorId: string): Promise<void> {
   const { supervisionCaseId } = await ok<{ supervisionCaseId: string }>('POST', '/pgr/supervision-cases', staff, { enrolmentId, ownerId: 'pgr-admin', researchArea: 'Cryptography' });
   const { nominationId } = await ok<{ nominationId: string }>('POST', `/pgr/supervision-cases/${supervisionCaseId}/nominations`, staff, { personId: supervisorId, roleDetailCode: 'principal' });
-  await ok('POST', `/pgr/supervision-cases/${supervisionCaseId}/nominations/${nominationId}/eligibility-check`, staff);
+  await ok('POST', `/pgr/supervision-cases/${supervisionCaseId}/nominations/${nominationId}/eligibility-check`, staff, { ...ELIGIBLE_CHECK });
   await ok('POST', `/pgr/supervision-cases/${supervisionCaseId}/decision`, director, { decisionTypeCode: 'approve' });
 }
 

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -112,7 +113,7 @@ describe('PGR thesis submission and examination (BP-05-010)', () => {
     const post = (url: string, payload?: Record<string, unknown>, as = jwt) => ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { authorization: `Bearer ${as}` }, ...(payload ? { payload } : {}) });
     const caseId = (await post('/pgr/supervision-cases', { enrolmentId, ownerId: 'pgr-admin-01' })).json<{ supervisionCaseId: string }>().supervisionCaseId;
     const nominationId = (await post(`/pgr/supervision-cases/${caseId}/nominations`, { personId: supervisor, roleDetailCode: 'principal' })).json<{ nominationId: string }>().nominationId;
-    expect((await post(`/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`)).statusCode).toBe(204);
+    expect((await post(`/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`, { ...ELIGIBLE_CHECK })).statusCode).toBe(204);
     expect((await post(`/pgr/supervision-cases/${caseId}/decision`, { decisionTypeCode: 'approve' }, director)).statusCode).toBe(204);
     // Supervision ends; the supervisor is a former supervisor, no longer current.
     await ctx.app.supervisionService.closeCurrentAssignments(ctx.tenantId, enrolmentId);

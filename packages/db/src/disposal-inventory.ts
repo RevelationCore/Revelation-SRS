@@ -182,7 +182,10 @@ export const DISPOSAL_INVENTORY: readonly DisposalEntry[] = [
   keep('case_deadline', { by: 'person', column: 'subject_id', subjectType: 'person' }, 'student-record', 'Dates, process and owning role; closed, never deleted (migration 0027)'),
   keep('business_case', { by: 'person', column: 'subject_id', subjectType: 'person' }, 'student-record', 'Process, status and owner; no free text'),
   keep('staff_assignment', person(), 'research-record', 'Who supervised whom: the person here is the supervisor'),
-  keep('pgr_supervisor_nomination', person(), 'research-record', 'The nominee is a supervisor'),
+  keep('pgr_supervisor_nomination', person(), 'research-record', 'The nominee is a supervisor', {
+    eligibility_facts: 'Which eligibility facts about the supervisor were checked and met (BL-259); not about the student',
+    eligibility_exception_reason: 'Why the PGR Director approved a supervisor who was not eligible (BL-259)',
+  }),
   keep('pgr_review_member', person(), 'research-record', 'The member is a reviewer'),
   keep('examiner_appointment', person(), 'research-record', 'The examiner'),
   keep('individual_rights_request', person(), 'rights-request', 'Its own class, disposed of on its own (BL-551)'),

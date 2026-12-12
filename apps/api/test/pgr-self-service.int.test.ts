@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -66,6 +67,7 @@ describe('PGR student self-service views', () => {
       method: 'POST',
       url: `/api/v1/pgr/supervision-cases/${supervisionCaseId}/nominations/${nominationId}/eligibility-check`,
       headers: { authorization: `Bearer ${jwt}` },
+      payload: ELIGIBLE_CHECK,
     });
     await ctx.app.inject({
       method: 'POST',

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -240,7 +241,7 @@ async function appointSupervisor(enrolmentId: string, supervisor: string): Promi
   const nom = await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations`, headers: { authorization: `Bearer ${jwt}` }, payload: { personId: supervisor, roleDetailCode: 'principal' } });
   expect(nom.statusCode).toBe(201);
   const nominationId = nom.json<{ nominationId: string }>().nominationId;
-  expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`, headers: { authorization: `Bearer ${jwt}` } })).statusCode).toBe(204);
+  expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/nominations/${nominationId}/eligibility-check`, headers: { authorization: `Bearer ${jwt}` }, payload: ELIGIBLE_CHECK })).statusCode).toBe(204);
   expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pgr/supervision-cases/${caseId}/decision`, headers: { authorization: `Bearer ${director}` }, payload: { decisionTypeCode: 'approve' } })).statusCode).toBe(204);
 }
 

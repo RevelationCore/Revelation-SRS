@@ -246,7 +246,12 @@ async function loadPgr(db: Db, tenantId: string): Promise<void> {
       id: deterministicId('pgr-nomination', tenantId, String(student.seq)),
       tenantId, supervisionCaseId: caseId, personId: personRef(tenantId, supervisor.seq),
       roleDetailCode: 'principal', orgOwner: 'School of Computer Science',
-      eligibilityCheckedAt: now, nominatedBy: ACTOR, nominatedAt: now,
+      eligibilityCheckedAt: now, eligibilityCheckedBy: ACTOR,
+      // BL-259: what the check found and how current the HR data was.
+      eligibilityResultCode: 'eligible',
+      eligibilityFacts: [{ factCode: 'employment-status', met: true }, { factCode: 'supervisor-register', met: true }, { factCode: 'supervision-capacity', met: true }],
+      hrDataAsAt: now, hrSourceRef: 'demo-hr-extract',
+      nominatedBy: ACTOR, nominatedAt: now,
     });
     if (statusCode === 'approved') {
       // Assignments start at the project's intended start date. Avery's is
