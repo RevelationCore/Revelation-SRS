@@ -54,6 +54,65 @@ export interface EngagementAlertDto {
   evidenceHash: string; explanation: Record<string, unknown>; severityCode: string;
   statusCode: string; reevaluationRequired: boolean; recordedAt: Date;
 }
+/**
+ * BL-250 (SME-71): UKVI Student sponsor guidance Document 2, s.7.27 caps the
+ * non-engagement period before intervention at 60 calendar days, 30 for
+ * remote delivery, with research students excluded. The limits are a
+ * regulatory maximum, so they are fixed here; a tenant may choose less.
+ */
+export const STUDENT_ROUTE_ENGAGEMENT_LIMITS = {
+  guidanceVersion: 'Student sponsor guidance 10/2026', maxInterventionDays: 60, maxRemoteInterventionDays: 30,
+} as const;
+
+/** The structured applicability keys the limit reads, with their allowed values (SME-71). */
+const APPLICABILITY_VALUES = {
+  studentRoute: ['included', 'excluded'],
+  deliveryMode: ['in-person', 'remote', 'mixed'],
+  studyType: ['taught', 'research', 'all'],
+} as const;
+
+export interface SponsorGuidanceCheck {
+  guidanceVersion: string; result: 'within-limit' | 'exempt-research' | 'not-student-route';
+  limitDays: number | null; interventionPeriodDays: number; checkedAt: string;
+}
+
+/**
+ * Checks a policy's intervention period (evidence window plus review
+ * deadline: the latest an intervention can start after non-engagement
+ * begins) against the Student-route limit, and returns the record to stamp
+ * on the policy. Undeclared keys are read the strict way: Student route
+ * included, remote delivery, all study types.
+ */
+export function checkSponsorGuidance(applicability: Record<string, unknown>, evidenceWindowDays: number, reviewDeadlineDays: number, now: Date): SponsorGuidanceCheck {
+  const limits = STUDENT_ROUTE_ENGAGEMENT_LIMITS;
+  const interventionPeriodDays = evidenceWindowDays + reviewDeadlineDays;
+  const base = { guidanceVersion: limits.guidanceVersion, interventionPeriodDays, checkedAt: now.toISOString() };
+  if (applicability['studentRoute'] === 'excluded') return { ...base, result: 'not-student-route', limitDays: null };
+  if (applicability['studyType'] === 'research') return { ...base, result: 'exempt-research', limitDays: null };
+  const inPerson = applicability['deliveryMode'] === 'in-person';
+  const limitDays = inPerson ? limits.maxInterventionDays : limits.maxRemoteInterventionDays;
+  if (interventionPeriodDays > limitDays) {
+    throw new ValidationError(
+      `The intervention period (evidence window ${evidenceWindowDays} days plus review deadline ${reviewDeadlineDays} days = ${interventionPeriodDays} days) `
+      + `exceeds the ${limitDays}-day maximum for Student-route students${inPerson ? '' : ' on remote, mixed or undeclared delivery'} (${limits.guidanceVersion}). `
+      + 'Shorten the window or the deadline, or declare the policy\'s applicability (studentRoute, deliveryMode, studyType).',
+    );
+  }
+  return { ...base, result: 'within-limit', limitDays };
+}
+
+function validateApplicability(applicability: Record<string, unknown>): void {
+  if ('sponsorGuidanceCheck' in applicability) {
+    throw new ValidationError('applicability.sponsorGuidanceCheck is recorded by the system and cannot be supplied');
+  }
+  for (const [key, allowed] of Object.entries(APPLICABILITY_VALUES)) {
+    const value = applicability[key];
+    if (value !== undefined && !(allowed as readonly unknown[]).includes(value)) {
+      throw new ValidationError(`applicability.${key} must be one of ${allowed.join(', ')}`);
+    }
+  }
+}
+
 interface Rules {
   minimumExpectedEvents: number; minimumAbsenceCount: number;
   minimumAbsenceRate: number; severityCode: string;
@@ -81,11 +140,14 @@ export class EngagementPolicyService {
       throw new ValidationError('minimumAbsenceRate must be between 0 and 1');
     }
     const now = new Date();
+    const applicability = input.applicability ?? {};
+    validateApplicability(applicability);
+    const sponsorGuidanceCheck = checkSponsorGuidance(applicability, input.evidenceWindowDays, input.reviewDeadlineDays, now);
     const rows = await withAttendanceTenantContext(this.db, tenantId, (tx) =>
       tx.insert(engagementPolicyVersions).values({
         versionId: randomUUID(), id: randomUUID(), tenantId: tenantId as Uuid,
         policyCode: input.policyCode, versionNumber: input.versionNumber, displayName: input.displayName,
-        statusCode: 'draft', applicability: input.applicability ?? {},
+        statusCode: 'draft', applicability: { ...applicability, sponsorGuidanceCheck },
         evidenceWindow: { durationDays: input.evidenceWindowDays },
         alertRules: {
           minimumExpectedEvents: input.minimumExpectedEvents, minimumAbsenceCount: input.minimumAbsenceCount,
@@ -118,12 +180,16 @@ export class EngagementPolicyService {
         throw new SeparationOfDutiesError('An engagement policy is approved by someone other than its author');
       }
       const now = new Date();
+      // BL-250 (SME-71): the limit is checked again on what is stored, so a draft made earlier is caught too.
+      const sponsorGuidanceCheck = checkSponsorGuidance(
+        draft.applicability, Number(draft.evidenceWindow['durationDays']), Number(draft.reviewDeadline['durationDays']), now,
+      );
       const closed = await tx.update(engagementPolicyVersions).set({ recordedUntil: now }).where(and(
         eq(engagementPolicyVersions.versionId, draft.versionId), isNull(engagementPolicyVersions.recordedUntil),
       )).returning({ versionId: engagementPolicyVersions.versionId });
       if (closed.length !== 1) throw new ConflictError(`Engagement policy version ${policyVersionId} changed while it was being approved`);
       const [approved] = await tx.insert(engagementPolicyVersions).values({
-        ...draft, versionId: randomUUID(), statusCode: 'approved',
+        ...draft, versionId: randomUUID(), statusCode: 'approved', applicability: { ...draft.applicability, sponsorGuidanceCheck },
         approvedBy: actorId, approvedAt: now, actorId, recordedAt: now, recordedUntil: null,
       }).returning();
       return approved!;

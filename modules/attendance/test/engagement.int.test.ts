@@ -413,6 +413,58 @@ describe('Attendance and engagement Increment D', () => {
       expect((await approveAs(approver, draft)).statusCode).toBe(404);
     });
   });
+
+  // BL-250 (SME-71): the intervention period (evidence window + review
+  // deadline) is capped at 60 days, 30 for remote, mixed or undeclared delivery,
+  // for policies covering Student-route students; research-only is exempt.
+  describe('Student-route intervention limit', () => {
+    const create = (policyCode: string, extra: Record<string, unknown>) => ctx.app.inject({
+      method: 'POST', url: '/api/v1/engagement/policies',
+      headers: { authorization: `Bearer ${tenantAdminJwt}` }, payload: { ...policyPayload(policyCode, 1), ...extra },
+    });
+    const check = (res: { json: () => unknown }) => (res.json() as { applicability: { sponsorGuidanceCheck: Record<string, unknown> } }).applicability.sponsorGuidanceCheck;
+
+    it('refuses 31 days with delivery undeclared, accepts it in person, and refuses 61 in person', async () => {
+      const undeclared = await create('UKVI-31-UNDECLARED', { evidenceWindowDays: 26, reviewDeadlineDays: 5 });
+      expect(undeclared.statusCode).toBe(422);
+      expect(undeclared.json<{ detail: string }>().detail).toContain('30-day maximum');
+      const inPerson = await create('UKVI-31-IN-PERSON', { evidenceWindowDays: 26, reviewDeadlineDays: 5, applicability: { deliveryMode: 'in-person' } });
+      expect(inPerson.statusCode).toBe(201);
+      expect(check(inPerson)).toMatchObject({ guidanceVersion: 'Student sponsor guidance 10/2026', result: 'within-limit', limitDays: 60, interventionPeriodDays: 31 });
+      expect((await create('UKVI-61-IN-PERSON', { evidenceWindowDays: 56, reviewDeadlineDays: 5, applicability: { deliveryMode: 'in-person' } })).statusCode).toBe(422);
+    });
+
+    it('exempts a research-only or non-Student-route policy, recording why', async () => {
+      const research = await create('UKVI-61-RESEARCH', { evidenceWindowDays: 56, reviewDeadlineDays: 5, applicability: { studyType: 'research' } });
+      expect(research.statusCode).toBe(201);
+      expect(check(research)).toMatchObject({ result: 'exempt-research', limitDays: null, interventionPeriodDays: 61 });
+      const excluded = await create('UKVI-61-EXCLUDED', { evidenceWindowDays: 56, reviewDeadlineDays: 5, applicability: { studentRoute: 'excluded' } });
+      expect(check(excluded)).toMatchObject({ result: 'not-student-route' });
+    });
+
+    it('refuses an unknown applicability value or a supplied check', async () => {
+      expect((await create('UKVI-BAD-MODE', { applicability: { deliveryMode: 'hybrid' } })).statusCode).toBe(422);
+      expect((await create('UKVI-FORGED', { applicability: { sponsorGuidanceCheck: { result: 'within-limit' } } })).statusCode).toBe(422);
+    });
+
+    it('checks again at approval, so a draft over the limit is not approved, and stamps the approved version', async () => {
+      const ok = await create('UKVI-APPROVE', { applicability: { deliveryMode: 'remote', scope: 'kept' } });
+      const approvedId = await approvePolicy(ctx, ok.json<{ policyVersionId: string }>().policyVersionId);
+      const listed = (await ctx.app.inject({ method: 'GET', url: '/api/v1/engagement/policies?policyCode=UKVI-APPROVE', headers: { authorization: `Bearer ${tenantAdminJwt}` } }))
+        .json<Array<{ policyVersionId: string; applicability: Record<string, unknown> }>>();
+      expect(listed[0]).toMatchObject({ policyVersionId: approvedId, applicability: { scope: 'kept', sponsorGuidanceCheck: { result: 'within-limit', limitDays: 30, interventionPeriodDays: 19 } } });
+
+      // A draft stored over the limit (made before this check, or edited in place) is refused at approval.
+      const old = await create('UKVI-OLD-DRAFT', {});
+      const draftId = old.json<{ policyVersionId: string }>().policyVersionId;
+      await ctx.db.execute(sql`UPDATE attendance.engagement_policy_version SET evidence_window = '{"durationDays": 40}'::jsonb WHERE version_id = ${draftId}::uuid`);
+      const res = await ctx.app.inject({
+        method: 'POST', url: `/api/v1/engagement/policies/${draftId}/approve`,
+        headers: { authorization: `Bearer ${ctx.makeJwt({ sub: POLICY_APPROVER_SUB, roles: [POLICY_APPROVER_ROLE] })}` },
+      });
+      expect(res.statusCode).toBe(422);
+    });
+  });
 });
 
 describe('Attendance and engagement Increment E', () => {

@@ -156,6 +156,7 @@ describe('Stage 1 — policy evaluation and SRS outcome handoff', () => {
         minimumAbsenceRate: 0.5,
         severityCode: 'medium',
         reviewDeadlineDays: 7,
+        applicability: { deliveryMode: 'in-person' }, // 37 days fits only the in-person limit (BL-250)
       },
     });
     expect(res.statusCode).toBe(201);
