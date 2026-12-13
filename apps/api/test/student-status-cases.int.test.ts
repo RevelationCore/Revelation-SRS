@@ -331,6 +331,52 @@ describe('sponsored students', () => {
   });
 });
 
+describe('who sees what of a case (SME-31, BL-221)', () => {
+  it('gives each reader the reason category and notes their role may see, and audits every read', async () => {
+    const s = await student('Sme');
+    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', reasonCategoryCode: 'health', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-09-21` });
+    expect((await call('POST', `/status-cases/${c.statusCaseId}/assessments`, academicJwt, { assessorRoleCode: 'academic', outcomeCode: 'supports', note: 'Academic note: restart at semester 1' })).statusCode).toBe(200);
+    expect((await decide(c.statusCaseId, 'approved', deciderJwt, { reason: 'Staff note: occupational health seen', studentReason: 'Your interruption is approved.' })).statusCode).toBe(200);
+
+    type Seen = { reasonCategoryCode: string | null; decisionReason: string | null; studentReason: string | null; decidedBy: string | null; assessments: Array<{ note: string | null; assessedBy: string }> };
+    const read = async (jwt: string) => {
+      const res = await call('GET', `/status-cases/${c.statusCaseId}`, jwt);
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json<Seen>();
+    };
+
+    const registry = await read(registryJwt);
+    expect(registry).toMatchObject({ reasonCategoryCode: 'health', decisionReason: 'Staff note: occupational health seen' });
+    expect(registry.assessments[0]?.note).toBe('Academic note: restart at semester 1');
+
+    const academic = await read(academicJwt);
+    expect(academic).toMatchObject({ reasonCategoryCode: 'health', decisionReason: 'Staff note: occupational health seen' });
+
+    const compliance = await read(complianceJwt);
+    expect(compliance).toMatchObject({ reasonCategoryCode: 'health', decisionReason: null });
+    expect(compliance.assessments[0]?.note).toBeNull();
+
+    const finance = await read(financeJwt);
+    expect(finance).toMatchObject({ reasonCategoryCode: null, decisionReason: null });
+    expect(JSON.stringify(finance)).not.toContain('Academic note');
+
+    const own = await read(s.jwt);
+    expect(own).toMatchObject({ reasonCategoryCode: 'health', decisionReason: null, studentReason: 'Your interruption is approved.', decidedBy: null, assessments: [] });
+    expect(JSON.stringify(own)).not.toMatch(/Staff note|Academic note|registry-officer/);
+    // The student's enrolment list gets the same view.
+    const ownList = (await call('GET', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt)).json<Seen[]>();
+    expect(JSON.stringify(ownList)).not.toMatch(/Staff note|Academic note/);
+
+    // Personal tutors see no cases until their own tutees are recorded (BL-718).
+    const tutor = await ctx.makeJwt({ sub: 'tutor-1', roles: ['personal-tutor'] });
+    expect((await call('GET', `/status-cases/${c.statusCaseId}`, tutor)).statusCode).toBe(403);
+    expect((await call('GET', '/status-cases', tutor)).statusCode).toBe(403);
+
+    const reads = (await ctx.db.execute(sql`SELECT actor_id FROM audit_record WHERE entity_type = 'student_status_case' AND entity_id = ${c.statusCaseId}::uuid AND action_type = 'read'`)) as unknown as Array<{ actor_id: string }>;
+    expect(new Set(reads.map((r) => r.actor_id))).toEqual(new Set(['registry-officer-1', 'academic-1', 'compliance-1', 'finance-1', 'student-Sme']));
+  });
+});
+
 describe('access and failure', () => {
   it('a student can only see and request changes for their own enrolment', async () => {
     const a = await student('Aaa');

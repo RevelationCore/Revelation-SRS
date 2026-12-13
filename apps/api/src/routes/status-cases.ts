@@ -73,8 +73,9 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     preHandler: [requirePermission('status-case:read')],
   }, async (request, reply) => {
     const cases = await fastify.statusCaseService.listOpen(request.tenantId);
+    for (const c of cases) await audit(fastify, request, c.statusCaseId, 'read', 'Listed in the open status-case queue');
     const subjects = await fastify.statusCaseService.subjects(request.tenantId, cases.map((c) => c.enrolmentId));
-    await reply.send(cases.map((c) => ({ ...caseToWire(c), subject: subjects.get(c.enrolmentId) })));
+    await reply.send(cases.map((c) => ({ ...wireFor(request, c), subject: subjects.get(c.enrolmentId) })));
   });
 
   fastify.get('/enrolments/:enrolmentId/status-cases', {
@@ -83,7 +84,9 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
   }, async (request, reply) => {
     const { enrolmentId } = request.params as { enrolmentId: string };
     await assertEnrolmentAccess(fastify, request, enrolmentId, 'status-case:read');
-    await reply.send((await fastify.statusCaseService.listForEnrolment(request.tenantId, enrolmentId)).map(caseToWire));
+    const cases = await fastify.statusCaseService.listForEnrolment(request.tenantId, enrolmentId);
+    for (const c of cases) await audit(fastify, request, c.statusCaseId, 'read', 'Read with the enrolment');
+    await reply.send(cases.map((c) => wireFor(request, c)));
   });
 
   fastify.get('/enrolments/:enrolmentId/status-case-options', {
@@ -158,7 +161,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const input: OpenStatusCaseInput = { ...body, initiatedByCode: staff ? (body.initiatedByCode ?? 'institution') : 'student' };
     const created = await fastify.statusCaseService.openCase(request.tenantId, enrolmentId, input, request.user.sub);
     await audit(fastify, request, created.statusCaseId, 'create', `Opened ${created.caseTypeCode} case`);
-    await reply.code(201).send(caseToWire(created));
+    await reply.code(201).send(wireFor(request, created));
   });
 
   fastify.get('/status-cases/:statusCaseId', {
@@ -168,8 +171,9 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const { statusCaseId } = request.params as { statusCaseId: string };
     const found = await fastify.statusCaseService.getCase(request.tenantId, statusCaseId);
     await assertEnrolmentAccess(fastify, request, found.enrolmentId, 'status-case:read');
+    await audit(fastify, request, statusCaseId, 'read', 'Read the case');
     const subjects = await fastify.statusCaseService.subjects(request.tenantId, [found.enrolmentId]);
-    await reply.send({ ...caseToWire(found), subject: subjects.get(found.enrolmentId) });
+    await reply.send({ ...wireFor(request, found), subject: subjects.get(found.enrolmentId) });
   });
 
   fastify.post('/status-cases/:statusCaseId/assessments', {
@@ -183,7 +187,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const { statusCaseId } = request.params as { statusCaseId: string };
     const updated = await fastify.statusCaseService.addAssessment(request.tenantId, statusCaseId, request.body as never, request.user.sub, request.user.roles);
     await audit(fastify, request, statusCaseId, 'update', 'Recorded assessment');
-    await reply.send(caseToWire(updated));
+    await reply.send(wireFor(request, updated));
   });
 
   fastify.post('/status-cases/:statusCaseId/conditions', {
@@ -197,7 +201,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const { statusCaseId } = request.params as { statusCaseId: string };
     const updated = await fastify.statusCaseService.addCondition(request.tenantId, statusCaseId, request.body as never, request.user.sub);
     await audit(fastify, request, statusCaseId, 'update', 'Added condition');
-    await reply.send(caseToWire(updated));
+    await reply.send(wireFor(request, updated));
   });
 
   fastify.post('/status-case-conditions/:conditionId/resolution', {
@@ -235,7 +239,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const decided = await fastify.statusCaseService.decide(request.tenantId, statusCaseId, request.body as never, request.user.sub);
     const held = decided.statusCode === 'requested' && decided.retrospectiveProposedBy === request.user.sub;
     await audit(fastify, request, statusCaseId, 'update', held ? 'Retrospective approval proposed; a second decider must confirm' : `Case ${decided.statusCode}`);
-    await reply.send(caseToWire(decided));
+    await reply.send(wireFor(request, decided));
   });
 
   // BL-216 (SME-30): how far back a date is against the limit, and its funding effect, before deciding.
@@ -264,7 +268,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const { statusCaseId } = request.params as { statusCaseId: string };
     const confirmed = await fastify.statusCaseService.confirmRetrospective(request.tenantId, statusCaseId, { actorId: request.user.sub, roles: request.user.roles });
     await audit(fastify, request, statusCaseId, 'update', 'Retrospective approval confirmed by a second decider');
-    await reply.send(caseToWire(confirmed));
+    await reply.send(wireFor(request, confirmed));
   });
 
   // ADR-037 item 6 (BL-565): an approved change is rescinded before it takes effect.
@@ -280,7 +284,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const { reason } = request.body as { reason: string };
     const rescinded = await fastify.statusCaseService.rescind(request.tenantId, statusCaseId, reason, request.user.sub);
     await audit(fastify, request, statusCaseId, 'update', 'Approved change rescinded before it took effect');
-    await reply.send(caseToWire(rescinded));
+    await reply.send(wireFor(request, rescinded));
   });
 
   fastify.post('/status-cases/:statusCaseId/withdrawal', {
@@ -295,7 +299,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     }
     const withdrawn = await fastify.statusCaseService.withdrawCase(request.tenantId, statusCaseId, request.user.sub);
     await audit(fastify, request, statusCaseId, 'update', 'Case withdrawn');
-    await reply.send(caseToWire(withdrawn));
+    await reply.send(wireFor(request, withdrawn));
   });
 }
 
@@ -309,7 +313,7 @@ async function assertEnrolmentAccess(fastify: FastifyInstance, request: FastifyR
   }
 }
 
-async function audit(fastify: FastifyInstance, request: FastifyRequest, entityId: string, actionType: 'create' | 'update', reasonText: string) {
+async function audit(fastify: FastifyInstance, request: FastifyRequest, entityId: string, actionType: 'read' | 'create' | 'update', reasonText: string) {
   await fastify.audit.record({
     tenantId: request.tenantId, entityType: 'student_status_case', entityId, actionType, actorType: 'user',
     actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, reasonText,
@@ -318,6 +322,57 @@ async function audit(fastify: FastifyInstance, request: FastifyRequest, entityId
 
 function conditionToWire(c: StatusCaseConditionDto) {
   return { ...c, resolvedAt: c.resolvedAt?.toISOString() ?? null };
+}
+
+/**
+ * SME-31 (BL-221): what each reader sees of a status case. A reason category
+ * such as health is special-category data, and free-text notes say more.
+ * - full: the registry (whoever may decide), everything;
+ * - academic: the academic assessors (programme approver, PGR administrator),
+ *   the category and the notes;
+ * - regulatory: the category, not the notes (the UKVI row has its own route);
+ * - finance: status and dates, neither category nor notes;
+ * - own: the student, their own category and the reason written for them,
+ *   no staff notes and no staff identifiers.
+ * Personal tutors hold no status-case:read until a tutor's tutees are recorded
+ * (SME-31 limits them to their own tutees; BL-718).
+ */
+type CaseView = 'full' | 'academic' | 'regulatory' | 'finance' | 'own';
+
+function caseViewFor(request: FastifyRequest): CaseView {
+  const roles = request.user.roles;
+  if (hasPermission(roles, 'status-case:decide')) return 'full';
+  if (roles.includes('programme-approver') || roles.includes('pgr-administrator')) return 'academic';
+  if (roles.includes('regulatory-officer')) return 'regulatory';
+  if (hasPermission(roles, 'status-case:read')) return 'finance';
+  return 'own';
+}
+
+function wireFor(request: FastifyRequest, c: StatusCaseDto) {
+  const wire = caseToWire(c);
+  const view = caseViewFor(request);
+  if (view === 'full' || view === 'academic') return wire;
+  const noNotes = {
+    ...wire,
+    decisionReason: null,
+    rescindReason: null,
+    assessments: wire.assessments.map((a) => ({ ...a, note: null })),
+    retrospectiveProposal: wire.retrospectiveProposal ? { ...wire.retrospectiveProposal, decisionReason: '' } : null,
+    conditions: wire.conditions.map((x) => ({ ...x, resolutionNote: null })),
+    outstandingReturnConditions: wire.outstandingReturnConditions.map((x) => ({ ...x, resolutionNote: null })),
+  };
+  if (view === 'regulatory') return noNotes;
+  if (view === 'finance') return { ...noNotes, reasonCategoryCode: null };
+  // The student's own case: their category and the student reason; nothing staff wrote for staff, and no staff names.
+  const staffFree = (x: typeof wire.conditions[number]) => ({ ...x, resolutionNote: null, resolvedBy: null });
+  return {
+    ...noNotes,
+    decidedBy: null, rescindedBy: null, retrospectiveProposedBy: null, retrospectiveConfirmedBy: null,
+    retrospectiveProposal: null,
+    assessments: [],
+    conditions: wire.conditions.map(staffFree),
+    outstandingReturnConditions: wire.outstandingReturnConditions.map(staffFree),
+  };
 }
 
 function caseToWire(c: StatusCaseDto) {

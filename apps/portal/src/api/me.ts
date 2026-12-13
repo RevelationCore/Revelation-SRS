@@ -555,7 +555,9 @@ export function getProposalAllocation(proposalId: string): Promise<{ allocationR
 export interface StatusCaseCondition { conditionId: string; description: string; statusCode: string; dueDate: string | null }
 export interface MyStatusCase {
   statusCaseId: string; caseTypeCode: string; statusCode: string; initiatedByCode: string; reasonCategoryCode: string | null;
-  requestedEffectiveDate: string; expectedReturnDate: string | null; decisionReason: string | null;
+  requestedEffectiveDate: string; expectedReturnDate: string | null;
+  /** The reason written for the student (BL-223); staff reasons are never sent to the student (BL-221). */
+  studentReason: string | null;
   approvedEffectiveDate: string | null; approvedReturnDate: string | null; createdBy: string; createdAt: string;
   conditions: StatusCaseCondition[];
 }

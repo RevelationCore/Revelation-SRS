@@ -163,7 +163,7 @@ fastify.get('/students/:id', {
 | `support:approve` (approve awards and instalments, which instructs payroll; finance administrators and PGR directors only, never the recorder) | | | | | | |
 | `employment-link:read` (university employment and work-limit warnings; also PGR administrators, directors and research supervisors) | | ✓ | | | | |
 | `employment-link:write` (record an employment link; also PGR administrators; HR connectors use `integration:manage`) | | ✓ | | | | |
-| `status-case:read` (student status cases; also programme approvers, finance, regulatory officers, PGR administrators, personal tutors) | | ✓ | | | | |
+| `status-case:read` (student status cases; also programme approvers, finance, regulatory officers and PGR administrators, each seeing only the reason category and notes SME-31 allows; not personal tutors until tutees are recorded, BL-718; every read audited) | | ✓ | | | | |
 | `status-case:request:own` (request one's own interruption, return, withdrawal or transfer) | ✓ | | | | | |
 | `status-case:write` (open institutional cases, set and resolve conditions; also PGR administrators) | | ✓ | | | | |
 | `status-case:assess` (record reviewer advice; also programme approvers, finance, regulatory officers) | | ✓ | | | | |

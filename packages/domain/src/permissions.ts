@@ -115,7 +115,8 @@ export const PERMISSION_ROLES = {
   // Student status cases (BPR-D04): interruption, suspension, return,
   // withdrawal, transfer and leaver closure. Reviewers advise; only the
   // registry decides, and never on a case they opened.
-  'status-case:read':          ['registry-administrator', 'programme-approver', 'finance-administrator', 'regulatory-officer', 'pgr-administrator', 'personal-tutor'] as Role[],
+  // SME-31 (BL-221): no personal-tutor until a tutor's own tutees are recorded (BL-718).
+  'status-case:read':          ['registry-administrator', 'programme-approver', 'finance-administrator', 'regulatory-officer', 'pgr-administrator'] as Role[],
   'status-case:request:own':   ['student'] as Role[],
   'status-case:write':         ['registry-administrator', 'pgr-administrator'] as Role[],
   'status-case:assess':        ['registry-administrator', 'programme-approver', 'finance-administrator', 'regulatory-officer'] as Role[],

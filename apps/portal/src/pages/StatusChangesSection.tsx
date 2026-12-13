@@ -69,7 +69,7 @@ export function StatusChangesSection({ enrolmentId, modeOfStudyCode }: { enrolme
                     <Badge value={c.statusCode === 'requested' ? 'pending' : c.statusCode} label={caseStatuses.label(c.statusCode)} />
                     <span className="text-neutral-600">from {formatDate(c.approvedEffectiveDate ?? c.requestedEffectiveDate)}</span>
                   </div>
-                  {c.decisionReason && <p className="mt-1 text-neutral-700">{c.decisionReason}</p>}
+                  {c.studentReason && <p className="mt-1 text-neutral-700">{c.studentReason}</p>}
                 </li>
               ))}
             </ul>
