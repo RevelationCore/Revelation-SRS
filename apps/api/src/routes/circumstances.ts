@@ -30,8 +30,8 @@ const EcSchema = Type.Object({
   moduleTitle:      Type.Union([Type.String(), Type.Null()]),
   outcomeCode: Type.String(),
   determinationDate: Type.String(),
-  notes: Type.Union([Type.String(), Type.Null()]),
-  actorId: Type.String(),
+  notes: Type.Union([Type.String(), Type.Null()], { description: "Staff see the record's notes. A student reading their own claims sees only a description they wrote themselves (BL-712)" }),
+  actorId: Type.Union([Type.String(), Type.Null()], { description: 'Who recorded this version. Null in a student\u2019s own view (BL-712)' }),
   validFrom: Type.String(),
   validTo: Type.Union([Type.String(), Type.Null()]),
   recordedAt: Type.String(),
@@ -235,7 +235,11 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
       const { personId } = request.params as { personId: string };
       const { enrolmentId } = request.query as { enrolmentId?: string };
       const rows = await fastify.exceptionalCircumstancesService.listExceptionalCircumstances(personId, request.tenantId, enrolmentId);
-      await reply.send(rows.map(ecToWire));
+      if (hasPermission(request.user.roles, 'circumstances:read')) return reply.send(rows.map(ecToWire));
+      // A student's own view (BL-712, ADR-028 item 9): no staff notes and no
+      // staff identifiers. Notes stay only on a version the student wrote
+      // themselves (their own submission's description).
+      await reply.send(rows.map((row) => ({ ...ecToWire(row), notes: row.actorId === request.user.sub ? row.notes : null, actorId: null })));
     },
   );
 

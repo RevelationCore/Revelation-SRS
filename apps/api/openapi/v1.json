@@ -35796,6 +35796,7 @@
                         "type": "string"
                       },
                       "notes": {
+                        "description": "Staff see the record's notes. A student reading their own claims sees only a description they wrote themselves (BL-712)",
                         "anyOf": [
                           {
                             "type": "string"
@@ -35806,7 +35807,15 @@
                         ]
                       },
                       "actorId": {
-                        "type": "string"
+                        "description": "Who recorded this version. Null in a student’s own view (BL-712)",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "validFrom": {
                         "type": "string"

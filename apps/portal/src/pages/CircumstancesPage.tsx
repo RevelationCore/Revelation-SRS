@@ -202,7 +202,7 @@ export function CircumstancesPage() {
                 )}
                 {ec.notes && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-neutral-500">Notes</dt>
+                    <dt className="text-xs font-medium text-neutral-500">Your description</dt>
                     <dd className="mt-0.5 text-neutral-900 whitespace-pre-line">{ec.notes}</dd>
                   </div>
                 )}

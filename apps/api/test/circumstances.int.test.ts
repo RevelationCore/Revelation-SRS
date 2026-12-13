@@ -130,6 +130,36 @@ describe('Exceptional circumstances and misconduct', () => {
     expect((await outcomeOf())?.outcomeCode).toBe('defer');
   });
 
+  it("gives a student's own list no staff notes or staff identifiers, only a description they wrote (BL-712)", async () => {
+    const fixture = await createCircumstancesFixture('EC112');
+    const staff = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/students/${fixture.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${jwt}` },
+      payload: { enrolmentId: fixture.enrolmentId, determinationDate: '2027-11-10', notes: 'Staff note: spoke to the GP' },
+    });
+    expect(staff.statusCode).toBe(201);
+    const studentJwt = await ctx.makeJwt({ sub: 'student-ec112', roles: ['student'], srsPersonId: fixture.personId });
+    const own = await ctx.app.inject({
+      method: 'POST', url: '/api/v1/exceptional-circumstances/submissions', headers: { authorization: `Bearer ${studentJwt}` },
+      payload: { enrolmentId: fixture.enrolmentId, description: 'I was in hospital for the exam week' },
+    });
+    expect(own.statusCode, own.body).toBe(201);
+
+    const asStudent = (await ctx.app.inject({
+      method: 'GET', url: `/api/v1/students/${fixture.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${studentJwt}` },
+    })).json<Array<{ notes: string | null; actorId: string | null }>>();
+    expect(asStudent).toHaveLength(2);
+    expect(JSON.stringify(asStudent)).not.toContain('Staff note');
+    expect(asStudent.map((r) => r.notes).sort()).toEqual(['I was in hospital for the exam week', null].sort());
+    expect(asStudent.every((r) => r.actorId === null)).toBe(true);
+
+    // Staff still see the whole record.
+    const asStaff = (await ctx.app.inject({
+      method: 'GET', url: `/api/v1/students/${fixture.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${jwt}` },
+    })).json<Array<{ notes: string | null; actorId: string | null }>>();
+    expect(asStaff.map((r) => r.notes)).toContain('Staff note: spoke to the GP');
+    expect(asStaff.every((r) => r.actorId !== null)).toBe(true);
+  });
+
   it('keeps exceptional circumstances permission separate from adjustments', async () => {
     const fixture = await createCircumstancesFixture('EC102');
     const wellbeingJwt = await ctx.makeJwt({ roles: ['wellbeing-advisor'] });

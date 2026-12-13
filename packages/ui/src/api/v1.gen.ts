@@ -19896,8 +19896,10 @@ export interface operations {
                         moduleTitle: string | null;
                         outcomeCode: string;
                         determinationDate: string;
+                        /** @description Staff see the record's notes. A student reading their own claims sees only a description they wrote themselves (BL-712) */
                         notes: string | null;
-                        actorId: string;
+                        /** @description Who recorded this version. Null in a student’s own view (BL-712) */
+                        actorId: string | null;
                         validFrom: string;
                         validTo: string | null;
                         recordedAt: string;
