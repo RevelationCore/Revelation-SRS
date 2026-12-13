@@ -5,9 +5,10 @@
 > Context: SME-73: BL-707, found in BL-252 and named in [ADR-028](ADR-028-exceptional-circumstances-decision-authority.md) item 9 (amended 2026-12-13): how a student is told that the wellbeing service did not uphold an exceptional-circumstances claim. The notice content rule, the review route and the channels are already decided ([SME-72](sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name)) and are not revisited.
 > Made by: the AI SME delegate (`~/.claude/agents/sme-decision-maker.md`), under the product owner's delegation. No named person has approved, signed off or confirmed anything in this record. Each decision names the role that may ratify or overturn it.
 > Context (SME-74): BL-208, from the 2026-11-21 pre-review of BP-02-001 to 005 (F3): which student self-service routes a `pre-registration` student may use (Phase 3 D-19 "limited").
-> Numbering: SME-73 and SME-74, continuing [SME-72](sme-delegate-decisions-2026-12-11.md).
+> Context (SME-75): BL-200, from the 2026-11-21 pre-review of BP-01-001 to 007 (F11): restricting conviction, safeguarding and fitness-to-practise answers in admissions.
+> Numbering: SME-73 to SME-75, continuing [SME-72](sme-delegate-decisions-2026-12-11.md).
 
-Roles taken: UK HE academic registrar, with the data protection officer and the complaints and appeals lead (SME-73); UK HE academic registrar, with the disability services lead and the data protection officer (SME-74).
+Roles taken: UK HE academic registrar, with the data protection officer and the complaints and appeals lead (SME-73); UK HE academic registrar, with the disability services lead and the data protection officer (SME-74); data protection officer, with the head of admissions (SME-75).
 
 Work may proceed before ratification. No new checklist items: the EC review route a not-upheld notice names is A-24, already amended by SME-72.
 
@@ -34,6 +35,7 @@ Work may proceed before ratification. No new checklist items: the EC review rout
 |---|---|---|---|
 | SME-73 | How a student is told that the wellbeing service did not uphold an EC claim | The wellbeing module requires a student reason on `not_upheld` and sends it, through its outbox, to a new narrow core route that sends the SME-72 EC notice and records only the notice. Core creates no EC claim, determination, event or board data. A withdrawal sends nothing | Product decision |
 | SME-74 | Which student self-service routes a `pre-registration` student may use (BL-208) | Allowed: profile, own enrolment reads, registration, right to study, notifications, reference reads, disability and adjustments, module choice (setting), and withdrawal-type status cases. Refused until registration: exceptional circumstances, award documents, graduation, PGR, and any student route not on the list. One fixed refusal message | Product decision |
+| SME-75 | How conviction, safeguarding and fitness-to-practise answers are restricted in admissions (BL-200) | One restricted type (`safeguarding`, relabelled "Safeguarding and suitability"); every type outside academic, contextual, interview and portfolio is restricted. New permission `application:suitability` on a new role `admissions-suitability-officer`, held by nobody by default; other assessors may record only a bare referral. Readers without it see type and outcome only; holders' reads are audited. The latest safeguarding assessment governs. Clearing stores no declarations. Splitting channel payloads at rest is a follow-up. | Product decision; two organisation facts |
 
 ## SME-73: Telling the student that the wellbeing service did not uphold their EC claim
 
@@ -119,6 +121,80 @@ Decided by the AI SME delegate (role: UK HE academic registrar, with the disabil
 - **Ratification.** Work may proceed before ratification.
 
 
+## SME-75: Restricting conviction, safeguarding and fitness-to-practise answers in admissions
+
+Decided by the AI SME delegate (role: data protection officer, with the head of admissions) on 2026-12-13, under the product owner's delegation. Ratifiable by: the DPO; the head of admissions for who records and clears a suitability check (items 1 and 2).
+
+- **Question.** BL-200, from pre-review F11 and OQ rows BP-01-001 OQ-3 and BP-01-006 OQ-3 (`pre-review-bp-01-001-007.md`). Two problems:
+  - Every `application:read` holder (registry administrators, programme approvers, the integration service) gets every `application_assessment` row in full, including the note, evidence reference and assessor of a `safeguarding` assessment. The route is `GET /applications/:applicationId` in `apps/api/src/routes/applications.ts`, and every `POST` action on an application returns the same DTO.
+  - The Clearing fast path stores the caller's declaration flags in `application_received_payload.payload`, as `declarations: {...}` (`clearing-service.ts` `takeCall`).
+- **Kind.** Product decision. Two parts are organisation facts: who holds the new role, and the Art. 10 condition and appropriate policy document. Both are covered by the adoption checklist below.
+- **Decision.**
+  1. **Which assessment types are restricted.**
+     - **No new codes.** Conviction, safeguarding and fitness-to-practise checks are all recorded under the existing `safeguarding` code. Relabel it "Safeguarding and suitability", with the description "Criminal-conviction, safeguarding and fitness-to-practise checks. Restricted (SME-75)".
+     - **Fail-closed allow-list.** The unrestricted types are exactly `academic`, `contextual`, `interview` and `portfolio`, held as a product constant in `packages/domain`. Every other code is restricted, including any tenant extension (the value set is extensible).
+     - **Which assessment blocks an offer.** Recommending an offer is refused while the *latest* `safeguarding` assessment on the application has outcome `concern`. Today `application-service.ts` line 219 refuses if *any* concern was ever recorded, so a concern can never be cleared.
+     - **Allowed outcomes.** A `safeguarding` assessment accepts only `clear` or `concern` (422 otherwise), so a `meets` cannot slip past the block.
+  2. **The permission, who holds it, and who records.**
+     - **The permission.** A new permission, `application:suitability`, is needed to read restricted detail and to record any restricted assessment. It is held only by a new role, `admissions-suitability-officer`. Nobody holds that role until the institution assigns it. By default it is not held by `registry-administrator`, `programme-approver`, `integration-service` or `dpo`.
+     - **Referrals.** A holder of `application:assess` without `application:suitability` may record a referral, and nothing else. A referral is type `safeguarding`, outcome `concern`, with no `note`, `evidenceRef` or `evidenceVersion` (422 if any is present). Every other restricted write without the permission gets 403, and that includes recording `clear`.
+  3. **What a reader without the permission sees.**
+     - **The row stays, redacted.** The reader gets `id`, `applicationId`, `assessmentTypeCode`, `outcomeCode`, `assessedAt` and `restricted: true`. The fields `note`, `evidenceRef`, `evidenceVersion` and `assessedBy` are `null`.
+     - **Where the redaction happens.** It is applied once, where the `ApplicationDto` is mapped for the caller. It therefore covers every response that carries the DTO: the `GET`, the identity, routing, assessment, recommendation and decision actions, `POST /applications` (receive) and `POST /clearing/calls`.
+     - **Audit.** A response to a holder that contains at least one unredacted restricted row writes one `read` audit row per application ("Read restricted suitability assessments"). This follows the SME-31 and BL-221 precedent. The existing "Assessment recorded" audit summary stays free of detail.
+     - **Admin UI.** `ApplicationDetailPage` shows a redacted row as "Restricted: detail is visible to admissions suitability officers". For non-holders, the page offers only the referral form for this type.
+  4. **The Clearing payload.**
+     - **What is stored.** `takeCall` stores `{ callReference, fastPathChecksConfirmed: true, ucasPersonalId? }` and no `declarations`. The request body is unchanged: it still takes the four flags, which must all be false.
+     - **Existing rows.** A one-off migration rewrites existing `clearing` payload rows to the new shape and recomputes `payload_hash`.
+     - **Refused calls** still store nothing.
+  5. **Declarations in direct and UCAS payloads.** These are a follow-up, not part of BL-200 (row below). The interim safeguard is adoption checklist item (iii).
+- **Rationale and evidence.**
+  - **Why the type code itself matters.** UK GDPR Art. 10 and DPA 2018 s. 10(5) and Sch. 1 (legislation.gov.uk, revised text up to date at 12 December 2026) set the conditions for processing this data. A Part 2 condition, also used through Part 3 para 36, needs an appropriate policy document (para 5, Part 4 para 39). The ICO's criminal offence data guidance (read 2026-12-13; the page says it is under review for the Data (Use and Access) Act) includes "information relating to the absence of convictions". So a type code such as `criminal-conviction` with outcome `concern` would itself disclose criminal offence data to every reader of the redacted row. A single "safeguarding and suitability" type shows only the routing fact.
+  - **Why the row stays.** ADR-017 keeps the evidence and the reasoning in a restricted layer, and gives general users the minimum operational effect. Programme approvers hold `offer:decide`, so they need to see that an offer is blocked. Removing the row would hide the block and invite a duplicate assessment. `assessedBy` is removed because who assessed can reveal the kind of check.
+  - **Why not registry administrators by default.** SME-36 (the fraud flag, which is close to Art. 10 data) rejected `registry-administrator` as too wide. The sector separates conviction disclosure from academic selection. UCAS now asks about convictions only for courses with enhanced DBS checks or exempt from the Rehabilitation of Offenders Act (UCAS, criminal convictions good practice for HE providers, read 2026-12-13), and providers handle the rest under their own policy.
+  - **Why referrals are allowed.** A referral holds no detail and only adds a block, which is the safe direction. It keeps the gate usable before the role is assigned. Clearing a referral needs a suitability officer, so a programme approver cannot lift a concern they cannot see.
+  - **Why the Clearing marker adds nothing new.** It says no more than the existence of a fast-path offer already does, because the call is refused otherwise. The flags, `convictionDeclared: false` among them, are criminal offence data under the ICO reading. The payload is composed by the SRS and is not an external message, so rewriting it does not destroy received evidence.
+  - **Why item 5 can wait.** The received payload is not exposed by any API route. No connector in the repository maps conviction, safeguarding or fitness-to-practise answers (repository search, 2026-12-13). The exposure BL-200 fixes is the read path.
+  - **Code checked.** `apps/api/src/routes/applications.ts` (every action returns `wire(result)`); `apps/api/src/platform/admissions/application-service.ts` (`assess`, `recommend` line 219, `get`); `clearing-service.ts` lines 33 to 115; `packages/domain/src/permissions.ts` (the `application:*` block); the value set in `packages/db/migrations/0000_baseline.sql` (`is_extensible` true).
+- **Options rejected.**
+  - *New `criminal-conviction` and `fitness-to-practise` codes:* the code itself discloses Art. 10 or health data to readers of the redacted row, and it is a bigger change.
+  - *A deny-list containing only `safeguarding`:* a restricted type a tenant adds would be exposed by default.
+  - *A restricted flag in value-set metadata:* tenant extensions are created with null metadata, so it still needs a fail-closed rule, and it adds a setting nobody has asked for.
+  - *`registry-administrator` holds `application:suitability`:* too wide for Art. 10 data (SME-36).
+  - *Only `application:suitability` holders may record anything restricted:* the safeguarding gate could not be used at all until the role is assigned.
+  - *Removing the restricted row for non-holders:* this hides why the offer is blocked.
+  - *Auditing every application read:* this is noise. Only reads that disclose restricted detail are audited.
+  - *Storing nothing in the Clearing payload:* the next-day reviewer (D-13) loses the explicit record that the officer confirmed the checks.
+  - *Splitting UCAS and direct payloads inside BL-200:* this needs per-channel mapping work. The read-path fix should not wait for it.
+- **Configuration point.** None new. Who holds `admissions-suitability-officer` is a role assignment in the identity provider. The allow-list and the redaction are fixed by the product.
+- **Safe default and adoption checklist (new A-rows, numbered when added).**
+  - (i) **Who holds `admissions-suitability-officer`** (the institution's convictions, safeguarding and fitness-to-practise panel or officer).
+    - Supplied by: the head of admissions, with the DPO.
+    - When: before applications open.
+    - Safe default: nobody. Detail cannot be recorded, referrals block offers, and a referral cannot be cleared.
+    - Enforcement: not enforced. A blocked application stays on the worklist.
+  - (ii) **The Art. 10 condition** (DPA 2018 Sch. 1 Part 2 or Part 3, chosen by the controller), the appropriate policy document and the retention period for admissions conviction, safeguarding and fitness-to-practise processing. Read with A-45 and A-52.
+    - Supplied by: the DPO.
+    - When: before go-live.
+    - Safe default: the product holds only the restricted assessment, which suitability officers can read and record.
+    - Enforcement: not enforced.
+  - (iii) **Keep these answers out of channel payloads.** Until the split-at-rest row below ships, the institution does not configure any channel or connector to send conviction, safeguarding, fitness-to-practise or disability answers in the application payload. It collects them through its own restricted process and records the result as a suitability assessment.
+    - Supplied by: the head of admissions, with the DPO.
+    - When: before applications open.
+    - Safe default: the connectors in the repository send none.
+    - Enforcement: not enforced.
+- **Consequences (backlog-ready lines, returned to the caller; the backlog was not edited).**
+  - BL-200 (refined, build): permission `application:suitability` and role `admissions-suitability-officer`; the allow-list constant; the referral rule and 403 and 422 on writes; outcomes limited to `clear` or `concern`; the latest-assessment rule for the offer block; redaction in the DTO mapper; read audit; the relabelled value-set member; the Clearing payload shape and migration; the admin UI; tests for the holder, non-holder, referral and Clearing cases. Defect, Identity & rights, P1, M.
+  - New: "Split restricted answers out of received application payloads at rest". This needs four parts:
+    - a per-channel list of restricted answer paths (conviction, safeguarding, fitness-to-practise, disability) in the channel mapping;
+    - on receive, the listed answers are moved to a restricted store readable only with `application:suitability` (disability under the existing special-category rules), and the payload keeps a marker;
+    - the dedupe hash is taken over the payload as received;
+    - a "yes" to a conviction, safeguarding or fitness-to-practise question records a referral automatically and routes the application `restricted`.
+    Closes BP-01-001 OQ-3. Defect, Identity & rights, P2, M.
+  - New: security architecture permission table, current capabilities (admissions), and the BP-01-001 OQ-3 and BP-01-006 OQ-3 rows updated for SME-75. Documentation, Identity & rights, P2, XS.
+  - Note for BL-201 (admissions-officer role): it must not give `application:suitability` to the new admissions role.
+- **Ratification.** Work may proceed before ratification.
+
 ## Adoption checklist
 
-No new items. A-24 (EC review procedure: name, web address and time limit) also covers notices for claims the wellbeing service does not uphold. SME-74 needs no organisation fact: `access.preRegistration.moduleSelection` is a product default the institution may change.
+No new items. A-24 (EC review procedure: name, web address and time limit) also covers notices for claims the wellbeing service does not uphold. SME-74 needs no organisation fact: `access.preRegistration.moduleSelection` is a product default the institution may change. SME-75 names three organisation facts (who holds `admissions-suitability-officer`, the Art. 10 condition and appropriate policy document, and keeping restricted answers out of channel payloads); they are added to the adoption checklist when BL-200 is built.
