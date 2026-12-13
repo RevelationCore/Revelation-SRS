@@ -39,6 +39,7 @@ interface DialogContentProps {
   /** aria-describedby value; required when no DialogDescription is rendered. */
   'aria-describedby'?: string;
   onCloseAutoFocus?: (event: Event) => void;
+  onOpenAutoFocus?: (event: Event) => void;
 }
 
 export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(function DialogContent({ children, className = '', ...rest }, ref) {
@@ -107,6 +108,12 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
         <DialogOverlay />
         <DialogContent
           aria-describedby={description ? 'dialog-description' : undefined}
+          // A control marked data-autofocus takes focus on open instead of the
+          // first one, so the safe action can come first for the keyboard (BL-713).
+          onOpenAutoFocus={(event) => {
+            const preferred = (event.target as HTMLElement | null)?.querySelector<HTMLElement>('[data-autofocus]');
+            if (preferred) { event.preventDefault(); preferred.focus(); }
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             previouslyFocused.current?.focus();

@@ -257,6 +257,8 @@ Evidence (Keycloak 26.0.7 stock `keycloak.v2` sign-in page, reached from the por
 
 ### N-02 (Observation, usability and data loss): the session warning opens with focus on "Sign out"
 
+**Resolved 2026-12-13 (BL-713):** the warning now opens with focus on "Stay signed in" (or "OK" at the absolute limit). It is the only dialog that opens without a user action.
+
 When the session-expiry warning opens, Radix puts focus on the first control in the dialog, which is "Sign out", with "Stay signed in" second (`SessionExpiryWarning.tsx`: the secondary button is first in the DOM; observed at 1280 and 320 px). The warning opens on its own, often while the person is typing in a form. A space or Enter keystroke that lands at that moment activates "Sign out" and the draft is lost, which is the harm the warning exists to prevent. It is not one of the six criteria (nearest are 3.3.4 and 2.2.1), so it is not a Fail here, but it undermines BL-326.
 
 **Proposed backlog line**

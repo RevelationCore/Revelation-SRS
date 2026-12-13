@@ -65,6 +65,27 @@ describe('session expiry warning (BL-326)', () => {
     expect(screen.getByLabelText('Your claim')).toHaveValue('My draft statement');
   });
 
+  it('opens with focus on Stay signed in, so Enter keeps the session (BL-713)', async () => {
+    await renderWithDraft();
+    await advance(28 * MIN + 1000);
+    const stay = screen.getByRole('button', { name: 'Stay signed in' });
+    expect(stay).toHaveFocus();
+    const readsBefore = sessionReads;
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    fireEvent.click(document.activeElement!); // a focused button's Enter activates it
+    await advance(0);
+    expect(sessionReads).toBe(readsBefore + 1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByLabelText('Your claim')).toHaveValue('My draft statement');
+  });
+
+  it('opens with focus on OK at the absolute limit', async () => {
+    absoluteAfterMs = 20 * MIN;
+    await renderWithDraft();
+    await advance(18 * MIN + 1000);
+    expect(screen.getByRole('button', { name: 'OK' })).toHaveFocus();
+  });
+
   it('restarts the idle window on any request through the BFF', async () => {
     await renderWithDraft();
     await advance(20 * MIN);

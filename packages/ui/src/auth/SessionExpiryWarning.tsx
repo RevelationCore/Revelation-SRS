@@ -27,7 +27,8 @@ export function SessionExpiryWarning({ open, canExtend, minutes, onStay, onSignO
     >
       <div className="flex justify-end gap-3">
         <Button variant="secondary" onClick={onSignOut}>{t('auth.signOut')}</Button>
-        <Button onClick={onStay}>{canExtend ? t('auth.staySignedIn') : t('auth.understood')}</Button>
+        {/* Focus starts on staying, so a stray Enter or Space while typing keeps the session (BL-713). */}
+        <Button data-autofocus onClick={onStay}>{canExtend ? t('auth.staySignedIn') : t('auth.understood')}</Button>
       </div>
     </Dialog>
   );
