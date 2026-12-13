@@ -28,7 +28,7 @@ const config: Config = {
   deploymentEnvironmentCode: 'local',
   releaseVersion:            '1.0.0',
   imageDigest:               undefined,
-  migrationVersion:          '0009_decision_student_reasons',
+  migrationVersion:          '0005_unmerge_documents_and_decision_notices',
   jwtSecret:                 'generation-only',
   keycloakJwksUrl:           undefined,
   corsOrigins:               ['*'],

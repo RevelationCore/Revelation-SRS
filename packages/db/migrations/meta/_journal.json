@@ -40,36 +40,8 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1785000099000,
-      "tag": "0005_identity_unmerge_reason",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1785000100000,
-      "tag": "0006_document_status_labels",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1785000101000,
-      "tag": "0007_wellbeing_adjustment_contract",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1785000102000,
-      "tag": "0008_student_decision_notice",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
       "when": 1785000103000,
-      "tag": "0009_decision_student_reasons",
+      "tag": "0005_unmerge_documents_and_decision_notices",
       "breakpoints": true
     }
   ]
