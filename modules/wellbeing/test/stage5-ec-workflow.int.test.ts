@@ -261,6 +261,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
         headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
           determinationCode: 'upheld',
+          determinationRationale: 'Internal: GP letter seen',
           studentReason: 'Your circumstances were accepted.',
           determinedAt:      '2025-11-01T10:00:00Z',
           moduleOutcomes: [{ moduleCode: 'MOD601', outcome: 'defer_assessment' }],
@@ -277,6 +278,11 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       expect(ecStub.submissions[0]?.personId).toBe(PERSON_ID);
       expect(ecStub.submissions[0]?.outcomeCode).toBe('upheld');
       expect(ecStub.submissions[0]?.studentReason).toBe('Your circumstances were accepted.');
+      // The rationale stays in the module: not in the hand-off, not in its outbox (BL-711).
+      expect(JSON.stringify(ecStub.submissions[0])).not.toContain('GP letter');
+      const outbox = await ctx.db.execute(sql`SELECT payload FROM wellbeing.srs_ec_handoff_outbox WHERE ec_claim_id = ${claimId}::uuid`) as unknown as Array<{ payload: unknown }>;
+      expect(outbox).toHaveLength(1);
+      expect(JSON.stringify(outbox[0]?.payload)).not.toContain('GP letter');
 
       // GET reflects final state
       const detail = await ctx.app.inject({

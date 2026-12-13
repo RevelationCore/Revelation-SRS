@@ -44,6 +44,24 @@ const circumstances = (token: string, f: { personId: string; enrolmentId: string
   payload: { enrolmentId: f.enrolmentId, outcomeCode: 'defer', studentReason: 'Your circumstances were accepted.', determinationDate: '2027-11-10' },
 });
 
+describe('the EC hand-off keeps the wellbeing rationale out of core (BL-711, ADR-028 item 9)', () => {
+  it('refuses notes from the service, and gives the proposal a fixed provenance line', async () => {
+    const f = await student('Rationale');
+    const withNotes = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/students/${f.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${await service()}` },
+      payload: { enrolmentId: f.enrolmentId, outcomeCode: 'defer', studentReason: 'Your circumstances were accepted.', determinationDate: '2027-11-10', notes: 'Internal: GP letter seen' },
+    });
+    expect(withNotes.statusCode).toBe(422);
+    expect(withNotes.body).toContain('rationale stays in the wellbeing service');
+
+    const ok = await circumstances(await service(), f);
+    expect(ok.statusCode, ok.body).toBe(201);
+    const { exceptionalCircumstancesId } = ok.json<{ exceptionalCircumstancesId: string }>();
+    const [proposal] = await ctx.db.execute(sql`SELECT reason FROM ec_determination WHERE exceptional_circumstances_id = ${exceptionalCircumstancesId}`) as unknown as Array<{ reason: string }>;
+    expect(proposal?.reason).toBe('Determined in the wellbeing service');
+  });
+});
+
 describe('bindServiceRoles', () => {
   const tenantId = '00000000-0000-0000-0000-0000000000aa';
   it('keeps the role only from the tenant\'s own client, on a token naming no person', () => {

@@ -1,6 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission, requireSelfOrPermission } from '@revelation-srs/auth';
-import { ValidationError } from '@revelation-srs/domain';
+import { hasPermission, ValidationError } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import type {
@@ -180,6 +180,15 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
       const { studentReason, ...body } = request.body as RecordExceptionalCircumstancesInput & { studentReason?: string };
+      // ADR-028 item 9, BL-711: the wellbeing service's rationale stays in the
+      // module. A hand-off (record-determined without circumstances:write) may
+      // not send notes, and its proposal carries a fixed provenance line.
+      const handOff = !hasPermission(request.user.roles, 'circumstances:write');
+      if (handOff && body.notes !== undefined) {
+        throw new ValidationError('A wellbeing hand-off may not send notes: the rationale stays in the wellbeing service', [
+          { field: 'notes', message: 'Not accepted from a hand-off' },
+        ]);
+      }
       // A proposed outcome needs the reason for the student before anything is recorded (SME-72).
       if (body.outcomeCode && body.outcomeCode !== 'pending' && !studentReason?.trim()) {
         throw new ValidationError('Write a reason for the student: an outcome recorded with the claim is proposed, and every proposal needs one', [
@@ -196,7 +205,7 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
       let determinationId: string | undefined;
       if (body.outcomeCode && body.outcomeCode !== 'pending') {
         determinationId = (await fastify.ecDeterminationService.propose(request.tenantId, exceptionalCircumstancesId,
-          { outcomeCode: body.outcomeCode, reason: body.notes?.trim() || 'Proposed when the claim was recorded', ...(studentReason ? { studentReason } : {}) }, request.user.sub)).id;
+          { outcomeCode: body.outcomeCode, reason: handOff ? 'Determined in the wellbeing service' : body.notes?.trim() || 'Proposed when the claim was recorded', ...(studentReason ? { studentReason } : {}) }, request.user.sub)).id;
       }
       await fastify.audit.record({
         tenantId: request.tenantId,

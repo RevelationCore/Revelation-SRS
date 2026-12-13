@@ -123,7 +123,7 @@ Every contract below must be implemented with the full field set above. Where de
 | `wellbeing-adjustment-outcome.v1` | F-WELL-SIS-01 | Inbound | Internal REST | Assessment / Adjustments | Approved adjustment outcome | Reject invalid outcome; audit | Wellbeing resends outcome | Wellbeing case/outcome reference | Wellbeing service account | Special-category |
 | `exam-board-data-pack.v1` | F-SIS-EXAMBOARD-01 | Human/UI | REST/UI | Exam Board & Governance | Board pack generated/read | RBAC denial/RFC 7807; read audit | Regenerate from source transaction time | Data pack ID/version | Exam board roles | Sensitive / special-category |
 | `exam-board-ratification.v1` | F-EXAMBOARD-SIS-01 | Human/UI | REST/Temporal | Exam Board & Governance | Chair ratifies board | Workflow retry/audit; manual correction | Workflow query/history | Workflow/task ID | Exam board chair | Sensitive |
-| `wellbeing-ec-outcome.v1` | F-WELL-SIS-02 | Inbound | Internal REST | Exam Board & Governance | Approved EC outcome | Reject invalid outcome; audit | Wellbeing resends outcome | Wellbeing case/outcome reference | Wellbeing service account | Special-category |
+| `wellbeing-ec-outcome.v1` | F-WELL-SIS-02 | Inbound | Internal REST | Exam Board & Governance | Approved EC outcome and the reason written for the student; never the determination rationale or notes, which stay in the wellbeing service (ADR-028 item 9, BL-711) | Reject an invalid outcome, or any notes (422); the proposal's internal reason is a fixed provenance line; audit | Wellbeing resends outcome | Wellbeing case/outcome reference | Wellbeing service account | Special-category |
 | `external-examiner-review.v1` | F-SIS-EXTEX-01, F-EXTEX-EXAMBOARD-01 | Human/UI | REST/UI/Temporal | Exam Board & Governance | External review/signoff | RBAC denial/RFC 7807; read audit | Board pack query | Signoff task ID | External examiner role | Sensitive / special-category |
 | `academic-integrity-outcome.v1` | F-AI-SIS-01 | Inbound | REST/event | Assessment | AI confirmed outcome | Reject invalid outcome; audit | AI resends outcome | AI case/outcome reference | `integration-service:academic-integrity:write` | Sensitive |
 | `academic-integrity-context.v1` | F-SIS-AI-01 | Outbound | REST/event | Assessment | Misconduct case opened/context requested | RFC 7807; read audit | Current/bitemporal context API | Request/event ID | `integration-service:academic-integrity:read` | Sensitive |
@@ -353,7 +353,7 @@ Every contract below must be implemented with the full field set above. Where de
 |---|---|---|---|---|
 | `wellbeing-student-context.v1` | F-SIS-WELL-01 | Outbound / read | REST (scoped) | Core provides student profiles, disability declarations, academic performance; RLS enforced |
 | `wellbeing-adjustment-outcome.v1` | F-WELL-SIS-01 | Inbound | Internal REST | Approved adjustment outcomes only; Core distributes downstream; Wellbeing does not publish to downstream systems directly |
-| `wellbeing-ec-outcome.v1` | F-WELL-SIS-02 | Inbound | Internal REST | Approved EC outcomes only; Core surfaces to board |
+| `wellbeing-ec-outcome.v1` | F-WELL-SIS-02 | Inbound | Internal REST | Approved EC outcomes only, with the student reason and no rationale; Core surfaces to board |
 
 ---
 

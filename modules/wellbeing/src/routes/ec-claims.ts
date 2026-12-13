@@ -381,7 +381,7 @@ export async function ecClaimRoutes(
               enrolmentId,
               outcomeCode,
               determinationDate: body.determinedAt.split('T')[0] ?? body.determinedAt,
-              determinationRationale: body.determinationRationale ?? null,
+              // The rationale never leaves the module (ADR-028 item 9, BL-711).
               studentReason: body.studentReason?.trim() ?? null,
               moduleOutcomes: body.moduleOutcomes,
             });
@@ -442,7 +442,6 @@ export async function ecClaimRoutes(
         enrolmentId,
         outcomeCode:       (det?.determinationCode ?? body.determinationCode).replace('_', '-'),
         determinationDate: body.determinedAt.split('T')[0] ?? body.determinedAt,
-        ...(body.determinationRationale !== undefined ? { notes: body.determinationRationale } : {}),
         ...(body.studentReason?.trim() ? { studentReason: body.studentReason.trim() } : {}),
       });
 
