@@ -274,6 +274,65 @@ describe('sponsored students', () => {
     expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
   });
 
+  // BL-213 (pre-review BP-02 F2): approving the change raises the UKVI report, due in 10 working days.
+  describe('the UKVI report an approved change needs (BL-213)', () => {
+    interface Alert { alertId: string; enrolmentId: string; alertTypeCode: string; resolvedAt: string | null; sourceRef: string | null; resolutionCode: string | null }
+    const alertsFor = async (enrolmentId: string) =>
+      (await call('GET', '/regulatory/ukvi/compliance-alerts', complianceJwt)).json<Alert[]>().filter((a) => a.enrolmentId === enrolmentId);
+    const deadlineFor = async (alertId: string) => (await ctx.db.execute(sql`
+      SELECT deadline_type_code, owner_role_code, status_code, due_at FROM case_deadline WHERE subject_type = 'ukvi_compliance_alert' AND subject_id = ${alertId}`)) as unknown as
+      Array<{ deadline_type_code: string; owner_role_code: string; status_code: string; due_at: Date }>;
+    async function sponsoredDecided(name: string, body: Record<string, unknown>) {
+      const s = await student(name);
+      await ctx.db.execute(sql`
+        INSERT INTO ukvi_visa_status (id, tenant_id, enrolment_id, cas_reference, status_code, effective_date, valid_from)
+        VALUES (gen_random_uuid(), ${ctx.tenantId}, ${s.enrolmentId}, ${`CAS-${name}`}, 'active', '2026-09-01', now())`);
+      const c = await open(s.enrolmentId, s.jwt, body);
+      expect((await call('POST', `/status-cases/${c.statusCaseId}/assessments`, complianceJwt, { assessorRoleCode: 'compliance', outcomeCode: 'supports' })).statusCode).toBe(200);
+      const decided = await decide(c.statusCaseId, 'approved');
+      expect(decided.statusCode, decided.body).toBe(200);
+      return { ...s, statusCaseId: c.statusCaseId };
+    }
+
+    it('raises a withdrawal report with a statutory deadline, which making the report meets', async () => {
+      const s = await sponsoredDecided('Ukw', { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
+      const [alert, ...more] = await alertsFor(s.enrolmentId);
+      expect(more).toEqual([]);
+      expect(alert).toMatchObject({ alertTypeCode: 'withdrawal', resolvedAt: null, sourceRef: `student-status-case:${s.statusCaseId}`, resolutionCode: null });
+      const [deadline] = await deadlineFor(alert!.alertId);
+      expect(deadline).toMatchObject({ deadline_type_code: 'ukvi-status-report', owner_role_code: 'regulatory-officer', status_code: 'open' });
+      const days = (new Date(deadline!.due_at).getTime() - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(11.5); // 10 working days span at least 12 calendar days
+      expect(days).toBeLessThan(30);
+
+      expect((await call('POST', `/regulatory/ukvi/compliance-alerts/${alert!.alertId}/resolve`, complianceJwt)).statusCode).toBe(204);
+      expect((await alertsFor(s.enrolmentId))[0]).toMatchObject({ resolutionCode: 'reported' });
+      expect((await deadlineFor(alert!.alertId))[0]!.status_code).toBe('met');
+    });
+
+    it('reports a transfer as a change of course and a long interruption as a deferral', async () => {
+      const t = await sponsoredDecided('Ukt', { caseTypeCode: 'transfer', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'academic', destinationModeOfStudyCode: 'part-time' });
+      expect((await alertsFor(t.enrolmentId)).map((a) => a.alertTypeCode)).toEqual(['change-of-course']);
+      const i = await sponsoredDecided('Uki', { caseTypeCode: 'interruption', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-09-21`, reasonCategoryCode: 'personal' });
+      expect(await alertsFor(i.enrolmentId)).toMatchObject([{ alertTypeCode: 'deferral', resolvedAt: null }]);
+    });
+
+    it('records that a break of 60 days or less needs no report, with no deadline', async () => {
+      const s = await sponsoredDecided('Uks', { caseTypeCode: 'interruption', requestedEffectiveDate: `${Y}-01-15`, expectedReturnDate: `${Y}-03-01`, reasonCategoryCode: 'personal' });
+      const [alert] = await alertsFor(s.enrolmentId);
+      expect(alert).toMatchObject({ alertTypeCode: 'deferral', resolutionCode: 'not-required' });
+      expect(alert!.resolvedAt).not.toBeNull();
+      expect(await deadlineFor(alert!.alertId)).toEqual([]);
+    });
+
+    it('raises nothing for a student who is not sponsored', async () => {
+      const s = await student('Ukn');
+      const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
+      expect((await decide(c.statusCaseId, 'approved')).statusCode).toBe(200);
+      expect(await alertsFor(s.enrolmentId)).toEqual([]);
+    });
+  });
+
   // BL-459 (BP-02 delegate review N2): a decider cannot satisfy a gate with
   // their own advice; the same advice from someone else does.
   it('ignores compliance advice recorded by the decider', async () => {

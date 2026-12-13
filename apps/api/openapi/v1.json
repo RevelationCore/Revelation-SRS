@@ -56588,7 +56588,9 @@
                       "alertTypeCode",
                       "triggeredAt",
                       "resolvedAt",
-                      "resolvedBy"
+                      "resolvedBy",
+                      "sourceRef",
+                      "resolutionCode"
                     ],
                     "properties": {
                       "alertId": {
@@ -56624,6 +56626,28 @@
                         ]
                       },
                       "resolvedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sourceRef": {
+                        "description": "What raised the alert, for example student-status-case:<id> (BL-213).",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "resolutionCode": {
+                        "description": "ukvi-alert-resolution-code: reported, or not-required when no report was due.",
                         "anyOf": [
                           {
                             "type": "string"

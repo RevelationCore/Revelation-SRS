@@ -13,6 +13,7 @@ import {
   statusCaseAssessments,
   statusCaseConditions,
   studentStatusCases,
+  ukviComplianceAlerts,
   ukviVisaStatuses,
   type Db,
   type RetrospectiveEffect,
@@ -28,6 +29,7 @@ import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import { dateInZone, startOfDayInZone, tenantTimeZone } from '../calendar/day-boundary.js';
+import { addWorkingDaysFor } from '../calendar/working-days.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import type { DecisionNoticeService } from '../decision-notices/decision-notice-service.js';
 import type { EnrolmentService } from '../enrolment/service.js';
@@ -194,6 +196,25 @@ function nonRegistrationDecisionId(c: { reasonCategoryCode: string | null; insti
 }
 
 const SPONSOR_REPORTABLE: StatusCaseType[] = ['interruption', 'suspension', 'withdrawal', 'transfer'];
+
+/**
+ * BL-213 (pre-review BP-02 F2): the UKVI report an approved change needs for
+ * a sponsored student, due 10 working days after the decision (Doc 2
+ * reporting duties). A break of study whose approved return is within 60
+ * days, with sponsorship kept, needs none and is recorded as such.
+ */
+export const UKVI_REPORT_WORKING_DAYS = 10;
+export const UKVI_SHORT_BREAK_DAYS = 60;
+const UKVI_REPORT_TYPE: Partial<Record<StatusCaseType, string>> = {
+  withdrawal: 'withdrawal', transfer: 'change-of-course', interruption: 'deferral', suspension: 'deferral',
+};
+
+export function ukviReportNeeded(type: StatusCaseType, effectiveDate: string, returnDate: string | null): boolean {
+  if (type !== 'interruption' && type !== 'suspension') return true;
+  if (!returnDate) return true;
+  const days = (Date.parse(`${returnDate}T00:00:00Z`) - Date.parse(`${effectiveDate}T00:00:00Z`)) / 86_400_000;
+  return days > UKVI_SHORT_BREAK_DAYS;
+}
 
 /**
  * Whether the enrolment is sponsored on a Student visa: it has a UKVI visa
@@ -603,6 +624,7 @@ export class StatusCaseService {
       enrolmentStatusTransitionId: transitionId, updatedAt: now,
       ...(retrospectiveConfirmation ? { retrospectiveConfirmedBy: retrospectiveConfirmation.by, retrospectiveConfirmedAt: retrospectiveConfirmation.at } : {}),
     }).where(eq(studentStatusCases.id, row.id)));
+    if (sponsored) await this.#raiseUkviReport(tenantId, row, type, effectiveDate, returnDate ?? null, now, actorId);
     await this.#recordDecision(tenantId, row, 'approved', input.reason, actorId, now);
     // A leaver closure makes no status transition, so what follows it (ending the account, D-19) is told here.
     if (type === 'leaver-closure') {
@@ -614,6 +636,37 @@ export class StatusCaseService {
     }
     if (type !== 'leaver-closure') await this.#sendNotice(tenantId, statusCaseId, actorId);
     return this.getCase(tenantId, statusCaseId);
+  }
+
+  /**
+   * BL-213: the UKVI report a sponsored student's approved change needs, as a
+   * compliance alert with a statutory deadline 10 working days after the
+   * decision, owned by the regulatory officer. A short break needs no report:
+   * the alert is written already closed as not-required, so the record shows
+   * the question was asked. Idempotent on the case.
+   */
+  async #raiseUkviReport(
+    tenantId: string, row: { id: string; enrolmentId: string }, type: StatusCaseType, effectiveDate: string, returnDate: string | null, now: Date, actorId: string,
+  ): Promise<void> {
+    const alertTypeCode = UKVI_REPORT_TYPE[type];
+    if (!alertTypeCode) return;
+    const sourceRef = `student-status-case:${row.id}`;
+    const needed = ukviReportNeeded(type, effectiveDate, returnDate);
+    const dueAt = needed ? await addWorkingDaysFor(this.db, tenantId, now, UKVI_REPORT_WORKING_DAYS, 'statutory') : null;
+    await withTenantContext(this.db, tenantId, async (tx) => {
+      const [existing] = await tx.select({ id: ukviComplianceAlerts.id }).from(ukviComplianceAlerts).where(and(
+        eq(ukviComplianceAlerts.tenantId, tenantId as Uuid), eq(ukviComplianceAlerts.sourceRef, sourceRef))).limit(1);
+      if (existing) return;
+      const [alert] = await tx.insert(ukviComplianceAlerts).values({
+        tenantId: tenantId as Uuid, enrolmentId: row.enrolmentId as Uuid, alertTypeCode, triggeredAt: now, sourceRef,
+        ...(needed ? {} : { resolvedAt: now, resolvedBy: actorId, resolutionCode: 'not-required' }),
+      }).onConflictDoNothing().returning({ id: ukviComplianceAlerts.id });
+      if (!alert || !dueAt) return;
+      await this.#deadlines?.set(tx, {
+        tenantId, subjectType: 'ukvi_compliance_alert', subjectId: alert.id, processId: PROCESS_ID[type],
+        deadlineTypeCode: 'ukvi-status-report', dueAt, ownerRoleCode: 'regulatory-officer', actorId,
+      });
+    });
   }
 
   /**
@@ -660,7 +713,7 @@ export class StatusCaseService {
       } : null;
       const facts = {
         caseType: c.caseTypeCode as NoticeCaseType,
-        outcome: c.statusCode as 'approved' | 'rejected',
+        outcome: c.statusCode,
         initiatedBy: c.initiatedByCode === 'institution' ? 'institution' as const : 'student' as const,
         programmeTitle,
         studentReason: c.studentReason,

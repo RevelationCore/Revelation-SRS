@@ -598,6 +598,7 @@ export async function buildApp(
   });
   const casCases = new CasCaseService(db, events, regulatoryExchanges);
   const ukvi = new UkviService(db, events, valueSets, rules, regulatoryExchanges, workflowBridge, reviewExecution, casCases);
+  ukvi.useCaseDeadlines(caseDeadlines);
   casCases.useRestrictionHolds(regulatoryHolds);
   ukvi.useRestrictionHolds(regulatoryHolds);
   // A visa status change means the right to study is checked again; it is never inferred from the update (D-17).

@@ -24,6 +24,7 @@ import {
   type RegulatoryUkviVisaStatusUpdatedV1Payload,
 } from '@revelation-srs/domain';
 
+import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { RuleTrace, type RuleVersionCitation, type RulesEngine } from '../rules-engine/engine.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
@@ -121,6 +122,8 @@ export interface UkviComplianceAlertDto {
   triggeredAt: Date;
   resolvedAt: Date | null;
   resolvedBy: string | null;
+  sourceRef: string | null;
+  resolutionCode: string | null;
 }
 
 export interface UkviEvidenceSnapshotDto {
@@ -323,17 +326,31 @@ export class UkviService {
     return { alertsRaised };
   }
 
+  #deadlines: CaseDeadlineService | null = null;
+
+  /** A status-change report is due 10 working days after the decision (BL-213); resolving it meets the deadline. */
+  useCaseDeadlines(deadlines: CaseDeadlineService): void {
+    this.#deadlines = deadlines;
+  }
+
   async resolveComplianceAlert(alertId: string, tenantId: string, actorId: string): Promise<void> {
     const now = clockNow();
-    const updated = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
-        .update(ukviComplianceAlerts)
-        .set({ resolvedAt: now, resolvedBy: actorId })
-        .where(and(eq(ukviComplianceAlerts.id, alertId), eq(ukviComplianceAlerts.tenantId, tenantId)))
-        .returning({ id: ukviComplianceAlerts.id }),
-    );
+    const updated = await withTenantContext(this.db, tenantId, async (tx) => {
+      const [row] = await tx.select({ id: ukviComplianceAlerts.id, sourceRef: ukviComplianceAlerts.sourceRef, resolvedAt: ukviComplianceAlerts.resolvedAt })
+        .from(ukviComplianceAlerts)
+        .where(and(eq(ukviComplianceAlerts.id, alertId), eq(ukviComplianceAlerts.tenantId, tenantId))).limit(1);
+      if (!row) return null;
+      // A status-change report (BL-213) is closed by making it; other alerts keep no resolution code.
+      const report = row.sourceRef?.startsWith('student-status-case:') ?? false;
+      await tx.update(ukviComplianceAlerts)
+        .set({ resolvedAt: now, resolvedBy: actorId, ...(report && !row.resolvedAt ? { resolutionCode: 'reported' } : {}) })
+        .where(eq(ukviComplianceAlerts.id, alertId));
+      const open = await this.#deadlines?.findOpen(tx, tenantId, 'ukvi_compliance_alert', alertId, 'ukvi-status-report');
+      if (open) await this.#deadlines!.close(tx, tenantId, open.id, 'met', actorId);
+      return row.id;
+    });
 
-    if (!updated[0]) throw new NotFoundError('UKVI compliance alert', alertId);
+    if (!updated) throw new NotFoundError('UKVI compliance alert', alertId);
   }
 
   async listComplianceAlerts(tenantId: string, unresolvedOnly = false): Promise<UkviComplianceAlertDto[]> {
@@ -357,6 +374,8 @@ export class UkviService {
       triggeredAt: row.triggeredAt,
       resolvedAt: row.resolvedAt,
       resolvedBy: row.resolvedBy,
+      sourceRef: row.sourceRef,
+      resolutionCode: row.resolutionCode,
     }));
   }
 

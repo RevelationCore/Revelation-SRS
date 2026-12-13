@@ -28604,6 +28604,10 @@ export interface operations {
                         triggeredAt: string;
                         resolvedAt: string | null;
                         resolvedBy: string | null;
+                        /** @description What raised the alert, for example student-status-case:<id> (BL-213). */
+                        sourceRef: string | null;
+                        /** @description ukvi-alert-resolution-code: reported, or not-required when no report was due. */
+                        resolutionCode: string | null;
                     }[];
                 };
             };

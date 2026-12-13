@@ -55,6 +55,8 @@ const ComplianceAlertSchema = Type.Object({
   triggeredAt: Type.String(),
   resolvedAt: Type.Union([Type.String(), Type.Null()]),
   resolvedBy: Type.Union([Type.String(), Type.Null()]),
+  sourceRef: Type.Union([Type.String(), Type.Null()], { description: 'What raised the alert, for example student-status-case:<id> (BL-213).' }),
+  resolutionCode: Type.Union([Type.String(), Type.Null()], { description: 'ukvi-alert-resolution-code: reported, or not-required when no report was due.' }),
 });
 
 const EvidenceSnapshotSchema = Type.Object({

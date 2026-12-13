@@ -147,6 +147,10 @@ export const ukviComplianceAlerts = pgTable('ukvi_compliance_alert', {
   triggeredAt:   timestamp('triggered_at', { withTimezone: true }).notNull().defaultNow(),
   resolvedAt:    timestamp('resolved_at', { withTimezone: true }),
   resolvedBy:    text('resolved_by'),
+  /** What raised the alert, for example student-status-case:<id> (BL-213). */
+  sourceRef:     text('source_ref'),
+  /** ukvi-alert-resolution-code: reported, or not-required when no report was due. */
+  resolutionCode: text('resolution_code'),
   /** The attendance threshold rule that raised the alert (Phase 5 D-35). */
   ruleVersions:  jsonb('rule_versions').notNull().default([]).$type<Array<Record<string, unknown>>>(),
 });
