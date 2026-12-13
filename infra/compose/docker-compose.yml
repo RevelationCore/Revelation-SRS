@@ -90,6 +90,10 @@ services:
       - "3310:3310"
     volumes:
       - clamav_data:/var/lib/clamav
+      # The production settings (refuse encrypted files and Office macros, SME-1).
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    tmpfs:
+      - /tmp/clamd
     healthcheck:
       test:         ["CMD-SHELL", "clamdcheck.sh"]
       interval:     15s
