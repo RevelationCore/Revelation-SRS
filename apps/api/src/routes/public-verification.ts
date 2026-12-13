@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { Type } from '@sinclair/typebox';
 import { NotFoundError } from '@revelation-srs/domain';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { publicVerifyIpKey } from '../config.js';
 import { readTenantSettingsByCode } from '../platform/settings/tenant-settings.js';
@@ -52,6 +52,7 @@ export function publicVerificationRoutes(fastify: FastifyInstance): void {
     config: { skipAuth: true, ...limit },
   }, async (request, reply) => {
     const { tenantCode, code } = request.params as { tenantCode: string; code: string };
+    noStore(reply);
     const tenant = await tenantFor(tenantCode);
     if (!tenant.enabled) return reply.code(404).send(disabled);
     const started = performance.now();
@@ -65,6 +66,7 @@ export function publicVerificationRoutes(fastify: FastifyInstance): void {
     config: { skipAuth: true, ...limit },
   }, async (request, reply) => {
     const { tenantCode } = request.params as { tenantCode: string };
+    noStore(reply);
     const tenant = await tenantFor(tenantCode);
     if (!tenant.enabled) return reply.code(404).send(disabled);
     if (!Buffer.isBuffer(request.body)) {
@@ -84,6 +86,14 @@ export function publicVerificationRoutes(fastify: FastifyInstance): void {
     const tenant = await tenantFor(tenantCode);
     await reply.header('cache-control', 'public, max-age=300').send(await fastify.awardDocumentService.jwks(tenant.tenantId));
   });
+}
+
+/**
+ * A verification result names the holder and the award: no browser or shared
+ * cache may keep it (BL-067 review). The public keys stay cacheable.
+ */
+function noStore(reply: FastifyReply): void {
+  void reply.header('cache-control', 'no-store');
 }
 
 /** Answers no sooner than a fixed time, so a found and a not-found code take the same time. */

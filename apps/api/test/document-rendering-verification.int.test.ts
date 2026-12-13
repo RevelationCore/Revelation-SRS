@@ -83,12 +83,15 @@ describe('verification without an account (D-21)', () => {
     expect(byCode.statusCode).toBe(200);
     expect(byCode.json<Verification>()).toMatchObject({ outcomeCode: 'valid', document: { holderName: 'Rue Signed' }, signature: { status: 'valid' } });
     expect(byCode.json<Verification>().issuer).toBeTruthy();
+    // The result names the holder: no cache may keep it (BL-067).
+    expect(byCode.headers['cache-control']).toBe('no-store');
     expect((await publicGet(`/verify/${tenantCode}/NOTAREALCODE1`)).json()).toEqual({ outcomeCode: 'not-found', document: null });
     expect((await publicGet(`/verify/no-such-institution/${issue.verificationCode}`)).statusCode).toBe(404);
 
     const pdf = (await ctx.app.inject({ method: 'GET', url: `/api/v1/document-issues/${issue.documentIssueId}/pdf`, headers: { authorization: `Bearer ${registryJwt}` } })).rawPayload;
     const byFile = await ctx.app.inject({ method: 'POST', url: `/public/v1/verify/${tenantCode}/file`, headers: { 'content-type': 'application/pdf' }, payload: pdf });
     expect(byFile.json<Verification>()).toMatchObject({ outcomeCode: 'valid', signature: { status: 'valid' } });
+    expect(byFile.headers['cache-control']).toBe('no-store');
     const altered = Buffer.concat([pdf, Buffer.from('%tampered')]);
     expect((await ctx.app.inject({ method: 'POST', url: `/public/v1/verify/${tenantCode}/file`, headers: { 'content-type': 'application/pdf' }, payload: altered })).json<Verification>().outcomeCode).toBe('not-found');
 
