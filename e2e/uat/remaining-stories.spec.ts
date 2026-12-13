@@ -136,6 +136,7 @@ async function runCheck(page: Page, check: Check, url: string): Promise<string |
       try {
         const results = await new AxeBuilder({ page })
           .disableRules(['color-contrast']) // colour tokens verified separately
+          .options({ rules: { 'target-size': { enabled: true } } }) // WCAG 2.2 2.5.8 is off by default
           .analyze();
         if (results.violations.length > 0) {
           const ids = results.violations.map((v: { id: string }) => v.id).join(', ');

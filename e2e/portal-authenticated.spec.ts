@@ -1,5 +1,5 @@
 /**
- * Stage 8 — Authenticated portal page rendering + WCAG 2.1 AA axe scans.
+ * Stage 8 — Authenticated portal page rendering + WCAG 2.2 AA axe scans.
  *
  * Each test:
  *  1. Answers /bff/session for a student before the page loads (ADR-026: no token in the browser).
@@ -66,7 +66,7 @@ test.describe('Portal — authenticated page rendering and axe scans', () => {
       await page.waitForLoadState('networkidle');
 
       const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
         .analyze();
       expect(results.violations).toEqual([]);
     });
@@ -92,20 +92,20 @@ test.describe('Portal — authenticated page rendering and axe scans', () => {
 
   test('login page passes axe', async ({ page }) => {
     await page.goto(`${PORTAL}/login`);
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 
   test('/403 page passes axe', async ({ page }) => {
     await page.goto(`${PORTAL}/403`);
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 
   test('accessibility statement page is accessible without auth', async ({ page }) => {
     await page.goto(`${PORTAL}/accessibility-statement`);
     await expect(page.getByRole('heading', { name: /accessibility statement/i })).toBeVisible();
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 });

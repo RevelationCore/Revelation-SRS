@@ -38,7 +38,7 @@ test.describe('Admin smoke', () => {
     await page.goto(`${ADMIN}/login`);
     await expect(page.getByRole('heading', { name: 'Revelation SRS' })).toBeVisible();
 
-    const results = await new AxeBuilder({ page }).analyze();
+    const results = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).analyze(); // WCAG 2.2 2.5.8 is off by default
     expect(results.violations).toEqual([]);
   });
 
@@ -52,7 +52,7 @@ test.describe('Admin smoke', () => {
     await page.goto(`${ADMIN}/403`);
     await expect(page.getByRole('heading', { name: /permission/i })).toBeVisible();
 
-    const results = await new AxeBuilder({ page }).analyze();
+    const results = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).analyze(); // WCAG 2.2 2.5.8 is off by default
     expect(results.violations).toEqual([]);
   });
 

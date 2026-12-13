@@ -1,7 +1,7 @@
 /**
  * Stage 8 — Keyboard navigation and focus management tests.
  *
- * Tests WCAG 2.1 AA keyboard operability requirements:
+ * Tests WCAG 2.2 AA keyboard operability requirements:
  *   KN-01  Login page — all form controls reachable by Tab
  *   KN-02  Navigation bar — all links reachable by Tab
  *   KN-03  Students page — search form and table focusable
@@ -199,7 +199,7 @@ test.describe('Modal dialog focus management (KN-06)', () => {
   test('accessibility statement page is accessible without auth', async ({ page }) => {
     await page.goto(`${ADMIN}/accessibility-statement`);
     await expect(page.getByRole('heading', { name: /accessibility statement/i })).toBeVisible();
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 });

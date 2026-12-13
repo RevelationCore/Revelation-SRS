@@ -1,5 +1,5 @@
 /**
- * Stage 8 — Authenticated admin page rendering + WCAG 2.1 AA axe scans.
+ * Stage 8 — Authenticated admin page rendering + WCAG 2.2 AA axe scans.
  *
  * Each test:
  *  1. Answers /bff/session for a staff user before the page loads (ADR-026: no token in the browser).
@@ -99,7 +99,7 @@ test.describe('Admin — authenticated page rendering and axe scans', () => {
       await page.waitForLoadState('networkidle');
 
       const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
         .analyze();
       expect(results.violations).toEqual([]);
     });
@@ -131,13 +131,13 @@ test.describe('Admin — authenticated page rendering and axe scans', () => {
   test('/403 page renders without auth and passes axe', async ({ page }) => {
     await page.goto(`${ADMIN}/403`);
     await expect(page.getByRole('heading', { name: /permission/i })).toBeVisible();
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 
   test('login page passes axe', async ({ page }) => {
     await page.goto(`${ADMIN}/login`);
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 });

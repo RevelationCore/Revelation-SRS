@@ -25,6 +25,14 @@ export const DialogOverlay = forwardRef<HTMLDivElement, { className?: string }>(
 
 // ─── Styled content panel ─────────────────────────────────────────────────────
 
+// WCAG 2.4.11: when Tab wraps from the last control to the first, Radix moves
+// focus with preventScroll, so in a dialog that scrolls the focused control
+// would stay out of sight. Bring whatever takes focus into view.
+function revealFocused(event: React.FocusEvent<HTMLDivElement>) {
+  const target = event.target as HTMLElement;
+  if (target !== event.currentTarget) target.scrollIntoView?.({ block: 'nearest' });
+}
+
 interface DialogContentProps {
   children: React.ReactNode;
   className?: string;
@@ -40,6 +48,7 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(func
       // WCAG 1.4.10 and 2.4.11: at high zoom the dialog never runs off the screen; it scrolls instead.
       className={`fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 -translate-y-1/2
         rounded-xl bg-white shadow-popover border border-neutral-200 p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 focus-visible:-outline-offset-2 ${className}`}
+      onFocus={revealFocused}
       {...rest}
     >
       {children}
@@ -57,6 +66,7 @@ export const SheetContent = forwardRef<HTMLDivElement, DialogContentProps>(funct
     <RadixDialog.Content
       ref={ref}
       className={`fixed inset-y-0 left-0 z-50 flex w-64 max-w-[calc(100%-3rem)] flex-col bg-white shadow-popover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 focus-visible:-outline-offset-2 ${className}`}
+      onFocus={revealFocused}
       {...rest}
     >
       {children}

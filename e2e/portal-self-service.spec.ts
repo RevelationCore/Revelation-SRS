@@ -44,7 +44,7 @@ test.describe('Portal — applicants (D-39)', () => {
     await page.getByRole('button', { name: 'Accept offer' }).click();
     await expect(page.getByText('You accepted this offer.')).toBeVisible();
     await page.waitForLoadState('networkidle');
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 
@@ -79,7 +79,7 @@ test.describe('Portal — research staff (D-40)', () => {
     await expect(page.getByRole('button', { name: 'Submit report' })).toBeVisible();
     await expect(page.getByText(/shown once the exchange rule allows/)).toBeVisible();
     await page.waitForLoadState('networkidle');
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(results.violations).toEqual([]);
   });
 });

@@ -12,7 +12,7 @@ test.describe('Portal smoke', () => {
     await expect(page.getByRole('heading', { name: 'Revelation SRS', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /sign in/i })).toBeVisible();
 
-    const results = await new AxeBuilder({ page }).analyze();
+    const results = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).analyze(); // WCAG 2.2 2.5.8 is off by default
     expect(results.violations).toEqual([]);
   });
 
@@ -31,7 +31,7 @@ test.describe('Portal smoke', () => {
     await page.goto(`${PORTAL}/403`);
     await expect(page.getByRole('heading', { name: /permission/i })).toBeVisible();
 
-    const results = await new AxeBuilder({ page }).analyze();
+    const results = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).analyze(); // WCAG 2.2 2.5.8 is off by default
     expect(results.violations).toEqual([]);
   });
 

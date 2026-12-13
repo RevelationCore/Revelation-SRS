@@ -3,7 +3,7 @@
  * area can be reached and scrolled by keyboard only when the table is wider
  * than it; a dialog never runs off the screen at high zoom.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoA11yViolations } from '../../../test/axe.mjs';
@@ -47,5 +47,33 @@ describe('dialogs', () => {
     expect(dialog.className).toContain('max-h-[calc(100dvh-2rem)]');
     expect(dialog.className).toContain('overflow-y-auto');
     expect(dialog.className).toContain('w-[calc(100%-2rem)]');
+  });
+
+  it('bring the control that takes focus into view when Tab wraps round (WCAG 2.4.11)', () => {
+    // Radix wraps focus with preventScroll, so in a scrolled dialog the first
+    // field would stay above the top of the screen (accessibility N-01).
+    const revealed: Element[] = [];
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true, writable: true,
+      value(this: HTMLElement) { revealed.push(this); },
+    });
+    try {
+      render(
+        <Dialog open onOpenChange={() => undefined} title="New student">
+          <label>Forename <input /></label>
+          <label>Surname <input /></label>
+          <button type="button">Create</button>
+        </Dialog>,
+      );
+      const create = screen.getByRole('button', { name: 'Create' });
+      create.focus();
+      revealed.length = 0;
+      fireEvent.keyDown(create, { key: 'Tab' });
+      const forename = screen.getByRole('textbox', { name: 'Forename' });
+      expect(forename).toHaveFocus();
+      expect(revealed).toContain(forename);
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 });
