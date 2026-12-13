@@ -22,7 +22,6 @@ export function EcDeterminationsPage() {
   const [rows, setRows] = useState<EcDetermination[] | null>(null);
   const [error, setError] = useState('');
   const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [studentReasons, setStudentReasons] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try { setRows(await listEcDeterminations({ statusCode: 'proposed' })); } catch (err) { setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to load'); }
@@ -31,8 +30,7 @@ export function EcDeterminationsPage() {
 
   async function decide(id: string, decisionCode: 'upheld' | 'not-upheld') {
     setError('');
-    const reworded = studentReasons[id]?.trim();
-    try { await decideEcDetermination(id, { decisionCode, ...(reasons[id]?.trim() ? { reason: reasons[id].trim() } : {}), ...(reworded ? { studentReason: reworded } : {}) }); await load(); }
+    try { await decideEcDetermination(id, { decisionCode, ...(reasons[id]?.trim() ? { reason: reasons[id].trim() } : {}) }); await load(); }
     catch (err) { setError(err instanceof ApiError ? (err.detail ?? err.message) : 'The decision failed'); }
   }
 
@@ -54,12 +52,7 @@ export function EcDeterminationsPage() {
                     <TableRow key={d.id}>
                       <TableCell><Badge value={d.proposedOutcomeCode} label={label(d.proposedOutcomeCode)} /></TableCell>
                       <TableCell className="text-sm">{d.reason}</TableCell>
-                      <TableCell className="text-sm">
-                        {own ? (d.studentReason ?? '—') : (
-                          <Input aria-label="Reason for the student (the student sees this if upheld)" maxLength={2000}
-                            value={studentReasons[d.id] ?? d.studentReason ?? ''} onChange={(e) => setStudentReasons((r) => ({ ...r, [d.id]: e.target.value }))} />
-                        )}
-                      </TableCell>
+                      <TableCell className="text-sm">{d.studentReason ?? '—'}</TableCell>
                       <TableCell className="text-xs">{d.proposedBy}<div>{new Date(d.proposedAt).toLocaleDateString('en-GB')}</div></TableCell>
                       <TableCell>
                         {own ? <StatusNotice>You proposed or recorded this, so someone else must decide it.</StatusNotice> : (

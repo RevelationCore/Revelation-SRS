@@ -36409,7 +36409,7 @@
                   "studentReason": {
                     "minLength": 1,
                     "maxLength": 2000,
-                    "description": "The decider’s rewording of the reason the student sees, if they change it before upholding (SME-72)",
+                    "description": "Not yet accepted: a rewording on a decision is refused (422) until the proposer’s text can be kept beside it",
                     "type": "string"
                   }
                 }

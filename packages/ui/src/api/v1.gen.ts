@@ -20187,7 +20187,7 @@ export interface operations {
                 "application/json": {
                     decisionCode: "upheld" | "not-upheld";
                     reason?: string;
-                    /** @description The decider’s rewording of the reason the student sees, if they change it before upholding (SME-72) */
+                    /** @description Not yet accepted: a rewording on a decision is refused (422) until the proposer’s text can be kept beside it */
                     studentReason?: string;
                 };
             };

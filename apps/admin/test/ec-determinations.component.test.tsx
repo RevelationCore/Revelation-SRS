@@ -14,7 +14,7 @@ const det = {
 };
 
 describe('EC determinations', () => {
-  it('shows the staff reason and the student reason apart, and the decider can reword the student reason before upholding (SME-72)', async () => {
+  it('shows the staff reason and the student reason apart before upholding (SME-72)', async () => {
     let body: unknown;
     server.use(
       http.get(`${API}/api/v1/fields/:entity/:field/value-set`, () => HttpResponse.json({ setCode: 'x', displayName: 'x', members: [{ code: 'defer', displayLabel: 'Deferral', description: null, sortOrder: 0 }] })),
@@ -23,11 +23,8 @@ describe('EC determinations', () => {
     );
     renderWithProviders(<EcDeterminationsPage />, { roles: ['ec-decision-maker'] });
     expect(await screen.findByText('Internal: GP letter seen')).toBeVisible();
-    const studentReason = screen.getByLabelText(/^Reason for the student/);
-    expect(studentReason).toHaveValue('You were unwell.');
-    await userEvent.clear(studentReason);
-    await userEvent.type(studentReason, 'You were unwell when the assessment was due.');
+    expect(screen.getByText('You were unwell.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Uphold' }));
-    await expect.poll(() => body).toEqual({ decisionCode: 'upheld', studentReason: 'You were unwell when the assessment was due.' });
+    await expect.poll(() => body).toEqual({ decisionCode: 'upheld' });
   });
 });

@@ -1,6 +1,6 @@
 # ADR-028: Exceptional-Circumstances Decision Authority and Separation of Duties
 
-**Status**: Accepted for generic product implementation; item 8 amended by [ADR-029](ADR-029-tenant-bound-service-identity-for-wellbeing-hand-offs.md) (2026-11-21)
+**Status**: Accepted for generic product implementation; item 8 amended by [ADR-029](ADR-029-tenant-bound-service-identity-for-wellbeing-hand-offs.md) (2026-11-21); items 4 and 9 amended 2026-12-13 following [SME-72](sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name) (BL-252, BL-703: students are told an upheld outcome with a reason written for them, never the internal rationale)
 **Date**: 2026-11-20
 **Follows**: [ADR-017](ADR-017-minimum-necessary-outcomes-and-restricted-evidence.md) (minimum-necessary outcomes, restricted evidence); [Phase 5 gap-closure decisions](phase-5-gap-closure-decisions.md), D-41
 **Backlog**: BL-036; process [BP-04-005 Manage exceptional circumstances](../business-processes/04-learning-engagement-and-support/bp-04-005-manage-exceptional-circumstances.md)
@@ -58,6 +58,7 @@ Two other points bear on the decision:
    - **How actors are compared.** By `sub`, and also by `srsPersonId` when both records carry it.
    - **Withdrawal.** It is not a decision, so it needs no separation.
    - **In core,** `EcDeterminationService.#assertIndependent` already refuses the proposer and the recorder. Its rule is unchanged.
+   - **The reason for the student** (item 9, amended 2026-12-13): the proposer writes it with the proposal and cannot change it afterwards. The decider may reword it only as part of a vote to uphold, and only once the reworded text can be stored with the decision beside the proposer's, so the record shows who wrote the words the student was sent (BL-710). Until then a rewording on a decision is refused (422). Rewording never changes the proposed outcome: a decider who disagrees with the outcome does not uphold it.
 5. **The acting user comes from the token.**
    - `authorisedById` (determine) and `reviewerId` (evidence review) are removed from the request bodies. The service sets them from the authenticated user.
    - The routes return 400 if either field is sent, so that old clients fail loudly rather than being silently ignored.
@@ -85,6 +86,13 @@ Two other points bear on the decision:
    - Core stores the provenance and does not re-adjudicate.
    - Until this ships, core's second decision stays in place. It is stricter, not weaker.
 9. **Students are unchanged.** They submit and see their own claims in core (`circumstances:submit`, `circumstances:read:own`) and see the decided outcome, never the evidence reviews or the rationale held in the wellbeing module.
+
+   *Amended 2026-12-13 ([SME-72](sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name); built by BL-252; recorded by BL-703):*
+   - *What the student is told.* When an EC outcome is upheld and applied, the student gets a decision notice: in full in the portal, and by an email that says only that a decision has been made, with the portal link. The notice gives the outcome, the assessments or modules it covers, a reason written for the student, the review route, and the ombudsman as the last step.
+   - *The student reason is a separate field.* It is `ec_determination.student_reason`, up to 2000 characters, required on every proposal: including `no-action`, an outcome recorded with the claim, and the wellbeing hand-off. It is written so the student can read it. It is not "the rationale" this item withholds.
+   - *Still never shown to the student, in any channel:* the proposal `reason`, `decision_reason`, the wellbeing `determinationRationale`, evidence reviews, evidence, and the names of the proposer, decider or reviewers.
+   - *A proposal not upheld sends nothing.* It is an internal step and the claim stays pending. A claim the wellbeing service does not uphold is BL-707.
+   - *Wellbeing boundary.* Of the free text in a wellbeing determination, only the student reason should cross to core; the rationale stays in the module (ADR-017). Today the hand-off still sends the rationale as `notes`, which the student can read through the self-read list: BL-711 fixes that.
 10. **Audit.** Determination audit rows use `resourceType: 'ec-claim'`.
 
 ## Rationale
@@ -126,3 +134,4 @@ Two other points bear on the decision:
   - `authorisedById` in the body: 400.
 - **Core:** a `circumstances:decide` test for `exam-board-chair` (403) and for `ec-decision-maker` (200).
 - **Pattern P-22's governed-steps table** gains rows `ec-claim / determine / differs from recorder and evidence reviewer` and `ec-determination / decide / differs from proposer and recorder`, each pointing at its test.
+- **Student notice (item 9, amended 2026-12-13):** an upheld determination's notice contains the student reason and none of `reason`, `decision_reason`, the wellbeing rationale or staff names; a not-upheld vote sends no notice; a proposal without `studentReason` is refused; a rewording on a decision is refused and leaves the proposer's text unchanged (`ec-outcome-notices.int.test.ts`).

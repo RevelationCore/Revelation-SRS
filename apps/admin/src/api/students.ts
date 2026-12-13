@@ -214,5 +214,5 @@ export const listEcDeterminations = (params: { statusCode?: string; ecId?: strin
 };
 export const proposeEcDetermination = (ecId: string, body: { outcomeCode: string; reason: string; studentReason: string }) =>
   api.post<EcDetermination>(`/api/v1/exceptional-circumstances/${ecId}/determination-proposals`, body);
-export const decideEcDetermination = (id: string, body: { decisionCode: 'upheld' | 'not-upheld'; reason?: string; studentReason?: string }) =>
+export const decideEcDetermination = (id: string, body: { decisionCode: 'upheld' | 'not-upheld'; reason?: string }) =>
   api.post<EcDetermination>(`/api/v1/ec-determinations/${id}/decision`, body);

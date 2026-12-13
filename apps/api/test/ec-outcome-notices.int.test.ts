@@ -49,7 +49,7 @@ const notices = async (personId: string) => await ctx.db.execute(sql`SELECT noti
   FROM student_decision_notice WHERE person_id = ${personId}::uuid`) as unknown as Array<{ notice_kind: string; portal_title: string; portal_body: string; review_route: { route: string } }>;
 
 describe('EC outcome notices (BL-252)', () => {
-  it('a proposal needs a reason for the student; an upheld deferral tells the student with it, never the internal reason', async () => {
+  it('a proposal needs a reason for the student; an upheld deferral tells the student with it, never the internal reason; a rewording on the decision is refused', async () => {
     const { personId, ecId } = await claim('ECN1');
     const propose = (body: Record<string, unknown>) => call('POST', `/exceptional-circumstances/${ecId}/determination-proposals`, proposerJwt, { outcomeCode: 'defer', reason: INTERNAL, ...body });
     const missing = await propose({});
@@ -61,17 +61,23 @@ describe('EC outcome notices (BL-252)', () => {
     expect(proposed.json<{ studentReason: string }>().studentReason).toBe('Your evidence shows you were unwell during the assessment period.');
     expect(await notices(personId)).toHaveLength(0);
 
-    // The decider may reword the student's reason before upholding.
-    const decided = await call('POST', `/ec-determinations/${proposed.json<{ id: string }>().id}/decision`, deciderJwt, {
-      decisionCode: 'upheld', reason: 'Panel agreed', studentReason: 'Your evidence shows you were unwell when the assessment was due.',
+    // A rewording on the decision is refused for now, and leaves the proposer's text as it was (BL-703, BL-710).
+    const detId = proposed.json<{ id: string }>().id;
+    const reworded = await call('POST', `/ec-determinations/${detId}/decision`, deciderJwt, {
+      decisionCode: 'not-upheld', studentReason: 'Something else entirely.',
     });
+    expect(reworded.statusCode).toBe(422);
+    const kept = await ctx.db.execute(sql`SELECT student_reason, status_code FROM ec_determination WHERE id = ${detId}::uuid`) as unknown as Array<{ student_reason: string; status_code: string }>;
+    expect(kept[0]).toEqual({ student_reason: 'Your evidence shows you were unwell during the assessment period.', status_code: 'proposed' });
+
+    const decided = await call('POST', `/ec-determinations/${detId}/decision`, deciderJwt, { decisionCode: 'upheld', reason: 'Panel agreed' });
     expect(decided.statusCode, decided.body).toBe(200);
     const [notice, ...more] = await notices(personId);
     expect(more).toHaveLength(0);
     expect(notice).toMatchObject({ notice_kind: 'ec-outcome', portal_title: 'A decision has been made on your exceptional circumstances claim', review_route: { route: 'ec' } });
     expect(notice!.portal_body).toContain('Outcome: Deferral (assessment at the next opportunity).');
     expect(notice!.portal_body).toContain('This applies to ECN1 Quantum Mechanics.');
-    expect(notice!.portal_body).toContain('Reason: Your evidence shows you were unwell when the assessment was due.');
+    expect(notice!.portal_body).toContain('Reason: Your evidence shows you were unwell during the assessment period.');
     expect(notice!.portal_body).toContain('You will be assessed at the next opportunity');
     expect(notice!.portal_body).toContain('exceptional circumstances decision');
     expect(notice!.portal_body).not.toContain(INTERNAL);

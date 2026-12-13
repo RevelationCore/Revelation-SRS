@@ -111,15 +111,20 @@ export class EcDeterminationService {
     return row!;
   }
 
-  /** The decider may reword the reason for the student before upholding (SME-72); they see it as part of what they uphold. */
+  /**
+   * SME-72 lets the decider reword the reason for the student, but only with
+   * the proposer's text kept beside it (ADR-028 item 4, amended); until the
+   * decision has its own column for it (BL-710) a rewording is refused, so a
+   * decision never overwrites what the proposer wrote.
+   */
   async decide(tenantId: string, determinationId: string, decision: 'upheld' | 'not-upheld', actorId: string, reason?: string, studentReason?: string): Promise<EcDetermination & { decisionStatus: 'applied' | 'pending' }> {
     const det = await this.#get(tenantId, determinationId);
     if (det.statusCode !== 'proposed') throw new ConflictError(`This determination is already ${det.statusCode}`);
     this.#assertIndependent(det, actorId);
-    const reworded = checkStudentReason(studentReason, false);
-    if (reworded && reworded !== det.studentReason) {
-      await withTenantContext(this.db, tenantId, (tx) => tx.update(ecDeterminations).set({ studentReason: reworded })
-        .where(and(eq(ecDeterminations.id, det.id), eq(ecDeterminations.statusCode, 'proposed'))));
+    if (studentReason !== undefined) {
+      throw new ValidationError('The reason for the student cannot be reworded when deciding yet: do not uphold, and propose the outcome again with the new wording', [
+        { field: 'studentReason', message: 'Not accepted on a decision' },
+      ]);
     }
     if (!det.workflowInstanceId) throw new ConflictError('This determination has no review');
     const [instance] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(workflowInstances).where(and(

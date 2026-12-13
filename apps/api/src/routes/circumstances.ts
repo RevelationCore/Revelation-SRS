@@ -321,7 +321,7 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
         body: Type.Object({
           decisionCode: Type.Union([Type.Literal('upheld'), Type.Literal('not-upheld')]),
           reason: Type.Optional(Type.String({ maxLength: 2000 })),
-          studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'The decider’s rewording of the reason the student sees, if they change it before upholding (SME-72)' })),
+          studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'Not yet accepted: a rewording on a decision is refused (422) until the proposer’s text can be kept beside it' })),
         }),
         response: { 200: DeterminationSchema, 202: DeterminationSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema },
       },
