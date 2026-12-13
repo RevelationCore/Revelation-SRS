@@ -35595,6 +35595,12 @@
                   },
                   "notes": {
                     "type": "string"
+                  },
+                  "studentReason": {
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "The reason the student sees if the proposed outcome is upheld; required with an outcome (SME-72). Never the internal notes or rationale",
+                    "type": "string"
                   }
                 }
               }
@@ -36012,6 +36018,13 @@
                   "reason": {
                     "minLength": 1,
                     "maxLength": 2000,
+                    "description": "Internal: never shown to the student",
+                    "type": "string"
+                  },
+                  "studentReason": {
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "The reason the student sees if the outcome is upheld. Required, including for no-action, where it says why the claim was not upheld (SME-72)",
                     "type": "string"
                   }
                 }
@@ -36042,6 +36055,7 @@
                     "exceptionalCircumstancesId",
                     "proposedOutcomeCode",
                     "reason",
+                    "studentReason",
                     "statusCode",
                     "proposedBy",
                     "proposedAt",
@@ -36063,6 +36077,17 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "studentReason": {
+                      "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "statusCode": {
                       "type": "string"
@@ -36250,6 +36275,7 @@
                       "exceptionalCircumstancesId",
                       "proposedOutcomeCode",
                       "reason",
+                      "studentReason",
                       "statusCode",
                       "proposedBy",
                       "proposedAt",
@@ -36271,6 +36297,17 @@
                       },
                       "reason": {
                         "type": "string"
+                      },
+                      "studentReason": {
+                        "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "statusCode": {
                         "type": "string"
@@ -36368,6 +36405,12 @@
                   "reason": {
                     "maxLength": 2000,
                     "type": "string"
+                  },
+                  "studentReason": {
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "The decider’s rewording of the reason the student sees, if they change it before upholding (SME-72)",
+                    "type": "string"
                   }
                 }
               }
@@ -36397,6 +36440,7 @@
                     "exceptionalCircumstancesId",
                     "proposedOutcomeCode",
                     "reason",
+                    "studentReason",
                     "statusCode",
                     "proposedBy",
                     "proposedAt",
@@ -36418,6 +36462,17 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "studentReason": {
+                      "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "statusCode": {
                       "type": "string"
@@ -36487,6 +36542,7 @@
                     "exceptionalCircumstancesId",
                     "proposedOutcomeCode",
                     "reason",
+                    "studentReason",
                     "statusCode",
                     "proposedBy",
                     "proposedAt",
@@ -36508,6 +36564,17 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "studentReason": {
+                      "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "statusCode": {
                       "type": "string"

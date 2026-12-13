@@ -1,5 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission, requireSelfOrPermission } from '@revelation-srs/auth';
+import { ValidationError } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import type {
@@ -43,6 +44,7 @@ const EcBody = Type.Object({
   outcomeCode: Type.Optional(Type.String({ minLength: 1, description: 'A proposed outcome: the claim is recorded pending and this is proposed for someone else to decide (D-41)' })),
   determinationDate: Type.String({ format: 'date' }),
   notes: Type.Optional(Type.String()),
+  studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'The reason the student sees if the proposed outcome is upheld; required with an outcome (SME-72). Never the internal notes or rationale' })),
 });
 
 const EcPatchBody = Type.Object({
@@ -177,7 +179,13 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
     },
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
-      const body = request.body as RecordExceptionalCircumstancesInput;
+      const { studentReason, ...body } = request.body as RecordExceptionalCircumstancesInput & { studentReason?: string };
+      // A proposed outcome needs the reason for the student before anything is recorded (SME-72).
+      if (body.outcomeCode && body.outcomeCode !== 'pending' && !studentReason?.trim()) {
+        throw new ValidationError('Write a reason for the student: an outcome recorded with the claim is proposed, and every proposal needs one', [
+          { field: 'studentReason', message: 'Required with an outcome' },
+        ]);
+      }
       const exceptionalCircumstancesId = await fastify.exceptionalCircumstancesService.recordExceptionalCircumstances(
         request.tenantId,
         personId,
@@ -188,7 +196,7 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
       let determinationId: string | undefined;
       if (body.outcomeCode && body.outcomeCode !== 'pending') {
         determinationId = (await fastify.ecDeterminationService.propose(request.tenantId, exceptionalCircumstancesId,
-          { outcomeCode: body.outcomeCode, reason: body.notes?.trim() || 'Proposed when the claim was recorded' }, request.user.sub)).id;
+          { outcomeCode: body.outcomeCode, reason: body.notes?.trim() || 'Proposed when the claim was recorded', ...(studentReason ? { studentReason } : {}) }, request.user.sub)).id;
       }
       await fastify.audit.record({
         tenantId: request.tenantId,
@@ -261,6 +269,7 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
 
   const DeterminationSchema = Type.Object({
     id: Type.String(), exceptionalCircumstancesId: Type.String(), proposedOutcomeCode: Type.String(), reason: Type.String(),
+    studentReason: Type.Union([Type.String(), Type.Null()], { description: 'The reason the student sees in their notice if the outcome is upheld (SME-72)' }),
     statusCode: Type.String(), proposedBy: Type.String(), proposedAt: Type.String(), recordedBy: Type.String(),
     workflowInstanceId: Type.Union([Type.String(), Type.Null()]), decidedBy: Type.Union([Type.String(), Type.Null()]),
     decidedAt: Type.Union([Type.String(), Type.Null()]), decisionReason: Type.Union([Type.String(), Type.Null()]),
@@ -272,14 +281,18 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
     {
       schema: {
         params: Type.Object({ ecId: Type.String() }),
-        body: Type.Object({ outcomeCode: Type.String({ minLength: 1 }), reason: Type.String({ minLength: 1, maxLength: 2000 }) }),
+        body: Type.Object({
+          outcomeCode: Type.String({ minLength: 1 }),
+          reason: Type.String({ minLength: 1, maxLength: 2000, description: 'Internal: never shown to the student' }),
+          studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'The reason the student sees if the outcome is upheld. Required, including for no-action, where it says why the claim was not upheld (SME-72)' })),
+        }),
         response: { 201: DeterminationSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('circumstances:write')],
     },
     async (request, reply) => {
       const { ecId } = request.params as { ecId: string };
-      const det = await fastify.ecDeterminationService.propose(request.tenantId, ecId, request.body as { outcomeCode: string; reason: string }, request.user.sub);
+      const det = await fastify.ecDeterminationService.propose(request.tenantId, ecId, request.body as { outcomeCode: string; reason: string; studentReason?: string }, request.user.sub);
       await fastify.audit.record({
         tenantId: request.tenantId, entityType: 'ec_determination', entityId: det.id, actionType: 'create', actorType: 'user',
         actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, reasonText: `Proposed EC outcome ${det.proposedOutcomeCode}`,
@@ -305,15 +318,19 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
     {
       schema: {
         params: Type.Object({ determinationId: Type.String() }),
-        body: Type.Object({ decisionCode: Type.Union([Type.Literal('upheld'), Type.Literal('not-upheld')]), reason: Type.Optional(Type.String({ maxLength: 2000 })) }),
+        body: Type.Object({
+          decisionCode: Type.Union([Type.Literal('upheld'), Type.Literal('not-upheld')]),
+          reason: Type.Optional(Type.String({ maxLength: 2000 })),
+          studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'The decider’s rewording of the reason the student sees, if they change it before upholding (SME-72)' })),
+        }),
         response: { 200: DeterminationSchema, 202: DeterminationSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema },
       },
       preHandler: [requirePermission('circumstances:decide')],
     },
     async (request, reply) => {
       const { determinationId } = request.params as { determinationId: string };
-      const { decisionCode, reason } = request.body as { decisionCode: 'upheld' | 'not-upheld'; reason?: string };
-      const { decisionStatus, ...det } = await fastify.ecDeterminationService.decide(request.tenantId, determinationId, decisionCode, request.user.sub, reason);
+      const { decisionCode, reason, studentReason } = request.body as { decisionCode: 'upheld' | 'not-upheld'; reason?: string; studentReason?: string };
+      const { decisionStatus, ...det } = await fastify.ecDeterminationService.decide(request.tenantId, determinationId, decisionCode, request.user.sub, reason, studentReason);
       await fastify.audit.record({
         tenantId: request.tenantId, entityType: 'ec_determination', entityId: determinationId, actionType: 'update', actorType: 'user',
         actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, reasonText: `EC determination ${decisionCode}`,

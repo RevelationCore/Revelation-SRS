@@ -374,6 +374,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
         headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
           determinationCode: 'upheld',
+          studentReason: 'Your circumstances were accepted.',
           determinedAt:      '2026-05-25T14:00:00Z',
           moduleOutcomes:    [{ moduleCode: 'CS101', outcome: 'defer' }],
         },

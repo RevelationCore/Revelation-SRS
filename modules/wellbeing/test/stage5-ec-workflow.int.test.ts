@@ -245,12 +245,23 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
         affectedModuleCodes: ['MOD601'],
       });
 
+      // SME-72: an outcome that goes to SRS needs a reason for the student, and the rationale is not one.
+      const noReason = await ctx.app.inject({
+        method:  'POST',
+        url:     `/api/v1/ec-claims/${claimId}/determine`,
+        headers: { authorization: `Bearer ${deciderJwt}` },
+        payload: { determinationCode: 'upheld', determinationRationale: 'Internal: GP letter seen', determinedAt: '2025-11-01T10:00:00Z', moduleOutcomes: [{ moduleCode: 'MOD601', outcome: 'defer_assessment' }] },
+      });
+      expect(noReason.statusCode).toBe(422);
+      expect(ecStub.submissions).toHaveLength(0);
+
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${claimId}/determine`,
         headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
           determinationCode: 'upheld',
+          studentReason: 'Your circumstances were accepted.',
           determinedAt:      '2025-11-01T10:00:00Z',
           moduleOutcomes: [{ moduleCode: 'MOD601', outcome: 'defer_assessment' }],
         },
@@ -265,6 +276,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       expect(ecStub.submissions).toHaveLength(1);
       expect(ecStub.submissions[0]?.personId).toBe(PERSON_ID);
       expect(ecStub.submissions[0]?.outcomeCode).toBe('upheld');
+      expect(ecStub.submissions[0]?.studentReason).toBe('Your circumstances were accepted.');
 
       // GET reflects final state
       const detail = await ctx.app.inject({
@@ -290,6 +302,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
 
       const payload = {
         determinationCode: 'upheld',
+        studentReason: 'Your circumstances were accepted.',
         determinedAt:      '2025-11-05T10:00:00Z',
         moduleOutcomes: [{ moduleCode: 'MOD701', outcome: 'defer_assessment' }],
       };

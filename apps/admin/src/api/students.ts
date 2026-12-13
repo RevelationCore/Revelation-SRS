@@ -201,7 +201,9 @@ export function listExceptionalCircumstances(personId: string): Promise<Exceptio
 // ── EC determinations (Phase 5 D-41) ─────────────────────────────────────────
 
 export interface EcDetermination {
-  id: string; exceptionalCircumstancesId: string; proposedOutcomeCode: string; reason: string; statusCode: string;
+  id: string; exceptionalCircumstancesId: string; proposedOutcomeCode: string; reason: string;
+  /** SME-72: what the student is told if the outcome is upheld. */
+  studentReason: string | null; statusCode: string;
   proposedBy: string; proposedAt: string; recordedBy: string; decidedBy: string | null; decidedAt: string | null; decisionReason: string | null;
 }
 
@@ -210,7 +212,7 @@ export const listEcDeterminations = (params: { statusCode?: string; ecId?: strin
   const qs = new URLSearchParams(entries).toString();
   return api.get<EcDetermination[]>(`/api/v1/ec-determinations${qs ? `?${qs}` : ''}`);
 };
-export const proposeEcDetermination = (ecId: string, body: { outcomeCode: string; reason: string }) =>
+export const proposeEcDetermination = (ecId: string, body: { outcomeCode: string; reason: string; studentReason: string }) =>
   api.post<EcDetermination>(`/api/v1/exceptional-circumstances/${ecId}/determination-proposals`, body);
-export const decideEcDetermination = (id: string, body: { decisionCode: 'upheld' | 'not-upheld'; reason?: string }) =>
+export const decideEcDetermination = (id: string, body: { decisionCode: 'upheld' | 'not-upheld'; reason?: string; studentReason?: string }) =>
   api.post<EcDetermination>(`/api/v1/ec-determinations/${id}/decision`, body);

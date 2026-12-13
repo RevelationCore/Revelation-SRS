@@ -61,6 +61,7 @@ describe('Exceptional circumstances and misconduct', () => {
         enrolmentId: fixture.enrolmentId,
         moduleOfferingId: fixture.moduleOfferingId,
         outcomeCode: 'defer',
+        studentReason: 'Your circumstances affected your assessment.',
         determinationDate: '2027-11-10',
         notes: 'Accepted evidence',
       },
@@ -115,7 +116,7 @@ describe('Exceptional circumstances and misconduct', () => {
     const proposer = await ctx.makeJwt({ sub: 'ec-officer-1', roles: ['registry-administrator'] });
     const second = await ctx.app.inject({
       method: 'POST', url: `/api/v1/exceptional-circumstances/${ecId}/determination-proposals`, headers: { authorization: `Bearer ${proposer}` },
-      payload: { outcomeCode: 'condone', reason: 'Board discretion' },
+      payload: { outcomeCode: 'condone', reason: 'Board discretion', studentReason: 'The board will consider your circumstances.' },
     });
     expect(second.statusCode, second.body).toBe(201);
     const secondId = second.json<{ id: string }>().id;
@@ -140,6 +141,7 @@ describe('Exceptional circumstances and misconduct', () => {
       payload: {
         enrolmentId: fixture.enrolmentId,
         outcomeCode: 'defer',
+        studentReason: 'Your circumstances affected your assessment.',
         determinationDate: '2027-11-10',
       },
     });
@@ -225,6 +227,7 @@ describe('Exceptional circumstances and misconduct', () => {
       payload: {
         enrolmentId: fixture.enrolmentId,
         outcomeCode: 'defer',
+        studentReason: 'Your circumstances affected your assessment.',
         determinationDate: '2027-11-10',
       },
     });

@@ -40,7 +40,7 @@ async function newClaim(): Promise<string> {
 }
 
 const determine = (claimId: string, extra: Record<string, unknown> = {}, token = decider) => call(ctx.app, 'POST', `/api/v1/ec-claims/${claimId}/determine`, {
-  determinationCode: 'upheld', determinedAt: '2026-11-20T10:00:00Z', moduleOutcomes: [{ moduleCode: 'MOD071', outcome: 'defer_assessment' }], ...extra,
+  determinationCode: 'upheld', studentReason: 'Your circumstances were accepted.', determinedAt: '2026-11-20T10:00:00Z', moduleOutcomes: [{ moduleCode: 'MOD071', outcome: 'defer_assessment' }], ...extra,
 }, token);
 
 beforeAll(async () => {

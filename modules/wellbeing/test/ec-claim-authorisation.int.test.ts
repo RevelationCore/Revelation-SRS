@@ -56,7 +56,7 @@ describe('EC claim authorisation', () => {
   });
 
   // ADR-028: deciding is its own permission, held only by ec-decision-maker.
-  const determineBody = { determinationCode: 'upheld', moduleOutcomes: [], determinedAt: '2026-11-21' };
+  const determineBody = { determinationCode: 'upheld', studentReason: 'Your circumstances were accepted.', moduleOutcomes: [], determinedAt: '2026-11-21' };
 
   it.each([['a wellbeing adviser', ['wellbeing-advisor']], ['an EC case officer', ['ec-case-officer']], ['a wellbeing auditor', ['wellbeing-auditor']]])(
     'refuses %s the decision', async (_who, roles) => {

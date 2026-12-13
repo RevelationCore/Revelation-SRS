@@ -296,10 +296,12 @@ export async function ecClaimRoutes(
     Body: {
       determinationCode:       string;
       determinationRationale?: string;
+      /** SME-72: the reason the student sees in the SRS notice; the rationale never leaves this service's record of it. */
+      studentReason?:          string;
       moduleOutcomes:          Array<{ moduleCode: string; outcome: string }>;
       determinedAt:            string;
     };
-  }>('/api/v1/ec-claims/:claimId/determine', { preHandler: [requirePermission('ec-claim:determine')], schema: { tags: ['ec-claims'], summary: 'Determine the claim (the authoriser is the signed-in user)', params: idParams('claimId'), body: Type.Object({ determinationCode: Text, determinationRationale: Type.Optional(Type.String()), moduleOutcomes: Type.Array(Type.Object({ moduleCode: Text, outcome: Text })), determinedAt: DateText }) } }, async (request, reply) => {
+  }>('/api/v1/ec-claims/:claimId/determine', { preHandler: [requirePermission('ec-claim:determine')], schema: { tags: ['ec-claims'], summary: 'Determine the claim (the authoriser is the signed-in user)', params: idParams('claimId'), body: Type.Object({ determinationCode: Text, determinationRationale: Type.Optional(Type.String()), studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })), moduleOutcomes: Type.Array(Type.Object({ moduleCode: Text, outcome: Text })), determinedAt: DateText }) } }, async (request, reply) => {
     const { tenantId } = request;
     const actorId      = request.user.sub;
     const { claimId }  = request.params;
@@ -308,6 +310,12 @@ export async function ecClaimRoutes(
     if (actorFieldSent(body, 'authorisedById')) return refuseActorField(reply, 'authorisedById');
 
     const boardVisible = isBoardVisible(body.determinationCode);
+    // SME-72: an outcome that goes to SRS is told to the student, with a reason written for them.
+    if (boardVisible && !body.studentReason?.trim()) {
+      return sendProblem(reply, 422, 'Write a reason for the student: SRS tells the student the outcome with this reason, never the rationale', {
+        type: 'https://srs.example.com/errors/validation-error', title: 'Validation error',
+      });
+    }
 
     let personId     = '';
     let enrolmentId  = '';
@@ -374,6 +382,7 @@ export async function ecClaimRoutes(
               outcomeCode,
               determinationDate: body.determinedAt.split('T')[0] ?? body.determinedAt,
               determinationRationale: body.determinationRationale ?? null,
+              studentReason: body.studentReason?.trim() ?? null,
               moduleOutcomes: body.moduleOutcomes,
             });
 
@@ -434,6 +443,7 @@ export async function ecClaimRoutes(
         outcomeCode:       (det?.determinationCode ?? body.determinationCode).replace('_', '-'),
         determinationDate: body.determinedAt.split('T')[0] ?? body.determinedAt,
         ...(body.determinationRationale !== undefined ? { notes: body.determinationRationale } : {}),
+        ...(body.studentReason?.trim() ? { studentReason: body.studentReason.trim() } : {}),
       });
 
       await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => markEcHandoffSent(

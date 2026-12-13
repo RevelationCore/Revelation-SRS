@@ -1181,6 +1181,11 @@
                   "determinationRationale": {
                     "type": "string"
                   },
+                  "studentReason": {
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
                   "moduleOutcomes": {
                     "type": "array",
                     "items": {

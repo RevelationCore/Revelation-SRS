@@ -277,6 +277,7 @@ describe('EC and misconduct events', () => {
       payload: {
         enrolmentId,
         outcomeCode: 'defer',
+        studentReason: 'Your circumstances affected your assessment.',
         determinationDate: '2026-01-10',
       },
     });

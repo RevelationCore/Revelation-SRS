@@ -41,7 +41,7 @@ const adjustment = (token: string, f: { personId: string; enrolmentId: string },
 });
 const circumstances = (token: string, f: { personId: string; enrolmentId: string }) => ctx.app.inject({
   method: 'POST', url: `/api/v1/students/${f.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${token}` },
-  payload: { enrolmentId: f.enrolmentId, outcomeCode: 'defer', determinationDate: '2027-11-10' },
+  payload: { enrolmentId: f.enrolmentId, outcomeCode: 'defer', studentReason: 'Your circumstances were accepted.', determinationDate: '2027-11-10' },
 });
 
 describe('bindServiceRoles', () => {

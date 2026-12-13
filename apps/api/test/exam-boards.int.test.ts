@@ -494,6 +494,7 @@ async function createExceptionalCircumstances(fixture: BoardFixture): Promise<vo
       enrolmentId: fixture.enrolmentId,
       moduleOfferingId: fixture.moduleOfferingId,
       outcomeCode: 'defer',
+      studentReason: 'Your circumstances affected your assessment.',
       determinationDate: '2027-11-10',
     },
   });

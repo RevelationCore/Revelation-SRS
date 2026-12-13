@@ -2,7 +2,7 @@
  * SRS EC handoff client — wraps the F-WELL-SIS-02 POST endpoint.
  *
  * POST /api/v1/students/:personId/exceptional-circumstances
- * Body: { enrolmentId, moduleOfferingId?, outcomeCode, determinationDate, notes? }
+ * Body: { enrolmentId, moduleOfferingId?, outcomeCode, determinationDate, notes?, studentReason? }
  * Headers: { X-Idempotency-Key }
  * Returns: 201 { exceptionalCircumstancesId }
  *
@@ -23,6 +23,8 @@ export interface SubmitEcInput {
   outcomeCode:       string;
   determinationDate: string;  // ISO date (YYYY-MM-DD)
   notes?:            string;
+  /** SME-72: the reason SRS shows the student when the outcome is upheld. */
+  studentReason?:    string;
 }
 
 export interface SubmitEcResult {
@@ -50,6 +52,7 @@ export class SrsEcHttpClient implements SrsEcClient {
     };
     if (input.moduleOfferingId !== undefined) body['moduleOfferingId'] = input.moduleOfferingId;
     if (input.notes            !== undefined) body['notes']            = input.notes;
+    if (input.studentReason    !== undefined) body['studentReason']    = input.studentReason;
 
     const res = await callCoreAsService(this.tokens, input.tenantId, url, {
       method:  'POST',

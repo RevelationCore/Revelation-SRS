@@ -1,6 +1,8 @@
 import {
   ecDeterminations,
   exceptionalCircumstances,
+  moduleOfferings,
+  modules,
   workflowDefinitionVersions,
   workflowDefinitions,
   workflowInstances,
@@ -10,16 +12,19 @@ import {
   withTenantContext,
 } from '@revelation-srs/db';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
 import { GovernedReview } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
+import type { DecisionNoticeService } from '../decision-notices/decision-notice-service.js';
+import { isSponsoredEnrolment } from '../status-cases/status-case-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 
 import type { ExceptionalCircumstancesService } from './ec-service.js';
+import { ecOutcomeNotice } from './ec-outcome-notice.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -41,6 +46,13 @@ export class EcDeterminationService {
     private readonly reviewExecution?: ReviewExecutionService,
   ) {}
 
+  #notices: { service: Pick<DecisionNoticeService, 'notify'>; warn: (context: Record<string, unknown>, message: string) => void } | null = null;
+
+  /** BL-252 (SME-72): tell the student when an outcome is upheld and applied. */
+  useDecisionNotices(notices: { service: Pick<DecisionNoticeService, 'notify'>; warn: (context: Record<string, unknown>, message: string) => void }): void {
+    this.#notices = notices;
+  }
+
   readonly #review = (): GovernedReview => new GovernedReview(this.workflowBridge, this.reviewExecution, {
     workflowCode: EC_DETERMINATION_WORKFLOW_CODE,
     stepKey: DECISION_STEP_KEY,
@@ -59,13 +71,20 @@ export class EcDeterminationService {
     });
   }
 
-  async propose(tenantId: string, ecId: string, input: { outcomeCode: string; reason: string }, actorId: string): Promise<EcDetermination> {
+  /**
+   * `reason` is internal and never shown to the student; `studentReason`
+   * (SME-72) is written for the student and appears in their notice if the
+   * outcome is upheld. Every proposal needs both, including no-action, where
+   * the student reason says why the claim was not upheld.
+   */
+  async propose(tenantId: string, ecId: string, input: { outcomeCode: string; reason: string; studentReason?: string }, actorId: string): Promise<EcDetermination> {
     const ec = await this.ecs.getCurrent(ecId, tenantId);
     if (!(await this.valueSets.validateFieldValue('exceptional_circumstances', 'outcome_code', input.outcomeCode, tenantId))) {
       throw new ValidationError(`Unknown EC outcome '${input.outcomeCode}'`);
     }
     if (input.outcomeCode === ec.outcomeCode) throw new ConflictError(`This EC's outcome is already '${ec.outcomeCode}'`);
     if (!input.reason.trim()) throw new ValidationError('A proposed outcome needs a reason');
+    const studentReason = checkStudentReason(input.studentReason, true)!;
     // Whoever recorded the claim: the actor on its first version.
     const [first] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ actorId: exceptionalCircumstances.actorId }).from(exceptionalCircumstances)
       .where(and(eq(exceptionalCircumstances.tenantId, tenantId as Uuid), eq(exceptionalCircumstances.id, ecId as Uuid)))
@@ -75,7 +94,7 @@ export class EcDeterminationService {
     try {
       [created] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(ecDeterminations).values({
         tenantId: tenantId as Uuid, exceptionalCircumstancesId: ecId as Uuid, proposedOutcomeCode: input.outcomeCode,
-        reason: input.reason.trim(), proposedBy: actorId, recordedBy: first?.actorId ?? ec.actorId,
+        reason: input.reason.trim(), studentReason, proposedBy: actorId, recordedBy: first?.actorId ?? ec.actorId,
       }).returning()) as [EcDetermination];
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictError('This EC already has a determination awaiting a decision');
@@ -92,10 +111,16 @@ export class EcDeterminationService {
     return row!;
   }
 
-  async decide(tenantId: string, determinationId: string, decision: 'upheld' | 'not-upheld', actorId: string, reason?: string): Promise<EcDetermination & { decisionStatus: 'applied' | 'pending' }> {
+  /** The decider may reword the reason for the student before upholding (SME-72); they see it as part of what they uphold. */
+  async decide(tenantId: string, determinationId: string, decision: 'upheld' | 'not-upheld', actorId: string, reason?: string, studentReason?: string): Promise<EcDetermination & { decisionStatus: 'applied' | 'pending' }> {
     const det = await this.#get(tenantId, determinationId);
     if (det.statusCode !== 'proposed') throw new ConflictError(`This determination is already ${det.statusCode}`);
     this.#assertIndependent(det, actorId);
+    const reworded = checkStudentReason(studentReason, false);
+    if (reworded && reworded !== det.studentReason) {
+      await withTenantContext(this.db, tenantId, (tx) => tx.update(ecDeterminations).set({ studentReason: reworded })
+        .where(and(eq(ecDeterminations.id, det.id), eq(ecDeterminations.statusCode, 'proposed'))));
+    }
     if (!det.workflowInstanceId) throw new ConflictError('This determination has no review');
     const [instance] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(workflowInstances).where(and(
       eq(workflowInstances.tenantId, tenantId as Uuid), eq(workflowInstances.id, det.workflowInstanceId!), eq(workflowInstances.workflowCode, EC_DETERMINATION_WORKFLOW_CODE),
@@ -130,9 +155,43 @@ export class EcDeterminationService {
     if (det.statusCode !== 'proposed') throw new ConflictError(`This determination is already ${det.statusCode}`);
     try { this.#assertIndependent(det, actorId); } catch (err) { throw new ConflictError((err as Error).message); }
     if (decision === 'upheld') await this.ecs.applyDeterminedOutcome(det.exceptionalCircumstancesId, tenantId, det.proposedOutcomeCode, actorId);
-    await withTenantContext(this.db, tenantId, (tx) => tx.update(ecDeterminations).set({
+    const changed = await withTenantContext(this.db, tenantId, (tx) => tx.update(ecDeterminations).set({
       statusCode: decision, decidedBy: actorId, decidedAt: clockNow(), decisionReason: reason ?? null,
-    }).where(and(eq(ecDeterminations.id, det.id), eq(ecDeterminations.statusCode, 'proposed'))));
+    }).where(and(eq(ecDeterminations.id, det.id), eq(ecDeterminations.statusCode, 'proposed'))).returning({ id: ecDeterminations.id }));
+    // SME-72 (c): an upheld outcome is told to the student once; one not upheld is an internal step, and the claim stays pending.
+    if (decision === 'upheld' && changed.length > 0) await this.#sendNotice(tenantId, det.id, actorId);
+  }
+
+  /**
+   * The student's notice of an upheld EC outcome. It never holds the internal
+   * reason, the decision reason, the wellbeing rationale, evidence or names
+   * (ADR-028 item 9); a notice that cannot be sent never undoes the decision.
+   */
+  async #sendNotice(tenantId: string, determinationId: string, actorId: string): Promise<void> {
+    const notices = this.#notices;
+    if (!notices) return;
+    try {
+      const det = await this.#get(tenantId, determinationId);
+      const ec = await this.ecs.getCurrent(det.exceptionalCircumstancesId, tenantId);
+      const outcomes = await this.valueSets.getValueSet('ec-outcome-code', tenantId, { include: 'all' });
+      const outcomeLabel = outcomes?.members.find((m) => m.code === det.proposedOutcomeCode)?.displayLabel ?? det.proposedOutcomeCode;
+      const covers = ec.moduleOfferingId ? await this.#moduleName(tenantId, ec.moduleOfferingId) : null;
+      const sponsored = det.proposedOutcomeCode === 'defer' && await isSponsoredEnrolment(this.db, tenantId, ec.enrolmentId);
+      const n = ecOutcomeNotice({ outcomeCode: det.proposedOutcomeCode, outcomeLabel, covers, studentReason: det.studentReason, sponsored });
+      await notices.service.notify(tenantId, {
+        personId: ec.personId, kind: 'ec-outcome', subjectEntityType: 'ec_determination', subjectEntityId: det.id,
+        route: 'ec', title: n.title, body: n.body, linkPath: '/circumstances', emailTemplateKey: 'student-decision.ec-outcome', actorId,
+      });
+    } catch (err) {
+      notices.warn({ err, determinationId }, 'The decision notice for an EC outcome was not sent');
+    }
+  }
+
+  async #moduleName(tenantId: string, moduleOfferingId: string): Promise<string | null> {
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ code: modules.code, title: modules.title })
+      .from(moduleOfferings).innerJoin(modules, eq(modules.id, moduleOfferings.moduleId))
+      .where(and(eq(moduleOfferings.tenantId, tenantId as Uuid), eq(moduleOfferings.id, moduleOfferingId as Uuid), isNull(modules.recordedUntil))).limit(1));
+    return row ? `${row.code} ${row.title}` : null;
   }
 
   #assertIndependent(det: EcDetermination, actorId: string): void {
@@ -159,6 +218,18 @@ export class EcDeterminationService {
     if (!row) throw new NotFoundError('WorkflowDefinition', EC_DETERMINATION_WORKFLOW_CODE);
     return row.versionId;
   }
+}
+
+/** SME-72: the reason for the student, at most 2000 characters; required on a proposal. */
+function checkStudentReason(value: string | undefined, required: boolean): string | null {
+  const text = value?.trim() || null;
+  if (!text && required) {
+    throw new ValidationError('Write a reason for the student: every proposed outcome needs one, including no action, where it says why the claim was not upheld', [
+      { field: 'studentReason', message: 'The student sees this reason in their decision notice if the outcome is upheld' },
+    ]);
+  }
+  if (text && text.length > 2000) throw new ValidationError('The reason for the student may be at most 2000 characters');
+  return text;
 }
 
 function isUniqueViolation(error: unknown): boolean {

@@ -19940,6 +19940,8 @@ export interface operations {
                     /** Format: date */
                     determinationDate: string;
                     notes?: string;
+                    /** @description The reason the student sees if the proposed outcome is upheld; required with an outcome (SME-72). Never the internal notes or rationale */
+                    studentReason?: string;
                 };
             };
         };
@@ -20057,7 +20059,10 @@ export interface operations {
             content: {
                 "application/json": {
                     outcomeCode: string;
+                    /** @description Internal: never shown to the student */
                     reason: string;
+                    /** @description The reason the student sees if the outcome is upheld. Required, including for no-action, where it says why the claim was not upheld (SME-72) */
+                    studentReason?: string;
                 };
             };
         };
@@ -20073,6 +20078,8 @@ export interface operations {
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
                         reason: string;
+                        /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
+                        studentReason: string | null;
                         statusCode: string;
                         proposedBy: string;
                         proposedAt: string;
@@ -20151,6 +20158,8 @@ export interface operations {
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
                         reason: string;
+                        /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
+                        studentReason: string | null;
                         statusCode: string;
                         proposedBy: string;
                         proposedAt: string;
@@ -20178,6 +20187,8 @@ export interface operations {
                 "application/json": {
                     decisionCode: "upheld" | "not-upheld";
                     reason?: string;
+                    /** @description The decider’s rewording of the reason the student sees, if they change it before upholding (SME-72) */
+                    studentReason?: string;
                 };
             };
         };
@@ -20193,6 +20204,8 @@ export interface operations {
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
                         reason: string;
+                        /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
+                        studentReason: string | null;
                         statusCode: string;
                         proposedBy: string;
                         proposedAt: string;
@@ -20215,6 +20228,8 @@ export interface operations {
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
                         reason: string;
+                        /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
+                        studentReason: string | null;
                         statusCode: string;
                         proposedBy: string;
                         proposedAt: string;

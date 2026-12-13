@@ -700,6 +700,7 @@ export async function buildApp(
   fastify.decorate('exceptionalCircumstancesService', exceptionalCircumstances);
   const ecDeterminations = new EcDeterminationService(db, exceptionalCircumstances, valueSets, workflowBridge, reviewExecution);
   ecDeterminations.registerWorkflowEffects(reviewActivities);
+  ecDeterminations.useDecisionNotices({ service: decisionNotices, warn: (context, message) => fastify.log.warn(context, message) });
   fastify.decorate('ecDeterminationService', ecDeterminations);
   fastify.decorate('misconductService', misconduct);
   fastify.decorate('boardService', boards);
