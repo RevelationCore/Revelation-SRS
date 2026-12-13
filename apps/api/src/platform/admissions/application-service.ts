@@ -5,6 +5,7 @@ import {
   applicationAssessments,
   applicationReceivedPayloads,
   conditionEvidence,
+  enrolmentCurrentSql,
   offerConditions,
   offerConfirmationDecisions,
   personIdentities,
@@ -554,22 +555,51 @@ export class ApplicationService {
 
   // ── internals ──────────────────────────────────────────────────────────────
 
-  /** Certain evidence only: an explicit person, or an exact student-number match. Name matches are flagged, never merged. */
+  /**
+   * Corroborated evidence only (ADR-025 risk 6; BL-196). A supplied person or
+   * student number binds the application only when the person's current
+   * family name and date of birth agree with the applicant's; a UCAS Personal
+   * ID from the UCAS channel binds when an enrolment already holds it. Anything
+   * else that looks like an existing person (the same normalised name, or the
+   * same date of birth with either name) is routed for review, never merged,
+   * and gets no applicant account until someone confirms it.
+   */
   async #matchApplicant(tenantId: string, input: ReceiveApplicationInput): Promise<{ personId?: string; matchCode: 'matched' | 'created' | 'needs-review' }> {
     const a = input.applicant;
+    // Case, spaces, hyphens and apostrophes do not distinguish names ("O'Brien-Smith" is "obriensmith").
+    const norm = (value: unknown) => sql`regexp_replace(lower((${value})::text), '[^[:alnum:]]', '', 'g')`;
     return withTenantContext(this.db, tenantId, async (tx) => {
-      if (a.personId) {
-        const [p] = await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.id, a.personId as Uuid), eq(persons.tenantId, tenantId as Uuid))).limit(1);
-        if (p) return { personId: p.id, matchCode: 'matched' as const };
+      const claimed = a.personId
+        ? await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.id, a.personId as Uuid), eq(persons.tenantId, tenantId as Uuid))).limit(1)
+        : a.studentNumber
+          ? await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.studentNumber, a.studentNumber), eq(persons.tenantId, tenantId as Uuid))).limit(1)
+          : [];
+      if (claimed[0]) {
+        const corroborated = a.dateOfBirth ? await tx.select({ id: personIdentities.personId }).from(personIdentities).where(and(
+          eq(personIdentities.tenantId, tenantId as Uuid), eq(personIdentities.personId, claimed[0].id), isNull(personIdentities.recordedUntil),
+          sql`${personIdentities.dateOfBirth} = ${a.dateOfBirth}::date`,
+          sql`${norm(personIdentities.legalFamilyName)} = ${norm(a.legalFamilyName)}`,
+        )).limit(1) : [];
+        return corroborated[0] ? { personId: claimed[0].id, matchCode: 'matched' as const } : { matchCode: 'needs-review' as const };
       }
-      if (a.studentNumber) {
-        const [p] = await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.studentNumber, a.studentNumber), eq(persons.tenantId, tenantId as Uuid))).limit(1);
-        if (p) return { personId: p.id, matchCode: 'matched' as const };
+
+      const ucasPersonalId = input.channelCode === 'ucas' ? /^[^:]+:(\d{10})$/.exec(input.sourceReference)?.[1] : undefined;
+      if (ucasPersonalId) {
+        const holders = await tx.execute(sql`
+          SELECT DISTINCT e.person_id FROM enrolment e
+          WHERE e.tenant_id = ${tenantId}::uuid AND e.ucas_personal_id = ${ucasPersonalId} AND ${enrolmentCurrentSql('e')}`) as unknown as Array<{ person_id: string }>;
+        if (holders.length === 1) return { personId: holders[0]!.person_id, matchCode: 'matched' as const };
+        if (holders.length > 1) return { matchCode: 'needs-review' as const };
       }
+
+      const first = norm(a.legalFirstName);
+      const family = norm(a.legalFamilyName);
       const similar = await tx.select({ id: personIdentities.personId }).from(personIdentities).where(and(
         eq(personIdentities.tenantId, tenantId as Uuid), isNull(personIdentities.recordedUntil),
-        sql`lower(${personIdentities.legalFirstName}) = lower(${a.legalFirstName})`,
-        sql`lower(${personIdentities.legalFamilyName}) = lower(${a.legalFamilyName})`,
+        a.dateOfBirth
+          ? sql`((${norm(personIdentities.legalFirstName)} = ${first} AND ${norm(personIdentities.legalFamilyName)} = ${family})
+              OR (${personIdentities.dateOfBirth} = ${a.dateOfBirth}::date AND (${norm(personIdentities.legalFirstName)} = ${first} OR ${norm(personIdentities.legalFamilyName)} = ${family})))`
+          : sql`${norm(personIdentities.legalFirstName)} = ${first} AND ${norm(personIdentities.legalFamilyName)} = ${family}`,
       )).limit(1);
       if (similar[0]) return { matchCode: 'needs-review' as const };
       return null;

@@ -75,6 +75,54 @@ describe('receiving an application', () => {
   });
 });
 
+describe('corroborated identity matching (BL-196, ADR-025 risk 6)', () => {
+  async function person(first: string, family: string, dateOfBirth?: string) {
+    const res = await call('POST', '/students', officerJwt, { legalFirstName: first, legalFamilyName: family, ...(dateOfBirth ? { dateOfBirth } : {}) });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json<{ personId: string; studentNumber: string }>();
+  }
+
+  it('binds a supplied person or student number only when the family name and date of birth agree', async () => {
+    const p = await person('Cora', "O'Brien-Smith", '2008-03-04');
+    const matched = (await receive('ID-001', { personId: p.personId, legalFirstName: 'Cora', legalFamilyName: 'obrien smith', dateOfBirth: '2008-03-04' })).json<Application>();
+    expect(matched).toMatchObject({ identityMatchCode: 'matched', personId: p.personId, routingReasonCode: null });
+    const byNumber = (await receive('ID-002', { studentNumber: p.studentNumber, legalFirstName: 'Cora', legalFamilyName: "O'Brien-Smith", dateOfBirth: '2008-03-04' })).json<Application>();
+    expect(byNumber).toMatchObject({ identityMatchCode: 'matched', personId: p.personId });
+
+    // A mistyped or false number, or one without a date of birth, is not trusted: it goes for review and no account is requested.
+    for (const [ref, applicant] of [
+      ['ID-003', { personId: p.personId, legalFirstName: 'Cora', legalFamilyName: 'Jones', dateOfBirth: '2008-03-04' }],
+      ['ID-004', { studentNumber: p.studentNumber, legalFirstName: 'Cora', legalFamilyName: "O'Brien-Smith", dateOfBirth: '2008-03-05' }],
+      ['ID-005', { personId: p.personId, legalFirstName: 'Cora', legalFamilyName: "O'Brien-Smith" }],
+    ] as const) {
+      const app = (await receive(ref, applicant)).json<Application>();
+      expect(app, ref).toMatchObject({ identityMatchCode: 'needs-review', personId: null, routingReasonCode: 'identity' });
+    }
+  });
+
+  it('routes spelling variants, and the same date of birth with either name, for review instead of creating a duplicate', async () => {
+    await person('Mary-Jane', 'Watson', '2007-11-12');
+    for (const [ref, applicant] of [
+      ['ID-010', { legalFirstName: 'mary jane', legalFamilyName: 'WATSON' }],
+      ['ID-011', { legalFirstName: 'Mary-Jane', legalFamilyName: 'Parker', dateOfBirth: '2007-11-12' }],
+      ['ID-012', { legalFirstName: 'MJ', legalFamilyName: 'Watson', dateOfBirth: '2007-11-12' }],
+    ] as const) {
+      const app = (await receive(ref, applicant)).json<Application>();
+      expect(app, ref).toMatchObject({ identityMatchCode: 'needs-review', personId: null });
+    }
+    // The same family name with a different date of birth and first name is someone else.
+    expect((await receive('ID-013', { legalFirstName: 'Peter', legalFamilyName: 'Watson', dateOfBirth: '2006-01-01' })).json<Application>().identityMatchCode).toBe('created');
+  });
+
+  it('binds a UCAS application whose UCAS Personal ID an enrolment already holds', async () => {
+    const p = await person('Uma', 'Returner', '2005-05-05');
+    const enrolment = await call('POST', '/enrolments', officerJwt, { personId: p.personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-20', feeStatusCode: 'home' });
+    await ctx.fixture(sql`UPDATE enrolment SET ucas_personal_id = '1234567890' WHERE id = ${enrolment.json<{ enrolmentId: string }>().enrolmentId}`);
+    const app = (await receive('2027:1234567890', { legalFirstName: 'Uma', legalFamilyName: 'Returner-Married' })).json<Application>();
+    expect(app).toMatchObject({ identityMatchCode: 'matched', personId: p.personId });
+  });
+});
+
 describe('assessment, recommendation and decision', () => {
   it('a safeguarding concern blocks an offer recommendation', async () => {
     const app = (await receive('UCAS-003', { legalFirstName: 'Saf', legalFamilyName: 'Guarding' })).json<Application>();

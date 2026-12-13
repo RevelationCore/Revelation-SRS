@@ -32,7 +32,7 @@ beforeAll(async () => {
 
 afterAll(async () => { await ctx?.teardown(); });
 
-const ingest = (personalId: string, statusCode: string, first = 'Uma') => call('POST', '/regulatory/ucas/applications', adapterJwt, {
+const ingest = (personalId: string, statusCode: string, first = `Uma${personalId}`) => call('POST', '/regulatory/ucas/applications', adapterJwt, {
   cycle: '2027', statusCode, ucasPersonalId: personalId, programmeId, modeOfStudyCode: 'FT', startDate: '2027-09-20',
   applicant: { givenNames: first, familyName: `Ucas${personalId}`, dateOfBirth: '2008-01-02' },
 });
