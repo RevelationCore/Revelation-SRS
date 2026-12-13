@@ -120,7 +120,7 @@ const EGRESS_MATRIX = [
   ['srs-clamav', 'srs-egress-proxy', 3131], ['srs-alertmanager', 'srs-egress-proxy', 3132],
   ['srs-prometheus', 'srs-api', 9464], ['srs-prometheus', 'srs-worker', 9465], ['srs-prometheus', 'srs-nats', 7777], ['srs-prometheus', 'srs-temporal', 9090],
   ['srs-prometheus', 'srs-alertmanager', 9093], ['srs-loki', 'srs-alertmanager', 9093], ['srs-grafana', 'srs-alertmanager', 9093],
-  ['srs-grafana', 'srs-prometheus', 9090], ['srs-grafana', 'srs-loki', 3100], ['srs-grafana', 'srs-tempo', 3200], ['srs-promtail', 'srs-loki', 3100],
+  ['srs-grafana', 'srs-prometheus', 9090], ['srs-grafana', 'srs-loki', 3100], ['srs-grafana', 'srs-tempo', 3200], ['srs-alloy', 'srs-loki', 3100],
 ];
 // Ports on another client's listener that must stay closed.
 const NOT_IN_MATRIX = [['srs-api', 'srs-egress-proxy', 3129], ['srs-wellbeing', 'srs-egress-proxy', 3128], ['srs-wellbeing', 'srs-egress-proxy', 3130], ['srs-admin', 'srs-api', 3000]];
@@ -324,10 +324,31 @@ for (const target of targets) {
     }
     const flows = [
       ['srs-grafana', 'srs-prometheus', 9090], ['srs-grafana', 'srs-loki', 3100], ['srs-grafana', 'srs-tempo', 3200], ['srs-grafana', 'srs-alertmanager', 9093],
-      ['srs-promtail', 'srs-loki', 3100], ['srs-prometheus', 'srs-alertmanager', 9093], ['srs-loki', 'srs-alertmanager', 9093],
+      ['srs-alloy', 'srs-loki', 3100], ['srs-prometheus', 'srs-alertmanager', 9093], ['srs-loki', 'srs-alertmanager', 9093],
     ];
     for (const [from, to, port] of flows) {
       if (!ingressAllowed(policies, labelsOf(to), port, inNs(from))) errors.push(`${target}: ${to} does not admit ${from} on ${port}`);
+    }
+    // ADR-035 item 9 (BL-425): the log collector is Alloy, ships what the Loki
+    // rules select on, and never makes traceId or tenantId an index label.
+    {
+      if (docs.some((x) => /promtail/i.test(x.metadata?.name ?? ''))) errors.push(`${target}: Promtail (end of life 2 March 2026) is still in the build; the log collector is srs-alloy`);
+      if (!named('DaemonSet', 'srs-alloy')) errors.push(`${target}: DaemonSet srs-alloy (the log collector) is missing`);
+      const alloy = named('ConfigMap', 'srs-alloy-config')?.data?.['config.alloy'] ?? '';
+      const code = alloy.replace(/\/\/.*$/gm, '');
+      const block = (kind) => code.match(new RegExp(`${kind}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+      if (!/stage\.cri\s*\{/.test(code)) errors.push(`${target}: srs-alloy-config must unwrap CRI lines (stage.cri), or the Loki rules' | json fails on every line`);
+      if (!/target_label\s*=\s*"__path__"/.test(code)) errors.push(`${target}: srs-alloy-config sets no __path__, so it tails no log files`);
+      for (const label of ['namespace', 'pod', 'app', 'component']) {
+        if (!new RegExp(`target_label\\s*=\\s*"${label}"`).test(code)) errors.push(`${target}: srs-alloy-config does not set the ${label} label the Loki rules select on`);
+      }
+      const labels = block('stage\\.labels');
+      if (!/\blevel\s*=/.test(labels)) errors.push(`${target}: srs-alloy-config must make level a label`);
+      const meta = block('stage\\.structured_metadata');
+      for (const key of ['traceId', 'tenantId']) {
+        if (new RegExp(`\\b${key}\\b`).test(labels)) errors.push(`${target}: srs-alloy-config makes ${key} a Loki label; it must be structured metadata`);
+        if (!new RegExp(`\\b${key}\\s*=`).test(meta)) errors.push(`${target}: srs-alloy-config does not keep ${key} as structured metadata`);
+      }
     }
     const prom = named('ConfigMap', 'prometheus-config')?.data?.['prometheus.yml'];
     const jobs = prom ? YAML.parse(prom).scrape_configs ?? [] : [];

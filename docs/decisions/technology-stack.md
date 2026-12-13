@@ -20,7 +20,8 @@
 | Observability — instrumentation | OpenTelemetry (Node.js SDK) | Apache 2.0 | ADR-008 |
 | Observability — metrics | Prometheus + Alertmanager | Apache 2.0 | ADR-008 |
 | Observability — dashboards / alerting | Grafana | AGPL v3 | ADR-008 |
-| Observability — log aggregation | Grafana Loki + Promtail | AGPL v3 | ADR-008 |
+| Observability — log aggregation | Grafana Loki | AGPL v3 | ADR-008 |
+| Observability — log collection | Grafana Alloy (replaced Promtail, end of life 2 March 2026) | Apache 2.0 | ADR-035 |
 | Test runner | Vitest | MIT | ADR-009 |
 | Integration test infrastructure | Testcontainers (Node.js) | Apache 2.0 | ADR-009 |
 | HTTP API testing | Supertest | MIT | ADR-009 |
@@ -60,7 +61,7 @@ Running `docker compose up -d` from `infra/compose` on a Mac Mini with OrbStack 
 | Prometheus | Metrics | 9090 |
 | Grafana | Dashboards | 3001 |
 | Loki | Log aggregation | 3100 |
-| Promtail | Log shipper | — |
+| Alloy | Log collector | — |
 | SRS API | Backend service, run separately with `corepack pnpm --filter @revelation-srs/api dev` | 3000 |
 | SRS Frontend | Student portal / admin UI, added in the frontend phase | 5173 (dev server) |
 

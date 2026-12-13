@@ -616,7 +616,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/name
                 operator: In
-                values: [srs-grafana, srs-promtail]
+                values: [srs-grafana, srs-alloy]
       ports:
         - port: 3100
 
@@ -1444,12 +1444,12 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-promtail-egress
+  name: allow-alloy-egress
   namespace: revelation-srs
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: srs-promtail
+      app.kubernetes.io/name: srs-alloy
   policyTypes: [Egress]
   egress:
     # DNS: the cluster's resolver only (ADR-036; an overlay may change the selector)

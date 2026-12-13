@@ -51,7 +51,7 @@ infra/compose/
 ├── prometheus/
 ├── grafana/
 ├── loki/
-└── promtail/
+└── alloy/                      # Log collector (replaced Promtail, BL-425)
 ```
 
 ### Service inventory
@@ -66,7 +66,7 @@ graph TB
         PROM["prom/prometheus\nPort 9090"]
         GRF["grafana/grafana\nPort 3001"]
         LOKI["grafana/loki\nPort 3100"]
-        PRTL["grafana/promtail\n(log shipper)"]
+        ALLOY["grafana/alloy\n(log collector)"]
     end
 ```
 

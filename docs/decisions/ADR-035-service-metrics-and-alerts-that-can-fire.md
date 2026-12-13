@@ -172,6 +172,7 @@ Principle §21 and NFR-OBS-002 and NFR-OBS-005 say services expose Prometheus me
    - Webhook receivers go through the egress proxy (`http_config.proxy_url`, ADR-036). An email receiver uses the institution's SMTP relay at a declared address.
 
 9. **Logs: Promtail is replaced by Grafana Alloy** (Apache 2.0, Grafana's supported collector). Alloy keeps the labels `namespace`, `pod`, `app` and `component`, which the Loki rules select on, and `level`. `traceId` and `tenantId` become structured metadata, not labels. This is BL-425. It is in this ADR because the Loki rules depend on logs arriving.
+   - *Done 2026-12-13 (BL-425):* `srs-alloy` DaemonSet tails `/var/log/pods` for the pods on its node and unwraps the CRI line (`stage.cri`), so the rules' `| json` sees the service's JSON. The Promtail config it replaced set no `__path__` and did not unwrap CRI lines, so it would have delivered nothing the rules could match. `check:k8s` refuses a build with Promtail, without `stage.cri` or `__path__`, without the four selector labels, or with `traceId` or `tenantId` as a label.
 
 ## Rationale
 
