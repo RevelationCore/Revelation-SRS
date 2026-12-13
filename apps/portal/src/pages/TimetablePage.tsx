@@ -62,7 +62,7 @@ export function TimetablePage() {
               {period}
             </h2>
             <Card>
-              <Table>
+              <Table caption={t('portal.tables.timetable', { period })}>
                 <TableHead>
                   <tr>
                     <TableHeaderCell>Module</TableHeaderCell>

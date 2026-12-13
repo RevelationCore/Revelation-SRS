@@ -90,7 +90,7 @@ export function ResultsPage() {
 
       {results.length > 0 && (
         <Card>
-          <Table>
+          <Table caption={t('portal.tables.results')}>
             <TableHead>
               <tr>
                 <TableHeaderCell>Module</TableHeaderCell>

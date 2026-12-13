@@ -114,7 +114,7 @@ export function ModuleAddPage() {
 
       {available.length > 0 && (
         <Card>
-          <Table>
+          <Table caption={t('portal.tables.availableModules')}>
             <TableHead>
               <tr>
                 <TableHeaderCell>Module</TableHeaderCell>

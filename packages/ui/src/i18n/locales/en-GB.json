@@ -52,6 +52,20 @@
     "devTokenPlaceholder": "Paste your JWT here…"
   },
   "portal": {
+    "tables": {
+      "moduleChoices": "Your module choices",
+      "documents": "Your documents",
+      "results": "Your results",
+      "supervisors": "Supervisory team",
+      "milestones": "Milestones",
+      "statusHistory": "Status history",
+      "fees": "Fee liability",
+      "recordHistory": "Record history",
+      "registeredModules": "Your module registrations",
+      "availableModules": "Modules you can add",
+      "timetable": "Timetable for {{period}}",
+      "enrolments": "Your enrolments"
+    },
     "nav": {
       "dashboard":     "Dashboard",
       "profile":       "Profile",

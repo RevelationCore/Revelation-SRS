@@ -84,7 +84,7 @@ export function TimetablesPage() {
         </div>
         {canManage && periodId && (
           <>
-            <label className="inline-flex cursor-pointer items-center rounded border border-neutral-300 px-3 py-2 text-sm hover:bg-neutral-50">
+            <label className="inline-flex cursor-pointer items-center rounded border border-neutral-500 px-3 py-2 text-sm hover:bg-neutral-50 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary-600">
               Upload a publication file
               <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void upload(e)} disabled={busy} />
             </label>

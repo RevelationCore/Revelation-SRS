@@ -27,7 +27,7 @@ export function DocumentsPage() {
             : !data || data.length === 0 ? <p className="text-sm text-neutral-600">No documents have been issued to you yet.</p>
               : (
                 <Card>
-                  <Table>
+                  <Table caption={t('portal.tables.documents')}>
                     <TableHead><tr><TableHeaderCell>Document</TableHeaderCell><TableHeaderCell>Issued</TableHeaderCell><TableHeaderCell>Verification code</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell><span className="sr-only">Download</span></TableHeaderCell></tr></TableHead>
                     <TableBody>
                       {data.map((d) => (

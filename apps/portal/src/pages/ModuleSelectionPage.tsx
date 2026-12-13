@@ -237,7 +237,7 @@ export function ModuleSelectionPage() {
             <EmptyState title={t('portal.moduleSelection.noItems')} />
           ) : (
             <Card>
-              <Table>
+              <Table caption={t('portal.tables.moduleChoices')}>
                 <TableHead>
                   <tr>
                     <TableHeaderCell>Module</TableHeaderCell>

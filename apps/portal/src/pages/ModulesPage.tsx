@@ -127,7 +127,7 @@ export function ModulesPage() {
 
       {registrations && registrations.length > 0 && (
         <Card>
-          <Table>
+          <Table caption={t('portal.tables.registeredModules')}>
             <TableHead>
               <tr>
                 <TableHeaderCell>Module</TableHeaderCell>

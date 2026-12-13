@@ -102,7 +102,7 @@ function StudentDashboard() {
             Enrolments
           </h2>
           <Card>
-            <Table>
+            <Table caption={t('portal.tables.enrolments')}>
               <TableHead>
                 <tr>
                   <TableHeaderCell>Programme</TableHeaderCell>

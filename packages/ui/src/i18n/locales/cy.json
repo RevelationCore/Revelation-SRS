@@ -52,6 +52,20 @@
     "devTokenPlaceholder": "Gludwch eich JWT yma…"
   },
   "portal": {
+    "tables": {
+      "moduleChoices": "Eich dewisiadau modiwl",
+      "documents": "Eich dogfennau",
+      "results": "Eich canlyniadau",
+      "supervisors": "Tîm goruchwylio",
+      "milestones": "Cerrig milltir",
+      "statusHistory": "Hanes statws",
+      "fees": "Atebolrwydd ffioedd",
+      "recordHistory": "Hanes y cofnod",
+      "registeredModules": "Eich cofrestriadau modiwl",
+      "availableModules": "Modiwlau y gallwch eu hychwanegu",
+      "timetable": "Amserlen ar gyfer {{period}}",
+      "enrolments": "Eich cofrestriadau"
+    },
     "nav": {
       "dashboard":     "Dangosfwrdd",
       "profile":       "Proffil",

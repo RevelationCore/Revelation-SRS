@@ -37,7 +37,8 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(func
   return (
     <RadixDialog.Content
       ref={ref}
-      className={`fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2
+      // WCAG 1.4.10 and 2.4.11: at high zoom the dialog never runs off the screen; it scrolls instead.
+      className={`fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 -translate-y-1/2
         rounded-xl bg-white shadow-popover border border-neutral-200 p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 focus-visible:-outline-offset-2 ${className}`}
       {...rest}
     >
