@@ -4,9 +4,10 @@
 > Date: 2026-12-13
 > Context: SME-73: BL-707, found in BL-252 and named in [ADR-028](ADR-028-exceptional-circumstances-decision-authority.md) item 9 (amended 2026-12-13): how a student is told that the wellbeing service did not uphold an exceptional-circumstances claim. The notice content rule, the review route and the channels are already decided ([SME-72](sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name)) and are not revisited.
 > Made by: the AI SME delegate (`~/.claude/agents/sme-decision-maker.md`), under the product owner's delegation. No named person has approved, signed off or confirmed anything in this record. Each decision names the role that may ratify or overturn it.
-> Numbering: SME-73, continuing [SME-72](sme-delegate-decisions-2026-12-11.md).
+> Context (SME-74): BL-208, from the 2026-11-21 pre-review of BP-02-001 to 005 (F3): which student self-service routes a `pre-registration` student may use (Phase 3 D-19 "limited").
+> Numbering: SME-73 and SME-74, continuing [SME-72](sme-delegate-decisions-2026-12-11.md).
 
-Roles taken: UK HE academic registrar, with the data protection officer and the complaints and appeals lead.
+Roles taken: UK HE academic registrar, with the data protection officer and the complaints and appeals lead (SME-73); UK HE academic registrar, with the disability services lead and the data protection officer (SME-74).
 
 Work may proceed before ratification. No new checklist items: the EC review route a not-upheld notice names is A-24, already amended by SME-72.
 
@@ -20,12 +21,19 @@ Work may proceed before ratification. No new checklist items: the EC review rout
 | UK GDPR, [Article 5](https://www.legislation.gov.uk/eur/2016/679/article/5) | Latest revised text on legislation.gov.uk, read 2026-12-13 (last amendment listed 05/02/2026; 5(1)(c) unamended): 5(1)(b) purpose limitation; 5(1)(c) "adequate, relevant and limited to what is necessary" | Minimisation in core |
 | [ADR-017](ADR-017-minimum-necessary-outcomes-and-restricted-evidence.md) | Accepted, as in the repository 2026-12-13: the specialist service keeps evidence, assessment and reasoning; the SRS stores "the minimum approved outcome required to operate the student record"; no case detail in a board indicator | Option A rejected |
 | [ADR-028](ADR-028-exceptional-circumstances-decision-authority.md), [ADR-029](ADR-029-tenant-bound-service-identity-for-wellbeing-hand-offs.md) | As in the repository 2026-12-13: item 9 (what the student is told, never the rationale), item 8 (core does not re-adjudicate a wellbeing decision); ADR-029 tenant-bound `wellbeing-service` identity | Route permission and identity |
+| Code (SME-74) | Same tree: `apps/api/src/platform/delivery/producers/access.ts` line 25 (`pre-registration`: study `none`, account `limited`); `apps/api/src/platform/enrolment/service.ts` line 200 (`pre-registration` moves only to `enrolled` or `withdrawn`); `apps/api/src/platform/status-cases/status-case-service.ts` line 60 (`withdrawal` is the only case type that starts from `pre-registration`); `apps/api/src/platform/module-selection/service.ts` line 698 and `delivery/producers/timetable-demand.ts` lines 51 and 88 (module selection already treats pre-registration as a selecting student; timetable demand leaves it out); `apps/api/src/routes/award-documents.ts` line 86 (`/students/:personId/documents` is award documents); `pre-registration` appears in no route guard under `apps/api/src/routes/` | The gap; what already holds |
+| [Phase 2 D-10, D-9](phase-2-gap-closure-decisions.md), [Phase 3 D-19](phase-3-gap-closure-decisions.md), [Phase 4 D-29](phase-4-gap-closure-decisions.md), [SME-41](sme-delegate-decisions-2026-11-28.md#sme-41-module-selection-window-enforcement-d-29) | As in the repository 2026-12-13 | No fee liability before registration; non-registration route; limited account; selection windows |
+| Equality Act 2010, [s. 91](https://www.legislation.gov.uk/ukpga/2010/15/section/91) and [Sch. 13 para 4](https://www.legislation.gov.uk/ukpga/2010/15/schedule/13); EHRC, [Technical guidance on further and higher education (2015 PDF, archived)](https://dera.ioe.ac.uk/24048/1/EqualityAct2010-TechnicalGuidance-FEandHE-2015.pdf) chapter 7 | Read in summary 2026-12-13: the duty covers applicants and admission as well as students, and is anticipatory (owed to disabled students generally, planned ahead) | Disability declaration and adjustments before registration |
+| GOV.UK, [Getting disabled students prepared for university or college](https://www.gov.uk/guidance/getting-disabled-students-prepared-for-university-or-college) | Read 2026-12-13: apply for DSA early, without waiting for the main finance decision, so support is in place for the start of the course | Same |
+| [Consumer Contracts (Information, Cancellation and Additional Charges) Regulations 2013, reg. 32](https://www.legislation.gov.uk/uksi/2013/3134/regulation/32) | Latest revised text, read 2026-12-13 (up to date to 2026-12-11; two DMCCA 2024 insertions not yet applied, neither changes 32(3)): a consumer cancels by the model form "or any other clear statement" | A student who decides not to come can say so |
+| UK GDPR [Article 5(1)(c)](https://www.legislation.gov.uk/eur/2016/679/article/5) | As above | Refusing areas with no purpose before registration |
 
 ## Summary
 
 | ID | Question | Decision | Kind |
 |---|---|---|---|
 | SME-73 | How a student is told that the wellbeing service did not uphold an EC claim | The wellbeing module requires a student reason on `not_upheld` and sends it, through its outbox, to a new narrow core route that sends the SME-72 EC notice and records only the notice. Core creates no EC claim, determination, event or board data. A withdrawal sends nothing | Product decision |
+| SME-74 | Which student self-service routes a `pre-registration` student may use (BL-208) | Allowed: profile, own enrolment reads, registration, right to study, notifications, reference reads, disability and adjustments, module choice (setting), and withdrawal-type status cases. Refused until registration: exceptional circumstances, award documents, graduation, PGR, and any student route not on the list. One fixed refusal message | Product decision |
 
 ## SME-73: Telling the student that the wellbeing service did not uphold their EC claim
 
@@ -68,7 +76,49 @@ Decided by the AI SME delegate (role: UK HE academic registrar, with the data pr
   - New: integration contract catalogue row `wellbeing-ec-not-upheld-notice.v1` (F-WELL-SIS-03); an ADR-028 item 9 amendment note replacing "is BL-707" with this route; correct the outbox schema comment, which says not-upheld claims never leave the module. Documentation, Adjustments & EC, P2, XS (solutions architect).
   - New: the withdraw route's summary and the EC user guide say that a claim the institution will not consider is determined `not_upheld`, not withdrawn. Documentation, Adjustments & EC, P3, XS.
 - **Ratification.** Work may proceed before ratification.
+## SME-74: What a pre-registration student may use before registering
+
+Decided by the AI SME delegate (role: UK HE academic registrar, with the disability services lead and the data protection officer) on 2026-12-13, under the product owner's delegation. Ratifiable by: the Academic Registrar; the head of disability services for item 2 (disability and adjustments); the DPO for item 4.
+
+- **Question.** BL-208, from pre-review F3 (`pre-review-bp-02-001-005.md`). D-19 gives a `pre-registration` student (converted from an accepted applicant, not yet registered for the year) a `limited` account and no study access, but no student route checks it: the student signs in with the `student` role and reaches every self-service route. The pre-review proposed registration, right to study, profile and notifications only.
+- **Kind.** Product decision. Whether new entrants choose modules before arrival varies by institution, so that one choice is a setting.
+- **Decision.**
+  1. **Allowed before registration** (paths under `/api/v1`):
+     - profile: `/students/:id`, `/identity`, `/identity-change-requests`, `/addresses`;
+     - own enrolments, read only: `/students/:id/enrolments[/:id]`, history, transitions, fee-liabilities (empty under D-10 until registration);
+     - registration: `/students/:id/registrations`, `/registration-confirmations/:id/confirmation`;
+     - right to study: `/students/:id/right-to-study/share-code`;
+     - notifications: `/notifications`;
+     - reference reads: `/fields/:entity/:field/value-set`, `/programmes`, `/academic-periods`, `/module-offerings`;
+     - disability and adjustments: `/students/:id/disability-declarations`, `/adjustment-cases`, `/students/:id/adjustments`;
+     - module choice: `/module-selection-proposals*`, `/module-registrations*`, `/students/:id/module-registration-requests`, while `access.preRegistration.moduleSelection` is `allowed` and still subject to the D-29 windows (SME-41);
+     - status changes: `/enrolments/:id/status-cases` (read, and a request of type `withdrawal`, the only type `STARTS_FROM` allows from `pre-registration`), `status-case-options`, `pending-changes`, `/status-cases/:id/withdrawal` (taking back one's own request).
+  2. **Refused until registration:** exceptional circumstances (`/exceptional-circumstances/submissions`, `/students/:id/exceptional-circumstances`); award documents (`/students/:id/documents`); graduation (`/students/:id/graduation-invitations`, `/graduation-invitations/:id/response`); PGR (`/students/:id/enrolments/:id/pgr/*`); module choice when the setting is `refused`.
+  3. **Fail closed.** The guard is an allow list. Any student self-service route not on it, including one added later, is refused to a pre-registration student until it is classified here.
+  4. **Who it applies to.** Only a caller acting through the `student` role on their own record; staff permissions are unaffected. Person-scoped routes are refused only when every current enrolment of the person is `pre-registration`. Enrolment-scoped routes follow that enrolment's status, so a continuing student starting a second programme keeps everything on the first. The applicant portal (`/applicants/:id/*`, role `applicant`) is outside this guard and keeps its D-38 rules.
+  5. **Refusal.** HTTP 403, error code `registration-required`, message: "This is available once you have registered for this year. Until then you can complete your registration, check your details, tell us about a disability or ask for adjustments, and tell us if you are not coming. If you need help, contact the registry." The portal hides refused areas, so the message is the backstop.
+- **Rationale and evidence.**
+  - Registration and right to study are what the student must do; profile data is checked at registration; notifications carry the decision notices (SME-72) and registration reminders.
+  - Disability and adjustments: the Equality Act 2010 duty covers applicants and admission (s. 91, Sch. 13 para 4) and is anticipatory (EHRC technical guidance ch. 7). GOV.UK tells students to apply for DSA early so support is ready at the start of the course. Refusing declarations and adjustment requests until registration would push support past the first weeks, when it matters most.
+  - Withdrawal: a student who decides not to come must be able to say so, which consumer law requires in any clear form (CCR 2013 reg. 32(3)). An own-request withdrawal gives the date and the student's own reason, and saves a D-9 non-registration case, with its contact attempts, for someone who has already told the institution. Simply not registering still goes through D-9 (BP-02-011).
+  - Module choice: many UK providers open module selection to new entrants over the summer so timetables and capacity are known at arrival. The code already treats pre-registration students as selecting students (`module-selection/service.ts` line 698), and timetable demand leaves them out until they register. Some institutions select only in induction week with an adviser, and D-29 windows cannot separate direct entrants from continuing students at the same level, hence the setting.
+  - Refused areas have no purpose before registration (Art. 5(1)(c)): no assessments for EC (something affecting arrival is a late-registration matter for the registry under D-9), no award, no graduation, and PGR supervision and progress start at registration. EC in particular collects Art. 9 data, which should not be collected without a purpose.
+- **Options rejected.**
+  - *The pre-review's four areas only.* Blocks disability support and adjustments before arrival (anticipatory duty) and leaves a student who is not coming with no way to say so except email.
+  - *Allow everything.* Contradicts D-19 and invites EC and PGR records against an enrolment that may never start.
+  - *A route-by-route setting.* Lets an institution remove the disability or withdrawal paths; only module choice genuinely varies.
+  - *Deny-list instead of allow list.* A new route would be open to pre-registration students by default.
+- **Configuration point.** `access.preRegistration.moduleSelection` (section `access`): `allowed` or `refused`; default `allowed`. Changing it needs `tenant-settings:write` and takes effect on the next request. No other part of the allow list is configurable. The D-19 matrix itself stays code-defined.
+- **Safe default and adoption checklist.** No organisation fact is needed.
+- **Consequences (backlog-ready lines, returned to the caller; the backlog was not edited).**
+  - BL-208 (refined, build): one central pre-handler with the allow list above, the `registration-required` 403, the person and enrolment scoping in item 4, the setting in the settings catalogue, and a test that every student self-service route is either on the list or refused (so a new route fails the test until classified). Defect, Platform, P1, M.
+  - New: withdrawing a `pre-registration` enrolment, by request or after D-9 non-registration, withdraws its module registrations and releases capacity; test it. Defect, Curriculum & modules, P2, S.
+  - New: the portal hides refused areas for a pre-registration student and shows the allowed ones, including "Tell us you are not coming" and disability support, on the registration-first home page. Feature, Portal, P2, S.
+  - New: decide the self-service set for a student withdrawn before ever registering (limited account until leaver closure, D-19 note); today they fall under the general rules. Question, Platform, P3, XS.
+  - Documentation: D-19 implementation note, `current-capabilities.md` registration row and the student user guide name the allow list and the setting. Documentation, Platform, P3, XS.
+- **Ratification.** Work may proceed before ratification.
+
 
 ## Adoption checklist
 
-No new items. A-24 (EC review procedure: name, web address and time limit) also covers notices for claims the wellbeing service does not uphold.
+No new items. A-24 (EC review procedure: name, web address and time limit) also covers notices for claims the wellbeing service does not uphold. SME-74 needs no organisation fact: `access.preRegistration.moduleSelection` is a product default the institution may change.

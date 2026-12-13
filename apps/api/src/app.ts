@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { createApiDocumentStore, type ApiDocumentStore } from './platform/documents/document-store.js';
 import { documentProblem } from './platform/documents/problems.js';
+import { isSelfServiceCaller, PRE_REGISTRATION_REFUSAL, refusedBeforeRegistration } from './platform/access/pre-registration-guard.js';
 import type { Config } from './config.js';
 import { AdjustmentProposalService } from './platform/adjustments/adjustment-proposal-service.js';
 import { AdjustmentService } from './platform/adjustments/adjustment-service.js';
@@ -493,6 +494,19 @@ export async function buildApp(
       return;
     }
     await reply.code(409).type('application/problem+json').send(problem);
+  });
+  // BL-208 (D-19, SME-74): a student who has not yet registered has a limited account.
+  // BL-208 (D-19, SME-74): before registering, a student may use only the routes on the allow list.
+  fastify.addHook('preHandler', async (request, reply) => {
+    if (!request.tenantId || !request.user?.srsPersonId || !isSelfServiceCaller(request.user.roles ?? [])) return;
+    const refused = await refusedBeforeRegistration(
+      db, request.tenantId, request.user.srsPersonId, request.method, request.routeOptions.url ?? '', (request.params ?? {}) as Record<string, unknown>,
+    );
+    if (!refused) return;
+    await reply.code(403).type('application/problem+json').send({
+      type: 'https://srs.example.com/errors/registration-required', title: 'Registration required', status: 403,
+      detail: PRE_REGISTRATION_REFUSAL, instance: request.url,
+    });
   });
   const engagementOutcomes = new EngagementOutcomeService(db, events);
   const exceptionalCircumstances = new ExceptionalCircumstancesService(db, events);

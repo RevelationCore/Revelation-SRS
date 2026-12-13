@@ -459,6 +459,18 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     consequence: 'Applies the next time each applicant’s account is worked out.',
     owner: OWNERS.admissions, setupDecision: false, checklistItem: null, reference: 'Phase 5 D-38 and D-39',
   },
+  {
+    key: 'access.preRegistration.moduleSelection', section: 'access', label: 'Can new students choose modules before they register?',
+    type: { kind: 'choice', options: [
+      { code: 'allowed', label: 'Yes, within the selection windows' }, { code: 'refused', label: 'No, only once they have registered' },
+    ] },
+    default: 'allowed',
+    defaultRationale: 'Many institutions open module choice to new students over the summer, so timetables and module numbers are known when they arrive. Selection windows still decide when choice is open.',
+    purpose: 'Whether a student who has accepted a place but not yet registered may choose modules in the portal.',
+    effect: 'When set to No, a student whose enrolments are all waiting for registration is refused module choice until they register. Everything else a new student may use before registering is fixed: registration, their details, disability support and adjustments, notifications, and telling us they are not coming.',
+    consequence: 'Takes effect on the next request. Choices already made are kept.',
+    owner: OWNERS.registrar, setupDecision: false, checklistItem: null, reference: 'Phase 3 D-19; SME-74; BL-208',
+  },
 
   // ── Module selection ──────────────────────────────────────────────────────
   {
