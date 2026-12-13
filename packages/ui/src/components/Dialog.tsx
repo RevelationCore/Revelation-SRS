@@ -47,6 +47,23 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(func
   );
 });
 
+// ─── Side sheet ───────────────────────────────────────────────────────────────
+// A modal panel along the left edge, such as a phone's navigation menu. It is
+// a Radix dialog, so focus moves into it and stays there, Escape closes it,
+// the page behind is inert, and focus returns to the control that opened it.
+
+export const SheetContent = forwardRef<HTMLDivElement, DialogContentProps>(function SheetContent({ children, className = '', ...rest }, ref) {
+  return (
+    <RadixDialog.Content
+      ref={ref}
+      className={`fixed inset-y-0 left-0 z-50 flex w-64 max-w-[calc(100%-3rem)] flex-col bg-white shadow-popover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 focus-visible:-outline-offset-2 ${className}`}
+      {...rest}
+    >
+      {children}
+    </RadixDialog.Content>
+  );
+});
+
 // ─── Compound helper: full modal ─────────────────────────────────────────────
 //
 // Usage:
