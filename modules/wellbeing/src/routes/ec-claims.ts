@@ -1,3 +1,4 @@
+import { ecHandoffOutcome } from '@revelation-srs/domain';
 import { Type } from '@sinclair/typebox';
 import { requirePermission } from '@revelation-srs/auth';
 import type { FastifyInstance } from 'fastify';
@@ -316,6 +317,12 @@ export async function ecClaimRoutes(
         type: 'https://srs.example.com/errors/validation-error', title: 'Validation error',
       });
     }
+    // F-WELL-SIS-02 carries a core EC outcome, mapped from the module outcomes (BL-708).
+    const handoff = boardVisible ? ecHandoffOutcome(body.moduleOutcomes) : null;
+    if (handoff && !handoff.ok) {
+      return sendProblem(reply, 422, handoff.message, { type: 'https://srs.example.com/errors/validation-error', title: 'Validation error' });
+    }
+    const handoffOutcomeCode = handoff?.ok ? handoff.outcomeCode : null;
 
     let personId     = '';
     let enrolmentId  = '';
@@ -372,14 +379,11 @@ export async function ecClaimRoutes(
           await transitionEcStatus(tx, tenantId, claimId, newStatus, actorId);
 
           if (boardVisible) {
-            // Derive F-WELL-SIS-02 outcomeCode from determinationCode
-            const outcomeCode = body.determinationCode.replace('_', '-');
-
             await enqueueEcHandoff(tx, tenantId, claimId, personId, {
               tenantId,
               personId,
               enrolmentId,
-              outcomeCode,
+              outcomeCode: handoffOutcomeCode,
               determinationDate: body.determinedAt.split('T')[0] ?? body.determinedAt,
               // The rationale never leaves the module (ADR-028 item 9, BL-711).
               studentReason: body.studentReason?.trim() ?? null,
@@ -434,13 +438,17 @@ export async function ecClaimRoutes(
       (tx) => findLatestDetermination(tx, tenantId, claimId),
     );
 
+    // A retry sends what was determined, not what this request repeated.
+    const recorded = det ? ecHandoffOutcome(det.moduleOutcomes as Array<{ moduleCode: string; outcome: string }>) : null;
+    const sentOutcomeCode = recorded?.ok ? recorded.outcomeCode : handoffOutcomeCode ?? 'no-action';
+
     try {
       const result = await srsEcClient.submitEc({
         tenantId,
         idempotencyKey:    ecHandoffKey(claimId),
         personId,
         enrolmentId,
-        outcomeCode:       (det?.determinationCode ?? body.determinationCode).replace('_', '-'),
+        outcomeCode:       sentOutcomeCode,
         determinationDate: body.determinedAt.split('T')[0] ?? body.determinedAt,
         ...(body.studentReason?.trim() ? { studentReason: body.studentReason.trim() } : {}),
       });

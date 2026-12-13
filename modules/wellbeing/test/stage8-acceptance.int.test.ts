@@ -386,7 +386,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
 
       // SRS EC handoff was triggered
       expect(srsEc.submissions.length).toBe(submissionsBefore + 1);
-      expect(srsEc.submissions.at(-1)?.outcomeCode).toBe('upheld');
+      expect(srsEc.submissions.at(-1)?.outcomeCode).toBe('defer');
       expect(srsEc.submissions.at(-1)?.idempotencyKey).toBe(`ec-handoff-${ecClaimId}`);
     });
 

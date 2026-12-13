@@ -1,4 +1,5 @@
 import { bindServiceRoles, wellbeingServiceClientId } from '@revelation-srs/auth';
+import { EC_HANDOFF_CORE_OUTCOMES } from '@revelation-srs/domain';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -59,6 +60,17 @@ describe('the EC hand-off keeps the wellbeing rationale out of core (BL-711, ADR
     const { exceptionalCircumstancesId } = ok.json<{ exceptionalCircumstancesId: string }>();
     const [proposal] = await ctx.db.execute(sql`SELECT reason FROM ec_determination WHERE exceptional_circumstances_id = ${exceptionalCircumstancesId}`) as unknown as Array<{ reason: string }>;
     expect(proposal?.reason).toBe('Determined in the wellbeing service');
+  });
+});
+
+describe('the EC hand-off contract (F-WELL-SIS-02, BL-708)', () => {
+  it.each(EC_HANDOFF_CORE_OUTCOMES.map((code) => [code]))('core accepts every outcome the wellbeing mapping can send: %s', async (outcomeCode) => {
+    const f = await student(`Contract ${outcomeCode}`);
+    const res = await ctx.app.inject({
+      method: 'POST', url: `/api/v1/students/${f.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${await service()}` },
+      payload: { enrolmentId: f.enrolmentId, outcomeCode, studentReason: 'Your circumstances were considered.', determinationDate: '2027-11-10' },
+    });
+    expect(res.statusCode, res.body).toBe(201);
   });
 });
 

@@ -276,7 +276,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       // SRS stub called once with correct personId and outcomeCode
       expect(ecStub.submissions).toHaveLength(1);
       expect(ecStub.submissions[0]?.personId).toBe(PERSON_ID);
-      expect(ecStub.submissions[0]?.outcomeCode).toBe('upheld');
+      expect(ecStub.submissions[0]?.outcomeCode).toBe('defer');
       expect(ecStub.submissions[0]?.studentReason).toBe('Your circumstances were accepted.');
       // The rationale stays in the module: not in the hand-off, not in its outbox (BL-711).
       expect(JSON.stringify(ecStub.submissions[0])).not.toContain('GP letter');
@@ -298,6 +298,31 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       expect(d.statusCode).toBe('upheld');
       expect(d.boardVisible).toBe(true);
       expect(d.srsHandoffStatus).toBe('sent');
+    });
+
+    it('hands off a core EC outcome mapped from the module outcomes, and refuses outcomes core cannot record as one (BL-708)', async () => {
+      const determine = async (ref: string, moduleOutcomes: Array<{ moduleCode: string; outcome: string }>) => {
+        const claimId = await createEcClaim(ctx.app, jwt, { assessmentPeriodRef: ref, affectedModuleCodes: moduleOutcomes.map((m) => m.moduleCode) });
+        return ctx.app.inject({
+          method: 'POST', url: `/api/v1/ec-claims/${claimId}/determine`, headers: { authorization: `Bearer ${deciderJwt}` },
+          payload: { determinationCode: 'partially_upheld', studentReason: 'Some of your circumstances were accepted.', determinedAt: '2025-11-03T10:00:00Z', moduleOutcomes },
+        });
+      };
+      ecStub.submissions.length = 0;
+
+      // Partially upheld: the module that is not no-action decides the outcome.
+      const partial = await determine('2024-25/partial', [{ moduleCode: 'MOD611', outcome: 'first_sit' }, { moduleCode: 'MOD612', outcome: 'no_action' }]);
+      expect(partial.statusCode, partial.body).toBe(202);
+      expect(ecStub.submissions.at(-1)?.outcomeCode).toBe('first-sit');
+
+      const mixed = await determine('2024-25/mixed', [{ moduleCode: 'MOD621', outcome: 'defer_assessment' }, { moduleCode: 'MOD622', outcome: 'extension' }]);
+      expect(mixed.statusCode).toBe(422);
+      expect(mixed.body).toContain('one outcome per claim');
+
+      const unknown = await determine('2024-25/unknown', [{ moduleCode: 'MOD631', outcome: 'resit_uncapped' }]);
+      expect(unknown.statusCode).toBe(422);
+      expect(unknown.body).toContain("Unknown outcome 'resit_uncapped'");
+      expect(ecStub.submissions).toHaveLength(1);
     });
 
     it('re-determine is idempotent — SRS is not called again', async () => {

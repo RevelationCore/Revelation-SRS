@@ -12,3 +12,4 @@ export * from './person-disposal.js';
 export * from './restriction-effect.js';
 export * from './settings-catalogue.js';
 export * from './evaluated-flags.js';
+export * from './ec-outcome-mapping.js';
