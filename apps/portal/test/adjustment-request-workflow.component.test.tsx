@@ -39,7 +39,7 @@ describe('adjustment request workflow — student portal', () => {
         recommendedAdjustment: null,
         rationale: 'I need extra time due to my condition.',
         validFrom: '2026-06-01T00:00:00Z',
-        evidence: [{ id: 'e1', evidenceTypeCode: 'medical-letter', uploadedAt: '2026-12-05T00:00:00Z' }],
+        evidence: [{ id: 'e1', evidenceTypeCode: 'medical-letter', uploadedAt: '2026-12-05T00:00:00Z', documentStatusCode: 'clean' }],
       })),
     );
 
