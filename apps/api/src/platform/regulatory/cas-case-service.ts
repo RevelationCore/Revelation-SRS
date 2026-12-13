@@ -408,7 +408,10 @@ export class CasCaseService {
           .where(and(eq(admissionsOffers.applicationId, c.applicationId as Uuid), inArray(admissionsOffers.statusCode, ['made', 'accepted', 'confirmed'])))
           .orderBy(desc(admissionsOffers.version)).limit(1);
         if (!offer) throw new ConflictError('A CAS needs a current offer to state the course');
-        // F8 (BL-198): only after an unconditional offer has been accepted, or a conditional one confirmed (Doc 2, 3.22).
+        // F8 (BL-198): only once the offer is unconditional, that is an unconditional
+        // offer or a conditional one confirmed (Sponsorship duties 10/2026, 3.33: the
+        // CAS is issued when the student is given an unconditional offer). Waiting for
+        // the applicant to accept an unconditional offer is this product's rule.
         const unconditionalAccepted = offer.statusCode === 'accepted' && offer.offerTypeCode === 'unconditional';
         if (!unconditionalAccepted && offer.statusCode !== 'confirmed') {
           throw new ConflictError(offer.statusCode === 'made'

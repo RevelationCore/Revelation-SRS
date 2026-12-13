@@ -126,7 +126,7 @@ The exchange row acts as an outbox; a dispatcher sends queued items through the 
 
 *Blocking.* By default nothing academic is blocked. `registration.financialHoldBlocks` can be `none` (default) or `tuition-hold`; in `tuition-hold` mode, re-registration is blocked only when the status is `hold` with a tuition hold reason. Non-tuition reasons never block, and progression, awards and transcripts are never blocked.
 
-**Why.** BP-02-004 calls for separate states with proportionate holds. D-8 set no fee-debt block and left a blocker-provider seam. The CMA's 2015 consumer-protection review treated withholding progression or graduation for non-tuition debt as potentially unfair. Today the offer's fee status is lost at conversion.
+**Why.** BP-02-004 calls for separate states with proportionate holds. D-8 set no fee-debt block and left a blocker-provider seam. The CMA's consumer-protection advice treats withholding progression or graduation for non-tuition debt as potentially unfair: first in its 2015 advice, now withdrawn, and today in CMA182 (updated 31 May 2023), read with the Digital Markets, Competition and Consumers Act 2024 unfair commercial practices provisions in force from 6 April 2025. Today the offer's fee status is lost at conversion.
 
 **Options considered.** Copying the payment ledger (rejected); blocking registration by default (rejected: CMA risk); Finance owning fee status (rejected: a provider determination).
 

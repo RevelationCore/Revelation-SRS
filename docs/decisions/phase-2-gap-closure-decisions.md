@@ -15,7 +15,7 @@ In the portal the student sees their programme, route and mode (with a link to r
 
 Registry may confirm on a student's behalf (`registration:confirm:assisted`), recording the channel, a reason from a value set and the terms version. Confirming does not change the enrolment status: the confirmation is the record of registration for the year. It creates the year's fee liability (at most one per enrolment and year) and publishes `srs.student.re-enrolled`. Registry closes the period explicitly after it ends; closing lapses every pending confirmation and opens a non-registration case (D-9). It never changes an enrolment.
 
-**Institution must confirm.** Whether a financial hold blocks academic registration (the CMA's 2015 guidance warns against academic sanctions for non-tuition debts); the wording of the terms.
+**Institution must confirm.** Whether a financial hold blocks academic registration (the CMA's consumer law advice for higher education providers (CMA182, updated 31 May 2023, which replaced the withdrawn 2015 advice), read with the unfair commercial practices provisions of the Digital Markets, Competition and Consumers Act 2024 in force from 6 April 2025; the CMA's advice warns against academic sanctions for non-tuition debts); the wording of the terms.
 
 ## D-9: Failure to register (BP-02-011)
 
