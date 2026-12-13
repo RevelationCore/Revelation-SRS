@@ -195,6 +195,8 @@ export const PERMISSION_ROLES = {
   'circumstances:decide':               ['ec-decision-maker'] as Role[],
   // ADR-029: record an EC outcome the wellbeing service determined (amends ADR-028 item 8).
   'circumstances:record-determined':    ['wellbeing-service'] as Role[],
+  // SME-73 (BL-707): send the student the notice of a claim the wellbeing service did not uphold.
+  'circumstances:notify-not-upheld':    ['wellbeing-service'] as Role[],
   /** Wellbeing EC claims (modules/wellbeing): the EC case officers who run the claim workflow. */
   // ADR-028: registry receives the decided outcome in core (ADR-017), not the claim.
   // BL-469 (BP-04 delegate review C6): not wellbeing-advisor. An adviser who helps

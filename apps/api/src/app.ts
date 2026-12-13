@@ -972,6 +972,7 @@ export async function buildApp(
       ['/engagement-outcomes',       'engagement-outcomes'],
       ['/exceptional-circumstances', 'circumstances'],
       ['/ec-determinations',         'circumstances'],
+      ['/ec-not-upheld-notices',     'circumstances'],
       ['/misconduct-outcomes',       'circumstances'],
       ['/correction-cases',          'governance'],
       ['/identity-resolution',       'governance'],

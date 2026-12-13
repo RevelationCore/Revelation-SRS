@@ -27,12 +27,26 @@ export interface SubmitEcInput {
   studentReason?:    string;
 }
 
+/**
+ * SME-73 (BL-707): a claim not upheld. Core sends the student the notice and
+ * keeps only that; no claim reaches core. Never the rationale.
+ */
+export interface NotUpheldNoticeInput {
+  tenantId:       string;
+  idempotencyKey: string;
+  personId:       string;
+  sourceClaimId:  string;
+  studentReason:  string;
+  moduleCodes?:   string[];
+}
+
 export interface SubmitEcResult {
   exceptionalCircumstancesId: string;
 }
 
 export interface SrsEcClient {
   submitEc(input: SubmitEcInput): Promise<SubmitEcResult>;
+  sendNotUpheldNotice(input: NotUpheldNoticeInput): Promise<{ noticeId: string }>;
 }
 
 // ── HTTP implementation ───────────────────────────────────────────────────────
@@ -70,6 +84,22 @@ export class SrsEcHttpClient implements SrsEcClient {
     const data = await res.json() as { exceptionalCircumstancesId: string };
     return { exceptionalCircumstancesId: data.exceptionalCircumstancesId };
   }
+
+  async sendNotUpheldNotice(input: NotUpheldNoticeInput): Promise<{ noticeId: string }> {
+    const url = `${this.srsApiUrl}/api/v1/students/${input.personId}/ec-not-upheld-notices`;
+    const body: Record<string, unknown> = { sourceClaimId: input.sourceClaimId, studentReason: input.studentReason };
+    if (input.moduleCodes !== undefined) body['moduleCodes'] = input.moduleCodes;
+    const res = await callCoreAsService(this.tokens, input.tenantId, url, {
+      method:  'POST',
+      headers: { 'content-type': 'application/json', 'x-idempotency-key': input.idempotencyKey },
+      body:    JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`SRS not-upheld EC notice failed: ${res.status} ${res.statusText} — ${text}`);
+    }
+    return { noticeId: (await res.json() as { noticeId: string }).noticeId };
+  }
 }
 
 // ── Stub for development and tests ────────────────────────────────────────────
@@ -81,5 +111,16 @@ export class SrsEcStubClient implements SrsEcClient {
   async submitEc(input: SubmitEcInput): Promise<SubmitEcResult> {
     this.submissions.push(input);
     return { exceptionalCircumstancesId: `stub-ec-${input.idempotencyKey}` };
+  }
+
+  readonly notices: NotUpheldNoticeInput[] = [];
+  /** Set to make the next notice fail, as an unreachable core would. */
+  failNextNotice = false;
+
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async sendNotUpheldNotice(input: NotUpheldNoticeInput): Promise<{ noticeId: string }> {
+    if (this.failNextNotice) { this.failNextNotice = false; throw new Error('core unreachable'); }
+    this.notices.push(input);
+    return { noticeId: `stub-notice-${input.sourceClaimId}` };
   }
 }

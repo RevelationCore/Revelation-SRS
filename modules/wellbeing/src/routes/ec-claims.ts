@@ -23,6 +23,8 @@ import {
 } from '../repositories/ec-claim-repository.js';
 import {
   enqueueEcHandoff,
+  enqueueNotUpheldNotice,
+  ecNotUpheldNoticeKey,
   findEcHandoffForClaim,
   markEcHandoffSent,
   markEcHandoffFailed,
@@ -178,7 +180,9 @@ export async function ecClaimRoutes(
       ...result.c,
       evidenceReviews:  result.evidenceReviews,
       determination:    result.determination,
-      srsHandoffStatus: result.handoff?.statusCode ?? null,
+      // Upheld: the outcome handed to SRS. Not upheld: only the student's notice, sent through SRS (SME-73).
+      srsHandoffStatus:    result.handoff?.idempotencyKey === ecHandoffKey(claimId) ? result.handoff.statusCode : null,
+      studentNoticeStatus: result.handoff?.idempotencyKey === ecNotUpheldNoticeKey(claimId) ? result.handoff.statusCode : null,
       boardVisible:     result.determination ? isBoardVisible(result.determination.determinationCode) : false,
     });
   });
@@ -312,7 +316,9 @@ export async function ecClaimRoutes(
 
     const boardVisible = isBoardVisible(body.determinationCode);
     // SME-72: an outcome that goes to SRS is told to the student, with a reason written for them.
-    if (boardVisible && !body.studentReason?.trim()) {
+    // SME-72 and SME-73: every outcome, upheld or not, is told to the student with this reason.
+    const notifies = boardVisible || body.determinationCode === 'not_upheld';
+    if (notifies && !body.studentReason?.trim()) {
       return sendProblem(reply, 422, 'Write a reason for the student: SRS tells the student the outcome with this reason, never the rationale', {
         type: 'https://srs.example.com/errors/validation-error', title: 'Validation error',
       });
@@ -344,8 +350,12 @@ export async function ecClaimRoutes(
           enrolmentId = c.enrolmentId;
 
           // Check for idempotent re-determine
-          const existingHandoff = boardVisible ? await findEcHandoffForClaim(tx, claimId) : null;
+          const existingHandoff = notifies ? await findEcHandoffForClaim(tx, claimId) : null;
           if (existingHandoff) {
+            // Already determined the other way: upheld and not upheld are never swapped by a retry.
+            if (existingHandoff.idempotencyKey !== (boardVisible ? ecHandoffKey(claimId) : ecNotUpheldNoticeKey(claimId))) {
+              throw new StatusTransitionError('EC claim', c.statusCode, 'determined', []);
+            }
             outboxId    = existingHandoff.id;
             alreadySent = existingHandoff.statusCode === 'sent';
             return;
@@ -393,6 +403,15 @@ export async function ecClaimRoutes(
             const newOutbox = await findEcHandoffForClaim(tx, claimId);
             if (!newOutbox) throw new Error('Failed to enqueue EC handoff');
             outboxId = newOutbox.id;
+          } else if (notifies) {
+            // Not upheld: core sends the student the notice and keeps only that (SME-73).
+            await enqueueNotUpheldNotice(tx, tenantId, claimId, personId, {
+              personId, sourceClaimId: claimId, studentReason: body.studentReason?.trim() ?? '',
+              moduleCodes: body.moduleOutcomes.map((m) => m.moduleCode),
+            });
+            const newOutbox = await findEcHandoffForClaim(tx, claimId);
+            if (!newOutbox) throw new Error('Failed to enqueue the not-upheld notice');
+            outboxId = newOutbox.id;
           }
 
           await appendAudit(tx, {
@@ -414,7 +433,28 @@ export async function ecClaimRoutes(
       throw err;
     }
 
-    // ── Not board-visible: return immediately ─────────────────────────────
+    // ── Not upheld: the student's notice, through core (SME-73) ──────────
+
+    if (!boardVisible && notifies) {
+      const outbox = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => findEcHandoffForClaim(tx, claimId));
+      if (alreadySent) {
+        return reply.code(200).send({ status: 'already_sent', noticeId: (outbox?.srsResponse as { noticeId?: string } | null)?.noticeId ?? null });
+      }
+      const p = (outbox?.payload ?? {}) as { studentReason?: string; moduleCodes?: string[] };
+      try {
+        const { noticeId } = await srsEcClient.sendNotUpheldNotice({
+          tenantId, idempotencyKey: ecNotUpheldNoticeKey(claimId), personId, sourceClaimId: claimId,
+          studentReason: p.studentReason ?? body.studentReason?.trim() ?? '',
+          ...(p.moduleCodes && p.moduleCodes.length > 0 ? { moduleCodes: p.moduleCodes } : {}),
+        });
+        await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => markEcHandoffSent(tx, outboxId, { noticeId }));
+        return reply.code(202).send({ status: 'notice-sent', noticeId });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => markEcHandoffFailed(tx, outboxId, msg));
+        return sendProblem(reply, 502, 'The notice to the student failed — will be retried', { cause: msg });
+      }
+    }
 
     if (!boardVisible) {
       return reply.code(204).send();
@@ -477,7 +517,7 @@ export async function ecClaimRoutes(
   fastify.post<{
     Params: { claimId: string };
     Body:   { reason?: string };
-  }>('/api/v1/ec-claims/:claimId/withdraw', { preHandler: [requirePermission('ec-claim:manage')], schema: { tags: ['ec-claims'], summary: 'Withdraw the claim', params: idParams('claimId'), body: Type.Optional(Type.Object({ reason: Type.Optional(Type.String()) })) } }, async (request, reply) => {
+  }>('/api/v1/ec-claims/:claimId/withdraw', { preHandler: [requirePermission('ec-claim:manage')], schema: { tags: ['ec-claims'], summary: 'Withdraw the claim (the student is told nothing: a claim the institution will not consider is determined not_upheld, with a reason for the student)', params: idParams('claimId'), body: Type.Optional(Type.Object({ reason: Type.Optional(Type.String()) })) } }, async (request, reply) => {
     const { tenantId } = request;
     const actorId      = request.user.sub;
     const { claimId }  = request.params;

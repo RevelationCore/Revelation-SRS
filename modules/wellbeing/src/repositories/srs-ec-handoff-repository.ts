@@ -8,6 +8,33 @@ export function ecHandoffKey(ecClaimId: string): string {
   return `ec-handoff-${ecClaimId}`;
 }
 
+/** Idempotency key for the notice of a claim not upheld (SME-73); core checks it names the claim. */
+export function ecNotUpheldNoticeKey(ecClaimId: string): string {
+  return `ec-not-upheld-notice:${ecClaimId}`;
+}
+
+/**
+ * The notice of a claim not upheld, enqueued with the determination. It
+ * shares the hand-off outbox (one entry per claim: a claim is either upheld
+ * and handed off, or not upheld and noticed) and is told apart by its key.
+ */
+export async function enqueueNotUpheldNotice(
+  tx:        WellbeingTx,
+  tenantId:  string,
+  ecClaimId: string,
+  personId:  string,
+  payload:   Record<string, unknown>,
+): Promise<void> {
+  await tx.execute(sql`
+    INSERT INTO wellbeing.srs_ec_handoff_outbox
+      (tenant_id, ec_claim_id, person_id, idempotency_key, payload)
+    VALUES
+      (${tenantId}::uuid, ${ecClaimId}::uuid, ${personId}::uuid,
+       ${ecNotUpheldNoticeKey(ecClaimId)}, ${JSON.stringify(payload)}::jsonb)
+    ON CONFLICT (idempotency_key) DO NOTHING
+  `);
+}
+
 /**
  * Insert a pending EC handoff record in the same transaction as the upheld
  * status transition.  ON CONFLICT DO NOTHING ensures exactly-once enqueue.

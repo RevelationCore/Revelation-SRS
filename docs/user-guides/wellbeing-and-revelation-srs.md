@@ -233,6 +233,15 @@ require. Two domain events — `exceptional-circumstances-flagged.v1` and
 (a flag exists, its status changed) outward to core SRS and any exam-board
 tooling, never the underlying narrative the student submitted.
 
+Every determination is told to the student, with a reason written for them
+and never the rationale. An upheld claim's outcome goes to core SRS, mapped to
+one of core's EC outcomes, and core tells the student when it is decided. A
+claim not upheld goes no further than a notice: core sends the student the
+outcome, the reason and their review route, and keeps only that notice, not
+the claim (SME-73). Withdrawing a claim tells the student nothing, so a claim
+the institution will not consider is determined not upheld, with a reason,
+rather than withdrawn.
+
 ### Mental health and early intervention
 
 `mental_health_case` is explicitly documented in code as "highly sensitive

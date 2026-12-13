@@ -22,8 +22,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 
 import type { SubmitAdjustmentInput, SubmitAdjustmentResult } from '../src/srs/srs-adjustment-client.js';
 import type { SrsAdjustmentClient } from '../src/srs/srs-adjustment-client.js';
-import type { SubmitEcInput, SubmitEcResult } from '../src/srs/srs-ec-client.js';
-import type { SrsEcClient } from '../src/srs/srs-ec-client.js';
+import type { NotUpheldNoticeInput, SrsEcClient, SubmitEcInput, SubmitEcResult } from '../src/srs/srs-ec-client.js';
 import { withWellbeingTenantContext } from '../src/db/client.js';
 import { upsertProjection } from '../src/repositories/projection-repository.js';
 
@@ -62,6 +61,15 @@ class ControllableSrsEcClient implements SrsEcClient {
     if (this.shouldFail) throw new Error('SRS EC temporarily unavailable (simulated)');
     this.submissions.push(input);
     return { exceptionalCircumstancesId: `stage8-ec-${input.idempotencyKey}` };
+  }
+
+  notices: NotUpheldNoticeInput[] = [];
+
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async sendNotUpheldNotice(input: NotUpheldNoticeInput): Promise<{ noticeId: string }> {
+    if (this.shouldFail) throw new Error('SRS EC temporarily unavailable (simulated)');
+    this.notices.push(input);
+    return { noticeId: `stage8-notice-${input.sourceClaimId}` };
   }
 }
 
@@ -429,6 +437,7 @@ describe('Stage 8 — End-to-End Acceptance Review', () => {
         headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
           determinationCode: 'not_upheld',
+          studentReason:     'Your claim was not upheld.',
           determinedAt:      '2026-05-26T14:00:00Z',
           moduleOutcomes:    [{ moduleCode: 'MA201', outcome: 'no-action' }],
         },

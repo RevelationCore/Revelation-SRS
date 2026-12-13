@@ -1236,7 +1236,7 @@
     },
     "/api/v1/ec-claims/{claimId}/withdraw": {
       "post": {
-        "summary": "Withdraw the claim",
+        "summary": "Withdraw the claim (the student is told nothing: a claim the institution will not consider is determined not_upheld, with a reason for the student)",
         "tags": [
           "ec-claims"
         ],

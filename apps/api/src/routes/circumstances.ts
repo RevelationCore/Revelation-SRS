@@ -1,6 +1,8 @@
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission, requireSelfOrPermission } from '@revelation-srs/auth';
-import { hasPermission, ValidationError } from '@revelation-srs/domain';
+import { hasPermission, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { modules, persons, withTenantContext } from '@revelation-srs/db';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
 import type {
@@ -12,7 +14,10 @@ import type {
   MisconductOutcomeDto,
   RecordMisconductOutcomeInput,
 } from '../platform/circumstances/misconduct-service.js';
+import { ecOutcomeNotice } from '../platform/circumstances/ec-outcome-notice.js';
 import { clockNow } from '../platform/clock.js';
+
+type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
 const ErrorSchema = Type.Object({
   type: Type.String(),
@@ -218,6 +223,71 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
       await reply.code(201).send({ exceptionalCircumstancesId, ...(determinationId ? { determinationId } : {}) });
+    },
+  );
+
+  /**
+   * SME-73 (BL-707): a claim the wellbeing service did not uphold. The student
+   * is told the outcome, the reason written for them and their review route;
+   * core keeps only the notice record. No EC claim, determination or event is
+   * written, so the claim never reaches board data (ADR-017, ADR-028 item 9).
+   * The notice text is built here from fixed fields, so the service cannot
+   * put anything else in it.
+   */
+  fastify.post(
+    '/students/:personId/ec-not-upheld-notices',
+    {
+      schema: {
+        params: Type.Object({ personId: Type.String({ format: 'uuid' }) }),
+        headers: Type.Object({ 'x-idempotency-key': Type.String({ minLength: 1 }) }),
+        body: Type.Object({
+          sourceClaimId: Type.String({ format: 'uuid', description: 'The wellbeing service claim' }),
+          studentReason: Type.String({ minLength: 1, maxLength: 2000, description: 'The reason the student sees; never the rationale' }),
+          moduleCodes:   Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 32 }), { maxItems: 20 })),
+        }, { additionalProperties: false }),
+        response: { 200: Type.Object({ noticeId: Type.String() }), 201: Type.Object({ noticeId: Type.String() }), 404: ErrorSchema, 422: ErrorSchema },
+      },
+      preHandler: [requirePermission('circumstances:notify-not-upheld')],
+      // Refuse anything else outright (validation would only strip it): above all the rationale.
+      preValidation: (request, _reply, done) => {
+        const extra = Object.keys((request.body ?? {}) as object).filter((k) => !['sourceClaimId', 'studentReason', 'moduleCodes'].includes(k));
+        done(extra.length > 0
+          ? Object.assign(new Error(`Not accepted: ${extra.join(', ')}. The notice takes only the claim, the reason for the student and module codes`), { statusCode: 400 })
+          : undefined);
+      },
+    },
+    async (request, reply) => {
+      const { personId } = request.params as { personId: string };
+      const body = request.body as { sourceClaimId: string; studentReason: string; moduleCodes?: string[] };
+      const key = (request.headers as Record<string, string>)['x-idempotency-key'];
+      if (key !== `ec-not-upheld-notice:${body.sourceClaimId}`) {
+        throw new ValidationError('The idempotency key must be ec-not-upheld-notice:<sourceClaimId>', [{ field: 'x-idempotency-key', message: 'Does not name the claim' }]);
+      }
+      const notices = fastify.decisionNoticeService;
+      const [sent] = await notices.noticesFor(request.tenantId, 'wellbeing_ec_claim', body.sourceClaimId);
+      if (sent) return reply.code(200).send({ noticeId: sent.id });
+
+      const { person, covers } = await withTenantContext(fastify.db, request.tenantId, async (tx) => {
+        const [p] = await tx.select({ id: persons.id }).from(persons)
+          .where(and(eq(persons.tenantId, request.tenantId as Uuid), eq(persons.id, personId as Uuid))).limit(1);
+        const codes = [...new Set(body.moduleCodes ?? [])];
+        const found = codes.length === 0 ? [] : await tx.select({ code: modules.code, title: modules.title }).from(modules)
+          .where(and(eq(modules.tenantId, request.tenantId as Uuid), inArray(modules.code, codes), isNull(modules.recordedUntil)));
+        return { person: p, covers: found.length === 0 ? null : found.map((m) => `${m.code} ${m.title}`).join(', ') };
+      });
+      if (!person) throw new NotFoundError('Person', personId);
+
+      const n = ecOutcomeNotice({ outcomeCode: 'no-action', outcomeLabel: 'Not upheld', covers, studentReason: body.studentReason, sponsored: false });
+      const notice = await notices.notify(request.tenantId, {
+        personId, kind: 'ec-outcome', subjectEntityType: 'wellbeing_ec_claim', subjectEntityId: body.sourceClaimId,
+        route: 'ec', title: n.title, body: n.body, linkPath: '/notifications', emailTemplateKey: 'student-decision.ec-outcome', actorId: request.user.sub,
+      });
+      await fastify.audit.record({
+        tenantId: request.tenantId, entityType: 'student_decision_notice', entityId: notice.id, actionType: 'create',
+        actorType: 'user', actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        reasonText: 'Not-upheld EC notice from the wellbeing service',
+      });
+      return reply.code(201).send({ noticeId: notice.id });
     },
   );
 
