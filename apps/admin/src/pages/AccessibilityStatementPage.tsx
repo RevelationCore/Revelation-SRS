@@ -40,21 +40,6 @@ export function AccessibilityStatementPage() {
 
         <div className="border border-warning-200 bg-warning-50 rounded p-4 mb-4">
           <h3 className="text-sm font-medium text-warning-900 mb-1">
-            Mobile navigation overflow (R-A11Y-001) — Accepted exception
-          </h3>
-          <p className="text-sm text-warning-800">
-            The left-hand navigation sidebar does not collapse to a mobile-friendly menu on
-            narrow viewports. Revelation SRS Administration is a desktop-first application
-            intended for use by registry staff, regulatory officers, and administrators on
-            workstation-class screens. Mobile access is not a primary use case for this
-            application. This limitation is formally accepted as a documented exception.
-            Planned remediation: post-v1.0.0 release if institutional mobile use cases are
-            confirmed.
-          </p>
-        </div>
-
-        <div className="border border-warning-200 bg-warning-50 rounded p-4 mb-4">
-          <h3 className="text-sm font-medium text-warning-900 mb-1">
             No assistive-technology user testing (R-A11Y-002) — Open gap
           </h3>
           <p className="text-sm text-warning-800">
