@@ -110,11 +110,13 @@ describe('application detail', () => {
     await userEvent.selectOptions(await screen.findByLabelText('Condition 1 type'), 'academic');
     await userEvent.type(screen.getByLabelText('Condition 1 description'), 'AAB at A-level');
     await userEvent.type(screen.getByLabelText('Condition 1 required value'), 'AAB');
+    await userEvent.type(screen.getByLabelText(/Terms and conditions version/), 'T&C-2027.1');
+    await userEvent.type(screen.getByLabelText(/Offer letter reference/), 'documents:offer-letter');
     await userEvent.click(screen.getByRole('button', { name: 'Make offer' }));
     await screen.findByText('Application');
     expect(body).toEqual({
       decisionCode: 'offer',
-      offer: { offerTypeCode: 'conditional', conditions: [{ conditionTypeCode: 'academic', description: 'AAB at A-level', requiredValue: 'AAB' }] },
+      offer: { offerTypeCode: 'conditional', termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', conditions: [{ conditionTypeCode: 'academic', description: 'AAB at A-level', requiredValue: 'AAB' }] },
     });
   });
 

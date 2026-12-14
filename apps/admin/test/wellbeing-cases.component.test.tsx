@@ -110,10 +110,12 @@ describe('wellbeing overview', () => {
     expect(triaged).toEqual({ triageStatusCode: 'assigned', assignedCaseId: 'mh-001' });
   });
 
+  // Wellbeing records are held by the wellbeing roles only (Phase 1 security): registry staff see no case links.
   it('a registry administrator sees no concerns and cannot raise one', async () => {
     server.use(...common());
     renderWithProviders(<WellbeingPage />, { roles: ['registry-administrator'] });
-    expect(await screen.findByRole('link', { name: 'Disability support cases' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Disability support cases' })).not.toBeInTheDocument();
     expect(screen.queryByText('Early-warning concerns')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Raise a concern' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Mental health cases' })).not.toBeInTheDocument();
