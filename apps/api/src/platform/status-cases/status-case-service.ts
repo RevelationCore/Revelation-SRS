@@ -713,7 +713,7 @@ export class StatusCaseService {
       } : null;
       const facts = {
         caseType: c.caseTypeCode as NoticeCaseType,
-        outcome: c.statusCode,
+        outcome: approved ? 'approved' as const : 'rejected' as const,
         initiatedBy: c.initiatedByCode === 'institution' ? 'institution' as const : 'student' as const,
         programmeTitle,
         studentReason: c.studentReason,

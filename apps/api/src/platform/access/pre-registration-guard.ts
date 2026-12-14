@@ -98,6 +98,8 @@ export async function refusedBeforeRegistration(
 ): Promise<boolean> {
   const entry = preRegistrationEntry(method, routeUrl);
   if (entry && !entry.moduleChoice) return false;
+  // A person id that is not a UUID has no enrolments; the route's own checks answer.
+  if (!UUID.test(personId)) return false;
   const enrolmentId = typeof params.enrolmentId === 'string' && UUID.test(params.enrolmentId) ? params.enrolmentId : null;
   const statuses = await withTenantContext(db, tenantId, (tx) => tx.execute(sql`
     SELECT DISTINCT e.status_code FROM enrolment e

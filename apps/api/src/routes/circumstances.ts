@@ -250,7 +250,7 @@ export function circumstancesRoutes(fastify: FastifyInstance): void {
       preHandler: [requirePermission('circumstances:notify-not-upheld')],
       // Refuse anything else outright (validation would only strip it): above all the rationale.
       preValidation: (request, _reply, done) => {
-        const extra = Object.keys((request.body ?? {}) as object).filter((k) => !['sourceClaimId', 'studentReason', 'moduleCodes'].includes(k));
+        const extra = Object.keys(request.body ?? {}).filter((k) => !['sourceClaimId', 'studentReason', 'moduleCodes'].includes(k));
         done(extra.length > 0
           ? Object.assign(new Error(`Not accepted: ${extra.join(', ')}. The notice takes only the claim, the reason for the student and module codes`), { statusCode: 400 })
           : undefined);
