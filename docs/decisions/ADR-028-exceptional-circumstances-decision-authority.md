@@ -1,6 +1,6 @@
 # ADR-028: Exceptional-Circumstances Decision Authority and Separation of Duties
 
-**Status**: Accepted for generic product implementation; item 8 amended by [ADR-029](ADR-029-tenant-bound-service-identity-for-wellbeing-hand-offs.md) (2026-11-21); items 4 and 9 amended 2026-12-13 following [SME-72](sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name) (BL-252, BL-703: students are told an upheld outcome with a reason written for them, never the internal rationale)
+**Status**: Accepted for generic product implementation; item 8 amended by [ADR-029](ADR-029-tenant-bound-service-identity-for-wellbeing-hand-offs.md) (2026-11-21); items 4 and 9 amended 2026-12-13 following [SME-72](sme-delegate-decisions-2026-12-11.md#sme-72-decision-notices-to-students-and-the-review-route-they-name) (BL-252, BL-703: students are told an upheld outcome with a reason written for them, never the internal rationale); item 9 amended 2026-12-16 (BL-253: a student's claim and narrative go to the EC case system, never to core)
 **Date**: 2026-11-20
 **Follows**: [ADR-017](ADR-017-minimum-necessary-outcomes-and-restricted-evidence.md) (minimum-necessary outcomes, restricted evidence); [Phase 5 gap-closure decisions](phase-5-gap-closure-decisions.md), D-41
 **Backlog**: BL-036; process [BP-04-005 Manage exceptional circumstances](../business-processes/04-learning-engagement-and-support/bp-04-005-manage-exceptional-circumstances.md)
@@ -10,7 +10,7 @@
 Exceptional-circumstances (EC) claims can be run in two places.
 
 **In core** (`apps/api/src/routes/circumstances.ts`):
-- A student submits a claim (`circumstances:submit`) and sees their own (`circumstances:read:own`).
+- A student submits a claim (`circumstances:submit`) and sees their own (`circumstances:read:own`). *(Since 2026-12-16, BL-253: a student submits to the EC case system, `ec-claim:submit:own`; `circumstances:submit` is retired.)*
 - Registry records claims (`circumstances:write`).
 - Since D-41, an outcome is a proposal. It is decided through a governed review (`EcDeterminationService`, workflow `ec-determination`) by a holder of `circumstances:decide` (today `registry-administrator` and `exam-board-chair`). The service refuses a decision by the proposer or by whoever recorded the claim.
 
@@ -93,6 +93,12 @@ Two other points bear on the decision:
    - *Still never shown to the student, in any channel:* the proposal `reason`, `decision_reason`, the wellbeing `determinationRationale`, evidence reviews, evidence, and the names of the proposer, decider or reviewers.
    - *A proposal not upheld sends nothing.* It is an internal step and the claim stays pending. A claim the wellbeing service does not uphold is told to the student through core by SME-73 (BL-707, 2026-12-13): `POST /students/{personId}/ec-not-upheld-notices`, held only by the wellbeing service, sends the standard EC notice (outcome Not upheld, the student reason, the EC review route and ombudsman) and keeps only the notice; no claim, determination or event reaches core or the board.
    - *Wellbeing boundary.* Of the free text in a wellbeing determination, only the student reason should cross to core; the rationale stays in the module (ADR-017). Today the hand-off still sends the rationale as `notes`, which the student can read through the self-read list: BL-711 fixes that.
+   *Amended 2026-12-16 (BL-253, pre-review EB-1):*
+   - *A student submits a claim to the EC case system, not to core.* The portal sends the claim and the student's account of it to the wellbeing module (`POST /ec-claims/own`, permission `ec-claim:submit:own`), as it already does for adjustment requests. The narrative is held there, with the claim, and is never written to core SRS.
+   - *Core keeps outcomes only.* Core hears of a claim when it is decided: the upheld outcome by the hand-off (item 8), or, if not upheld, only the notice (SME-73). Core's student submission route, `POST /exceptional-circumstances/submissions`, and its permission `circumstances:submit` are retired.
+   - *What the student sees.* Their own claims and status from the wellbeing module (`GET /ec-claims/own`, `ec-claim:read:own`), with their own words only where they submitted the claim themselves, and never the evidence reviews, the determination or its rationale; and the decided outcomes from core, as before.
+   - *Consequence.* An undecided claim is not in core, so it is not in the board pack until it is decided. That matches SME-73, where a claim not upheld never reaches the board.
+   - *Not changed here.* `ec_determination.reason` is still required free text; making it a coded reason with an optional classified note is BL-742. Narratives that earlier student submissions left in `exceptional_circumstances.notes` are BL-743.
 10. **Audit.** Determination audit rows use `resourceType: 'ec-claim'`.
 
 ## Rationale

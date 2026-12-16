@@ -15,7 +15,6 @@ import type {
   RecordMisconductOutcomeInput,
 } from '../platform/circumstances/misconduct-service.js';
 import { ecOutcomeNotice } from '../platform/circumstances/ec-outcome-notice.js';
-import { clockNow } from '../platform/clock.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -105,73 +104,12 @@ const MisconductBody = Type.Object({
   }))),
 });
 
-// ── Student-facing EC submission (R-API-003) ──────────────────────────────────
-
-const EcSubmissionBody = Type.Object({
-  enrolmentId:     Type.String({ minLength: 1 }),
-  description:     Type.String({ minLength: 1, maxLength: 4000 }),
-  moduleOfferingId: Type.Optional(Type.String()),
-});
+// BL-253 (ADR-028 item 9, amended 2026-12-16): a student submits an EC claim,
+// with their account of it, to the EC case system (the wellbeing module's
+// POST /ec-claims/own). Core never takes the narrative; the student self-service
+// route POST /exceptional-circumstances/submissions is retired.
 
 export function circumstancesRoutes(fastify: FastifyInstance): void {
-  fastify.post(
-    '/exceptional-circumstances/submissions',
-    {
-      schema: {
-        security: [{ bearerAuth: [] }],
-        body: EcSubmissionBody,
-        response: {
-          201: Type.Object({ exceptionalCircumstancesId: Type.String() }),
-          403: ErrorSchema,
-          422: ErrorSchema,
-        },
-        description: 'Student self-service EC submission (sets outcome to pending, determination date to today)',
-      },
-      preHandler: [requirePermission('circumstances:submit')],
-    },
-    async (request, reply) => {
-      const personId = request.user.srsPersonId;
-      if (!personId) {
-        await reply.code(403).send({ title: 'Forbidden', detail: 'No SRS person linked to this account' });
-        return;
-      }
-      const body = request.body as {
-        enrolmentId: string;
-        description: string;
-        moduleOfferingId?: string;
-      };
-
-      const input: RecordExceptionalCircumstancesInput = {
-        enrolmentId:       body.enrolmentId,
-        outcomeCode:       'pending',
-        determinationDate: clockNow().toISOString().slice(0, 10),
-        notes:             body.description,
-        ...(body.moduleOfferingId !== undefined ? { moduleOfferingId: body.moduleOfferingId } : {}),
-      };
-
-      const exceptionalCircumstancesId =
-        await fastify.exceptionalCircumstancesService.recordExceptionalCircumstances(
-          request.tenantId,
-          personId,
-          input,
-          request.user.sub,
-        );
-
-      await fastify.audit.record({
-        tenantId:         request.tenantId,
-        entityType:       'exceptional_circumstances',
-        entityId:         exceptionalCircumstancesId,
-        actionType:       'create',
-        actorType:        'user',
-        actorId:          request.user.sub,
-        actorDisplayName: request.user.displayName,
-        correlationId:    request.id,
-      });
-
-      await reply.code(201).send({ exceptionalCircumstancesId });
-    },
-  );
-
   fastify.post(
     '/students/:personId/exceptional-circumstances',
     {

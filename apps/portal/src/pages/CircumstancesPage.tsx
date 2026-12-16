@@ -6,8 +6,8 @@ import {
   getEnrolments,
   getModuleRegistrations,
   getExceptionalCircumstances,
-  submitExceptionalCircumstances,
 } from '../api/me.js';
+import { getOwnEcClaims, submitOwnEcClaim } from '../api/ecClaims.js';
 import { ApiError } from '../api/client.js';
 import {
   Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge, Card, CardBody, LabelledField, Select, Textarea, CodeBadge,
@@ -43,8 +43,13 @@ export function CircumstancesPage() {
     error: cError,
   } = useApiData(personId ? fetchCircumstances : null);
 
-  const loading = eLoading || cLoading;
-  const error   = eError ?? cError;
+  // BL-253: the student's claims and their account of them live in the EC case
+  // system (the wellbeing module); core SRS shows only the decisions above.
+  const fetchClaims = useCallback(() => getOwnEcClaims(), [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: ownClaims, loading: oLoading, error: oError } = useApiData(personId ? fetchClaims : null);
+
+  const loading = eLoading || cLoading || oLoading;
+  const error   = eError ?? cError ?? oError;
 
   const [showForm,           setShowForm]           = useState(false);
   const [description,        setDescription]        = useState('');
@@ -60,10 +65,14 @@ export function CircumstancesPage() {
     setSubmitError('');
     setSuccessMsg('');
     try {
-      await submitExceptionalCircumstances({
-        enrolmentId:      currentEnrolment.enrolmentId,
-        description:      description.trim(),
-        moduleOfferingId: moduleOfferingId || undefined,
+      const registered = (registrations ?? []).filter(r => r.statusCode === 'registered');
+      const module = registered.find(r => r.moduleOfferingId === moduleOfferingId);
+      await submitOwnEcClaim({
+        enrolmentId:            currentEnrolment.enrolmentId,
+        // The assessment period the claim is about: the chosen module's, else the student's current one.
+        assessmentPeriodRef:    module?.periodCode ?? registered[0]?.periodCode ?? currentEnrolment.academicYearOfEntry,
+        affectedModuleCodes:    module ? [module.moduleCode] : [],
+        circumstancesNarrative: description.trim(),
       });
       setDescription('');
       setModuleOfferingId('');
@@ -111,6 +120,7 @@ export function CircumstancesPage() {
                 {t('portal.circumstances.submitHeading')}
               </h2>
               <p className="text-sm text-primary-700">{t('portal.circumstances.submitSubheading')}</p>
+              <p className="mt-1 text-xs text-primary-700">{t('portal.circumstances.privacyNote')}</p>
             </div>
 
             {submitError && <p className="text-sm text-danger-700" role="alert">{submitError}</p>}
@@ -163,7 +173,47 @@ export function CircumstancesPage() {
 
       {error && <Problem title={t('status.error')} detail={error} />}
 
-      {!error && circumstances?.length === 0 && !showForm && (
+      {ownClaims && ownClaims.items.length > 0 && (
+        <section aria-labelledby="ec-submitted" className="mb-8">
+          <h2 id="ec-submitted" className="mb-3 text-base font-semibold text-neutral-900">{t('portal.circumstances.submittedHeading')}</h2>
+          <div className="space-y-4">
+            {ownClaims.items.map(claim => (
+              <Card key={claim.id}>
+                <CardBody>
+                  <dl className="grid gap-3 sm:grid-cols-3 text-sm">
+                    <div>
+                      <dt className="text-xs font-medium text-neutral-500">Submitted</dt>
+                      <dd className="mt-0.5 text-neutral-900">{formatDate(claim.submittedAt)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium text-neutral-500">{t('portal.circumstances.claimStatus')}</dt>
+                      <dd className="mt-0.5"><Badge value={claim.statusCode} label={claim.statusCode.replace(/_/g, ' ')} /></dd>
+                    </div>
+                    {claim.affectedModuleCodes.length > 0 && (
+                      <div>
+                        <dt className="text-xs font-medium text-neutral-500">Module</dt>
+                        <dd className="mt-0.5 font-mono text-xs text-neutral-800">{claim.affectedModuleCodes.join(', ')}</dd>
+                      </div>
+                    )}
+                    {claim.circumstancesNarrative && (
+                      <div className="sm:col-span-3">
+                        <dt className="text-xs font-medium text-neutral-500">Your description</dt>
+                        <dd className="mt-0.5 text-neutral-900 whitespace-pre-line">{claim.circumstancesNarrative}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </CardBody>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {circumstances && circumstances.length > 0 && (
+        <h2 className="mb-3 text-base font-semibold text-neutral-900">{t('portal.circumstances.outcomesHeading')}</h2>
+      )}
+
+      {!error && circumstances?.length === 0 && (ownClaims?.items.length ?? 0) === 0 && !showForm && (
         <EmptyState title="No exceptional circumstances are recorded against your account." />
       )}
 
@@ -198,12 +248,6 @@ export function CircumstancesPage() {
                         : <span className="font-mono text-xs">{ec.moduleOfferingId}</span>
                       }
                     </dd>
-                  </div>
-                )}
-                {ec.notes && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-neutral-500">Your description</dt>
-                    <dd className="mt-0.5 text-neutral-900 whitespace-pre-line">{ec.notes}</dd>
                   </div>
                 )}
               </dl>

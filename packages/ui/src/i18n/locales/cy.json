@@ -296,7 +296,11 @@
       "moduleHint": "Os effeithiodd yr amgylchiadau hyn ar fodiwl penodol, dewiswch ef yma.",
       "submitButton": "Cyflwyno hawliad",
       "submitSuccess": "Mae eich hawliad amgylchiadau eithriadol wedi'i gyflwyno.",
-      "noEnrolment": "Rhaid bod gennych gofrestriad gweithredol i gyflwyno amgylchiadau eithriadol."
+      "noEnrolment": "Rhaid bod gennych gofrestriad gweithredol i gyflwyno amgylchiadau eithriadol.",
+      "privacyNote": "Dim ond y tîm sy'n ymdrin ag amgylchiadau eithriadol sy'n cael eich disgrifiad. Dim ond y penderfyniad a gedwir ar eich cofnod myfyriwr.",
+      "submittedHeading": "Hawliadau rydych wedi'u cyflwyno",
+      "outcomesHeading": "Penderfyniadau",
+      "claimStatus": "Statws"
     }
   },
   "errors": {

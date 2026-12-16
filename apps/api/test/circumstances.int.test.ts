@@ -130,7 +130,7 @@ describe('Exceptional circumstances and misconduct', () => {
     expect((await outcomeOf())?.outcomeCode).toBe('defer');
   });
 
-  it("gives a student's own list no staff notes or staff identifiers, only a description they wrote (BL-712)", async () => {
+  it("gives a student's own list no staff notes or staff identifiers (BL-712), and takes no narrative from a student (BL-253)", async () => {
     const fixture = await createCircumstancesFixture('EC112');
     const staff = await ctx.app.inject({
       method: 'POST', url: `/api/v1/students/${fixture.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${jwt}` },
@@ -138,19 +138,24 @@ describe('Exceptional circumstances and misconduct', () => {
     });
     expect(staff.statusCode).toBe(201);
     const studentJwt = await ctx.makeJwt({ sub: 'student-ec112', roles: ['student'], srsPersonId: fixture.personId });
+    // The student's account goes to the EC case system: core has no route for it.
     const own = await ctx.app.inject({
       method: 'POST', url: '/api/v1/exceptional-circumstances/submissions', headers: { authorization: `Bearer ${studentJwt}` },
       payload: { enrolmentId: fixture.enrolmentId, description: 'I was in hospital for the exam week' },
     });
-    expect(own.statusCode, own.body).toBe(201);
+    expect(own.statusCode).toBe(404);
+    // Nor can a student record a claim through the staff route.
+    expect((await ctx.app.inject({
+      method: 'POST', url: `/api/v1/students/${fixture.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${studentJwt}` },
+      payload: { enrolmentId: fixture.enrolmentId, determinationDate: '2027-11-10', notes: 'I was in hospital' },
+    })).statusCode).toBe(403);
 
     const asStudent = (await ctx.app.inject({
       method: 'GET', url: `/api/v1/students/${fixture.personId}/exceptional-circumstances`, headers: { authorization: `Bearer ${studentJwt}` },
     })).json<Array<{ notes: string | null; actorId: string | null }>>();
-    expect(asStudent).toHaveLength(2);
+    expect(asStudent).toHaveLength(1);
     expect(JSON.stringify(asStudent)).not.toContain('Staff note');
-    expect(asStudent.map((r) => r.notes).sort()).toEqual(['I was in hospital for the exam week', null].sort());
-    expect(asStudent.every((r) => r.actorId === null)).toBe(true);
+    expect(asStudent.every((r) => r.notes === null && r.actorId === null)).toBe(true);
 
     // Staff still see the whole record.
     const asStaff = (await ctx.app.inject({

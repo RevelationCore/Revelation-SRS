@@ -296,7 +296,11 @@
       "moduleHint": "If these circumstances affected a specific module, select it here.",
       "submitButton": "Submit claim",
       "submitSuccess": "Your exceptional circumstances claim has been submitted.",
-      "noEnrolment": "You must have an active enrolment to submit exceptional circumstances."
+      "noEnrolment": "You must have an active enrolment to submit exceptional circumstances.",
+      "privacyNote": "Your account goes only to the team that handles exceptional circumstances. Your student record keeps just the decision.",
+      "submittedHeading": "Claims you have submitted",
+      "outcomesHeading": "Decisions",
+      "claimStatus": "Status"
     }
   },
   "errors": {

@@ -13,6 +13,7 @@ import {
   createEcClaim,
   findCurrentEcClaim,
   listEcClaimsForPerson,
+  listEcClaimSubmitters,
   transitionEcStatus,
   recordEvidenceReview,
   listEvidenceReviews,
@@ -113,6 +114,69 @@ export async function ecClaimRoutes(
     );
 
     return reply.code(201).send({ id: claimId, wellbeingCaseId });
+  });
+
+  // ── Student self-service (BL-253) ────────────────────────────────────────
+  // The student's own account of their circumstances is the narrative ADR-028
+  // keeps in this module: it is never written to core SRS. Core hears only the
+  // decided outcome (the hand-off) or, if not upheld, sends only the notice.
+
+  fastify.post<{
+    Body: { enrolmentId: string; assessmentPeriodRef: string; affectedModuleCodes?: string[]; circumstancesNarrative: string };
+  }>('/api/v1/ec-claims/own', {
+    preHandler: [requirePermission('ec-claim:submit:own')],
+    schema: {
+      tags: ['ec-claims'], summary: 'Submit your own EC claim',
+      body: Type.Object({
+        enrolmentId: Uuid, assessmentPeriodRef: Text,
+        affectedModuleCodes: Type.Optional(Type.Array(Text, { maxItems: 50 })),
+        circumstancesNarrative: Type.String({ minLength: 1, maxLength: 4000 }),
+      }),
+    },
+  }, async (request, reply) => {
+    const { tenantId } = request;
+    const personId = request.user.srsPersonId;
+    if (!personId) return sendProblem(reply, 403, 'No SRS person is linked to this account');
+    const body = request.body;
+    const claimId = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, async (tx) => {
+      const [wc] = await tx.insert(wellbeingCases).values({ tenantId, personId, caseRef: generateCaseRef(), statusCode: 'active' })
+        .returning({ id: wellbeingCases.id });
+      if (!wc) throw new Error('Failed to create wellbeing case');
+      const id = await createEcClaim(tx, tenantId, request.user.sub, {
+        wellbeingCaseId: wc.id, personId, enrolmentId: body.enrolmentId, assessmentPeriodRef: body.assessmentPeriodRef,
+        affectedModuleCodes: body.affectedModuleCodes ?? [], circumstancesNarrative: body.circumstancesNarrative.trim(),
+      });
+      await appendAudit(tx, {
+        tenantId, actorId: request.user.sub, actionCode: 'write', resourceType: 'ec-claim', resourceId: id, personId,
+        context: { action: 'student-submit-ec-claim', assessmentPeriodRef: body.assessmentPeriodRef },
+      });
+      return id;
+    });
+    return reply.code(201).send({ id: claimId });
+  });
+
+  // A student's own claims: what they submitted and where it has got to. Never
+  // the evidence reviews, the determination or its rationale (ADR-028 item 9);
+  // a decided outcome reaches them through core SRS with its notice.
+  fastify.get('/api/v1/ec-claims/own', {
+    preHandler: [requirePermission('ec-claim:read:own')],
+    schema: { tags: ['ec-claims'], summary: 'List your own EC claims' },
+  }, async (request, reply) => {
+    const { tenantId } = request;
+    const personId = request.user.srsPersonId;
+    if (!personId) return sendProblem(reply, 403, 'No SRS person is linked to this account');
+    const { claims, submitters } = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, async (tx) => ({
+      claims: await listEcClaimsForPerson(tx, tenantId, personId),
+      submitters: await listEcClaimSubmitters(tx, tenantId, personId),
+    }));
+    return reply.send({
+      items: claims.map((c) => ({
+        id: c.id, enrolmentId: c.enrolmentId, assessmentPeriodRef: c.assessmentPeriodRef, affectedModuleCodes: c.affectedModuleCodes,
+        statusCode: c.statusCode, submittedAt: c.submittedAt, evidenceDeadline: c.evidenceDeadline,
+        // Their own words only: a claim staff recorded for them shows no narrative here.
+        circumstancesNarrative: submitters.get(c.id) === request.user.sub ? c.circumstancesNarrative : null,
+      })),
+    });
   });
 
   // ── GET /api/v1/ec-claims?personId= ──────────────────────────────────────

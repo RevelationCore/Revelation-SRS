@@ -408,14 +408,6 @@ export function getModuleResult(moduleRegistrationId: string): Promise<ModuleRes
   return api.get(`/api/v1/module-registrations/${moduleRegistrationId}/result`);
 }
 
-export function submitExceptionalCircumstances(body: {
-  enrolmentId:      string;
-  description:      string;
-  moduleOfferingId?: string;
-}): Promise<{ exceptionalCircumstancesId: string }> {
-  return api.post('/api/v1/exceptional-circumstances/submissions', body);
-}
-
 export interface ValueSetMember {
   code:         string;
   displayLabel: string;

@@ -125,6 +125,20 @@ export async function listEcClaimsForPerson(
     .orderBy(ecClaims.submittedAt);
 }
 
+/** Who recorded each of a person's claims: the actor on its first version (BL-253). */
+export async function listEcClaimSubmitters(
+  tx:       WellbeingTx,
+  tenantId: string,
+  personId: string,
+): Promise<Map<string, string>> {
+  const rows = await tx.select({ id: ecClaims.id, actorId: ecClaims.actorId }).from(ecClaims)
+    .where(and(eq(ecClaims.tenantId, tenantId), eq(ecClaims.personId, personId)))
+    .orderBy(ecClaims.recordedAt);
+  const submitters = new Map<string, string>();
+  for (const r of rows) if (!submitters.has(r.id)) submitters.set(r.id, r.actorId);
+  return submitters;
+}
+
 /**
  * Transition an EC claim to a new status (bitemporal close + reopen).
  * Carries all non-status fields forward; optional updates override specific fields.

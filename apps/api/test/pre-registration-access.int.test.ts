@@ -66,8 +66,6 @@ describe('a student who has not yet registered (D-19, SME-74)', () => {
       expect(isRegistrationRequired(res), `${url}: ${res.statusCode} ${res.body}`).toBe(true);
       expect(res.json<{ detail: string }>().detail).toContain('available once you have registered');
     }
-    const ec = await call('POST', '/exceptional-circumstances/submissions', s.jwt, { personId: s.personId, description: 'Before arrival' });
-    expect(isRegistrationRequired(ec) || ec.statusCode === 400, ec.body).toBe(true);
 
     // Staff are not affected.
     expect((await call('GET', `/students/${s.personId}/exceptional-circumstances`, registryJwt)).statusCode).toBe(200);

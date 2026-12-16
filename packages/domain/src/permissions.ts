@@ -207,6 +207,9 @@ export const PERMISSION_ROLES = {
   'ec-claim:read':                      ['ec-case-officer', 'ec-decision-maker', 'wellbeing-auditor'] as Role[],
   'ec-claim:manage':                    ['ec-case-officer'] as Role[],
   'ec-claim:determine':                 ['ec-decision-maker'] as Role[],
+  // BL-253: a student submits their own claim, with their account of it, to the EC case system, never to core.
+  'ec-claim:submit:own':                ['student'] as Role[],
+  'ec-claim:read:own':                  ['student'] as Role[],
   'progression:read':                   ['registry-administrator', 'exam-board-chair', 'exam-board-member'] as Role[],
   'progression:write':                  ['registry-administrator'] as Role[],
   'regulatory:read':                    ['registry-administrator', 'regulatory-officer', 'dpo', 'tenant-administrator', 'system-administrator', 'accountable-officer'] as Role[],
@@ -265,7 +268,6 @@ export const PERMISSION_ROLES = {
   'retention:approve':                  ['dpo', 'records-manager'] as Role[],
   'notifications:read':                 ['student', 'registry-administrator', 'tenant-administrator', 'system-administrator', 'external-examiner'] as Role[],
   'notifications:write':                ['registry-administrator', 'tenant-administrator', 'system-administrator'] as Role[],
-  'circumstances:submit':               ['student'] as Role[],
   'engagement:event:read':              ['module-tutor', 'personal-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:event:write':             ['engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
   'engagement:observation:create':      ['module-tutor', 'engagement-officer', 'registry-administrator', 'integration-service'] as Role[],
