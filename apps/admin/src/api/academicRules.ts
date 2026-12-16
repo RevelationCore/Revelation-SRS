@@ -31,9 +31,30 @@ export function createAcademicRule(body: {
   programmeId?:    string;
   appliesToLevel?: number;
   validFrom?:      string;
-}): Promise<{ academicRuleId: string }> {
+}): Promise<{ academicRuleId: string } | AcademicRuleProposal> {
+  // 201 writes the rule; 202 proposes it for a second person's approval (SME-16).
   return api.post('/api/v1/academic-rules', body);
 }
+
+/** SME-16 (BL-467): a proposed rule change, used only once another rules approver approves it. */
+export interface AcademicRuleProposal {
+  proposalId: string;
+  changeKindCode: 'create' | 'update';
+  academicRuleId: string | null;
+  proposedValue: Record<string, unknown>;
+  proposedBy: string;
+  proposedAt: string;
+  statusCode: 'proposed' | 'approved' | 'rejected';
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  appliedRuleId: string | null;
+}
+
+export const listAcademicRuleProposals = (statusCode = 'proposed') =>
+  api.get<AcademicRuleProposal[]>(`/api/v1/academic-rule-proposals?statusCode=${encodeURIComponent(statusCode)}`);
+export const decideAcademicRuleProposal = (proposalId: string, body: { decisionCode: 'approved' | 'rejected'; note?: string }) =>
+  api.post<AcademicRuleProposal>(`/api/v1/academic-rule-proposals/${proposalId}/decision`, body);
 
 export function getAcademicRule(academicRuleId: string): Promise<AcademicRule> {
   return api.get<AcademicRule>(`/api/v1/academic-rules/${academicRuleId}`);

@@ -31,3 +31,23 @@ export const academicRules = pgTable('academic_rule', {
 
 export type AcademicRule    = typeof academicRules.$inferSelect;
 export type NewAcademicRule = typeof academicRules.$inferInsert;
+
+/**
+ * SME-16 (BL-467): a proposed academic rule change, written to academic_rule
+ * only when a rule:approve holder who did not propose it approves it.
+ */
+export const academicRuleProposals = pgTable('academic_rule_proposal', {
+  id:             uuid('id').primaryKey().defaultRandom(),
+  tenantId:       uuid('tenant_id').notNull().references(() => tenants.id),
+  changeKindCode: text('change_kind_code').notNull().$type<'create' | 'update'>(),
+  academicRuleId: uuid('academic_rule_id'),
+  proposedValue:  jsonb('proposed_value').notNull().$type<Record<string, unknown>>(),
+  proposedBy:     text('proposed_by').notNull(),
+  proposedAt:     timestamp('proposed_at', { withTimezone: true }).notNull().defaultNow(),
+  statusCode:     text('status_code').notNull().default('proposed').$type<'proposed' | 'approved' | 'rejected'>(),
+  decidedBy:      text('decided_by'),
+  decidedAt:      timestamp('decided_at', { withTimezone: true }),
+  decisionNote:   text('decision_note'),
+  appliedRuleId:  uuid('applied_rule_id'),
+});
+export type AcademicRuleProposal = typeof academicRuleProposals.$inferSelect;

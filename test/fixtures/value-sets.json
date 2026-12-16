@@ -312,6 +312,41 @@
    }
   ]
  },
+ "academic_rule_proposal/status_code": {
+  "setCode": "academic-rule-proposal-status-code",
+  "displayName": "Academic Rule Proposal Status",
+  "entityName": "academic_rule_proposal",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "proposed",
+    "displayLabel": "Awaiting approval",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "approved",
+    "displayLabel": "Approved",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rejected",
+    "displayLabel": "Rejected",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "adjustment_distribution/fulfilment_mode_code": {
   "setCode": "distribution-fulfilment-mode-code",
   "displayName": "Adjustment Target Fulfilment Mode",
@@ -1598,6 +1633,15 @@
     "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
     "description": null,
     "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -3570,6 +3614,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -3908,6 +3961,15 @@
     "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
     "description": null,
     "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -7915,6 +7977,15 @@
     "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
     "description": null,
     "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -14042,6 +14113,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -18635,6 +18715,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -18973,6 +19062,15 @@
     "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
     "description": null,
     "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -19493,6 +19591,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -19893,6 +20000,15 @@
     "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
     "description": null,
     "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "rules-approver",
+    "displayLabel": "Rules approver",
+    "description": null,
+    "sortOrder": 380,
     "active": true,
     "hidden": false,
     "selectable": true

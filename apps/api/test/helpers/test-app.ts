@@ -82,8 +82,10 @@ export async function startTestApp(opts: StartTestAppOptions = {}): Promise<Test
   // Seed two tenants for tests. Both opt in to the rules engine's built-in
   // defaults (BL-179: refused unless a tenant allows them), because most
   // suites test calculation mechanics without configuring every rule. Tests
-  // of the refusal itself use a tenant of their own.
-  const allowDefaults = JSON.stringify({ rules: { builtInDefaults: 'allow' } });
+  // of the refusal itself use a tenant of their own. Both also write rule
+  // changes at once (rules.changeApproval none, honoured only in development
+  // and test); rule-change-approval.int.test.ts tests the approval (SME-16).
+  const allowDefaults = JSON.stringify({ rules: { builtInDefaults: 'allow', changeApproval: 'none' } });
   const tenantId = '00000000-0000-0000-0000-000000000001';
   await db.execute(sql`
     INSERT INTO tenant (id, code, name, active, configuration)

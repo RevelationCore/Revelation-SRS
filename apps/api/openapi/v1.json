@@ -80774,6 +80774,451 @@
         }
       }
     },
+    "/api/v1/academic-rule-proposals": {
+      "get": {
+        "operationId": "getAcademicRuleProposals",
+        "summary": "Proposed academic rule changes and their decisions (SME-16)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "statusCode",
+            "required": false
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "proposalId",
+                      "changeKindCode",
+                      "academicRuleId",
+                      "proposedValue",
+                      "proposedBy",
+                      "proposedAt",
+                      "statusCode",
+                      "decidedBy",
+                      "decidedAt",
+                      "decisionNote",
+                      "appliedRuleId"
+                    ],
+                    "properties": {
+                      "proposalId": {
+                        "type": "string"
+                      },
+                      "changeKindCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "create"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "update"
+                            ]
+                          }
+                        ]
+                      },
+                      "academicRuleId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "proposedValue": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      },
+                      "proposedBy": {
+                        "type": "string"
+                      },
+                      "proposedAt": {
+                        "type": "string"
+                      },
+                      "statusCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "proposed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "approved"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "rejected"
+                            ]
+                          }
+                        ]
+                      },
+                      "decidedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "decidedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "decisionNote": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "appliedRuleId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/academic-rule-proposals/{proposalId}/decision": {
+      "post": {
+        "operationId": "createAcademicRuleProposalsByProposalIdDecision",
+        "summary": "Approve (which writes the rule) or reject a proposed rule change; never its own author (SME-16)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decisionCode"
+                ],
+                "properties": {
+                  "decisionCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "approved"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "rejected"
+                        ]
+                      }
+                    ]
+                  },
+                  "note": {
+                    "maxLength": 1000,
+                    "description": "Required to reject",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "proposalId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "proposalId",
+                    "changeKindCode",
+                    "academicRuleId",
+                    "proposedValue",
+                    "proposedBy",
+                    "proposedAt",
+                    "statusCode",
+                    "decidedBy",
+                    "decidedAt",
+                    "decisionNote",
+                    "appliedRuleId"
+                  ],
+                  "properties": {
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "changeKindCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "create"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "update"
+                          ]
+                        }
+                      ]
+                    },
+                    "academicRuleId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "proposedValue": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "proposedBy": {
+                      "type": "string"
+                    },
+                    "proposedAt": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "proposed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approved"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "rejected"
+                          ]
+                        }
+                      ]
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decisionNote": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "appliedRuleId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/academic-rules": {
       "get": {
         "operationId": "getAcademicRules",
@@ -80912,6 +81357,7 @@
         "tags": [
           "tenant-admin"
         ],
+        "description": "Enters a rule. Where a second person must approve rule changes (rules.changeApproval, SME-16), the rule is proposed (202) and used only once approved; otherwise it is written at once (201).",
         "requestBody": {
           "required": true,
           "content": {
@@ -80977,7 +81423,162 @@
               }
             }
           },
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "proposalId",
+                    "changeKindCode",
+                    "academicRuleId",
+                    "proposedValue",
+                    "proposedBy",
+                    "proposedAt",
+                    "statusCode",
+                    "decidedBy",
+                    "decidedAt",
+                    "decisionNote",
+                    "appliedRuleId"
+                  ],
+                  "properties": {
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "changeKindCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "create"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "update"
+                          ]
+                        }
+                      ]
+                    },
+                    "academicRuleId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "proposedValue": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "proposedBy": {
+                      "type": "string"
+                    },
+                    "proposedAt": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "proposed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approved"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "rejected"
+                          ]
+                        }
+                      ]
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decisionNote": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "appliedRuleId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -81327,6 +81928,132 @@
         ],
         "x-publication-class": "admin",
         "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "proposalId",
+                    "changeKindCode",
+                    "academicRuleId",
+                    "proposedValue",
+                    "proposedBy",
+                    "proposedAt",
+                    "statusCode",
+                    "decidedBy",
+                    "decidedAt",
+                    "decisionNote",
+                    "appliedRuleId"
+                  ],
+                  "properties": {
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "changeKindCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "create"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "update"
+                          ]
+                        }
+                      ]
+                    },
+                    "academicRuleId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "proposedValue": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "proposedBy": {
+                      "type": "string"
+                    },
+                    "proposedAt": {
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "proposed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "approved"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "rejected"
+                          ]
+                        }
+                      ]
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decisionNote": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "appliedRuleId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "204": {
             "description": "Default Response"
           },

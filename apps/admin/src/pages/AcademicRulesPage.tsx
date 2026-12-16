@@ -1,9 +1,12 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   type AcademicRule,
+  type AcademicRuleProposal,
   createAcademicRule,
+  decideAcademicRuleProposal,
   deleteAcademicRule,
   getAcademicRuleHistory,
+  listAcademicRuleProposals,
   listAcademicRules,
 } from '../api/academicRules.js';
 import { ApiError } from '../api/client.js';
@@ -13,12 +16,15 @@ import { Badge } from '../components/Badge.js';
 import { Spinner } from '../components/Spinner.js';
 import { useValueSet } from '../hooks/useValueSet.js';
 import {
-  PageHeader, Card, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Button, Input, Select, LabelledField, Dialog, DialogClose, CodeBadge,
+  PageHeader, Card, CardHeader, CardBody, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Button, Input, Select, LabelledField, Dialog, DialogClose, CodeBadge,
 } from '@revelation-srs/ui';
 
 export function AcademicRulesPage() {
-  const { roles }              = useAuth();
+  const { roles, user }        = useAuth();
   const canWrite               = userHasAnyPermission(roles, ['rule:write']);
+  const canApprove             = userHasAnyPermission(roles, ['rule:approve']);
+  const [notice,      setNotice]      = useState('');
+  const [proposalsKey, setProposalsKey] = useState(0);
   const { members: ruleTypes } = useValueSet('academic_rule', 'rule_type_code');
   const [rules,       setRules]       = useState<AcademicRule[]>([]);
   const [loading,     setLoading]     = useState(true);
@@ -71,8 +77,10 @@ export function AcademicRulesPage() {
     finally { setHistLoading(false); }
   }
 
-  function handleCreated() {
+  function handleCreated(proposed: boolean) {
     setShowCreate(false);
+    setNotice(proposed ? 'Rule proposed. A rules approver other than you must approve it before calculations use it.' : '');
+    setProposalsKey((k) => k + 1);
     void load(typeFilter || undefined);
   }
 
@@ -98,6 +106,8 @@ export function AcademicRulesPage() {
       </form>
 
       {error && <p className="mb-4 text-sm text-danger-600">{error}</p>}
+      {notice && <div className="mb-4"><StatusNotice>{notice}</StatusNotice></div>}
+      <ProposalsCard key={proposalsKey} canApprove={canApprove} me={user?.sub} onDecided={() => void load(typeFilter || undefined)} />
 
       {loading ? (
         <div className="flex justify-center py-16"><Spinner /></div>
@@ -192,7 +202,7 @@ function CreateRuleForm({
   ruleTypes,
 }: {
   onClose:   () => void;
-  onCreated: () => void;
+  onCreated: (proposed: boolean) => void;
   ruleTypes: { code: string; displayLabel: string }[];
 }) {
   const [submitting, setSubmitting] = useState(false);
@@ -222,14 +232,14 @@ function CreateRuleForm({
 
     setSubmitting(true); setError('');
     try {
-      await createAcademicRule({
+      const created = await createAcademicRule({
         ruleTypeCode,
         ruleKey,
         ...(description ? { description } : {}),
         ruleValue,
         ...(validFrom   ? { validFrom }   : {}),
       });
-      onCreated();
+      onCreated('proposalId' in created);
     } catch (err) {
       setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Create failed');
     } finally {
@@ -287,5 +297,66 @@ function HistoryList({ history, loading }: { history: AcademicRule[]; loading: b
         </div>
       ))}
     </div>
+  );
+}
+
+// ── Proposals awaiting a second person (SME-16, BL-467) ─────────────────────
+
+function ProposalsCard({ canApprove, me, onDecided }: { canApprove: boolean; me: string | undefined; onDecided: () => void }) {
+  const [rows, setRows] = useState<AcademicRuleProposal[] | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const load = useCallback(() => {
+    listAcademicRuleProposals().then(setRows).catch(() => setRows([]));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  if (!rows || rows.length === 0) return null;
+
+  async function decide(p: AcademicRuleProposal, decisionCode: 'approved' | 'rejected') {
+    setError('');
+    try {
+      const note = notes[p.proposalId]?.trim();
+      await decideAcademicRuleProposal(p.proposalId, { decisionCode, ...(note ? { note } : {}) });
+      load();
+      onDecided();
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.detail ?? err.message) : 'The decision failed');
+    }
+  }
+
+  return (
+    <Card className="mb-4">
+      <CardHeader title="Rule changes awaiting approval" description="Calculations use a new or changed rule only once a rules approver other than its author approves it." />
+      <CardBody>
+        {error && <p role="alert" className="mb-2 text-sm text-danger-600">{error}</p>}
+        <ul className="space-y-3">
+          {rows.map((p) => {
+            const v = p.proposedValue as { ruleTypeCode?: string; ruleKey?: string; ruleValue?: unknown };
+            const own = p.proposedBy === me;
+            return (
+              <li key={p.proposalId} className="text-sm">
+                <p>
+                  <span className="font-medium">{p.changeKindCode === 'create' ? 'New rule' : 'Change to a rule'}</span>
+                  {v.ruleTypeCode && <> · <CodeBadge entity="academic_rule" field="rule_type_code" code={v.ruleTypeCode} /></>}
+                  {v.ruleKey && ` · ${v.ruleKey}`}
+                  {' · proposed by '}{p.proposedBy}
+                </p>
+                <pre className="mt-1 text-xs text-neutral-700 whitespace-pre-wrap">{JSON.stringify(v.ruleValue ?? p.proposedValue)}</pre>
+                {canApprove && (own ? (
+                  <StatusNotice>You proposed this change, so another rules approver must decide it.</StatusNotice>
+                ) : (
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <Input aria-label="Note (required to reject)" placeholder="Note (required to reject)" value={notes[p.proposalId] ?? ''}
+                      onChange={(e) => setNotes((n) => ({ ...n, [p.proposalId]: e.target.value }))} />
+                    <Button size="sm" onClick={() => void decide(p, 'approved')}>Approve</Button>
+                    <Button size="sm" variant="secondary" disabled={!notes[p.proposalId]?.trim()} onClick={() => void decide(p, 'rejected')}>Reject</Button>
+                  </div>
+                ))}
+              </li>
+            );
+          })}
+        </ul>
+      </CardBody>
+    </Card>
   );
 }

@@ -18,6 +18,8 @@ const NOT_IN_QUEUE = [
   'accountable-officer',
   // SME-75: suitability assessments on applications, nothing else.
   'admissions-suitability-officer',
+  // SME-16 (BL-467): approves academic rule changes and reads rules, nothing else.
+  'rules-approver',
 ];
 
 describe('case deadline permissions (ADR-041)', () => {

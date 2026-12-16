@@ -11,6 +11,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type {
   AcademicRuleDto,
+  AcademicRuleProposalDto,
   CreateAcademicRuleInput,
   CreateTenantInput,
   TenantDto,
@@ -117,6 +118,19 @@ const AcademicRuleBody = Type.Object({
 });
 
 const AcademicRulePatchBody = Type.Partial(AcademicRuleBody);
+
+/** SME-16 (BL-467): a proposed academic rule change. */
+const RuleProposalSchema = Type.Object({
+  proposalId: Type.String(),
+  changeKindCode: Type.Union([Type.Literal('create'), Type.Literal('update')]),
+  academicRuleId: Type.Union([Type.String(), Type.Null()]),
+  proposedValue: Type.Record(Type.String(), Type.Unknown()),
+  proposedBy: Type.String(), proposedAt: Type.String(),
+  statusCode: Type.Union([Type.Literal('proposed'), Type.Literal('approved'), Type.Literal('rejected')]),
+  decidedBy: Type.Union([Type.String(), Type.Null()]), decidedAt: Type.Union([Type.String(), Type.Null()]),
+  decisionNote: Type.Union([Type.String(), Type.Null()]), appliedRuleId: Type.Union([Type.String(), Type.Null()]),
+});
+const proposalWire = (p: AcademicRuleProposalDto) => ({ ...p, proposedAt: p.proposedAt.toISOString(), decidedAt: p.decidedAt?.toISOString() ?? null });
 
 export function tenantAdminRoutes(fastify: FastifyInstance): void {
   fastify.get(
@@ -344,6 +358,53 @@ export function tenantAdminRoutes(fastify: FastifyInstance): void {
     },
   );
 
+  // ── SME-16 (BL-467): rule change proposals and their second-person decision ──
+  const auditProposal = (request: FastifyRequest, proposalId: string, reasonText: string, actionType: 'create' | 'update' = 'create') =>
+    fastify.audit.record({
+      tenantId: request.tenantId, entityType: 'academic_rule_proposal', entityId: proposalId, actionType, actorType: 'user',
+      actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, reasonText,
+    });
+
+  fastify.get(
+    '/academic-rule-proposals',
+    {
+      schema: {
+        summary: 'Proposed academic rule changes and their decisions (SME-16)',
+        querystring: Type.Object({ statusCode: Type.Optional(Type.String()) }),
+        response: { 200: Type.Array(RuleProposalSchema) },
+      },
+      preHandler: [requirePermission('rule:read')],
+    },
+    async (request, reply) => {
+      const { statusCode } = request.query as { statusCode?: string };
+      await reply.send((await fastify.tenantAdminService.listAcademicRuleProposals(request.tenantId, statusCode)).map(proposalWire));
+    },
+  );
+
+  fastify.post(
+    '/academic-rule-proposals/:proposalId/decision',
+    {
+      schema: {
+        summary: 'Approve (which writes the rule) or reject a proposed rule change; never its own author (SME-16)',
+        params: Type.Object({ proposalId: Type.String() }),
+        body: Type.Object({
+          decisionCode: Type.Union([Type.Literal('approved'), Type.Literal('rejected')]),
+          note: Type.Optional(Type.String({ maxLength: 1000, description: 'Required to reject' })),
+        }),
+        response: { 200: RuleProposalSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      },
+      preHandler: [requirePermission('rule:approve')],
+    },
+    async (request, reply) => {
+      const { proposalId } = request.params as { proposalId: string };
+      const body = request.body as { decisionCode: 'approved' | 'rejected'; note?: string };
+      const decided = await fastify.tenantAdminService.decideAcademicRuleProposal(request.tenantId, proposalId, body, request.user.sub);
+      if (decided.statusCode === 'approved') fastify.rules.invalidateTenant(request.tenantId);
+      await auditProposal(request, proposalId, decided.statusCode === 'approved' ? 'Approved an academic rule change' : 'Rejected an academic rule change', 'update');
+      await reply.send(proposalWire(decided));
+    },
+  );
+
   fastify.get(
     '/academic-rules',
     {
@@ -372,13 +433,19 @@ export function tenantAdminRoutes(fastify: FastifyInstance): void {
     '/academic-rules',
     {
       schema: {
+        description: 'Enters a rule. Where a second person must approve rule changes (rules.changeApproval, SME-16), the rule is proposed (202) and used only once approved; otherwise it is written at once (201).',
         body: AcademicRuleBody,
-        response: { 201: Type.Object({ academicRuleId: Type.String() }), 404: ErrorSchema },
+        response: { 201: Type.Object({ academicRuleId: Type.String() }), 202: RuleProposalSchema, 404: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('rule:write')],
     },
     async (request, reply) => {
       const body = academicRuleBodyToCreateInput(request.body as RequiredAcademicRuleBodyShape);
+      if (await fastify.tenantAdminService.ruleChangeNeedsApproval(request.tenantId)) {
+        const proposal = await fastify.tenantAdminService.proposeAcademicRule(request.tenantId, { kind: 'create', input: body }, request.user.sub);
+        await auditProposal(request, proposal.proposalId, 'Proposed a new academic rule');
+        return reply.code(202).send(proposalWire(proposal));
+      }
       const academicRuleId = await fastify.tenantAdminService.createAcademicRule(request.tenantId, body);
       fastify.rules.invalidateTenant(request.tenantId);
 
@@ -443,13 +510,18 @@ export function tenantAdminRoutes(fastify: FastifyInstance): void {
       schema: {
         params: Type.Object({ academicRuleId: Type.String() }),
         body: AcademicRulePatchBody,
-        response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
+        response: { 202: RuleProposalSchema, 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('rule:write')],
     },
     async (request, reply) => {
       const { academicRuleId } = request.params as { academicRuleId: string };
       const body = academicRuleBodyToInput(request.body as AcademicRuleBodyShape);
+      if (await fastify.tenantAdminService.ruleChangeNeedsApproval(request.tenantId)) {
+        const proposal = await fastify.tenantAdminService.proposeAcademicRule(request.tenantId, { kind: 'update', academicRuleId, input: body }, request.user.sub);
+        await auditProposal(request, proposal.proposalId, 'Proposed a change to an academic rule');
+        return reply.code(202).send(proposalWire(proposal));
+      }
       await fastify.tenantAdminService.updateAcademicRule(academicRuleId, request.tenantId, body);
       fastify.rules.invalidateTenant(request.tenantId);
 

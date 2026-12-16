@@ -52,6 +52,7 @@ export const ROLES = [
   // BL-294 (ADR-018; pre-review R07-4): the head of provider, or their delegate,
   // who signs regulatory returns off. Never the person who prepared the snapshot.
   'accountable-officer',
+  'rules-approver',
   // SME-75 (BL-200): reads and records conviction, safeguarding and
   // fitness-to-practise (suitability) assessments on applications. Held by
   // nobody until the institution assigns it.
@@ -175,8 +176,10 @@ export const PERMISSION_ROLES = {
   'delivery:reply:vle':                ['vle-connector-service'] as Role[],
   'audit:read':                ['dpo', 'system-administrator', 'wellbeing-auditor'] as Role[],
   'tenant:manage':             ['system-administrator'] as Role[],
-  'rule:read':                          ['registry-administrator', 'tenant-administrator'] as Role[],
+  'rule:read':                          ['registry-administrator', 'tenant-administrator', 'rules-approver'] as Role[],
   'rule:write':                         ['tenant-administrator'] as Role[],
+  /** SME-16 (BL-467): approve another person's academic rule change; held by nobody until the institution assigns it (A-75). */
+  'rule:approve':                       ['rules-approver'] as Role[],
   'module-registration:read:own':       ['student'] as Role[],
   'module-registration:read:all':       ['registry-administrator', 'module-tutor', 'integration-service', 'external-examiner'] as Role[],
   'module-registration:write:own':      ['student'] as Role[],

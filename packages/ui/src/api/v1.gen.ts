@@ -6835,6 +6835,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/academic-rule-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proposed academic rule changes and their decisions (SME-16) */
+        get: operations["getAcademicRuleProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/academic-rule-proposals/{proposalId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve (which writes the rule) or reject a proposed rule change; never its own author (SME-16) */
+        post: operations["createAcademicRuleProposalsByProposalIdDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/academic-rules": {
         parameters: {
             query?: never;
@@ -6844,6 +6878,7 @@ export interface paths {
         };
         get: operations["getAcademicRules"];
         put?: never;
+        /** @description Enters a rule. Where a second person must approve rule changes (rules.changeApproval, SME-16), the rule is proposed (202) and used only once approved; otherwise it is written at once (201). */
         post: operations["createAcademicRules"];
         delete?: never;
         options?: never;
@@ -37695,6 +37730,142 @@ export interface operations {
             };
         };
     };
+    getAcademicRuleProposals: {
+        parameters: {
+            query?: {
+                statusCode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        changeKindCode: "create" | "update";
+                        academicRuleId: string | null;
+                        proposedValue: {
+                            [key: string]: unknown;
+                        };
+                        proposedBy: string;
+                        proposedAt: string;
+                        statusCode: "proposed" | "approved" | "rejected";
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionNote: string | null;
+                        appliedRuleId: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    createAcademicRuleProposalsByProposalIdDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    decisionCode: "approved" | "rejected";
+                    /** @description Required to reject */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        changeKindCode: "create" | "update";
+                        academicRuleId: string | null;
+                        proposedValue: {
+                            [key: string]: unknown;
+                        };
+                        proposedBy: string;
+                        proposedAt: string;
+                        statusCode: "proposed" | "approved" | "rejected";
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionNote: string | null;
+                        appliedRuleId: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
     getAcademicRules: {
         parameters: {
             query?: {
@@ -37769,7 +37940,44 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        changeKindCode: "create" | "update";
+                        academicRuleId: string | null;
+                        proposedValue: {
+                            [key: string]: unknown;
+                        };
+                        proposedBy: string;
+                        proposedAt: string;
+                        statusCode: "proposed" | "approved" | "rejected";
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionNote: string | null;
+                        appliedRuleId: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37896,6 +38104,29 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Default Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposalId: string;
+                        changeKindCode: "create" | "update";
+                        academicRuleId: string | null;
+                        proposedValue: {
+                            [key: string]: unknown;
+                        };
+                        proposedBy: string;
+                        proposedAt: string;
+                        statusCode: "proposed" | "approved" | "rejected";
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionNote: string | null;
+                        appliedRuleId: string | null;
+                    };
+                };
+            };
             /** @description Default Response */
             204: {
                 headers: {

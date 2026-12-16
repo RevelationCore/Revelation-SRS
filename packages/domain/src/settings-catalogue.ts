@@ -522,6 +522,18 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     owner: OWNERS.registrar, setupDecision: true, checklistItem: 'A-2', reference: 'SME-9; BL-391',
   },
   {
+    key: 'rules.changeApproval', section: 'assessment', label: 'Who must approve a change to an academic rule',
+    type: { kind: 'choice', options: [
+      { code: 'second-person', label: 'A rules approver other than its author' }, { code: 'none', label: 'Nobody: demonstration, development and test only' },
+    ] },
+    default: 'second-person',
+    defaultRationale: 'One person must not be able to change a pass mark or a classification boundary for every student.',
+    purpose: 'Whether a new or changed academic rule waits for a second person before calculations use it.',
+    effect: 'A rule entered or changed is a proposal until a rules approver who did not write it approves it; calculations, packs and citations use only approved rules. ‘Nobody’ is honoured only on a demonstration site and in development and test.',
+    consequence: 'Applies to changes proposed after the setting changes; proposals already waiting still need a decision.',
+    owner: OWNERS.registrar, setupDecision: true, checklistItem: 'A-75', reference: 'SME-16; BL-467',
+  },
+  {
     key: 'progression.reassessment.modulePlanType', section: 'assessment', label: 'Kind of reassessment for a failed module',
     type: { kind: 'choice', options: [{ code: 'referral', label: 'Referral' }, { code: 'resit-without-attendance', label: 'Resit without attendance' }] },
     default: 'referral',

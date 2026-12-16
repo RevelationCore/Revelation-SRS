@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
+  academicRuleProposals,
   academicRules,
   auditRecords,
+  type AcademicRuleProposal,
   programmes,
   tenants,
   type Db,
@@ -11,6 +13,7 @@ import {
 } from '@revelation-srs/db';
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   RuleNotConfiguredError,
   ValidationError,
@@ -24,6 +27,8 @@ import {
 
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
+import { isDevOrTest } from '../rules-engine/engine.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 export interface CreateTenantInput {
   code: string;
@@ -80,8 +85,132 @@ export interface PassMarkReader {
   getPassMark(ctx: { tenantId: string; programmeId: string; asOfDate?: Date }): Promise<number>;
 }
 
+/** SME-16 (BL-467): a proposed academic rule change and its second-person decision. */
+export interface AcademicRuleProposalDto {
+  proposalId: string;
+  changeKindCode: 'create' | 'update';
+  academicRuleId: string | null;
+  proposedValue: Record<string, unknown>;
+  proposedBy: string;
+  proposedAt: Date;
+  statusCode: 'proposed' | 'approved' | 'rejected';
+  decidedBy: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  appliedRuleId: string | null;
+}
+
+type Uuid = `${string}-${string}-${string}-${string}-${string}`;
+
+function proposalToDto(row: AcademicRuleProposal): AcademicRuleProposalDto {
+  return {
+    proposalId: row.id, changeKindCode: row.changeKindCode, academicRuleId: row.academicRuleId, proposedValue: row.proposedValue,
+    proposedBy: row.proposedBy, proposedAt: row.proposedAt, statusCode: row.statusCode, decidedBy: row.decidedBy, decidedAt: row.decidedAt,
+    decisionNote: row.decisionNote, appliedRuleId: row.appliedRuleId,
+  };
+}
+
+/** A rule input as stored on a proposal (dates as ISO strings), and back. */
+function toProposedValue(input: UpdateAcademicRuleInput): Record<string, unknown> {
+  return { ...input, ...(input.validFrom ? { validFrom: input.validFrom.toISOString() } : {}) };
+}
+function fromProposedValue(value: Record<string, unknown>): CreateAcademicRuleInput {
+  const v = value as unknown as CreateAcademicRuleInput & { validFrom?: string };
+  return { ...v, ...(v.validFrom ? { validFrom: new Date(v.validFrom) } : {}) };
+}
+
 export class TenantAdminService {
-  constructor(private readonly db: Db, private readonly rules?: PassMarkReader) {}
+  constructor(private readonly db: Db, private readonly rules?: PassMarkReader, private readonly opts: { nodeEnv?: string } = {}) {}
+
+  /**
+   * SME-16 (BL-467): whether an academic rule change waits for a second
+   * person. `none` is honoured only on a demonstration tenant and in
+   * development and test; anywhere else a change is a proposal.
+   */
+  async ruleChangeNeedsApproval(tenantId: string): Promise<boolean> {
+    const settings = await readTenantSettings(this.db, tenantId);
+    const stored = settings.stored<'second-person' | 'none'>('rules.changeApproval');
+    return !(stored === 'none' && (settings.demoMode || isDevOrTest(this.opts.nodeEnv)));
+  }
+
+  /**
+   * Records a proposed rule change, checked as the change itself would be
+   * (the rule exists, the programme exists, caps and limits are valid), so a
+   * proposal that could never be applied is refused now, not at approval.
+   */
+  async proposeAcademicRule(
+    tenantId: string,
+    change: { kind: 'create'; input: CreateAcademicRuleInput } | { kind: 'update'; academicRuleId: string; input: UpdateAcademicRuleInput },
+    actorId: string,
+  ): Promise<AcademicRuleProposalDto> {
+    if (change.kind === 'create') {
+      await this.#assertCapRule(tenantId, change.input.ruleTypeCode, change.input.ruleValue, change.input.programmeId ?? null, change.input.validFrom ?? clockNow());
+      if (change.input.programmeId) await this.#ensureProgrammeExists(change.input.programmeId, tenantId);
+    } else {
+      const before = await this.getAcademicRule(change.academicRuleId, tenantId);
+      if (!before) throw new NotFoundError('AcademicRule', change.academicRuleId);
+      if (change.input.programmeId) await this.#ensureProgrammeExists(change.input.programmeId, tenantId);
+      await this.#assertCapRule(tenantId, change.input.ruleTypeCode ?? before.ruleTypeCode, change.input.ruleValue ?? before.ruleValue,
+        change.input.programmeId ?? before.programmeId, change.input.validFrom ?? clockNow());
+    }
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(academicRuleProposals).values({
+      tenantId: tenantId as Uuid, changeKindCode: change.kind,
+      academicRuleId: change.kind === 'update' ? change.academicRuleId as Uuid : null,
+      proposedValue: toProposedValue(change.input), proposedBy: actorId,
+    }).returning());
+    return proposalToDto(row!);
+  }
+
+  async listAcademicRuleProposals(tenantId: string, statusCode?: string): Promise<AcademicRuleProposalDto[]> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(academicRuleProposals).where(and(
+      eq(academicRuleProposals.tenantId, tenantId as Uuid),
+      ...(statusCode ? [eq(academicRuleProposals.statusCode, statusCode as 'proposed')] : []),
+    )).orderBy(desc(academicRuleProposals.proposedAt)));
+    return rows.map(proposalToDto);
+  }
+
+  /**
+   * SME-16: a rules approver who did not propose the change approves it
+   * (which writes the rule) or rejects it with a note. The proposal is
+   * claimed before the rule is written, so it is applied once.
+   */
+  async decideAcademicRuleProposal(
+    tenantId: string, proposalId: string, decision: { decisionCode: 'approved' | 'rejected'; note?: string }, actorId: string,
+  ): Promise<AcademicRuleProposalDto> {
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(academicRuleProposals)
+      .where(and(eq(academicRuleProposals.tenantId, tenantId as Uuid), eq(academicRuleProposals.id, proposalId as Uuid))).limit(1));
+    if (!row) throw new NotFoundError('AcademicRuleProposal', proposalId);
+    if (row.proposedBy === actorId) throw new ForbiddenError('You proposed this rule change, so another rules approver must decide it');
+    if (row.statusCode !== 'proposed') throw new ConflictError(`This proposal is already ${row.statusCode}`);
+    const note = decision.note?.trim() || null;
+    if (decision.decisionCode === 'rejected' && !note) throw new ValidationError('Say why the change is rejected', [{ field: 'note', message: 'Required to reject' }]);
+
+    const claim = (statusCode: 'proposed' | 'approved' | 'rejected', from: 'proposed' | 'approved', extra: Partial<AcademicRuleProposal> = {}) =>
+      withTenantContext(this.db, tenantId, (tx) => tx.update(academicRuleProposals).set({ statusCode, ...extra })
+        .where(and(eq(academicRuleProposals.id, proposalId as Uuid), eq(academicRuleProposals.statusCode, from))).returning());
+    const now = clockNow();
+    const [claimed] = await claim(decision.decisionCode, 'proposed', { decidedBy: actorId, decidedAt: now, decisionNote: note });
+    if (!claimed) throw new ConflictError('This proposal was decided by someone else');
+    if (decision.decisionCode === 'rejected') return proposalToDto(claimed);
+
+    let appliedRuleId: string;
+    try {
+      const input = fromProposedValue(row.proposedValue);
+      if (row.changeKindCode === 'create') {
+        appliedRuleId = await this.createAcademicRule(tenantId, input);
+      } else {
+        await this.updateAcademicRule(row.academicRuleId!, tenantId, input);
+        appliedRuleId = row.academicRuleId!;
+      }
+    } catch (err) {
+      // The rule could not be written (it changed since, say): the proposal waits again.
+      await claim('proposed', 'approved', { decidedBy: null, decidedAt: null, decisionNote: null });
+      throw err;
+    }
+    const [applied] = await withTenantContext(this.db, tenantId, (tx) => tx.update(academicRuleProposals)
+      .set({ appliedRuleId: appliedRuleId }).where(eq(academicRuleProposals.id, proposalId as Uuid)).returning());
+    return proposalToDto(applied!);
+  }
 
   async createTenant(input: CreateTenantInput): Promise<string> {
     if (input.configuration) assertValidConfiguration(input.configuration);
