@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Badge, Button, Card, CardBody, CardHeader, Input, PageHeader, StatusNotice,
+  Badge, Button, Card, CardBody, CardHeader, CodeLabel, Input, PageHeader, StatusNotice,
   Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow,
 } from '@revelation-srs/ui';
 
@@ -51,7 +51,15 @@ export function EcDeterminationsPage() {
                   return (
                     <TableRow key={d.id}>
                       <TableCell><Badge value={d.proposedOutcomeCode} label={label(d.proposedOutcomeCode)} /></TableCell>
-                      <TableCell className="text-sm">{d.reason}</TableCell>
+                      <TableCell className="text-sm">
+                        <CodeLabel entity="ec_determination" field="reason_code" code={d.reasonCode} />
+                        {d.reasonNote && (
+                          <div className="text-xs text-neutral-600">
+                            {d.reasonNote}
+                            {d.reasonNoteClassificationCode && <> (<CodeLabel entity="ec_determination" field="reason_note_classification_code" code={d.reasonNoteClassificationCode} />)</>}
+                          </div>
+                        )}
+                      </TableCell>
                       <TableCell className="text-sm">{d.studentReason ?? '—'}</TableCell>
                       <TableCell className="text-xs">{d.proposedBy}<div>{new Date(d.proposedAt).toLocaleDateString('en-GB')}</div></TableCell>
                       <TableCell>

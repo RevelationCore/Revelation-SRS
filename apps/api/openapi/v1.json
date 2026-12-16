@@ -36906,17 +36906,26 @@
                 "type": "object",
                 "required": [
                   "outcomeCode",
-                  "reason"
+                  "reasonCode"
                 ],
                 "properties": {
                   "outcomeCode": {
                     "minLength": 1,
                     "type": "string"
                   },
-                  "reason": {
+                  "reasonCode": {
                     "minLength": 1,
-                    "maxLength": 2000,
-                    "description": "Internal: never shown to the student",
+                    "description": "Why, as a code (ec-determination-reason-code). Internal: never shown to the student",
+                    "type": "string"
+                  },
+                  "reasonNote": {
+                    "maxLength": 1000,
+                    "description": "Optional internal note. No diagnosis, allegation or third-party detail: the rationale stays in the EC case system. Required when the reason is other",
+                    "type": "string"
+                  },
+                  "reasonNoteClassificationCode": {
+                    "minLength": 1,
+                    "description": "ADR-017 classification of the note (case-evidence-classification-code); restricted-case when omitted",
                     "type": "string"
                   },
                   "studentReason": {
@@ -36952,7 +36961,9 @@
                     "id",
                     "exceptionalCircumstancesId",
                     "proposedOutcomeCode",
-                    "reason",
+                    "reasonCode",
+                    "reasonNote",
+                    "reasonNoteClassificationCode",
                     "studentReason",
                     "statusCode",
                     "proposedBy",
@@ -36973,8 +36984,31 @@
                     "proposedOutcomeCode": {
                       "type": "string"
                     },
-                    "reason": {
+                    "reasonCode": {
+                      "description": "Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742)",
                       "type": "string"
+                    },
+                    "reasonNote": {
+                      "description": "Internal note; never shown to the student",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reasonNoteClassificationCode": {
+                      "description": "ADR-017 classification of the note (case-evidence-classification-code)",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "studentReason": {
                       "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",
@@ -37172,7 +37206,9 @@
                       "id",
                       "exceptionalCircumstancesId",
                       "proposedOutcomeCode",
-                      "reason",
+                      "reasonCode",
+                      "reasonNote",
+                      "reasonNoteClassificationCode",
                       "studentReason",
                       "statusCode",
                       "proposedBy",
@@ -37193,8 +37229,31 @@
                       "proposedOutcomeCode": {
                         "type": "string"
                       },
-                      "reason": {
+                      "reasonCode": {
+                        "description": "Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742)",
                         "type": "string"
+                      },
+                      "reasonNote": {
+                        "description": "Internal note; never shown to the student",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reasonNoteClassificationCode": {
+                        "description": "ADR-017 classification of the note (case-evidence-classification-code)",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "studentReason": {
                         "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",
@@ -37337,7 +37396,9 @@
                     "id",
                     "exceptionalCircumstancesId",
                     "proposedOutcomeCode",
-                    "reason",
+                    "reasonCode",
+                    "reasonNote",
+                    "reasonNoteClassificationCode",
                     "studentReason",
                     "statusCode",
                     "proposedBy",
@@ -37358,8 +37419,31 @@
                     "proposedOutcomeCode": {
                       "type": "string"
                     },
-                    "reason": {
+                    "reasonCode": {
+                      "description": "Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742)",
                       "type": "string"
+                    },
+                    "reasonNote": {
+                      "description": "Internal note; never shown to the student",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reasonNoteClassificationCode": {
+                      "description": "ADR-017 classification of the note (case-evidence-classification-code)",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "studentReason": {
                       "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",
@@ -37439,7 +37523,9 @@
                     "id",
                     "exceptionalCircumstancesId",
                     "proposedOutcomeCode",
-                    "reason",
+                    "reasonCode",
+                    "reasonNote",
+                    "reasonNoteClassificationCode",
                     "studentReason",
                     "statusCode",
                     "proposedBy",
@@ -37460,8 +37546,31 @@
                     "proposedOutcomeCode": {
                       "type": "string"
                     },
-                    "reason": {
+                    "reasonCode": {
+                      "description": "Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742)",
                       "type": "string"
+                    },
+                    "reasonNote": {
+                      "description": "Internal note; never shown to the student",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reasonNoteClassificationCode": {
+                      "description": "ADR-017 classification of the note (case-evidence-classification-code)",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "studentReason": {
                       "description": "The reason the student sees in their notice if the outcome is upheld (SME-72)",

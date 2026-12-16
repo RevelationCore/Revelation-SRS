@@ -58,8 +58,8 @@ describe('the EC hand-off keeps the wellbeing rationale out of core (BL-711, ADR
     const ok = await circumstances(await service(), f);
     expect(ok.statusCode, ok.body).toBe(201);
     const { exceptionalCircumstancesId } = ok.json<{ exceptionalCircumstancesId: string }>();
-    const [proposal] = await ctx.db.execute(sql`SELECT reason FROM ec_determination WHERE exceptional_circumstances_id = ${exceptionalCircumstancesId}`) as unknown as Array<{ reason: string }>;
-    expect(proposal?.reason).toBe('Determined in the wellbeing service');
+    const [proposal] = await ctx.db.execute(sql`SELECT reason_code, reason_note FROM ec_determination WHERE exceptional_circumstances_id = ${exceptionalCircumstancesId}`) as unknown as Array<{ reason_code: string; reason_note: string | null }>;
+    expect(proposal).toEqual({ reason_code: 'determined-in-wellbeing', reason_note: null });
   });
 });
 

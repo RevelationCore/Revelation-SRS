@@ -51,7 +51,7 @@ const notices = async (personId: string) => await ctx.db.execute(sql`SELECT noti
 describe('EC outcome notices (BL-252)', () => {
   it('a proposal needs a reason for the student; an upheld deferral tells the student with it, never the internal reason; a rewording on the decision is refused', async () => {
     const { personId, ecId } = await claim('ECN1');
-    const propose = (body: Record<string, unknown>) => call('POST', `/exceptional-circumstances/${ecId}/determination-proposals`, proposerJwt, { outcomeCode: 'defer', reason: INTERNAL, ...body });
+    const propose = (body: Record<string, unknown>) => call('POST', `/exceptional-circumstances/${ecId}/determination-proposals`, proposerJwt, { outcomeCode: 'defer', reasonCode: 'other', reasonNote: INTERNAL, ...body });
     const missing = await propose({});
     expect(missing.statusCode).toBe(422);
     expect(missing.body).toContain('Write a reason for the student');
@@ -84,16 +84,39 @@ describe('EC outcome notices (BL-252)', () => {
     expect(notice!.portal_body).not.toContain('Panel agreed');
   });
 
+  it('a proposal takes a coded reason, and an optional note that carries a classification (BL-742)', async () => {
+    const { ecId } = await claim('ECN3');
+    const STUDENT = 'Your evidence shows you were unwell during the assessment period.';
+    const propose = (body: Record<string, unknown>) => call('POST', `/exceptional-circumstances/${ecId}/determination-proposals`, proposerJwt, { outcomeCode: 'defer', studentReason: STUDENT, ...body });
+    expect((await propose({})).statusCode).toBe(400); // the reason code is required
+    expect((await propose({ reasonCode: 'because-i-said-so' })).statusCode).toBe(422);
+    expect((await propose({ reasonCode: 'other' })).body).toContain('A reason of Other needs a note');
+    expect((await propose({ reasonCode: 'evidence-meets-policy', reasonNoteClassificationCode: 'regulatory' })).statusCode).toBe(422);
+    expect((await propose({ reasonCode: 'evidence-meets-policy', reasonNote: 'Checked the dates', reasonNoteClassificationCode: 'top-secret' })).statusCode).toBe(422);
+
+    // A note without a classification is restricted case material.
+    const noted = await propose({ reasonCode: 'evidence-meets-policy', reasonNote: 'Dates checked against the assessment calendar' });
+    expect(noted.statusCode, noted.body).toBe(201);
+    expect(noted.json()).toMatchObject({ reasonCode: 'evidence-meets-policy', reasonNote: 'Dates checked against the assessment calendar', reasonNoteClassificationCode: 'restricted-case' });
+    expect((await call('POST', `/ec-determinations/${noted.json<{ id: string }>().id}/decision`, deciderJwt, { decisionCode: 'not-upheld' })).statusCode).toBe(200);
+
+    const bare = await propose({ reasonCode: 'evidence-meets-policy' });
+    expect(bare.json()).toMatchObject({ reasonCode: 'evidence-meets-policy', reasonNote: null, reasonNoteClassificationCode: null });
+
+    // The database refuses a note with no classification.
+    await expect(ctx.db.execute(sql`UPDATE ec_determination SET reason_note = 'x', reason_note_classification_code = NULL WHERE id = ${bare.json<{ id: string }>().id}::uuid`)).rejects.toThrow();
+  });
+
   it('no action explains why the claim was not upheld; a proposal that is not upheld sends nothing', async () => {
     const { personId, ecId } = await claim('ECN2');
     const first = await call('POST', `/exceptional-circumstances/${ecId}/determination-proposals`, proposerJwt, {
-      outcomeCode: 'condone', reason: INTERNAL, studentReason: 'The board will consider your circumstances.',
+      outcomeCode: 'condone', reasonCode: 'other', reasonNote: INTERNAL, studentReason: 'The board will consider your circumstances.',
     });
     expect((await call('POST', `/ec-determinations/${first.json<{ id: string }>().id}/decision`, deciderJwt, { decisionCode: 'not-upheld' })).statusCode).toBe(200);
     expect(await notices(personId)).toHaveLength(0);
 
     const noAction = await call('POST', `/exceptional-circumstances/${ecId}/determination-proposals`, proposerJwt, {
-      outcomeCode: 'no-action', reason: INTERNAL, studentReason: 'The circumstances you describe happened after the assessment was submitted.',
+      outcomeCode: 'no-action', reasonCode: 'other', reasonNote: INTERNAL, studentReason: 'The circumstances you describe happened after the assessment was submitted.',
     });
     expect(noAction.statusCode, noAction.body).toBe(201);
     expect((await call('POST', `/ec-determinations/${noAction.json<{ id: string }>().id}/decision`, deciderJwt, { decisionCode: 'upheld' })).statusCode).toBe(200);

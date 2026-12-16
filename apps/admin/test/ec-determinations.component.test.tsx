@@ -9,7 +9,7 @@ import { EcDeterminationsPage } from '../src/pages/EcDeterminationsPage.js';
 const API = 'http://localhost:3000/bff/srs';
 
 const det = {
-  id: 'det-1', exceptionalCircumstancesId: 'ec-1', proposedOutcomeCode: 'defer', reason: 'Internal: GP letter seen', studentReason: 'You were unwell.',
+  id: 'det-1', exceptionalCircumstancesId: 'ec-1', proposedOutcomeCode: 'defer', reasonCode: 'evidence-meets-policy', reasonNote: 'Internal: dates checked', reasonNoteClassificationCode: 'restricted-case', studentReason: 'You were unwell.',
   statusCode: 'proposed', proposedBy: 'officer-1', proposedAt: '2027-11-10T10:00:00Z', recordedBy: 'officer-0', decidedBy: null, decidedAt: null, decisionReason: null,
 };
 
@@ -22,7 +22,7 @@ describe('EC determinations', () => {
       http.post(`${API}/api/v1/ec-determinations/det-1/decision`, async ({ request }) => { body = await request.json(); return HttpResponse.json({ ...det, statusCode: 'upheld' }); }),
     );
     renderWithProviders(<EcDeterminationsPage />, { roles: ['ec-decision-maker'] });
-    expect(await screen.findByText('Internal: GP letter seen')).toBeVisible();
+    expect(await screen.findByText('Internal: dates checked', { exact: false })).toBeVisible();
     expect(screen.getByText('You were unwell.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Uphold' }));
     await expect.poll(() => body).toEqual({ decisionCode: 'upheld' });

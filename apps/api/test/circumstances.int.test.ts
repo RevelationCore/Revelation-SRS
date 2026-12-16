@@ -116,7 +116,7 @@ describe('Exceptional circumstances and misconduct', () => {
     const proposer = await ctx.makeJwt({ sub: 'ec-officer-1', roles: ['registry-administrator'] });
     const second = await ctx.app.inject({
       method: 'POST', url: `/api/v1/exceptional-circumstances/${ecId}/determination-proposals`, headers: { authorization: `Bearer ${proposer}` },
-      payload: { outcomeCode: 'condone', reason: 'Board discretion', studentReason: 'The board will consider your circumstances.' },
+      payload: { outcomeCode: 'condone', reasonCode: 'evidence-meets-policy', studentReason: 'The board will consider your circumstances.' },
     });
     expect(second.statusCode, second.body).toBe(201);
     const secondId = second.json<{ id: string }>().id;

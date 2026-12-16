@@ -107,8 +107,13 @@ export const ecDeterminations = pgTable('ec_determination', {
   tenantId:                   uuid('tenant_id').notNull().references(() => tenants.id),
   exceptionalCircumstancesId: uuid('exceptional_circumstances_id').notNull(),
   proposedOutcomeCode:        text('proposed_outcome_code').notNull(),
-  reason:                     text('reason').notNull(),
-  /** SME-72: the reason written for the student; reason is internal and never shown to them. */
+  /** BL-742: why the outcome was proposed (value set ec-determination-reason-code); the rationale stays in the EC case system (ADR-028). */
+  reasonCode:                 text('reason_code').notNull(),
+  /** Optional staff note: no diagnosis, allegation or third-party detail. Internal; never shown to the student. */
+  reasonNote:                 text('reason_note'),
+  /** ADR-017 visibility classification of the note (case-evidence-classification-code); required with a note. */
+  reasonNoteClassificationCode: text('reason_note_classification_code'),
+  /** SME-72: the reason written for the student; the reason code and note are internal and never shown to them. */
   studentReason:              text('student_reason'),
   statusCode:                 text('status_code').notNull().default('proposed'), // proposed | upheld | not-upheld
   proposedBy:                 text('proposed_by').notNull(),

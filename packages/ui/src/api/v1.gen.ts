@@ -20488,8 +20488,12 @@ export interface operations {
             content: {
                 "application/json": {
                     outcomeCode: string;
-                    /** @description Internal: never shown to the student */
-                    reason: string;
+                    /** @description Why, as a code (ec-determination-reason-code). Internal: never shown to the student */
+                    reasonCode: string;
+                    /** @description Optional internal note. No diagnosis, allegation or third-party detail: the rationale stays in the EC case system. Required when the reason is other */
+                    reasonNote?: string;
+                    /** @description ADR-017 classification of the note (case-evidence-classification-code); restricted-case when omitted */
+                    reasonNoteClassificationCode?: string;
                     /** @description The reason the student sees if the outcome is upheld. Required, including for no-action, where it says why the claim was not upheld (SME-72) */
                     studentReason?: string;
                 };
@@ -20506,7 +20510,12 @@ export interface operations {
                         id: string;
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
-                        reason: string;
+                        /** @description Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742) */
+                        reasonCode: string;
+                        /** @description Internal note; never shown to the student */
+                        reasonNote: string | null;
+                        /** @description ADR-017 classification of the note (case-evidence-classification-code) */
+                        reasonNoteClassificationCode: string | null;
                         /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
                         studentReason: string | null;
                         statusCode: string;
@@ -20586,7 +20595,12 @@ export interface operations {
                         id: string;
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
-                        reason: string;
+                        /** @description Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742) */
+                        reasonCode: string;
+                        /** @description Internal note; never shown to the student */
+                        reasonNote: string | null;
+                        /** @description ADR-017 classification of the note (case-evidence-classification-code) */
+                        reasonNoteClassificationCode: string | null;
                         /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
                         studentReason: string | null;
                         statusCode: string;
@@ -20632,7 +20646,12 @@ export interface operations {
                         id: string;
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
-                        reason: string;
+                        /** @description Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742) */
+                        reasonCode: string;
+                        /** @description Internal note; never shown to the student */
+                        reasonNote: string | null;
+                        /** @description ADR-017 classification of the note (case-evidence-classification-code) */
+                        reasonNoteClassificationCode: string | null;
                         /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
                         studentReason: string | null;
                         statusCode: string;
@@ -20656,7 +20675,12 @@ export interface operations {
                         id: string;
                         exceptionalCircumstancesId: string;
                         proposedOutcomeCode: string;
-                        reason: string;
+                        /** @description Why the outcome was proposed (ec-determination-reason-code); the rationale stays in the EC case system (BL-742) */
+                        reasonCode: string;
+                        /** @description Internal note; never shown to the student */
+                        reasonNote: string | null;
+                        /** @description ADR-017 classification of the note (case-evidence-classification-code) */
+                        reasonNoteClassificationCode: string | null;
                         /** @description The reason the student sees in their notice if the outcome is upheld (SME-72) */
                         studentReason: string | null;
                         statusCode: string;

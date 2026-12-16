@@ -152,7 +152,7 @@ export const DISPOSAL_INVENTORY: readonly DisposalEntry[] = [
     disposal: { action: 'scrub', set: { recommendation_reason: 'null', source_reference: 'token' } } },
   { table: 'exceptional_circumstances', link: person(), recordClass: 'student-record', disposal: { action: 'scrub', set: { notes: 'null' } } },
   { table: 'ec_determination', link: { by: 'ec-claim' }, recordClass: 'student-record',
-    disposal: { action: 'scrub', set: { reason: 'token', student_reason: 'null', decision_reason: 'null' } } },
+    disposal: { action: 'scrub', set: { reason_note: 'null', student_reason: 'null', decision_reason: 'null' } } },
   { table: 'reasonable_adjustment', link: person(), recordClass: 'student-record',
     disposal: { action: 'scrub', set: { notes: 'null', migration_source_reference: 'null' } }, kept: { amount_value: 'A quantity, such as extra minutes' } },
   { table: 'adjustment_proposal', link: person(), recordClass: 'student-record', disposal: { action: 'scrub', set: { decision_reason: 'null' } },

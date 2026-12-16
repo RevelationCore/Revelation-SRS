@@ -5605,6 +5605,148 @@
    }
   ]
  },
+ "ec_determination/reason_code": {
+  "setCode": "ec-determination-reason-code",
+  "displayName": "EC Determination Reason",
+  "entityName": "ec_determination",
+  "fieldName": "reason_code",
+  "members": [
+   {
+    "code": "evidence-meets-policy",
+    "displayLabel": "Evidence meets the EC policy",
+    "description": "The claim and its evidence meet the policy criteria for the proposed outcome",
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "evidence-insufficient",
+    "displayLabel": "Evidence insufficient",
+    "description": "The evidence does not establish the circumstances or their effect",
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "outside-policy-scope",
+    "displayLabel": "Outside the scope of the EC policy",
+    "description": "The circumstances are not ones the policy covers",
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "timing-not-affected",
+    "displayLabel": "Assessment not affected",
+    "description": "The circumstances did not fall in, or affect, the assessment period",
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "late-without-good-reason",
+    "displayLabel": "Late without good reason",
+    "description": "Submitted after the deadline without a good reason for the delay",
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "already-mitigated",
+    "displayLabel": "Already mitigated",
+    "description": "An adjustment or earlier outcome already addresses the circumstances",
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "determined-in-wellbeing",
+    "displayLabel": "Determined in the wellbeing service",
+    "description": "Decided in the EC case system, which holds the rationale",
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "recorded-with-claim",
+    "displayLabel": "Proposed when the claim was recorded",
+    "description": "The outcome was proposed with the claim, before any separate review",
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "other",
+    "displayLabel": "Other",
+    "description": "None of the above; the classified note says why",
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "ec_determination/reason_note_classification_code": {
+  "setCode": "case-evidence-classification-code",
+  "displayName": "Case Evidence Classification",
+  "entityName": "ec_determination",
+  "fieldName": "reason_note_classification_code",
+  "members": [
+   {
+    "code": "restricted-case",
+    "displayLabel": "Restricted case evidence",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sensitive-academic",
+    "displayLabel": "Sensitive academic evidence",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulatory",
+    "displayLabel": "Regulatory evidence",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "personal",
+    "displayLabel": "Personal evidence",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "operational",
+    "displayLabel": "Operational evidence",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "ec_determination/status_code": {
   "setCode": "ec-determination-status-code",
   "displayName": "EC Determination Status",

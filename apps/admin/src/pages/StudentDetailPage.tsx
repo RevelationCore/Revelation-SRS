@@ -1808,25 +1808,32 @@ function WellbeingTab({
 function ProposeEcOutcome({ ecId, current, outcomes }: { ecId: string; current: string; outcomes: Array<{ code: string; displayLabel: string }> }) {
   const [pending, setPending] = useState<EcDetermination | null | undefined>(undefined);
   const [outcome, setOutcome] = useState('');
-  const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState('');
+  const [reasonNote, setReasonNote] = useState('');
   const [studentReason, setStudentReason] = useState('');
   const [error, setError] = useState('');
+  // BL-742: a coded reason; the rationale stays in the EC case system (ADR-028).
+  const { members: reasons } = useValueSet('ec_determination', 'reason_code');
   useEffect(() => { void listEcDeterminations({ ecId, statusCode: 'proposed' }).then((r) => setPending(r[0] ?? null)).catch(() => setPending(null)); }, [ecId]);
   if (pending === undefined) return null;
   if (pending) return <span className="text-xs text-neutral-600">Proposed: <CodeLabel entity="ec_determination" field="proposed_outcome_code" code={pending.proposedOutcomeCode} />, awaiting a decision</span>;
   return (
     <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => {
       e.preventDefault(); setError('');
-      void proposeEcDetermination(ecId, { outcomeCode: outcome, reason: reason.trim(), studentReason: studentReason.trim() }).then(setPending)
+      void proposeEcDetermination(ecId, { outcomeCode: outcome, reasonCode, ...(reasonNote.trim() ? { reasonNote: reasonNote.trim() } : {}), studentReason: studentReason.trim() }).then(setPending)
         .catch((err: unknown) => setError(err instanceof ApiError ? (err.detail ?? err.message) : 'The proposal failed'));
     }}>
       <Select aria-label="Proposed outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)} className="w-auto">
         <option value="">Propose an outcome…</option>
         {outcomes.filter((o) => o.code !== current && o.code !== 'pending').map((o) => <option key={o.code} value={o.code}>{o.displayLabel}</option>)}
       </Select>
-      <Input aria-label="Reason for the proposal (staff only)" placeholder="Reason (staff only)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Select aria-label="Reason for the proposal (staff only)" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)} className="w-auto">
+        <option value="">Reason (staff only)…</option>
+        {reasons.filter((r) => r.code !== 'determined-in-wellbeing' && r.code !== 'recorded-with-claim').map((r) => <option key={r.code} value={r.code}>{r.displayLabel}</option>)}
+      </Select>
+      <Input aria-label="Note (staff only, restricted): no diagnosis, allegation or third-party detail" placeholder="Note (optional, staff only)" maxLength={1000} value={reasonNote} onChange={(e) => setReasonNote(e.target.value)} />
       <Input aria-label="Reason for the student (the student sees this if upheld)" placeholder="Reason for the student" maxLength={2000} value={studentReason} onChange={(e) => setStudentReason(e.target.value)} />
-      <Button size="sm" type="submit" disabled={!outcome || !reason.trim() || !studentReason.trim()}>Propose</Button>
+      <Button size="sm" type="submit" disabled={!outcome || !reasonCode || (reasonCode === 'other' && !reasonNote.trim()) || !studentReason.trim()}>Propose</Button>
       {error && <span className="text-xs text-danger-600" role="alert">{error}</span>}
     </form>
   );

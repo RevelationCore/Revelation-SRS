@@ -72,18 +72,34 @@ export class EcDeterminationService {
   }
 
   /**
-   * `reason` is internal and never shown to the student; `studentReason`
-   * (SME-72) is written for the student and appears in their notice if the
-   * outcome is upheld. Every proposal needs both, including no-action, where
-   * the student reason says why the claim was not upheld.
+   * `reasonCode` (BL-742) says why, as a code; an optional `reasonNote` carries
+   * an ADR-017 classification (most restrictive when none is given) and holds
+   * no diagnosis, allegation or third-party detail: the rationale stays in the
+   * EC case system (ADR-028). Both are internal. `studentReason` (SME-72) is
+   * written for the student and appears in their notice if the outcome is
+   * upheld. Every proposal needs a reason code and a student reason, including
+   * no-action, where the student reason says why the claim was not upheld.
    */
-  async propose(tenantId: string, ecId: string, input: { outcomeCode: string; reason: string; studentReason?: string }, actorId: string): Promise<EcDetermination> {
+  async propose(tenantId: string, ecId: string, input: EcDeterminationProposal, actorId: string): Promise<EcDetermination> {
     const ec = await this.ecs.getCurrent(ecId, tenantId);
     if (!(await this.valueSets.validateFieldValue('exceptional_circumstances', 'outcome_code', input.outcomeCode, tenantId))) {
       throw new ValidationError(`Unknown EC outcome '${input.outcomeCode}'`);
     }
     if (input.outcomeCode === ec.outcomeCode) throw new ConflictError(`This EC's outcome is already '${ec.outcomeCode}'`);
-    if (!input.reason.trim()) throw new ValidationError('A proposed outcome needs a reason');
+    if (!(await this.valueSets.validateFieldValue('ec_determination', 'reason_code', input.reasonCode, tenantId))) {
+      throw new ValidationError(`Unknown EC determination reason '${input.reasonCode}'`, [{ field: 'reasonCode', message: 'Choose a reason from the list' }]);
+    }
+    const reasonNote = input.reasonNote?.trim() || null;
+    const classification = reasonNote ? (input.reasonNoteClassificationCode ?? DEFAULT_NOTE_CLASSIFICATION) : null;
+    if (input.reasonNoteClassificationCode && !reasonNote) {
+      throw new ValidationError('A classification goes with a note: write the note or leave the classification out', [{ field: 'reasonNoteClassificationCode', message: 'Only with a note' }]);
+    }
+    if (classification && !(await this.valueSets.validateFieldValue('ec_determination', 'reason_note_classification_code', classification, tenantId))) {
+      throw new ValidationError(`Unknown classification '${classification}'`, [{ field: 'reasonNoteClassificationCode', message: 'Choose a classification from the list' }]);
+    }
+    if (input.reasonCode === 'other' && !reasonNote) {
+      throw new ValidationError('A reason of Other needs a note saying why', [{ field: 'reasonNote', message: 'Required when the reason is Other' }]);
+    }
     const studentReason = checkStudentReason(input.studentReason, true)!;
     // Whoever recorded the claim: the actor on its first version.
     const [first] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ actorId: exceptionalCircumstances.actorId }).from(exceptionalCircumstances)
@@ -94,7 +110,7 @@ export class EcDeterminationService {
     try {
       [created] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(ecDeterminations).values({
         tenantId: tenantId as Uuid, exceptionalCircumstancesId: ecId as Uuid, proposedOutcomeCode: input.outcomeCode,
-        reason: input.reason.trim(), studentReason, proposedBy: actorId, recordedBy: first?.actorId ?? ec.actorId,
+        reasonCode: input.reasonCode, reasonNote, reasonNoteClassificationCode: classification, studentReason, proposedBy: actorId, recordedBy: first?.actorId ?? ec.actorId,
       }).returning()) as [EcDetermination];
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictError('This EC already has a determination awaiting a decision');
@@ -224,6 +240,17 @@ export class EcDeterminationService {
     return row.versionId;
   }
 }
+
+export interface EcDeterminationProposal {
+  outcomeCode: string;
+  reasonCode: string;
+  reasonNote?: string;
+  reasonNoteClassificationCode?: string;
+  studentReason?: string;
+}
+
+/** ADR-017: a note given without a classification is treated as restricted case material. */
+const DEFAULT_NOTE_CLASSIFICATION = 'restricted-case';
 
 /** SME-72: the reason for the student, at most 2000 characters; required on a proposal. */
 function checkStudentReason(value: string | undefined, required: boolean): string | null {
