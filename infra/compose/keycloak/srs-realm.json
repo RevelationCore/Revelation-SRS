@@ -60,7 +60,8 @@
       { "name": "adjustment-proposer",       "composite": false },
       { "name": "conferment-authority",       "composite": false },
       { "name": "records-manager",       "composite": false },
-      { "name": "accountable-officer",   "composite": false }
+      { "name": "accountable-officer",   "composite": false },
+      { "name": "admissions-suitability-officer", "composite": false }
     ]
   },
 

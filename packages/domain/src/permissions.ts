@@ -52,6 +52,10 @@ export const ROLES = [
   // BL-294 (ADR-018; pre-review R07-4): the head of provider, or their delegate,
   // who signs regulatory returns off. Never the person who prepared the snapshot.
   'accountable-officer',
+  // SME-75 (BL-200): reads and records conviction, safeguarding and
+  // fitness-to-practise (suitability) assessments on applications. Held by
+  // nobody until the institution assigns it.
+  'admissions-suitability-officer',
 ] as const;
 
 /** The integration contracts the VLE connector serves (ADR-032). */
@@ -371,10 +375,12 @@ export const PERMISSION_ROLES = {
   // Applications and offers (BPR-D01/D02). Channels and connectors send
   // applications; admissions staff route and recommend; academic selectors
   // assess; a delegated authority who did not recommend decides.
-  'application:read':                    ['registry-administrator', 'programme-approver', 'integration-service'] as Role[],
+  'application:read':                    ['registry-administrator', 'programme-approver', 'integration-service', 'admissions-suitability-officer'] as Role[],
   'application:receive':                 ['integration-service', 'registry-administrator'] as Role[],
   'application:write':                   ['registry-administrator'] as Role[],
   'application:assess':                  ['programme-approver', 'registry-administrator'] as Role[],
+  // SME-75 (BL-200): restricted (suitability) assessment detail, read and written.
+  'application:suitability':             ['admissions-suitability-officer'] as Role[],
   'offer:decide':                        ['programme-approver', 'registry-administrator'] as Role[],
 } as const;
 

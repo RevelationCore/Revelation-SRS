@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, Checkbox, LabelledField, Badge, Spinner, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeBadge, CodeLabel, CodeSelect, useCodes,
 } from '@revelation-srs/ui';
-import type { Permission } from '@revelation-srs/domain';
+import { isRestrictedAssessmentType, type Permission, SAFEGUARDING_OUTCOMES } from '@revelation-srs/domain';
 
 import { ApiError } from '../api/client.js';
 import {
@@ -68,6 +68,9 @@ export function ApplicationDetailPage() {
   const can = (permission: Permission) => userHasAnyPermission(roles, [permission]);
   const canWrite = can('application:write');
   const canAssess = can('application:assess');
+  // SME-75: only suitability officers see or decide safeguarding detail; an assessor can refer a concern.
+  const canSuitability = can('application:suitability');
+  const canRecordAny = canAssess || canSuitability;
   const canDecide = can('offer:decide');
   const canReceive = can('application:receive');
   const offers = [...app.offers].sort((a, b) => b.version - a.version);
@@ -117,7 +120,7 @@ export function ApplicationDetailPage() {
         )}
 
         <Card>
-          <CardHeader title="Assessments" description="Each assessment is kept with its assessor and evidence version; a safeguarding concern blocks an offer recommendation." />
+          <CardHeader title="Assessments" description="Each assessment is kept with its assessor and evidence version; a safeguarding concern blocks an offer recommendation until a suitability officer clears it." />
           <CardBody>
             {app.assessments.length === 0 ? <p className="text-sm text-neutral-600">No assessments yet.</p> : (
               <Table>
@@ -132,16 +135,25 @@ export function ApplicationDetailPage() {
                     <TableRow key={a.id}>
                       <TableCell><CodeLabel entity="application_assessment" field="assessment_type_code" code={a.assessmentTypeCode} /></TableCell>
                       <TableCell><CodeBadge entity="application_assessment" field="outcome_code" code={a.outcomeCode} /></TableCell>
-                      <TableCell className="text-xs">{a.evidenceRef ? `${a.evidenceRef}${a.evidenceVersion ? ` (v${a.evidenceVersion})` : ''}` : '—'}</TableCell>
-                      <TableCell className="text-xs">{a.assessedBy}</TableCell>
+                      {a.restricted && a.assessedBy === null ? (
+                        <>
+                          <TableCell className="text-xs text-neutral-600">Restricted: detail is visible to admissions suitability officers</TableCell>
+                          <TableCell className="text-xs">—</TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell className="text-xs">{a.evidenceRef ? `${a.evidenceRef}${a.evidenceVersion ? ` (v${a.evidenceVersion})` : ''}` : '—'}</TableCell>
+                          <TableCell className="text-xs">{a.assessedBy}</TableCell>
+                        </>
+                      )}
                       <TableCell className="text-xs">{new Date(a.assessedAt).toLocaleString('en-GB')}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             )}
-            {canAssess && assessable && <AssessmentForm onSubmit={(body) => act(() => recordAssessment(app.id, body))} />}
-            {canAssess && !app.personId && <p className="mt-4 text-sm text-neutral-600">Confirm the applicant identity before assessing.</p>}
+            {canRecordAny && assessable && <AssessmentForm assess={canAssess} suitability={canSuitability} onSubmit={(body) => act(() => recordAssessment(app.id, body))} />}
+            {canRecordAny && !app.personId && <p className="mt-4 text-sm text-neutral-600">Confirm the applicant identity before assessing.</p>}
           </CardBody>
         </Card>
 
@@ -310,18 +322,31 @@ function RoutingCard({ current, onRoute }: { current: string | null; onRoute: (r
   );
 }
 
-function AssessmentForm({ onSubmit }: { onSubmit: (body: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }) => Promise<boolean> }) {
-  const { members: types } = useValueSet('application_assessment', 'assessment_type_code');
-  const { members: outcomes } = useValueSet('application_assessment', 'outcome_code');
+/**
+ * SME-75: an assessor records academic, contextual, interview and portfolio assessments, and can only
+ * refer a safeguarding concern (no detail); a suitability officer records safeguarding outcomes (clear or concern).
+ */
+function AssessmentForm({ assess, suitability, onSubmit }: {
+  assess: boolean;
+  suitability: boolean;
+  onSubmit: (body: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }) => Promise<boolean>;
+}) {
+  const { members: allTypes } = useValueSet('application_assessment', 'assessment_type_code');
+  const { members: allOutcomes } = useValueSet('application_assessment', 'outcome_code');
   const [type, setType] = useState('');
-  const [outcome, setOutcome] = useState('');
+  const [chosenOutcome, setOutcome] = useState('');
+  const types = allTypes.filter((m) => (isRestrictedAssessmentType(m.code) ? true : assess));
+  const restricted = type !== '' && isRestrictedAssessmentType(type);
+  const referral = restricted && !suitability;
+  const outcomes = restricted ? allOutcomes.filter((m) => (SAFEGUARDING_OUTCOMES as readonly string[]).includes(m.code) && (suitability || m.code === 'concern')) : allOutcomes;
+  const outcome = referral ? 'concern' : chosenOutcome;
   const [evidenceRef, setEvidenceRef] = useState('');
   const [evidenceVersion, setEvidenceVersion] = useState('');
   const [note, setNote] = useState('');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const ok = await onSubmit({
+    const ok = await onSubmit(referral ? { assessmentTypeCode: type, outcomeCode: 'concern' } : {
       assessmentTypeCode: type, outcomeCode: outcome,
       ...(evidenceRef.trim() ? { evidenceRef: evidenceRef.trim() } : {}),
       ...(evidenceVersion.trim() ? { evidenceVersion: evidenceVersion.trim() } : {}),
@@ -333,29 +358,37 @@ function AssessmentForm({ onSubmit }: { onSubmit: (body: { assessmentTypeCode: s
   return (
     <form className="mt-4 grid grid-cols-2 gap-3 items-end md:grid-cols-4" onSubmit={(e) => void submit(e)}>
       <LabelledField label="Assessment" htmlFor="assessment-type" required>
-        <Select id="assessment-type" value={type} onChange={(e) => setType(e.target.value)}>
+        <Select id="assessment-type" value={type} onChange={(e) => { setType(e.target.value); setOutcome(''); }}>
           <option value="">Choose…</option>
           {types.map((m) => <option key={m.code} value={m.code}>{m.displayLabel}</option>)}
         </Select>
       </LabelledField>
       <LabelledField label="Outcome" htmlFor="assessment-outcome" required>
-        <Select id="assessment-outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+        <Select id="assessment-outcome" value={outcome} disabled={referral} onChange={(e) => setOutcome(e.target.value)}>
           <option value="">Choose…</option>
           {outcomes.map((m) => <option key={m.code} value={m.code}>{m.displayLabel}</option>)}
         </Select>
       </LabelledField>
-      <LabelledField label="Evidence reference" htmlFor="assessment-evidence">
-        <Input id="assessment-evidence" value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)} />
-      </LabelledField>
-      <LabelledField label="Evidence version" htmlFor="assessment-version">
-        <Input id="assessment-version" value={evidenceVersion} onChange={(e) => setEvidenceVersion(e.target.value)} />
-      </LabelledField>
-      <div className="col-span-2 md:col-span-3">
-        <LabelledField label="Note" htmlFor="assessment-note">
-          <Input id="assessment-note" value={note} onChange={(e) => setNote(e.target.value)} />
-        </LabelledField>
-      </div>
-      <Button type="submit" disabled={!type || !outcome}>Record assessment</Button>
+      {referral ? (
+        <p className="col-span-2 text-sm text-neutral-600">
+          Refer the concern without detail. An admissions suitability officer reviews it and records the outcome.
+        </p>
+      ) : (
+        <>
+          <LabelledField label="Evidence reference" htmlFor="assessment-evidence">
+            <Input id="assessment-evidence" value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)} />
+          </LabelledField>
+          <LabelledField label="Evidence version" htmlFor="assessment-version">
+            <Input id="assessment-version" value={evidenceVersion} onChange={(e) => setEvidenceVersion(e.target.value)} />
+          </LabelledField>
+          <div className="col-span-2 md:col-span-3">
+            <LabelledField label="Note" htmlFor="assessment-note">
+              <Input id="assessment-note" value={note} onChange={(e) => setNote(e.target.value)} />
+            </LabelledField>
+          </div>
+        </>
+      )}
+      <Button type="submit" disabled={!type || !outcome}>{referral ? 'Refer for suitability review' : 'Record assessment'}</Button>
     </form>
   );
 }

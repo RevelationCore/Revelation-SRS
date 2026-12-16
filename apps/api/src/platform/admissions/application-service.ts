@@ -21,7 +21,7 @@ import {
   type StudentApplication,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, ForbiddenError, NotFoundError, SAFEGUARDING_OUTCOMES, ValidationError, isRestrictedAssessmentType } from '@revelation-srs/domain';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
@@ -197,12 +197,32 @@ export class ApplicationService {
 
   // ── Assess and recommend (BP-01-002) ───────────────────────────────────────
 
-  async assess(tenantId: string, applicationId: string, input: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }, actorId: string): Promise<ApplicationDto> {
+  /**
+   * Records an assessment. SME-75 (BL-200): a restricted (suitability) type
+   * needs application:suitability (`suitability`), except a bare referral: a
+   * safeguarding concern with no note or evidence, which only adds a block.
+   * A safeguarding assessment is clear or concern, nothing else.
+   */
+  async assess(tenantId: string, applicationId: string, input: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }, actorId: string, caller: { suitability: boolean; assess: boolean } = { suitability: false, assess: true }): Promise<ApplicationDto> {
+    const { suitability } = caller;
     const app = await this.#app(tenantId, applicationId);
     if (!app.personId) throw new ConflictError('Confirm the applicant identity before assessing the application');
     if (!['received', 'under-assessment'].includes(app.statusCode)) throw new ConflictError(`An application that is ${app.statusCode} cannot be assessed`);
     await this.#code(tenantId, 'application_assessment', 'assessment_type_code', input.assessmentTypeCode);
     await this.#code(tenantId, 'application_assessment', 'outcome_code', input.outcomeCode);
+    if (input.assessmentTypeCode === 'safeguarding' && !SAFEGUARDING_OUTCOMES.includes(input.outcomeCode)) {
+      throw new ValidationError('A safeguarding and suitability assessment is either clear or a concern', [{ field: 'outcomeCode', message: 'clear or concern' }]);
+    }
+    if (!isRestrictedAssessmentType(input.assessmentTypeCode) && !caller.assess) {
+      throw new ForbiddenError('An admissions suitability officer records suitability assessments only');
+    }
+    if (isRestrictedAssessmentType(input.assessmentTypeCode) && !suitability) {
+      const referral = input.assessmentTypeCode === 'safeguarding' && input.outcomeCode === 'concern';
+      if (!referral) throw new ForbiddenError('Only an admissions suitability officer may record this assessment; you may refer a safeguarding concern');
+      if (input.note || input.evidenceRef || input.evidenceVersion) {
+        throw new ValidationError('A referral carries no detail: an admissions suitability officer records it', [{ field: 'note', message: 'Not accepted on a referral' }]);
+      }
+    }
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(applicationAssessments).values({
         tenantId: tenantId as Uuid, applicationId: app.id, assessmentTypeCode: input.assessmentTypeCode, outcomeCode: input.outcomeCode,
@@ -217,7 +237,10 @@ export class ApplicationService {
     const app = await this.#app(tenantId, applicationId);
     if (app.statusCode !== 'under-assessment') throw new ConflictError('An application is recommended after it has been assessed');
     const assessments = await this.#assessments(tenantId, app.id);
-    if (input.recommendationCode === 'offer' && assessments.some((a) => a.assessmentTypeCode === 'safeguarding' && a.outcomeCode === 'concern')) {
+    // SME-75: the latest safeguarding assessment governs, so a suitability officer can clear a concern.
+    const latestSafeguarding = assessments.filter((a) => a.assessmentTypeCode === 'safeguarding')
+      .sort((a, b) => b.assessedAt.getTime() - a.assessedAt.getTime())[0];
+    if (input.recommendationCode === 'offer' && latestSafeguarding?.outcomeCode === 'concern') {
       throw new ConflictError('An outstanding safeguarding or compliance concern must be resolved before an offer is recommended (BP-01-002 step 5)');
     }
     await withTenantContext(this.db, tenantId, (tx) => tx.update(studentApplications).set({

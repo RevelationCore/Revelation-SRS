@@ -1,6 +1,7 @@
 /**
  * Clearing (BP-01-006; D-13).
  */
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -59,6 +60,9 @@ describe('Clearing', () => {
     expect(taken.statusCode).toBe(201);
     const { application, reviewCaseId } = taken.json<{ application: { id: string; channelCode: string; statusCode: string; offers: Array<{ offerTypeCode: string; expiresOn: string; decidedBy: string }> }; reviewCaseId: string }>();
     expect(application).toMatchObject({ channelCode: 'clearing', statusCode: 'offered' });
+    // The stored payload keeps the call reference and the fact that checks were confirmed, never the answers (SME-75).
+    const stored = await ctx.db.execute(sql`SELECT payload FROM application_received_payload WHERE channel_code = 'clearing' AND source_reference = '2027:1234567890'`) as unknown as Array<{ payload: Record<string, unknown> }>;
+    expect(stored.map((r) => r.payload)).toEqual([{ callReference: 'CALL-0001', fastPathChecksConfirmed: true, ucasPersonalId: '1234567890' }]);
     expect(application.offers[0]).toMatchObject({ offerTypeCode: 'clearing-verbal', decidedBy: 'clr-registry', expiresOn: new Date(Date.now() + 48 * 3_600_000).toISOString().slice(0, 10) });
 
     // The UCAS feed sends the same applicant's Clearing choice: it updates the same application.

@@ -34,8 +34,11 @@ export interface ApplicationAssessment {
   evidenceRef: string | null;
   evidenceVersion: string | null;
   note: string | null;
-  assessedBy: string;
+  /** Null when the assessment is restricted and the reader lacks application:suitability (SME-75). */
+  assessedBy: string | null;
   assessedAt: string;
+  /** Safeguarding and suitability assessments are restricted (SME-75). */
+  restricted: boolean;
 }
 
 export interface ConditionEvidence {

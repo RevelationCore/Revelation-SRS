@@ -111,7 +111,9 @@ export class ClearingService {
       sourceReference: input.ucasPersonalId ? `${input.cycle}:${input.ucasPersonalId}` : `call:${input.callReference.trim()}`,
       cycle: input.cycle, programmeId: input.programmeId, intakeCode: input.intakeCode, modeOfStudyCode: input.modeOfStudyCode,
       applicant: input.applicant,
-      payload: { callReference: input.callReference.trim(), declarations: input.declarations, ...(input.ucasPersonalId ? { ucasPersonalId: input.ucasPersonalId } : {}) },
+      // SME-75 (BL-200): never the declaration flags, which are criminal offence data;
+      // only that the officer confirmed the fast-path checks (all refused otherwise above).
+      payload: { callReference: input.callReference.trim(), fastPathChecksConfirmed: true, ...(input.ucasPersonalId ? { ucasPersonalId: input.ucasPersonalId } : {}) },
     }, actorId);
     if (!application.personId) {
       throw new ConflictError('The applicant may already have a record: confirm their identity on the application page, then take the call again');

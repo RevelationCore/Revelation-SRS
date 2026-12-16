@@ -16,6 +16,8 @@ const NOT_IN_QUEUE = [
   'records-manager',
   // BL-294: signs regulatory returns off and reads them, nothing else.
   'accountable-officer',
+  // SME-75: suitability assessments on applications, nothing else.
+  'admissions-suitability-officer',
 ];
 
 describe('case deadline permissions (ADR-041)', () => {

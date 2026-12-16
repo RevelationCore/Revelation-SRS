@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { expectNoA11yViolations } from '../../../test/axe.mjs';
 import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
@@ -13,8 +13,8 @@ const API = 'http://localhost:3000/bff/srs';
 const ME = 'test-user-001';
 
 const VALUE_SETS: Record<string, Array<{ code: string; displayLabel: string }>> = {
-  assessment_type_code: [{ code: 'academic', displayLabel: 'Academic' }],
-  outcome_code: [{ code: 'meets', displayLabel: 'Meets' }],
+  assessment_type_code: [{ code: 'academic', displayLabel: 'Academic' }, { code: 'safeguarding', displayLabel: 'Safeguarding and suitability' }],
+  outcome_code: [{ code: 'meets', displayLabel: 'Meets' }, { code: 'clear', displayLabel: 'Clear' }, { code: 'concern', displayLabel: 'Concern' }],
   condition_type_code: [{ code: 'academic', displayLabel: 'Academic' }],
   provenance_code: [{ code: 'ucas-results', displayLabel: 'UCAS results' }],
 };
@@ -73,6 +73,37 @@ describe('applications worklist', () => {
 });
 
 describe('application detail', () => {
+  it('shows a restricted assessment without its detail, and lets an assessor refer a concern only (SME-75)', async () => {
+    let body: unknown;
+    server.use(
+      ...baseHandlers(),
+      http.get(`${API}/api/v1/applications/app-1`, () => HttpResponse.json(application({ assessments: [
+        { id: 'as-1', assessmentTypeCode: 'safeguarding', outcomeCode: 'concern', evidenceRef: null, evidenceVersion: null, note: null, assessedBy: null, assessedAt: '2026-11-01T11:00:00Z', restricted: true },
+      ] }))),
+      http.post(`${API}/api/v1/applications/app-1/assessments`, async ({ request }) => { body = await request.json(); return HttpResponse.json(application()); }),
+    );
+    const { container } = renderDetail(['registry-administrator', 'programme-approver']);
+    expect(await screen.findByText('Restricted: detail is visible to admissions suitability officers')).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText(/^Assessment/), 'safeguarding');
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    expect(screen.queryByLabelText('Evidence reference')).toBeNull();
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Refer for suitability review' }));
+    await vi.waitFor(() => expect(body).toEqual({ assessmentTypeCode: 'safeguarding', outcomeCode: 'concern' }));
+  });
+
+  it('a suitability officer records a safeguarding outcome with detail, and is offered only safeguarding (SME-75)', async () => {
+    server.use(...baseHandlers(), http.get(`${API}/api/v1/applications/app-1`, () => HttpResponse.json(application())));
+    renderDetail(['admissions-suitability-officer']);
+    const type = await screen.findByLabelText(/^Assessment/);
+    expect([...type.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['', 'safeguarding']);
+    await userEvent.selectOptions(type, 'safeguarding');
+    const outcome = screen.getByLabelText(/^Outcome/);
+    expect([...outcome.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['', 'clear', 'concern']);
+    expect(screen.getByLabelText('Note')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Record assessment' })).toBeVisible();
+  });
+
   it('confirms an uncertain applicant identity', async () => {
     let body: unknown;
     server.use(

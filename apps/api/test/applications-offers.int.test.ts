@@ -124,11 +124,49 @@ describe('corroborated identity matching (BL-196, ADR-025 risk 6)', () => {
 });
 
 describe('assessment, recommendation and decision', () => {
-  it('a safeguarding concern blocks an offer recommendation', async () => {
+  it('a safeguarding concern blocks an offer recommendation until a suitability officer clears it (SME-75)', async () => {
+    const suitabilityJwt = await ctx.makeJwt({ sub: 'suitability-officer-1', roles: ['admissions-suitability-officer'] });
     const app = (await receive('UCAS-003', { legalFirstName: 'Saf', legalFamilyName: 'Guarding' })).json<Application>();
-    await call('POST', `/applications/${app.id}/assessments`, selectorJwt, { assessmentTypeCode: 'academic', outcomeCode: 'meets' });
-    await call('POST', `/applications/${app.id}/assessments`, officerJwt, { assessmentTypeCode: 'safeguarding', outcomeCode: 'concern', evidenceRef: 'case:SG-1' });
+    const assess = (as: string, body: Record<string, unknown>) => call('POST', `/applications/${app.id}/assessments`, as, body);
+    expect((await assess(selectorJwt, { assessmentTypeCode: 'academic', outcomeCode: 'meets' })).statusCode).toBe(200);
+
+    // Without application:suitability: a bare referral only.
+    expect((await assess(officerJwt, { assessmentTypeCode: 'safeguarding', outcomeCode: 'concern', evidenceRef: 'case:SG-1' })).statusCode).toBe(422);
+    expect((await assess(officerJwt, { assessmentTypeCode: 'safeguarding', outcomeCode: 'clear' })).statusCode).toBe(403);
+    expect((await assess(officerJwt, { assessmentTypeCode: 'safeguarding', outcomeCode: 'concern' })).statusCode).toBe(200);
     expect((await call('POST', `/applications/${app.id}/recommendation`, officerJwt, { recommendationCode: 'offer', reason: 'x' })).statusCode).toBe(409);
+
+    // The suitability officer: clear or concern only, and no academic assessments.
+    expect((await assess(suitabilityJwt, { assessmentTypeCode: 'safeguarding', outcomeCode: 'meets' })).statusCode).toBe(422);
+    expect((await assess(suitabilityJwt, { assessmentTypeCode: 'academic', outcomeCode: 'meets' })).statusCode).toBe(403);
+    const cleared = await assess(suitabilityJwt, { assessmentTypeCode: 'safeguarding', outcomeCode: 'clear', note: 'DBS disclosure reviewed by the panel', evidenceRef: 'case:SG-1' });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    // The latest safeguarding assessment governs.
+    expect((await call('POST', `/applications/${app.id}/recommendation`, officerJwt, { recommendationCode: 'offer', reason: 'Meets the entry requirements' })).statusCode).toBe(200);
+  });
+
+  it('shows restricted assessments redacted to readers without application:suitability, and audits a holder\'s read (SME-75)', async () => {
+    const suitabilityJwt = await ctx.makeJwt({ sub: 'suitability-officer-2', roles: ['admissions-suitability-officer'] });
+    const app = (await receive('UCAS-003R', { legalFirstName: 'Red', legalFamilyName: 'Acted' })).json<Application>();
+    await call('POST', `/applications/${app.id}/assessments`, selectorJwt, { assessmentTypeCode: 'academic', outcomeCode: 'meets', note: 'Strong grades' });
+    // The assessment action's own response is redacted too.
+    const recorded = await call('POST', `/applications/${app.id}/assessments`, suitabilityJwt, { assessmentTypeCode: 'safeguarding', outcomeCode: 'concern', note: 'Unspent conviction disclosed', evidenceRef: 'case:SG-9' });
+    expect(recorded.statusCode).toBe(200);
+    type Row = { assessmentTypeCode: string; note: string | null; evidenceRef: string | null; assessedBy: string | null; restricted: boolean; outcomeCode: string };
+    const rowsFor = async (as: string) => (await call('GET', `/applications/${app.id}`, as)).json<{ assessments: Row[] }>().assessments;
+
+    for (const reader of [officerJwt, selectorJwt, connectorJwt]) {
+      const rows = await rowsFor(reader);
+      expect(rows.find((r) => r.assessmentTypeCode === 'safeguarding')).toMatchObject({ restricted: true, outcomeCode: 'concern', note: null, evidenceRef: null, assessedBy: null });
+      expect(rows.find((r) => r.assessmentTypeCode === 'academic')).toMatchObject({ restricted: false, note: 'Strong grades', assessedBy: 'academic-selector-1' });
+      expect(JSON.stringify(rows)).not.toContain('conviction');
+    }
+
+    const before = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM audit_record WHERE entity_id = ${app.id} AND action_type = 'read'`) as unknown as Array<{ n: number }>;
+    const full = await rowsFor(suitabilityJwt);
+    expect(full.find((r) => r.assessmentTypeCode === 'safeguarding')).toMatchObject({ restricted: true, note: 'Unspent conviction disclosed', assessedBy: 'suitability-officer-2' });
+    const after = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM audit_record WHERE entity_id = ${app.id} AND action_type = 'read'`) as unknown as Array<{ n: number }>;
+    expect(after[0]!.n).toBe(before[0]!.n + 1);
   });
 
   it('the recommender cannot decide; offer terms are validated', async () => {

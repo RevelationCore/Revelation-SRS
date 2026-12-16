@@ -1069,8 +1069,8 @@
    },
    {
     "code": "safeguarding",
-    "displayLabel": "Safeguarding and compliance",
-    "description": null,
+    "displayLabel": "Safeguarding and suitability",
+    "description": "Criminal-conviction, safeguarding and fitness-to-practise checks. Restricted (SME-75)",
     "sortOrder": 50,
     "active": true,
     "hidden": false,
@@ -1571,6 +1571,15 @@
     "displayLabel": "Accountable officer (signs off regulatory returns)",
     "description": null,
     "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -3534,6 +3543,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -3863,6 +3881,15 @@
     "displayLabel": "Accountable officer (signs off regulatory returns)",
     "description": null,
     "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -7719,6 +7746,15 @@
     "displayLabel": "Accountable officer (signs off regulatory returns)",
     "description": null,
     "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -13837,6 +13873,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -18421,6 +18466,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -18750,6 +18804,15 @@
     "displayLabel": "Accountable officer (signs off regulatory returns)",
     "description": null,
     "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -19261,6 +19324,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -19652,6 +19724,15 @@
     "displayLabel": "Accountable officer (signs off regulatory returns)",
     "description": null,
     "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "admissions-suitability-officer",
+    "displayLabel": "Admissions suitability officer (convictions, safeguarding, fitness to practise)",
+    "description": null,
+    "sortOrder": 370,
     "active": true,
     "hidden": false,
     "selectable": true

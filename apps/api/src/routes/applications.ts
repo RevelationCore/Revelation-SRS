@@ -1,5 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
+import { hasPermission, isRestrictedAssessmentType } from '@revelation-srs/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { ApplicationDto } from '../platform/admissions/application-service.js';
@@ -38,7 +39,7 @@ export function applicationRoutes(fastify: FastifyInstance): void {
   }, async (request, reply) => {
     const { application, created } = await fastify.applicationService.receive(request.tenantId, request.body as never, request.user.sub);
     if (created) await audit(fastify, request, 'student_application', application.id, 'create', `Received ${application.channelCode} application ${application.sourceReference}`);
-    await reply.code(created ? 201 : 200).send(wire(application));
+    await reply.code(created ? 201 : 200).send(await present(fastify, request, application));
   });
 
   fastify.get('/applications', {
@@ -53,7 +54,7 @@ export function applicationRoutes(fastify: FastifyInstance): void {
     preHandler: [requirePermission('application:read')],
   }, async (request, reply) => {
     const { applicationId } = request.params as { applicationId: string };
-    await reply.send(wire(await fastify.applicationService.get(request.tenantId, applicationId)));
+    await reply.send(await present(fastify, request, await fastify.applicationService.get(request.tenantId, applicationId)));
   });
 
   const action = (
@@ -61,14 +62,17 @@ export function applicationRoutes(fastify: FastifyInstance): void {
     run: (request: FastifyRequest, id: string) => Promise<unknown>, describe: (id: string) => [string, string],
   ) => {
     fastify.post(path, {
-      schema: { params: Type.Object({ id: Type.String() }), body, response: { 200: RecordSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema } },
-      preHandler: [requirePermission(permission as never)],
+      schema: { params: Type.Object({ id: Type.String() }), body, response: { 200: RecordSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema } },
+      // SME-75: an admissions suitability officer records suitability assessments without holding application:assess.
+      preHandler: [path === '/applications/:id/assessments'
+        ? requireAnyPermission('application:assess', 'application:suitability')
+        : requirePermission(permission as never)],
     }, async (request, reply) => {
       const { id } = request.params as { id: string };
       const result = await run(request, id);
       const [entityType, summary] = describe(id);
       await audit(fastify, request, entityType, id, 'update', summary);
-      await reply.send(wire(result));
+      await reply.send(await present(fastify, request, result));
     });
   };
 
@@ -82,7 +86,10 @@ export function applicationRoutes(fastify: FastifyInstance): void {
   action('/applications/:id/assessments', 'application:assess', Type.Object({
     assessmentTypeCode: Type.String(), outcomeCode: Type.String(), evidenceRef: Type.Optional(Type.String({ maxLength: 200 })),
     evidenceVersion: Type.Optional(Type.String({ maxLength: 50 })), note: Type.Optional(Type.String({ maxLength: 2000 })),
-  }), (r, id) => fastify.applicationService.assess(r.tenantId, id, r.body as never, r.user.sub), () => ['student_application', 'Assessment recorded']);
+  }), (r, id) => fastify.applicationService.assess(r.tenantId, id, r.body as never, r.user.sub, {
+    suitability: hasPermission(r.user.roles, 'application:suitability'), assess: hasPermission(r.user.roles, 'application:assess'),
+  }),
+  () => ['student_application', 'Assessment recorded']);
   action('/applications/:id/recommendation', 'application:write', Type.Object({
     recommendationCode: Type.Union([Type.Literal('offer'), Type.Literal('reject')]), reason: Type.String({ minLength: 1, maxLength: 2000 }),
   }), (r, id) => fastify.applicationService.recommend(r.tenantId, id, r.body as never, r.user.sub), () => ['student_application', 'Recommendation recorded']);
@@ -193,7 +200,7 @@ export function applicationRoutes(fastify: FastifyInstance): void {
   }, async (request, reply) => {
     const result = await fastify.clearingService.takeCall(request.tenantId, request.body as never, request.user.sub);
     await audit(fastify, request, 'student_application', result.application.id, 'update', `Clearing decision on call ${(request.body as { callReference: string }).callReference}: assessed, recommended and offered in one step`);
-    await reply.code(201).send({ application: wire(result.application), reviewCaseId: result.reviewCaseId });
+    await reply.code(201).send({ application: await present(fastify, request, result.application), reviewCaseId: result.reviewCaseId });
   });
 
   fastify.get('/clearing/reviews', {
@@ -224,6 +231,33 @@ async function audit(fastify: FastifyInstance, request: FastifyRequest, entityTy
     tenantId: request.tenantId, entityType, entityId, actionType, actorType: 'user', actorId: request.user.sub,
     actorDisplayName: request.user.displayName, correlationId: request.id, reasonText,
   });
+}
+
+/**
+ * SME-75 (BL-200): an application as this caller may see it. A restricted
+ * (suitability) assessment stays in the list, so the block it causes is
+ * visible, but without its note, evidence or assessor unless the caller holds
+ * application:suitability. A response that shows a holder restricted detail
+ * is audited as a read, once per application.
+ */
+async function present(fastify: FastifyInstance, request: FastifyRequest, value: unknown): Promise<Record<string, unknown>> {
+  const copy = wire(value);
+  const assessments = copy['assessments'];
+  if (!Array.isArray(assessments)) return copy;
+  const holder = hasPermission(request.user.roles, 'application:suitability');
+  let disclosed = false;
+  copy['assessments'] = (assessments as Array<Record<string, unknown>>).map((a) => {
+    if (!isRestrictedAssessmentType(String(a['assessmentTypeCode']))) return { ...a, restricted: false };
+    if (holder) { disclosed = true; return { ...a, restricted: true }; }
+    return { ...a, restricted: true, note: null, evidenceRef: null, evidenceVersion: null, assessedBy: null };
+  });
+  if (disclosed && typeof copy['id'] === 'string') {
+    await fastify.audit.record({
+      tenantId: request.tenantId, entityType: 'student_application', entityId: copy['id'], actionType: 'read', actorType: 'user',
+      actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id, reasonText: 'Read restricted suitability assessments',
+    });
+  }
+  return copy;
 }
 
 /** JSON-safe copy: Dates as ISO strings, tenant IDs dropped. */
