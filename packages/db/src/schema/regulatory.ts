@@ -360,6 +360,13 @@ export const regulatoryCollections = pgTable('regulatory_collection', {
   statusCode:      text('status_code').notNull().default('draft'),
   createdAt:       timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy:       text('created_by').notNull(),
+  /** ADR-018 (BL-294): the specification or coding-manual version the return is made to. */
+  specificationVersion: text('specification_version'),
+  referencePeriodStart: date('reference_period_start'),
+  referencePeriodEnd:   date('reference_period_end'),
+  /** The provider's UKPRN when the collection was made (ADR-044). */
+  providerUkprn:        text('provider_ukprn'),
+  submissionDeadline:   date('submission_deadline'),
 });
 
 export type RegulatoryCollection    = typeof regulatoryCollections.$inferSelect;
@@ -373,6 +380,9 @@ export const collectionSnapshots = pgTable('collection_snapshot', {
   sourceTransactionTime: timestamp('source_transaction_time', { withTimezone: true }).notNull(),
   generatedAt:          timestamp('generated_at', { withTimezone: true }).notNull().defaultNow(),
   generatedBy:          text('generated_by').notNull(),
+  /** BL-294: the hash of its records when signed off; set with frozenAt, after which records cannot change. */
+  contentHash:          text('content_hash'),
+  frozenAt:             timestamp('frozen_at', { withTimezone: true }),
 });
 
 export type CollectionSnapshot    = typeof collectionSnapshots.$inferSelect;
@@ -415,6 +425,12 @@ export const regulatoryValidationIssues = pgTable('regulatory_validation_issue',
   fieldCode:             text('field_code'),
   message:               text('message').notNull(),
   createdAt:             timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** BP-07-008 (BL-294): regulatory-issue-disposition-code. Only valid-exception lets a blocking issue through. */
+  dispositionCode:       text('disposition_code'),
+  dispositionNote:       text('disposition_note'),
+  ownerRoleCode:         text('owner_role_code'),
+  disposedBy:            text('disposed_by'),
+  disposedAt:            timestamp('disposed_at', { withTimezone: true }),
 });
 
 export type RegulatoryValidationIssue    = typeof regulatoryValidationIssues.$inferSelect;
@@ -427,6 +443,10 @@ export const regulatorySignoffs = pgTable('regulatory_signoff', {
   signedOffBy:           text('signed_off_by').notNull(),
   signedOffAt:           timestamp('signed_off_at', { withTimezone: true }).notNull().defaultNow(),
   commentary:            text('commentary'),
+  /** BL-294: the snapshot signed and the hash of its records; the signer is never its preparer. */
+  collectionSnapshotId:  uuid('collection_snapshot_id'),
+  contentHash:           text('content_hash'),
+  preparedBy:            text('prepared_by'),
 });
 
 export type RegulatorySignoff    = typeof regulatorySignoffs.$inferSelect;
@@ -441,6 +461,13 @@ export const regulatorySubmissions = pgTable('regulatory_submission', {
   submittedAt:           timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
   submittedBy:           text('submitted_by').notNull(),
   submissionReference:   text('submission_reference'),
+  /** BL-294: the hash of what was sent (the signed snapshot's), how, the regulator's receipt and what it amends. */
+  payloadHash:           text('payload_hash'),
+  channelCode:           text('channel_code'),
+  receiptReference:      text('receipt_reference'),
+  receiptRecordedAt:     timestamp('receipt_recorded_at', { withTimezone: true }),
+  receiptRecordedBy:     text('receipt_recorded_by'),
+  amendsSubmissionId:    uuid('amends_submission_id'),
 });
 
 export type RegulatorySubmission    = typeof regulatorySubmissions.$inferSelect;

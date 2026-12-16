@@ -14,6 +14,8 @@ const NOT_IN_QUEUE = [
   'adjustment-approver', 'adjustment-proposer',
   // SME-34 (BL-550): approves disposal plans and holds nothing else.
   'records-manager',
+  // BL-294: signs regulatory returns off and reads them, nothing else.
+  'accountable-officer',
 ];
 
 describe('case deadline permissions (ADR-041)', () => {

@@ -49,6 +49,9 @@ export const ROLES = [
   // SME-34 (BL-550): owns the retention schedule (BP-08-005) and approves
   // disposal plans, so one DPO and a records manager make the two people.
   'records-manager',
+  // BL-294 (ADR-018; pre-review R07-4): the head of provider, or their delegate,
+  // who signs regulatory returns off. Never the person who prepared the snapshot.
+  'accountable-officer',
 ] as const;
 
 /** The integration contracts the VLE connector serves (ADR-032). */
@@ -206,8 +209,10 @@ export const PERMISSION_ROLES = {
   'ec-claim:determine':                 ['ec-decision-maker'] as Role[],
   'progression:read':                   ['registry-administrator', 'exam-board-chair', 'exam-board-member'] as Role[],
   'progression:write':                  ['registry-administrator'] as Role[],
-  'regulatory:read':                    ['registry-administrator', 'regulatory-officer', 'dpo', 'tenant-administrator', 'system-administrator'] as Role[],
+  'regulatory:read':                    ['registry-administrator', 'regulatory-officer', 'dpo', 'tenant-administrator', 'system-administrator', 'accountable-officer'] as Role[],
   'regulatory:write':                   ['registry-administrator', 'regulatory-officer', 'dpo', 'tenant-administrator', 'system-administrator'] as Role[],
+  // BL-294: signing a regulatory collection's snapshot off; the signer must not have prepared it.
+  'regulatory:sign-off':                ['accountable-officer'] as Role[],
   // One CAS record (Phase 3 D-16): CAS work is the compliance team's, not every regulatory writer's.
   'cas:read':                           ['regulatory-officer', 'registry-administrator'] as Role[],
   'cas:prepare':                        ['regulatory-officer'] as Role[],

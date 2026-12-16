@@ -608,6 +608,7 @@ export async function buildApp(
   // ADR-024 Stage 6a: approvals that change a record, applied by the worker on Temporal-run reviews.
   for (const service of [ucas, hesa, slc, ofs]) service.registerWorkflowEffects(reviewActivities);
   const regulatoryCollectionService = new RegulatoryCollectionService(db);
+  regulatoryCollectionService.useCaseDeadlines(caseDeadlines);
   regulatoryCollectionService.useRestrictionHolds(regulatoryHolds);
   const foi = new FoiService(db, valueSets);
   foi.useCaseDeadlines(caseDeadlines);

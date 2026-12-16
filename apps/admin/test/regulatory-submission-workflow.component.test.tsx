@@ -68,19 +68,29 @@ describe('regulatory submission workflow', () => {
     expect(issueBody).toMatchObject({ severityCode: 'blocking', message: 'Missing HESA identifier' });
   });
 
-  it('approval: sign-off is a distinct, visible step that precedes submission', async () => {
+  it('approval: sign-off is a distinct, visible step that signs off one snapshot before submission (BL-294)', async () => {
+    let signoffBody: unknown;
     server.use(
       ...baseHandlers(),
       http.post(`${API}/api/v1/regulatory/collections`, () => HttpResponse.json({ regulatoryCollectionId: COLLECTION_ID })),
-      http.post(`${API}/api/v1/regulatory/collections/${COLLECTION_ID}/signoff`, () => HttpResponse.json({ signoffId: 'signoff-001' })),
+      http.post(`${API}/api/v1/regulatory/collections/${COLLECTION_ID}/snapshots`, () => HttpResponse.json({ collectionSnapshotId: SNAPSHOT_ID })),
+      http.post(`${API}/api/v1/regulatory/collections/${COLLECTION_ID}/signoff`, async ({ request }) => {
+        signoffBody = await request.json();
+        return HttpResponse.json({ signoffId: 'signoff-001' });
+      }),
     );
-    renderWithProviders(<RegulatoryCollectionsPage />, { roles: ['regulatory-officer'] });
+    renderWithProviders(<RegulatoryCollectionsPage />, { roles: ['accountable-officer'] });
     await screen.findByText('No collections found.');
     await createDraftCollection();
+    // Nothing to sign off until there is a snapshot.
+    expect(screen.queryByText('5. Sign off')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Create snapshot' }));
+    await screen.findByText(SNAPSHOT_ID);
 
     await screen.findByText('5. Sign off');
     await userEvent.click(screen.getByRole('button', { name: 'Sign off' }));
-    expect(await screen.findByText('Collection signed off.')).toBeVisible();
+    expect(await screen.findByText('Snapshot signed off. Its records can no longer change.')).toBeVisible();
+    expect(signoffBody).toMatchObject({ collectionSnapshotId: SNAPSHOT_ID });
   });
 
   it('submitted: submitting after a snapshot exists records the exchange as sent', async () => {

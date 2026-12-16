@@ -4906,6 +4906,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regulatory/submissions/{submissionId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRegulatorySubmissionsBySubmissionIdReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/validation-issues/{issueId}/disposition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRegulatoryValidationIssuesByIssueIdDisposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regulatory/cas-cases": {
         parameters: {
             query?: never;
@@ -28946,6 +28978,11 @@ export interface operations {
                         statusCode: string;
                         createdAt: string;
                         createdBy: string;
+                        specificationVersion: string | null;
+                        referencePeriodStart: string | null;
+                        referencePeriodEnd: string | null;
+                        providerUkprn: string | null;
+                        submissionDeadline: string | null;
                     }[];
                 };
             };
@@ -28964,6 +29001,11 @@ export interface operations {
                     regulatorCode: string;
                     collectionTypeCode: string;
                     academicYear: string;
+                    /** @description ADR-018: the specification or coding-manual version the return is made to */
+                    specificationVersion?: string;
+                    referencePeriodStart?: string;
+                    referencePeriodEnd?: string;
+                    submissionDeadline?: string;
                 };
             };
         };
@@ -29128,6 +29170,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description BL-294: the snapshot being signed off; its records are hashed and frozen */
+                    collectionSnapshotId: string;
                     commentary?: string;
                 };
             };
@@ -29145,7 +29189,35 @@ export interface operations {
                 };
             };
             /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29188,6 +29260,10 @@ export interface operations {
                 "application/json": {
                     collectionSnapshotId: string;
                     submissionReference?: string;
+                    /** @description regulatory-submission-channel-code */
+                    channelCode?: string;
+                    /** @description An earlier submission of the same collection that this one amends */
+                    amendsSubmissionId?: string;
                 };
             };
         };
@@ -29205,6 +29281,160 @@ export interface operations {
             };
             /** @description Default Response */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createRegulatorySubmissionsBySubmissionIdReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The regulator's acknowledgement reference */
+                    receiptReference: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createRegulatoryValidationIssuesByIssueIdDisposition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description regulatory-issue-disposition-code; only valid-exception lets a blocking issue through to sign-off, and it needs a note */
+                    dispositionCode: string;
+                    note?: string;
+                    ownerRoleCode?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

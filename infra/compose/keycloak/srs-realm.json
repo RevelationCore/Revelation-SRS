@@ -59,7 +59,8 @@
       { "name": "adjustment-approver",       "composite": false },
       { "name": "adjustment-proposer",       "composite": false },
       { "name": "conferment-authority",       "composite": false },
-      { "name": "records-manager",       "composite": false }
+      { "name": "records-manager",       "composite": false },
+      { "name": "accountable-officer",   "composite": false }
     ]
   },
 

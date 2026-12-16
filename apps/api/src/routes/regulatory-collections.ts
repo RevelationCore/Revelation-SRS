@@ -9,10 +9,15 @@ const ErrorSchema = Type.Object({
   detail: Type.Optional(Type.String()),
 });
 
+const DateString = Type.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' });
 const CreateCollectionBody = Type.Object({
   regulatorCode:      Type.String(),
   collectionTypeCode: Type.String(),
   academicYear:       Type.String(),
+  specificationVersion: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: 'ADR-018: the specification or coding-manual version the return is made to' })),
+  referencePeriodStart: Type.Optional(DateString),
+  referencePeriodEnd:   Type.Optional(DateString),
+  submissionDeadline:   Type.Optional(DateString),
 });
 
 const CreateSnapshotBody = Type.Object({
@@ -32,12 +37,15 @@ const AddValidationIssueBody = Type.Object({
 });
 
 const SignOffBody = Type.Object({
+  collectionSnapshotId: Type.String({ description: 'BL-294: the snapshot being signed off; its records are hashed and frozen' }),
   commentary: Type.Optional(Type.String()),
 });
 
 const SubmitBody = Type.Object({
   collectionSnapshotId: Type.String(),
   submissionReference:  Type.Optional(Type.String()),
+  channelCode:          Type.Optional(Type.String({ description: 'regulatory-submission-channel-code' })),
+  amendsSubmissionId:   Type.Optional(Type.String({ description: 'An earlier submission of the same collection that this one amends' })),
 });
 
 const RegulatoryCollectionSchema = Type.Object({
@@ -48,6 +56,11 @@ const RegulatoryCollectionSchema = Type.Object({
   statusCode:             Type.String(),
   createdAt:              Type.String(),
   createdBy:              Type.String(),
+  specificationVersion:   Type.Union([Type.String(), Type.Null()]),
+  referencePeriodStart:   Type.Union([Type.String(), Type.Null()]),
+  referencePeriodEnd:     Type.Union([Type.String(), Type.Null()]),
+  providerUkprn:          Type.Union([Type.String(), Type.Null()]),
+  submissionDeadline:     Type.Union([Type.String(), Type.Null()]),
 });
 
 export function regulatoryCollectionsRoutes(fastify: FastifyInstance): void {
@@ -96,7 +109,7 @@ export function regulatoryCollectionsRoutes(fastify: FastifyInstance): void {
       preHandler: [requirePermission('regulatory:write')],
     },
     async (request, reply) => {
-      const body = request.body as { regulatorCode: string; collectionTypeCode: string; academicYear: string };
+      const body = request.body as { regulatorCode: string; collectionTypeCode: string; academicYear: string; specificationVersion?: string; referencePeriodStart?: string; referencePeriodEnd?: string; submissionDeadline?: string };
       const regulatoryCollectionId = await fastify.regulatoryCollectionService.createCollection(request.tenantId, body, request.user.sub);
       await reply.code(201).send({ regulatoryCollectionId });
     },
@@ -167,14 +180,15 @@ export function regulatoryCollectionsRoutes(fastify: FastifyInstance): void {
       schema: {
         params:   Type.Object({ collectionId: Type.String() }),
         body:     SignOffBody,
-        response: { 201: Type.Object({ signoffId: Type.String() }), 404: ErrorSchema, 422: ErrorSchema },
+        response: { 201: Type.Object({ signoffId: Type.String() }), 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
-      preHandler: [requirePermission('regulatory:write')],
+      // BL-294: an accountable officer signs off, never the person who prepared the snapshot.
+      preHandler: [requirePermission('regulatory:sign-off')],
     },
     async (request, reply) => {
       const { collectionId } = request.params as { collectionId: string };
-      const { commentary } = request.body as { commentary?: string };
-      const signoffId = await fastify.regulatoryCollectionService.signOff(request.tenantId, collectionId, request.user.sub, commentary);
+      const { collectionSnapshotId, commentary } = request.body as { collectionSnapshotId: string; commentary?: string };
+      const signoffId = await fastify.regulatoryCollectionService.signOff(request.tenantId, collectionId, collectionSnapshotId, request.user.sub, commentary);
 
       await fastify.audit.record({
         tenantId:         request.tenantId,
@@ -197,14 +211,16 @@ export function regulatoryCollectionsRoutes(fastify: FastifyInstance): void {
       schema: {
         params:   Type.Object({ collectionId: Type.String() }),
         body:     SubmitBody,
-        response: { 201: Type.Object({ submissionId: Type.String() }), 404: ErrorSchema },
+        response: { 201: Type.Object({ submissionId: Type.String() }), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('regulatory:write')],
     },
     async (request, reply) => {
       const { collectionId } = request.params as { collectionId: string };
-      const { collectionSnapshotId, submissionReference } = request.body as { collectionSnapshotId: string; submissionReference?: string };
-      const submissionId = await fastify.regulatoryCollectionService.submit(request.tenantId, collectionId, collectionSnapshotId, request.user.sub, submissionReference);
+      const { collectionSnapshotId, submissionReference, channelCode, amendsSubmissionId } = request.body as { collectionSnapshotId: string; submissionReference?: string; channelCode?: string; amendsSubmissionId?: string };
+      const submissionId = await fastify.regulatoryCollectionService.submit(request.tenantId, collectionId, collectionSnapshotId, request.user.sub, {
+        ...(submissionReference ? { submissionReference } : {}), ...(channelCode ? { channelCode } : {}), ...(amendsSubmissionId ? { amendsSubmissionId } : {}),
+      });
 
       await fastify.audit.record({
         tenantId:         request.tenantId,
@@ -220,4 +236,47 @@ export function regulatoryCollectionsRoutes(fastify: FastifyInstance): void {
       await reply.code(201).send({ submissionId });
     },
   );
+
+  // BL-294: the regulator's receipt for a submission.
+  fastify.post('/regulatory/submissions/:submissionId/receipt', {
+    schema: {
+      params: Type.Object({ submissionId: Type.String() }),
+      body: Type.Object({ receiptReference: Type.String({ minLength: 1, maxLength: 200, description: 'The regulator\'s acknowledgement reference' }) }),
+      response: { 204: Type.Null(), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+    },
+    preHandler: [requirePermission('regulatory:write')],
+  }, async (request, reply) => {
+    const { submissionId } = request.params as { submissionId: string };
+    const { receiptReference } = request.body as { receiptReference: string };
+    await fastify.regulatoryCollectionService.recordReceipt(request.tenantId, submissionId, receiptReference, request.user.sub);
+    await fastify.audit.record({
+      tenantId: request.tenantId, entityType: 'regulatory_submission', entityId: submissionId, fieldName: 'receipt_reference', afterValue: { receiptReference },
+      actionType: 'update', actorType: 'user', actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+    });
+    await reply.code(204).send();
+  });
+
+  // BL-294 (BP-07-008): the disposition of a validation issue.
+  fastify.post('/regulatory/validation-issues/:issueId/disposition', {
+    schema: {
+      params: Type.Object({ issueId: Type.String() }),
+      body: Type.Object({
+        dispositionCode: Type.String({ description: 'regulatory-issue-disposition-code; only valid-exception lets a blocking issue through to sign-off, and it needs a note' }),
+        note: Type.Optional(Type.String({ maxLength: 2000 })),
+        ownerRoleCode: Type.Optional(Type.String()),
+      }),
+      response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
+    },
+    preHandler: [requirePermission('regulatory:write')],
+  }, async (request, reply) => {
+    const { issueId } = request.params as { issueId: string };
+    const body = request.body as { dispositionCode: string; note?: string; ownerRoleCode?: string };
+    await fastify.regulatoryCollectionService.disposeIssue(request.tenantId, issueId, body, request.user.sub);
+    await fastify.audit.record({
+      tenantId: request.tenantId, entityType: 'regulatory_validation_issue', entityId: issueId, fieldName: 'disposition_code',
+      afterValue: { dispositionCode: body.dispositionCode, ownerRoleCode: body.ownerRoleCode ?? null },
+      actionType: 'update', actorType: 'user', actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+    });
+    await reply.code(204).send();
+  });
 }

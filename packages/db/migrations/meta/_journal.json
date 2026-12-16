@@ -64,6 +64,13 @@
       "when": 1785000106000,
       "tag": "0008_hesa_sid_allocation",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1785000107000,
+      "tag": "0009_regulatory_signoff_controls",
+      "breakpoints": true
     }
   ]
 }

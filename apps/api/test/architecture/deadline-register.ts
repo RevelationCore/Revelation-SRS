@@ -31,6 +31,7 @@ export const DEADLINE_REGISTER: readonly DeadlineEntry[] = [
   { column: 'reenrolment_period.reminder_at', kind: 'swept', by: 'case-deadline-type-code re-registration-reminder (BL-583)' },
   { column: 'reenrolment_period.closes_at', kind: 'swept', by: 'case-deadline-type-code re-registration-close (BL-583)' },
   { column: 'thesis_correction_requirement.deadline_date', kind: 'swept', by: 'case-deadline-type-code thesis-corrections (BL-583)' },
+  { column: 'regulatory_collection.submission_deadline', kind: 'swept', by: 'case-deadline-type-code regulatory-submission (BL-294, BL-740)' },
   { column: 'thesis_submission.restriction_review_date', kind: 'display-only', reason: 'review of a thesis access restriction (embargo)', backlog: 'BL-624' },
   { column: 'status_case_condition.due_date', kind: 'swept', by: 'case-deadline-type-code status-case-condition (BL-583)' },
   { column: 'reassessment_plan.due_date', kind: 'swept', by: 'case-deadline-type-code reassessment-due (BL-583)' },

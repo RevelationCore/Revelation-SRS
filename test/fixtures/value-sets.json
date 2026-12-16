@@ -1565,6 +1565,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -3080,121 +3089,6 @@
    }
   ]
  },
- "cas_eligibility_check/check_type_code": {
-  "setCode": "cas-eligibility-check-type-code",
-  "displayName": "CAS Eligibility Check Type",
-  "entityName": "cas_eligibility_check",
-  "fieldName": "check_type_code",
-  "members": [
-   {
-    "code": "identity",
-    "displayLabel": "Identity and nationality",
-    "description": null,
-    "sortOrder": 5,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "genuine-student",
-    "displayLabel": "Genuine student requirement",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "academic-progress",
-    "displayLabel": "Academic progress",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "english-language",
-    "displayLabel": "English language",
-    "description": null,
-    "sortOrder": 25,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "financial-requirement",
-    "displayLabel": "Financial requirement",
-    "description": null,
-    "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "immigration-history",
-    "displayLabel": "Immigration history",
-    "description": null,
-    "sortOrder": 40,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "atas",
-    "displayLabel": "ATAS certificate (where the course needs one)",
-    "description": null,
-    "sortOrder": 50,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
- "cas_eligibility_check/result_code": {
-  "setCode": "cas-eligibility-result-code",
-  "displayName": "CAS Eligibility Result",
-  "entityName": "cas_eligibility_check",
-  "fieldName": "result_code",
-  "members": [
-   {
-    "code": "pass",
-    "displayLabel": "Pass",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "fail",
-    "displayLabel": "Fail",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "referred",
-    "displayLabel": "Referred for review",
-    "description": null,
-    "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "exempt",
-    "displayLabel": "Exempt (with a recorded reason)",
-    "description": null,
-    "sortOrder": 40,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
  "case_deadline/deadline_type_code": {
   "setCode": "case-deadline-type-code",
   "displayName": "Case Deadline Type",
@@ -3287,6 +3181,24 @@
     "displayLabel": "Assess a possible personal-data breach",
     "description": null,
     "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ukvi-status-report",
+    "displayLabel": "Report a sponsored student's change of study to UKVI",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulatory-submission",
+    "displayLabel": "Submit a regulatory collection to the regulator",
+    "description": null,
+    "sortOrder": 110,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -3613,6 +3525,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -3936,6 +3857,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -3986,6 +3916,121 @@
     "displayLabel": "Operational evidence",
     "description": null,
     "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "cas_eligibility_check/check_type_code": {
+  "setCode": "cas-eligibility-check-type-code",
+  "displayName": "CAS Eligibility Check Type",
+  "entityName": "cas_eligibility_check",
+  "fieldName": "check_type_code",
+  "members": [
+   {
+    "code": "identity",
+    "displayLabel": "Identity and nationality",
+    "description": null,
+    "sortOrder": 5,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "genuine-student",
+    "displayLabel": "Genuine student requirement",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "academic-progress",
+    "displayLabel": "Academic progress",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "english-language",
+    "displayLabel": "English language",
+    "description": null,
+    "sortOrder": 25,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "financial-requirement",
+    "displayLabel": "Financial requirement",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "immigration-history",
+    "displayLabel": "Immigration history",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "atas",
+    "displayLabel": "ATAS certificate (where the course needs one)",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "cas_eligibility_check/result_code": {
+  "setCode": "cas-eligibility-result-code",
+  "displayName": "CAS Eligibility Result",
+  "entityName": "cas_eligibility_check",
+  "fieldName": "result_code",
+  "members": [
+   {
+    "code": "pass",
+    "displayLabel": "Pass",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "fail",
+    "displayLabel": "Fail",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "referred",
+    "displayLabel": "Referred for review",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exempt",
+    "displayLabel": "Exempt (with a recorded reason)",
+    "description": null,
+    "sortOrder": 40,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -5243,6 +5288,50 @@
    }
   ]
  },
+ "documents.document/status_code": {
+  "setCode": "document-status-code",
+  "displayName": "Document Status",
+  "entityName": "documents.document",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "pending-scan",
+    "displayLabel": "Being checked",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "clean",
+    "displayLabel": "Accepted",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "infected",
+    "displayLabel": "Rejected by malware check",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "system-generated",
+    "displayLabel": "Generated by the system",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "document_signing_key/provider_code": {
   "setCode": "document-signing-provider-code",
   "displayName": "Signing Provider",
@@ -5420,50 +5509,6 @@
     "code": "unsigned",
     "displayLabel": "Not signed",
     "description": "Issued before documents were signed",
-    "sortOrder": 40,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
- "documents.document/status_code": {
-  "setCode": "document-status-code",
-  "displayName": "Document Status",
-  "entityName": "documents.document",
-  "fieldName": "status_code",
-  "members": [
-   {
-    "code": "pending-scan",
-    "displayLabel": "Being checked",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "clean",
-    "displayLabel": "Accepted",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "infected",
-    "displayLabel": "Rejected by malware check",
-    "description": null,
-    "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "system-generated",
-    "displayLabel": "Generated by the system",
-    "description": null,
     "sortOrder": 40,
     "active": true,
     "hidden": false,
@@ -7665,6 +7710,15 @@
     "displayLabel": "Records manager",
     "description": null,
     "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -13215,6 +13269,417 @@
    }
   ]
  },
+ "regulatory_submission/channel_code": {
+  "setCode": "regulatory-submission-channel-code",
+  "displayName": "Regulatory Submission Channel",
+  "entityName": "regulatory_submission",
+  "fieldName": "channel_code",
+  "members": [
+   {
+    "code": "regulator-portal",
+    "displayLabel": "Uploaded to the regulator's portal",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "api",
+    "displayLabel": "Sent through the regulator's API",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "secure-file",
+    "displayLabel": "Sent as a file by secure transfer",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "regulatory_validation_issue/disposition_code": {
+  "setCode": "regulatory-issue-disposition-code",
+  "displayName": "Regulatory Issue Disposition",
+  "entityName": "regulatory_validation_issue",
+  "fieldName": "disposition_code",
+  "members": [
+   {
+    "code": "source-error",
+    "displayLabel": "Source data error: corrected in the record",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "transform-error",
+    "displayLabel": "Transformation error: corrected in the mapping",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "timing-difference",
+    "displayLabel": "Timing difference: resolves in a later snapshot",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "valid-exception",
+    "displayLabel": "Valid exception: the data is correct as it is",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "regulatory_validation_issue/owner_role_code": {
+  "setCode": "srs-role-code",
+  "displayName": "Role",
+  "entityName": "regulatory_validation_issue",
+  "fieldName": "owner_role_code",
+  "members": [
+   {
+    "code": "student",
+    "displayLabel": "Student",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "applicant",
+    "displayLabel": "Applicant",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "module-tutor",
+    "displayLabel": "Module tutor",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "personal-tutor",
+    "displayLabel": "Personal tutor",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "engagement-officer",
+    "displayLabel": "Engagement officer",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "research-supervisor",
+    "displayLabel": "Research supervisor",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-advisor",
+    "displayLabel": "Wellbeing advisor",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-mental-health-advisor",
+    "displayLabel": "Mental health advisor",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-specialist-assessor",
+    "displayLabel": "Specialist assessor",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-panel-chair",
+    "displayLabel": "Wellbeing panel chair",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-auditor",
+    "displayLabel": "Wellbeing auditor",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-member",
+    "displayLabel": "Exam board member",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exam-board-chair",
+    "displayLabel": "Exam board chair",
+    "description": null,
+    "sortOrder": 130,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "external-examiner",
+    "displayLabel": "External examiner",
+    "description": null,
+    "sortOrder": 140,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integrity-officer",
+    "displayLabel": "Academic integrity officer",
+    "description": null,
+    "sortOrder": 150,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "registry-administrator",
+    "displayLabel": "Registry administrator",
+    "description": null,
+    "sortOrder": 160,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "regulatory-officer",
+    "displayLabel": "Regulatory officer",
+    "description": null,
+    "sortOrder": 170,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "finance-administrator",
+    "displayLabel": "Finance administrator",
+    "description": null,
+    "sortOrder": 180,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dpo",
+    "displayLabel": "Data protection officer",
+    "description": null,
+    "sortOrder": 190,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "tenant-administrator",
+    "displayLabel": "Tenant administrator",
+    "description": null,
+    "sortOrder": 200,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "system-administrator",
+    "displayLabel": "System administrator",
+    "description": null,
+    "sortOrder": 210,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "integration-service",
+    "displayLabel": "Integration service",
+    "description": null,
+    "sortOrder": 220,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "programme-approver",
+    "displayLabel": "Programme approver",
+    "description": null,
+    "sortOrder": 230,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-administrator",
+    "displayLabel": "PGR administrator",
+    "description": null,
+    "sortOrder": 240,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-director",
+    "displayLabel": "PGR director",
+    "description": null,
+    "sortOrder": 250,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "pgr-examiner",
+    "displayLabel": "PGR examiner",
+    "description": null,
+    "sortOrder": 260,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-case-officer",
+    "displayLabel": "EC case officer",
+    "description": null,
+    "sortOrder": 270,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ec-decision-maker",
+    "displayLabel": "EC decision maker",
+    "description": null,
+    "sortOrder": 280,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wellbeing-service",
+    "displayLabel": "Wellbeing service (system)",
+    "description": null,
+    "sortOrder": 290,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "vle-connector-service",
+    "displayLabel": "VLE connector (system)",
+    "description": null,
+    "sortOrder": 300,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-resolution-officer",
+    "displayLabel": "Identity resolution officer",
+    "description": null,
+    "sortOrder": 310,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-approver",
+    "displayLabel": "Adjustment approver",
+    "description": null,
+    "sortOrder": 320,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "adjustment-proposer",
+    "displayLabel": "Adjustment proposer",
+    "description": null,
+    "sortOrder": 330,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "conferment-authority",
+    "displayLabel": "Conferment authority",
+    "description": null,
+    "sortOrder": 340,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "records-manager",
+    "displayLabel": "Records manager",
+    "description": null,
+    "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "regulatory_validation_issue/severity_code": {
   "setCode": "regulatory-validation-severity-code",
   "displayName": "Regulatory Validation Severity",
@@ -13534,244 +13999,6 @@
     "displayLabel": "Request closed",
     "description": null,
     "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
- "right_to_study_check/basis_code": {
-  "setCode": "right-to-study-basis-code",
-  "displayName": "Right to Study Basis",
-  "entityName": "right_to_study_check",
-  "fieldName": "basis_code",
-  "members": [
-   {
-    "code": "british-irish",
-    "displayLabel": "British or Irish citizen",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "euss-settled",
-    "displayLabel": "EU Settlement Scheme: settled",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "euss-pre-settled",
-    "displayLabel": "EU Settlement Scheme: pre-settled",
-    "description": null,
-    "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "student-route",
-    "displayLabel": "Sponsored on the Student route",
-    "description": null,
-    "sortOrder": 40,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "other-permission",
-    "displayLabel": "Other permission that allows study",
-    "description": null,
-    "sortOrder": 50,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "indefinite-leave",
-    "displayLabel": "Indefinite leave to remain",
-    "description": null,
-    "sortOrder": 60,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
- "right_to_study_check/method_code": {
-  "setCode": "right-to-study-method-code",
-  "displayName": "Right to Study Check Method",
-  "entityName": "right_to_study_check",
-  "fieldName": "method_code",
-  "members": [
-   {
-    "code": "view-and-prove",
-    "displayLabel": "Online (View and Prove share code)",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "document-in-person",
-    "displayLabel": "Document seen in person",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "document-remote",
-    "displayLabel": "Document seen by remote video",
-    "description": null,
-    "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "identity-passport",
-    "displayLabel": "Passport from the identity check",
-    "description": null,
-    "sortOrder": 40,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
- "right_to_study_check/outcome_code": {
-  "setCode": "right-to-study-outcome-code",
-  "displayName": "Right-to-Study Outcome",
-  "entityName": "right_to_study_check",
-  "fieldName": "outcome_code",
-  "members": [
-   {
-    "code": "pending",
-    "displayLabel": "Waiting for a check",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "eligible",
-    "displayLabel": "Eligible",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "not-eligible",
-    "displayLabel": "Not eligible",
-    "description": null,
-    "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "referred",
-    "displayLabel": "Referred to a regulatory officer",
-    "description": null,
-    "sortOrder": 40,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "recheck-required",
-    "displayLabel": "Recheck needed",
-    "description": null,
-    "sortOrder": 50,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
- "right_to_study_check/restriction_code": {
-  "setCode": "right-to-study-restriction-code",
-  "displayName": "Right to Study Restriction",
-  "entityName": "right_to_study_check",
-  "fieldName": "restriction_code",
-  "members": [
-   {
-    "code": "study-restricted",
-    "displayLabel": "Study condition on the permission",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "atas-required",
-    "displayLabel": "ATAS certificate required",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   }
-  ]
- },
- "right_to_study_work_item/reason": {
-  "setCode": "right-to-study-work-reason-code",
-  "displayName": "Right-to-Study Worklist Reason",
-  "entityName": "right_to_study_work_item",
-  "fieldName": "reason",
-  "members": [
-   {
-    "code": "share-code-submitted",
-    "displayLabel": "Student shared a code",
-    "description": null,
-    "sortOrder": 10,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "referred",
-    "displayLabel": "Referred for a decision",
-    "description": null,
-    "sortOrder": 20,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "recheck-required",
-    "displayLabel": "Recheck needed after a visa change",
-    "description": null,
-    "sortOrder": 30,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "expiring",
-    "displayLabel": "Permission expiring soon",
-    "description": null,
-    "sortOrder": 40,
-    "active": true,
-    "hidden": false,
-    "selectable": true
-   },
-   {
-    "code": "expired",
-    "displayLabel": "Permission expired",
-    "description": null,
-    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -14129,6 +14356,244 @@
     "displayLabel": "Disclosure prohibited or restricted by an enactment (DPA 2018 Sch. 4)",
     "description": null,
     "sortOrder": 170,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "right_to_study_check/basis_code": {
+  "setCode": "right-to-study-basis-code",
+  "displayName": "Right to Study Basis",
+  "entityName": "right_to_study_check",
+  "fieldName": "basis_code",
+  "members": [
+   {
+    "code": "british-irish",
+    "displayLabel": "British or Irish citizen",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "euss-settled",
+    "displayLabel": "EU Settlement Scheme: settled",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "euss-pre-settled",
+    "displayLabel": "EU Settlement Scheme: pre-settled",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "student-route",
+    "displayLabel": "Sponsored on the Student route",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "other-permission",
+    "displayLabel": "Other permission that allows study",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "indefinite-leave",
+    "displayLabel": "Indefinite leave to remain",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "right_to_study_check/method_code": {
+  "setCode": "right-to-study-method-code",
+  "displayName": "Right to Study Check Method",
+  "entityName": "right_to_study_check",
+  "fieldName": "method_code",
+  "members": [
+   {
+    "code": "view-and-prove",
+    "displayLabel": "Online (View and Prove share code)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "document-in-person",
+    "displayLabel": "Document seen in person",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "document-remote",
+    "displayLabel": "Document seen by remote video",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "identity-passport",
+    "displayLabel": "Passport from the identity check",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "right_to_study_check/outcome_code": {
+  "setCode": "right-to-study-outcome-code",
+  "displayName": "Right-to-Study Outcome",
+  "entityName": "right_to_study_check",
+  "fieldName": "outcome_code",
+  "members": [
+   {
+    "code": "pending",
+    "displayLabel": "Waiting for a check",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "eligible",
+    "displayLabel": "Eligible",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not-eligible",
+    "displayLabel": "Not eligible",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "referred",
+    "displayLabel": "Referred to a regulatory officer",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "recheck-required",
+    "displayLabel": "Recheck needed",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "right_to_study_check/restriction_code": {
+  "setCode": "right-to-study-restriction-code",
+  "displayName": "Right to Study Restriction",
+  "entityName": "right_to_study_check",
+  "fieldName": "restriction_code",
+  "members": [
+   {
+    "code": "study-restricted",
+    "displayLabel": "Study condition on the permission",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "atas-required",
+    "displayLabel": "ATAS certificate required",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "right_to_study_work_item/reason": {
+  "setCode": "right-to-study-work-reason-code",
+  "displayName": "Right-to-Study Worklist Reason",
+  "entityName": "right_to_study_work_item",
+  "fieldName": "reason",
+  "members": [
+   {
+    "code": "share-code-submitted",
+    "displayLabel": "Student shared a code",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "referred",
+    "displayLabel": "Referred for a decision",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "recheck-required",
+    "displayLabel": "Recheck needed after a visa change",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "expiring",
+    "displayLabel": "Permission expiring soon",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "expired",
+    "displayLabel": "Permission expired",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -16142,6 +16607,59 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "withdrawal",
+    "displayLabel": "Sponsored student withdrew from the course",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "change-of-course",
+    "displayLabel": "Sponsored student changed course",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "deferral",
+    "displayLabel": "Sponsored student interrupted or deferred study",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "ukvi_compliance_alert/resolution_code": {
+  "setCode": "ukvi-alert-resolution-code",
+  "displayName": "UKVI Alert Resolution",
+  "entityName": "ukvi_compliance_alert",
+  "fieldName": "resolution_code",
+  "members": [
+   {
+    "code": "reported",
+    "displayLabel": "Reported to UKVI",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not-required",
+    "displayLabel": "No report needed",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -17663,6 +18181,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -17983,6 +18510,15 @@
     "displayLabel": "Records manager",
     "description": null,
     "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
     "active": true,
     "hidden": false,
     "selectable": true
@@ -18485,6 +19021,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },
@@ -18867,6 +19412,15 @@
     "displayLabel": "Records manager",
     "description": null,
     "sortOrder": 350,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "accountable-officer",
+    "displayLabel": "Accountable officer (signs off regulatory returns)",
+    "description": null,
+    "sortOrder": 360,
     "active": true,
     "hidden": false,
     "selectable": true
