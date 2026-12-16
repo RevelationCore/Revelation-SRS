@@ -269,6 +269,40 @@ describe('Marks', () => {
     expect(await count()).toBe(before);
   });
 
+  it('stores a mark and its recalculated result together, or neither (BL-386)', async () => {
+    const fixture = await createAssessmentFixture('MRKATOM');
+    const markId = await ingestMark(fixture, 55);
+    const reg = fixture.moduleRegistrationId;
+    const marksNow = async () => ((await ctx.db.execute(sql`SELECT count(*)::int AS n FROM mark WHERE module_registration_id = ${reg}`)) as unknown as Array<{ n: number }>)[0]!.n;
+    const resultsNow = async () => ((await ctx.db.execute(sql`SELECT count(*)::int AS n FROM module_result WHERE module_registration_id = ${reg}`)) as unknown as Array<{ n: number }>)[0]!.n;
+    const outboxNow = async () => ((await ctx.db.execute(sql`SELECT count(*)::int AS n FROM event_outbox WHERE payload->>'moduleRegistrationId' = ${reg}`)) as unknown as Array<{ n: number }>)[0]!.n;
+    const before = { marks: await marksNow(), results: await resultsNow(), outbox: await outboxNow() };
+
+    // Make the result write fail for this registration only.
+    await ctx.db.execute(sql.raw(`
+      CREATE OR REPLACE FUNCTION bl386_fail() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.module_registration_id = '${reg}'::uuid THEN RAISE EXCEPTION 'bl386 forced failure'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER bl386_fail BEFORE INSERT ON module_result FOR EACH ROW EXECUTE FUNCTION bl386_fail();`));
+    try {
+      const added = await ctx.app.inject({
+        method: 'POST', url: `/api/v1/module-registrations/${reg}/marks`, headers: { authorization: `Bearer ${jwt}` },
+        payload: { assessmentComponentId: fixture.assessmentComponentId, rawMark: 70, attemptNumber: 2 },
+      });
+      expect(added.statusCode).toBe(500);
+      const corrected = await ctx.app.inject({
+        method: 'PATCH', url: `/api/v1/marks/${markId}`, headers: { authorization: `Bearer ${jwt}` },
+        payload: { rawMark: 65, reasonCode: 'moderation', note: 'Second marker' },
+      });
+      expect(corrected.statusCode).toBe(500);
+    } finally {
+      await ctx.db.execute(sql.raw('DROP TRIGGER bl386_fail ON module_result; DROP FUNCTION bl386_fail();'));
+    }
+    // Neither the new mark, nor the correction's new version, nor their events stand.
+    expect({ marks: await marksNow(), results: await resultsNow(), outbox: await outboxNow() }).toEqual(before);
+    const [current] = await ctx.db.execute(sql`SELECT raw_mark FROM mark WHERE id = ${markId}::uuid AND recorded_until IS NULL`) as unknown as Array<{ raw_mark: string }>;
+    expect(Number(current!.raw_mark)).toBe(55);
+  });
+
   it('does not expose marks through another tenant', async () => {
     const fixture = await createAssessmentFixture('MRK105');
     await ingestMark(fixture, 64);

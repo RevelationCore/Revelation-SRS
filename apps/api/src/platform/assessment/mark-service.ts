@@ -225,29 +225,16 @@ export class MarkService {
         penaltyApplied: penalty.penaltyApplied, ...(input.sourceSystem ? { sourceSystem: input.sourceSystem } : {}),
       };
       eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MARK_RECEIVED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+      // BL-386: the result is recalculated in the same transaction, so the mark
+      // and its result commit together or not at all. The locked-result row
+      // read FOR UPDATE above keeps ratification out until this commits.
+      try {
+        await this.moduleResults?.recalculate(moduleRegistrationId, tenantId, { tx, eventIds });
+      } catch (err) {
+        if (err instanceof ForbiddenError) throw new RecordLockedError('ModuleRegistration', moduleRegistrationId);
+        throw err;
+      }
     });
-
-    try {
-      await this.moduleResults?.recalculate(moduleRegistrationId, tenantId);
-    } catch (err) {
-      // The result was locked after the mark was written (ratification in
-      // between): take the mark back out rather than leave an unlocked mark
-      // under a locked result (BL-269), and refuse as a locked record.
-      await withTenantContext(this.db, tenantId, async (tx) => {
-        // Its event too, if not yet published: the mark never stood.
-        // Each id bound on its own: a bound JS array is expanded into a list, not an array (BL-180 finding).
-        if (eventIds.length > 0) {
-          await tx.execute(sql`DELETE FROM event_outbox WHERE id IN (${sql.join(eventIds.map((id) => sql`${id}::uuid`), sql`, `)}) AND published_at IS NULL`);
-        }
-        await tx.execute(sql`DELETE FROM mark_calculation_evidence WHERE mark_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
-        await tx.execute(sql`DELETE FROM mark WHERE id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
-        // A penalty kept for review goes with it: there is no mark to apply it to.
-        if (referred) await tx.execute(sql`UPDATE automated_outcome SET status_code = 'rejected', decided_by = 'mark-withdrawn', decided_at = now() WHERE subject_id = ${markId}::uuid AND tenant_id = ${tenantId}::uuid`);
-        if (assessmentSubmissionId) await tx.execute(sql`DELETE FROM assessment_submission WHERE id = ${assessmentSubmissionId}::uuid AND tenant_id = ${tenantId}::uuid`);
-      });
-      if (err instanceof ForbiddenError) throw new RecordLockedError('ModuleRegistration', moduleRegistrationId);
-      throw err;
-    }
 
     await this.events.publishNow(tenantId, eventIds);
     if (referred) await this.#gate?.startReviews(tenantId);
@@ -332,9 +319,10 @@ export class MarkService {
         markId, moduleRegistrationId: current.moduleRegistrationId, previousMark: current.rawMark, newMark: rawMark, reasonCode: input.reasonCode, actorId,
       };
       eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.ASSESSMENT_MARK_UPDATED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+      // BL-386: the correction and the result it changes commit together.
+      await this.moduleResults?.recalculate(current.moduleRegistrationId, tenantId, { tx, eventIds });
     });
 
-    await this.moduleResults?.recalculate(current.moduleRegistrationId, tenantId);
     await this.events.publishNow(tenantId, eventIds);
   }
 

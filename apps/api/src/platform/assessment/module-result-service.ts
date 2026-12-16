@@ -55,6 +55,18 @@ interface ComponentMark {
   adjustedMark: number | null;
 }
 
+type Tx = Parameters<Parameters<typeof withTenantContext>[2]>[0];
+
+/**
+ * BL-386: a caller that already holds a transaction (a mark insert or
+ * correction) passes it, so the mark and the new result commit together; the
+ * caller then publishes the event ids it is given.
+ */
+export interface InTransaction {
+  tx: Tx;
+  eventIds: string[];
+}
+
 export class ModuleResultService {
   constructor(
     private readonly db: Db,
@@ -76,16 +88,21 @@ export class ModuleResultService {
     this.#gate = gate;
   }
 
-  async recalculate(moduleRegistrationId: string, tenantId: string): Promise<string | null> {
-    const registration = await this.#getRegistrationContext(moduleRegistrationId, tenantId);
+  /** Runs fn in the caller's transaction when there is one, else in a new one. */
+  #within<T>(tenantId: string, inTx: InTransaction | undefined, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return inTx ? fn(inTx.tx) : withTenantContext(this.db, tenantId, fn);
+  }
+
+  async recalculate(moduleRegistrationId: string, tenantId: string, inTx?: InTransaction): Promise<string | null> {
+    const registration = await this.#getRegistrationContext(moduleRegistrationId, tenantId, inTx);
     if (await this.#gate?.calculationHeld(tenantId, registration.personId, 'assessment')) return null;
-    const components = await this.#getComponentMarks(registration.moduleOfferingId, moduleRegistrationId, tenantId);
+    const components = await this.#getComponentMarks(registration.moduleOfferingId, moduleRegistrationId, tenantId, inTx);
 
     if (components.every((component) => component.adjustedMark === null)) {
       return null;
     }
 
-    const current = await this.#getCurrentResult(moduleRegistrationId, tenantId);
+    const current = await this.#getCurrentResult(moduleRegistrationId, tenantId, inTx);
     if (current) assertNotLocked(current, 'ModuleResult', current.moduleResultId);
 
     const trace = new RuleTrace();
@@ -96,7 +113,7 @@ export class ModuleResultService {
       ),
     );
     // A repeat registration's result is capped by its reassessment plan (D-43b).
-    const plan = await this.#reassessmentCap(tenantId, moduleRegistrationId);
+    const plan = await this.#reassessmentCap(tenantId, moduleRegistrationId, inTx);
     let aggregateMark = uncapped;
     if (plan) {
       trace.cite({
@@ -109,9 +126,9 @@ export class ModuleResultService {
     const moduleResultId = current?.moduleResultId ?? randomUUID();
     const now = clockNow();
 
-    const eventIds: string[] = [];
+    const eventIds: string[] = inTx?.eventIds ?? [];
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    await this.#within(tenantId, inTx, async (tx) => {
       if (current) {
         await tx
           .update(moduleResults)
@@ -153,7 +170,8 @@ export class ModuleResultService {
 
     });
 
-    await this.events.publishNow(tenantId, eventIds);
+    // The caller publishes once its transaction commits.
+    if (!inTx) await this.events.publishNow(tenantId, eventIds);
 
     return moduleResultId;
   }
@@ -296,8 +314,9 @@ export class ModuleResultService {
   async #getRegistrationContext(
     moduleRegistrationId: string,
     tenantId: string,
+    inTx?: InTransaction,
   ): Promise<RegistrationContext> {
-    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+    const rows = await this.#within(tenantId, inTx, async (tx) =>
       tx
         .select({
           moduleRegistrationId: moduleRegistrations.id,
@@ -328,8 +347,9 @@ export class ModuleResultService {
     moduleOfferingId: string,
     moduleRegistrationId: string,
     tenantId: string,
+    inTx?: InTransaction,
   ): Promise<ComponentMark[]> {
-    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+    const rows = await this.#within(tenantId, inTx, async (tx) =>
       tx
         .select({
           assessmentComponentId: assessmentComponents.id,
@@ -374,8 +394,8 @@ export class ModuleResultService {
     return [...bestByComponent.values()].map(({ attemptNumber: _attemptNumber, ...component }) => component);
   }
 
-  async #getCurrentResult(moduleRegistrationId: string, tenantId: string): Promise<ModuleResultDto | null> {
-    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+  async #getCurrentResult(moduleRegistrationId: string, tenantId: string, inTx?: InTransaction): Promise<ModuleResultDto | null> {
+    const rows = await this.#within(tenantId, inTx, async (tx) =>
       tx
         .select()
         .from(moduleResults)
@@ -431,8 +451,8 @@ export class ModuleResultService {
   }
 
   /** The cap of an open reassessment plan this registration repeats, if it has one. */
-  async #reassessmentCap(tenantId: string, moduleRegistrationId: string): Promise<{ id: string; markCap: number } | null> {
-    const [plan] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: reassessmentPlans.id, markCap: reassessmentPlans.markCap })
+  async #reassessmentCap(tenantId: string, moduleRegistrationId: string, inTx?: InTransaction): Promise<{ id: string; markCap: number } | null> {
+    const [plan] = await this.#within(tenantId, inTx, (tx) => tx.select({ id: reassessmentPlans.id, markCap: reassessmentPlans.markCap })
       .from(reassessmentPlans)
       .where(and(
         eq(reassessmentPlans.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
