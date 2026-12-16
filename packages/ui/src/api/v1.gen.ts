@@ -6761,6 +6761,22 @@ export interface paths {
         patch: operations["updateTenantsByTenantId"];
         trace?: never;
     };
+    "/api/v1/tenants/{tenantId}/jurisdiction-declarations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTenantsByTenantIdJurisdictionDeclarations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenant/configuration": {
         parameters: {
             query?: never;
@@ -37342,6 +37358,23 @@ export interface operations {
                         [key: string]: unknown;
                     };
                     active?: boolean;
+                    declaration: {
+                        nationCode: "england" | "scotland" | "wales" | "northern-ireland";
+                        ofsRegistrationCategoryCode: "approved-fee-cap" | "approved" | "not-registered";
+                        providerTypeCode: "university" | "alternative-provider" | "further-education-college";
+                        franchisedOrSubcontractedProvision: boolean;
+                        apprenticeshipProvision: boolean;
+                        secondRegulatorProvision: boolean;
+                        teachingLocationsOutsideNation?: {
+                            name: string;
+                            nationCode: "england" | "scotland" | "wales" | "northern-ireland";
+                        }[];
+                        partnersOutsideNation?: {
+                            name: string;
+                            nationCode: "england" | "scotland" | "wales" | "northern-ireland";
+                        }[];
+                        productOwnerDecisionRef?: string;
+                    };
                 };
             };
         };
@@ -37494,6 +37527,48 @@ export interface operations {
                             message: string;
                         }[];
                     };
+                };
+            };
+        };
+    };
+    getTenantsByTenantIdJurisdictionDeclarations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": ({
+                        nationCode: "england" | "scotland" | "wales" | "northern-ireland";
+                        ofsRegistrationCategoryCode: "approved-fee-cap" | "approved" | "not-registered";
+                        providerTypeCode: "university" | "alternative-provider" | "further-education-college";
+                        franchisedOrSubcontractedProvision: boolean;
+                        apprenticeshipProvision: boolean;
+                        secondRegulatorProvision: boolean;
+                    } & {
+                        declarationId: string;
+                        teachingLocationsOutsideNation: {
+                            name: string;
+                            nationCode: "england" | "scotland" | "wales" | "northern-ireland";
+                        }[];
+                        partnersOutsideNation: {
+                            name: string;
+                            nationCode: "england" | "scotland" | "wales" | "northern-ireland";
+                        }[];
+                        productOwnerDecisionRef: string | null;
+                        declaredBy: string;
+                        declaredAt: string;
+                    })[];
                 };
             };
         };

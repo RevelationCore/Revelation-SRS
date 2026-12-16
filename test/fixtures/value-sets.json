@@ -16675,6 +16675,120 @@
    }
   ]
  },
+ "tenant_jurisdiction_declaration/nation_code": {
+  "setCode": "uk-nation-code",
+  "displayName": "UK Nation",
+  "entityName": "tenant_jurisdiction_declaration",
+  "fieldName": "nation_code",
+  "members": [
+   {
+    "code": "england",
+    "displayLabel": "England",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "scotland",
+    "displayLabel": "Scotland",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "wales",
+    "displayLabel": "Wales",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "northern-ireland",
+    "displayLabel": "Northern Ireland",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "tenant_jurisdiction_declaration/ofs_registration_category_code": {
+  "setCode": "ofs-registration-category-code",
+  "displayName": "OfS Registration Category",
+  "entityName": "tenant_jurisdiction_declaration",
+  "fieldName": "ofs_registration_category_code",
+  "members": [
+   {
+    "code": "approved-fee-cap",
+    "displayLabel": "Approved (fee cap)",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "approved",
+    "displayLabel": "Approved",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not-registered",
+    "displayLabel": "Not registered with the OfS",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "tenant_jurisdiction_declaration/provider_type_code": {
+  "setCode": "provider-type-code",
+  "displayName": "Provider Type",
+  "entityName": "tenant_jurisdiction_declaration",
+  "fieldName": "provider_type_code",
+  "members": [
+   {
+    "code": "university",
+    "displayLabel": "University or other higher education institution",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "alternative-provider",
+    "displayLabel": "Alternative (independent) provider",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "further-education-college",
+    "displayLabel": "Further education college with higher education",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "thesis_submission/format_code": {
   "setCode": "pgr-thesis-format-code",
   "displayName": "PGR Thesis Format",

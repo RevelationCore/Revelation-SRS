@@ -79714,7 +79714,8 @@
                 "type": "object",
                 "required": [
                   "code",
-                  "name"
+                  "name",
+                  "declaration"
                 ],
                 "properties": {
                   "code": {
@@ -79733,6 +79734,197 @@
                   },
                   "active": {
                     "type": "boolean"
+                  },
+                  "declaration": {
+                    "type": "object",
+                    "required": [
+                      "nationCode",
+                      "ofsRegistrationCategoryCode",
+                      "providerTypeCode",
+                      "franchisedOrSubcontractedProvision",
+                      "apprenticeshipProvision",
+                      "secondRegulatorProvision"
+                    ],
+                    "properties": {
+                      "nationCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "england"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "scotland"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "wales"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "northern-ireland"
+                            ]
+                          }
+                        ]
+                      },
+                      "ofsRegistrationCategoryCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "approved-fee-cap"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "approved"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "not-registered"
+                            ]
+                          }
+                        ]
+                      },
+                      "providerTypeCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "university"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "alternative-provider"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "further-education-college"
+                            ]
+                          }
+                        ]
+                      },
+                      "franchisedOrSubcontractedProvision": {
+                        "type": "boolean"
+                      },
+                      "apprenticeshipProvision": {
+                        "type": "boolean"
+                      },
+                      "secondRegulatorProvision": {
+                        "type": "boolean"
+                      },
+                      "teachingLocationsOutsideNation": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "nationCode"
+                          ],
+                          "properties": {
+                            "name": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "nationCode": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "england"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "scotland"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "wales"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "northern-ireland"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "partnersOutsideNation": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "nationCode"
+                          ],
+                          "properties": {
+                            "name": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "nationCode": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "england"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "scotland"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "wales"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "northern-ireland"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "productOwnerDecisionRef": {
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               }
@@ -80041,6 +80233,258 @@
                         }
                       }
                     }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/jurisdiction-declarations": {
+      "get": {
+        "operationId": "getTenantsByTenantIdJurisdictionDeclarations",
+        "tags": [
+          "tenant-admin"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "tenantId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "system",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "allOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "nationCode",
+                          "ofsRegistrationCategoryCode",
+                          "providerTypeCode",
+                          "franchisedOrSubcontractedProvision",
+                          "apprenticeshipProvision",
+                          "secondRegulatorProvision"
+                        ],
+                        "properties": {
+                          "nationCode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "england"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "scotland"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "wales"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "northern-ireland"
+                                ]
+                              }
+                            ]
+                          },
+                          "ofsRegistrationCategoryCode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved-fee-cap"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "approved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "not-registered"
+                                ]
+                              }
+                            ]
+                          },
+                          "providerTypeCode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "university"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "alternative-provider"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "further-education-college"
+                                ]
+                              }
+                            ]
+                          },
+                          "franchisedOrSubcontractedProvision": {
+                            "type": "boolean"
+                          },
+                          "apprenticeshipProvision": {
+                            "type": "boolean"
+                          },
+                          "secondRegulatorProvision": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "declarationId",
+                          "teachingLocationsOutsideNation",
+                          "partnersOutsideNation",
+                          "productOwnerDecisionRef",
+                          "declaredBy",
+                          "declaredAt"
+                        ],
+                        "properties": {
+                          "declarationId": {
+                            "type": "string"
+                          },
+                          "teachingLocationsOutsideNation": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "nationCode"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "nationCode": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "england"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "scotland"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "wales"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "northern-ireland"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "partnersOutsideNation": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "nationCode"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "nationCode": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "england"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "scotland"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "wales"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "northern-ireland"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "productOwnerDecisionRef": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "declaredBy": {
+                            "type": "string"
+                          },
+                          "declaredAt": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
                   }
                 }
               }

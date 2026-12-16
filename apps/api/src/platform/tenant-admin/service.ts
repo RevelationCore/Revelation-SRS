@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   academicRuleProposals,
   academicRules,
   auditRecords,
   type AcademicRuleProposal,
   programmes,
+  tenantJurisdictionDeclarations,
   tenants,
   type Db,
+  type TenantJurisdictionDeclaration,
   withTenantContext,
 } from '@revelation-srs/db';
 import {
@@ -35,6 +37,89 @@ export interface CreateTenantInput {
   name: string;
   configuration?: Record<string, unknown>;
   active?: boolean;
+  /** SME-45 (BL-555): required for every tenant this route provisions. */
+  declaration: JurisdictionDeclarationInput;
+}
+
+export type UkNationCode = 'england' | 'scotland' | 'wales' | 'northern-ireland';
+
+/** A-85 and A-93: what an institution declares about its jurisdiction when its tenant is provisioned. */
+export interface JurisdictionDeclarationInput {
+  nationCode: UkNationCode;
+  ofsRegistrationCategoryCode: 'approved-fee-cap' | 'approved' | 'not-registered';
+  providerTypeCode: 'university' | 'alternative-provider' | 'further-education-college';
+  franchisedOrSubcontractedProvision: boolean;
+  apprenticeshipProvision: boolean;
+  secondRegulatorProvision: boolean;
+  teachingLocationsOutsideNation?: Array<{ name: string; nationCode: UkNationCode }>;
+  partnersOutsideNation?: Array<{ name: string; nationCode: UkNationCode }>;
+  productOwnerDecisionRef?: string;
+}
+
+export interface JurisdictionDeclarationDto extends Required<Omit<JurisdictionDeclarationInput, 'productOwnerDecisionRef'>> {
+  declarationId: string;
+  productOwnerDecisionRef: string | null;
+  declaredBy: string;
+  declaredAt: Date;
+}
+
+const NATION_LABEL: Record<UkNationCode, string> = {
+  'england': 'England', 'scotland': 'Scotland', 'wales': 'Wales', 'northern-ireland': 'Northern Ireland',
+};
+
+/**
+ * SME-45, SME-56, SME-57 (BL-555): the Beta scope for a production tenant.
+ * An English provider registered with the OfS (Approved or Approved (fee
+ * cap)), a university or alternative provider, without franchised or
+ * subcontracted provision or apprenticeships. Another nation, or provision
+ * under a second UK regulator, cannot be overridden; the other exclusions
+ * need a recorded product-owner decision. Returns every problem, so the
+ * refusal lists them all. The database holds the same rule (migration 0018).
+ */
+export function betaScopeProblems(d: JurisdictionDeclarationInput): SettingProblem[] {
+  const problems: SettingProblem[] = [];
+  const f = (field: string, message: string) => problems.push({ field: `declaration.${field}`, message });
+  if (d.nationCode !== 'england') {
+    f('nationCode', `${NATION_LABEL[d.nationCode]} is not supported for a production tenant: only England is supported during Beta. Its rules, ombudsman, freedom of information regime and statutory returns are not built, and a product-owner decision cannot supply them`);
+  }
+  if (d.secondRegulatorProvision) {
+    f('secondRegulatorProvision', 'Provision registered with or funded by a second UK regulator cannot be served during Beta, and a product-owner decision cannot override this; a separate legal entity in another nation is a separate tenant');
+  }
+  const home = d.nationCode;
+  (d.teachingLocationsOutsideNation ?? []).forEach((l, i) => {
+    if (l.nationCode === home) f(`teachingLocationsOutsideNation.${i}.nationCode`, `List only locations outside ${NATION_LABEL[home]}`);
+  });
+  (d.partnersOutsideNation ?? []).forEach((p, i) => {
+    if (p.nationCode === home) f(`partnersOutsideNation.${i}.nationCode`, `List only partners outside ${NATION_LABEL[home]}`);
+  });
+  if ((d.partnersOutsideNation ?? []).length > 0 && !d.franchisedOrSubcontractedProvision) {
+    f('franchisedOrSubcontractedProvision', 'A partner delivering provision is franchised or subcontracted provision: declare it');
+  }
+  if (problems.length > 0 || d.productOwnerDecisionRef?.trim()) return problems;
+
+  const needs = ' is outside the Beta scope: record the product owner\'s decision reference (productOwnerDecisionRef) to provision it';
+  if (d.ofsRegistrationCategoryCode === 'not-registered') f('ofsRegistrationCategoryCode', `A provider not registered with the OfS (Approved or Approved (fee cap))${needs}`);
+  if (d.providerTypeCode === 'further-education-college') f('providerTypeCode', `A further education college${needs}`);
+  if (d.franchisedOrSubcontractedProvision) f('franchisedOrSubcontractedProvision', `Franchised or subcontracted provision${needs}`);
+  if (d.apprenticeshipProvision) f('apprenticeshipProvision', `Apprenticeship provision${needs}`);
+  return problems;
+}
+
+function declarationToDto(r: TenantJurisdictionDeclaration): JurisdictionDeclarationDto {
+  return {
+    declarationId: r.id,
+    nationCode: r.nationCode as UkNationCode,
+    ofsRegistrationCategoryCode: r.ofsRegistrationCategoryCode as JurisdictionDeclarationInput['ofsRegistrationCategoryCode'],
+    providerTypeCode: r.providerTypeCode as JurisdictionDeclarationInput['providerTypeCode'],
+    franchisedOrSubcontractedProvision: r.franchisedOrSubcontractedProvision,
+    apprenticeshipProvision: r.apprenticeshipProvision,
+    secondRegulatorProvision: r.secondRegulatorProvision,
+    teachingLocationsOutsideNation: r.teachingLocationsOutsideNation as Array<{ name: string; nationCode: UkNationCode }>,
+    partnersOutsideNation: r.partnersOutsideNation as Array<{ name: string; nationCode: UkNationCode }>,
+    productOwnerDecisionRef: r.productOwnerDecisionRef,
+    declaredBy: r.declaredBy,
+    declaredAt: r.declaredAt,
+  };
 }
 
 export interface UpdateTenantInput {
@@ -212,8 +297,17 @@ export class TenantAdminService {
     return proposalToDto(applied!);
   }
 
-  async createTenant(input: CreateTenantInput): Promise<string> {
+  /**
+   * Provisions a production tenant (demo tenants come from the demo-data
+   * CLI). SME-45 (BL-555): only inside the Beta scope, with the declaration
+   * stored with the tenant in one transaction.
+   */
+  async createTenant(input: CreateTenantInput, declaredBy: string): Promise<string> {
     if (input.configuration) assertValidConfiguration(input.configuration);
+    const problems = betaScopeProblems(input.declaration);
+    if (problems.length > 0) {
+      throw new ValidationError(`This tenant cannot be provisioned: ${problems.map((p) => p.message).join('; ')}`, problems);
+    }
     const existing = await this.db
       .select({ id: tenants.id })
       .from(tenants)
@@ -224,17 +318,42 @@ export class TenantAdminService {
       throw new ConflictError(`Tenant code '${input.code}' already exists`);
     }
 
-    const rows = await this.db
-      .insert(tenants)
-      .values({
-        code: input.code,
-        name: input.name,
-        configuration: input.configuration ?? {},
-        active: input.active ?? true,
-      })
-      .returning({ id: tenants.id });
+    const d = input.declaration;
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(tenants)
+        .values({
+          code: input.code,
+          name: input.name,
+          configuration: input.configuration ?? {},
+          active: input.active ?? true,
+        })
+        .returning({ id: tenants.id });
+      const tenantId = row!.id;
+      await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`);
+      await tx.insert(tenantJurisdictionDeclarations).values({
+        tenantId,
+        nationCode: d.nationCode,
+        ofsRegistrationCategoryCode: d.ofsRegistrationCategoryCode,
+        providerTypeCode: d.providerTypeCode,
+        franchisedOrSubcontractedProvision: d.franchisedOrSubcontractedProvision,
+        apprenticeshipProvision: d.apprenticeshipProvision,
+        secondRegulatorProvision: d.secondRegulatorProvision,
+        teachingLocationsOutsideNation: d.teachingLocationsOutsideNation ?? [],
+        partnersOutsideNation: d.partnersOutsideNation ?? [],
+        productOwnerDecisionRef: d.productOwnerDecisionRef?.trim() || null,
+        declaredBy,
+      });
+      return tenantId;
+    });
+  }
 
-    return rows[0]!.id;
+  /** A-85 and A-93: the jurisdiction declarations a tenant has made, latest first. */
+  async listJurisdictionDeclarations(tenantId: string): Promise<JurisdictionDeclarationDto[]> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(tenantJurisdictionDeclarations)
+      .where(eq(tenantJurisdictionDeclarations.tenantId, tenantId as Uuid))
+      .orderBy(desc(tenantJurisdictionDeclarations.declaredAt)));
+    return rows.map(declarationToDto);
   }
 
   async listTenants(): Promise<TenantDto[]> {

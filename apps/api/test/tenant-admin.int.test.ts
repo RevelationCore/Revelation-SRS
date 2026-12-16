@@ -5,6 +5,12 @@ import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
 
+/** SME-45 (BL-555): an in-scope declaration, which every provisioned tenant needs. */
+const ENGLISH_OFS = {
+  nationCode: 'england', ofsRegistrationCategoryCode: 'approved-fee-cap', providerTypeCode: 'university',
+  franchisedOrSubcontractedProvision: false, apprenticeshipProvision: false, secondRegulatorProvision: false,
+};
+
 beforeAll(async () => {
   ctx = await startTestApp();
 }, 120_000);
@@ -25,6 +31,7 @@ describe('Tenant provisioning', () => {
         code: 'STAGE5',
         name: 'Stage 5 University',
         configuration: { defaultTimezone: 'Europe/London' },
+        declaration: ENGLISH_OFS,
       },
     });
     expect(create.statusCode).toBe(201);
@@ -71,7 +78,7 @@ describe('Tenant provisioning', () => {
       method: 'POST',
       url: '/api/v1/tenants',
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { code: 'NOPE', name: 'Nope University' },
+      payload: { code: 'NOPE', name: 'Nope University', declaration: ENGLISH_OFS },
     });
     expect(res.statusCode).toBe(403);
   });
@@ -80,10 +87,82 @@ describe('Tenant provisioning', () => {
     const jwt = await ctx.makeJwt({ roles: ['system-administrator'] });
     const res = await ctx.app.inject({
       method: 'POST', url: '/api/v1/tenants', headers: { authorization: `Bearer ${jwt}` },
-      payload: { code: 'BADCFG', name: 'Bad Config University', configuration: { timezone: 'Europe/London' } },
+      payload: { code: 'BADCFG', name: 'Bad Config University', configuration: { timezone: 'Europe/London' }, declaration: ENGLISH_OFS },
     });
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ errors: [{ field: 'timezone', message: 'Not a setting this system has' }] });
+  });
+});
+
+describe('The Beta scope guard on provisioning a production tenant (BL-555: SME-45, SME-56, SME-57)', () => {
+  const provision = async (code: string, declaration?: Record<string, unknown>) => ctx.app.inject({
+    method: 'POST', url: '/api/v1/tenants',
+    headers: { authorization: `Bearer ${await ctx.makeJwt({ sub: 'platform-operator', roles: ['system-administrator'] })}` },
+    payload: { code, name: `${code} University`, ...(declaration ? { declaration } : {}) },
+  });
+  const fields = (res: { json: <T>() => T }) => res.json<{ errors: Array<{ field: string }> }>().errors.map((e) => e.field).sort();
+  const tenantCount = async (code: string) => (await ctx.db.execute(sql`SELECT 1 FROM tenant WHERE code = ${code}`) as unknown as unknown[]).length;
+
+  it('refuses to provision without the declaration', async () => {
+    const res = await provision('NODECL');
+    expect(res.statusCode).toBe(400);
+    expect(await tenantCount('NODECL')).toBe(0);
+  });
+
+  it('provisions an English OfS-registered provider and keeps the declaration, with its locations', async () => {
+    const res = await provision('INSCOPE', { ...ENGLISH_OFS, teachingLocationsOutsideNation: [{ name: 'Cardiff campus', nationCode: 'wales' }] });
+    expect(res.statusCode, res.body).toBe(201);
+    const tenantId = res.json<{ tenantId: string }>().tenantId;
+    const list = await ctx.app.inject({
+      method: 'GET', url: `/api/v1/tenants/${tenantId}/jurisdiction-declarations`,
+      headers: { authorization: `Bearer ${await ctx.makeJwt({ roles: ['system-administrator'] })}` },
+    });
+    expect(list.statusCode).toBe(200);
+    expect(list.json()).toEqual([expect.objectContaining({
+      nationCode: 'england', ofsRegistrationCategoryCode: 'approved-fee-cap', declaredBy: 'platform-operator',
+      teachingLocationsOutsideNation: [{ name: 'Cardiff campus', nationCode: 'wales' }], productOwnerDecisionRef: null,
+    })]);
+  });
+
+  it('refuses another nation and second-regulator provision, even with a product-owner decision', async () => {
+    const res = await provision('SCOT', { ...ENGLISH_OFS, nationCode: 'scotland', secondRegulatorProvision: true, productOwnerDecisionRef: 'PO-2026-01' });
+    expect(res.statusCode).toBe(422);
+    expect(fields(res)).toEqual(['declaration.nationCode', 'declaration.secondRegulatorProvision']);
+    expect(res.json<{ detail: string }>().detail).toMatch(/Scotland is not supported for a production tenant/);
+    expect(await tenantCount('SCOT')).toBe(0);
+  });
+
+  it('refuses each exclusion within England unless a product-owner decision is recorded', async () => {
+    const outOfScope = { ...ENGLISH_OFS, ofsRegistrationCategoryCode: 'not-registered', providerTypeCode: 'further-education-college', franchisedOrSubcontractedProvision: true, apprenticeshipProvision: true };
+    const refused = await provision('FEC', outOfScope);
+    expect(refused.statusCode).toBe(422);
+    expect(fields(refused)).toEqual(['declaration.apprenticeshipProvision', 'declaration.franchisedOrSubcontractedProvision', 'declaration.ofsRegistrationCategoryCode', 'declaration.providerTypeCode']);
+    expect(await tenantCount('FEC')).toBe(0);
+
+    const decided = await provision('FEC', { ...outOfScope, productOwnerDecisionRef: 'PO-2026-01' });
+    expect(decided.statusCode, decided.body).toBe(201);
+  });
+
+  it('treats a partner outside the nation as franchised provision, and checks the places are outside it', async () => {
+    const res = await provision('PARTNER', { ...ENGLISH_OFS, partnersOutsideNation: [{ name: 'Glasgow partner', nationCode: 'scotland' }], teachingLocationsOutsideNation: [{ name: 'Leeds', nationCode: 'england' }] });
+    expect(res.statusCode).toBe(422);
+    expect(fields(res)).toEqual(['declaration.franchisedOrSubcontractedProvision', 'declaration.teachingLocationsOutsideNation.0.nationCode']);
+  });
+
+  it('the database refuses an out-of-scope declaration, and the app cannot change one', async () => {
+    const res = await provision('DBGUARD', ENGLISH_OFS);
+    const tenantId = res.json<{ tenantId: string }>().tenantId;
+    const insert = (nation: string) => ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`);
+      await tx.execute(sql`INSERT INTO tenant_jurisdiction_declaration (tenant_id, nation_code, ofs_registration_category_code, provider_type_code, franchised_or_subcontracted_provision, apprenticeship_provision, second_regulator_provision, declared_by)
+        VALUES (${tenantId}::uuid, ${nation}, 'approved', 'university', false, false, false, 'x')`);
+    });
+    await expect(insert('wales')).rejects.toThrow();
+    await expect(ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL ROLE srs_app`);
+      await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`);
+      await tx.execute(sql`UPDATE tenant_jurisdiction_declaration SET nation_code = 'england' WHERE tenant_id = ${tenantId}::uuid`);
+    })).rejects.toThrow();
   });
 });
 

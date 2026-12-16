@@ -94,11 +94,40 @@ const SettingsCatalogueSchema = Type.Object({
   unrecognised: Type.Array(Type.String(), { description: 'Stored keys the catalogue does not know; they have no effect' }),
 });
 
+const UkNation = Type.Union([Type.Literal('england'), Type.Literal('scotland'), Type.Literal('wales'), Type.Literal('northern-ireland')]);
+const PlaceOutsideNation = Type.Object({ name: Type.String({ minLength: 1, maxLength: 200 }), nationCode: UkNation });
+
+/** SME-45, SME-56, SME-57 (BL-555): the A-85 and A-93 declaration a production tenant is provisioned on. */
+const JurisdictionDeclarationBody = Type.Object({
+  nationCode: UkNation,
+  ofsRegistrationCategoryCode: Type.Union([Type.Literal('approved-fee-cap'), Type.Literal('approved'), Type.Literal('not-registered')]),
+  providerTypeCode: Type.Union([Type.Literal('university'), Type.Literal('alternative-provider'), Type.Literal('further-education-college')]),
+  franchisedOrSubcontractedProvision: Type.Boolean(),
+  apprenticeshipProvision: Type.Boolean(),
+  secondRegulatorProvision: Type.Boolean(),
+  teachingLocationsOutsideNation: Type.Optional(Type.Array(PlaceOutsideNation, { maxItems: 100 })),
+  partnersOutsideNation: Type.Optional(Type.Array(PlaceOutsideNation, { maxItems: 100 })),
+  productOwnerDecisionRef: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+});
+
+const JurisdictionDeclarationSchema = Type.Intersect([
+  Type.Omit(JurisdictionDeclarationBody, ['teachingLocationsOutsideNation', 'partnersOutsideNation', 'productOwnerDecisionRef']),
+  Type.Object({
+    declarationId: Type.String(),
+    teachingLocationsOutsideNation: Type.Array(PlaceOutsideNation),
+    partnersOutsideNation: Type.Array(PlaceOutsideNation),
+    productOwnerDecisionRef: Type.Union([Type.String(), Type.Null()]),
+    declaredBy: Type.String(),
+    declaredAt: Type.String(),
+  }),
+]);
+
 const TenantBody = Type.Object({
   code: Type.String({ minLength: 1, maxLength: 50 }),
   name: Type.String({ minLength: 1, maxLength: 200 }),
   configuration: Type.Optional(JsonRecord),
   active: Type.Optional(Type.Boolean()),
+  declaration: JurisdictionDeclarationBody,
 });
 
 const TenantPatchBody = Type.Object({
@@ -156,11 +185,12 @@ export function tenantAdminRoutes(fastify: FastifyInstance): void {
     },
     async (request, reply) => {
       const body = request.body as CreateTenantInput;
-      const tenantId = await fastify.tenantAdminService.createTenant(body);
+      const tenantId = await fastify.tenantAdminService.createTenant(body, request.user.sub);
 
       await fastify.audit.record({
         entityType: 'tenant',
         entityId: tenantId,
+        afterValue: { code: body.code, name: body.name, declaration: body.declaration },
         actionType: 'create',
         actorType: 'user',
         actorId: request.user.sub,
@@ -193,6 +223,22 @@ export function tenantAdminRoutes(fastify: FastifyInstance): void {
         });
       }
       await reply.send(tenantToWire(tenant));
+    },
+  );
+
+  fastify.get(
+    '/tenants/:tenantId/jurisdiction-declarations',
+    {
+      schema: {
+        params: Type.Object({ tenantId: Type.String() }),
+        response: { 200: Type.Array(JurisdictionDeclarationSchema) },
+      },
+      preHandler: [requirePermission('tenant:manage')],
+    },
+    async (request, reply) => {
+      const { tenantId } = request.params as { tenantId: string };
+      const rows = await fastify.tenantAdminService.listJurisdictionDeclarations(tenantId);
+      await reply.send(rows.map((d) => ({ ...d, declaredAt: d.declaredAt.toISOString() })));
     },
   );
 
