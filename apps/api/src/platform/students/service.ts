@@ -15,7 +15,7 @@ import {
   withTenantContext,
   type TenantScopedDb,
 } from '@revelation-srs/db';
-import { EVENT_TYPES, NotFoundError, ValidationError, type DataClassification } from '@revelation-srs/domain';
+import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type DataClassification } from '@revelation-srs/domain';
 
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import { GovernedReview, type ReviewDecisionResult, type ReviewEffectInput } from '../platform-controls/governed-review.js';
@@ -1001,6 +1001,10 @@ export class StudentService {
 
   async updateHesaId(personId: string, tenantId: string, hesaId: string, raise?: RaiseEvent): Promise<void> {
     await this.#ensurePersonExists(personId, tenantId);
+
+    const [holder] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: persons.id }).from(persons)
+      .where(and(eq(persons.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`), eq(persons.hesaId, hesaId))).limit(1));
+    if (holder && holder.id !== personId) throw new ConflictError('Another student already has this HESA identifier (BL-736)');
 
     const eventIds = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx

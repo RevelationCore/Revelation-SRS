@@ -1,3 +1,4 @@
+import { buildSid, sidEntryYear } from '@revelation-srs/domain';
 import { eq, sql } from 'drizzle-orm';
 import {
   academicPeriods,
@@ -876,6 +877,9 @@ async function loadRegulatory(db: Db, tenantId: string): Promise<void> {
 
   await batchInsert(db, hesaStudentReturns, returnRows);
 
+  /** The demo institution's UKPRN, for well-formed SIDs (not a real provider). */
+  const DEMO_UKPRN = '10099999';
+
   // Seed stub student return records for submitted years so record counts are non-zero.
   for (const [academicYear, seqs] of Object.entries(HESA_YEAR_SEQS)) {
     const returnId = hesaReturnId(tenantId, academicYear);
@@ -883,7 +887,8 @@ async function loadRegulatory(db: Db, tenantId: string): Promise<void> {
       .filter(seq => seq <= TOTAL_STUDENTS)
       .map(seq => {
         const eId    = enrolmentId(tenantId, seq);
-        const husid  = `HESA-${String(seq).padStart(8, '0')}`;
+        // A well-formed Data Futures SID (BL-736) under the demo UKPRN.
+        const husid  = buildSid(sidEntryYear(academicYear), DEMO_UKPRN, seq);
         // Birth year gives students aged ~22-27 depending on seq, all well over the 16-year floor
         const birthYear = 1997 + (seq % 6);
         return {

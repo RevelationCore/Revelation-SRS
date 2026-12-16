@@ -165,9 +165,9 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     type: { kind: 'text', maxLength: 8, pattern: '^1[0-9]{7}$', patternHint: 'Eight digits starting with 1' }, default: null,
     defaultRationale: 'Each provider has its own UKPRN from the UK Register of Learning Providers.',
     purpose: 'The number regulators, funders and HESA know the institution by.',
-    effect: 'Recorded for reference only at present: the system does not yet put it on HESA, OfS, UCAS or other returns and exchanges.',
-    consequence: 'Changing it changes nothing else at present. Returns already made are not affected.',
-    owner: OWNERS.planning, setupDecision: true, checklistItem: null, reference: 'Regulatory returns (ADR-018)',
+    effect: 'Forms each new student\'s HESA student identifier (SID): year of entry, UKPRN, a 6-digit reference and a check digit. Until it is set, no SID can be allocated and HESA returns warn for every student without one.',
+    consequence: 'Changing it changes the SIDs allocated from then on; SIDs already allocated keep the UKPRN they were made with, as HESA requires.',
+    owner: OWNERS.planning, setupDecision: true, checklistItem: null, reference: 'ADR-044 Decision 6 (BL-736)',
   },
   {
     key: 'hesaSubscriberId', section: 'institution', label: 'HESA provider identifier',

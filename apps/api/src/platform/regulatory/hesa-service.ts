@@ -38,6 +38,7 @@ import { clockNow } from '../clock.js';
 import type { RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
+import { HesaSidService } from './hesa-sid.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -216,7 +217,15 @@ export class HesaService {
       });
     });
 
-    const sourceRows = await this.#loadSourceRows(tenantId, academicYear);
+    // BL-736: under Data Futures the provider allocates each student's SID. Students in
+    // the return without one get one now, if the UKPRN is set; otherwise validation warns.
+    const sids = new HesaSidService(this.db);
+    let sourceRows = await this.#loadSourceRows(tenantId, academicYear);
+    const withoutSid = sourceRows.filter((r) => !r.hesa_id).map((r) => r.person_id);
+    if (withoutSid.length > 0 && await sids.canAllocate(tenantId)) {
+      await sids.allocateMissing(tenantId, withoutSid, actorId);
+      sourceRows = await this.#loadSourceRows(tenantId, academicYear);
+    }
 
     // For amendment returns, load the original records keyed by person_id so we can
     // diff new payloads against the original and satisfy HES-005 delta tracking.
@@ -939,7 +948,7 @@ function validateHesaRecords(records: HesaReturnRecord[], hesaModeCodes: Readonl
     }
 
     if (!payload['HUSID']) {
-      warnings.push({ field: 'HUSID', enrolmentId, message: 'HESA ID is not assigned yet; first submission may request assignment' });
+      warnings.push({ field: 'HUSID', enrolmentId, message: 'No HESA student identifier (SID): set the institution\'s UKPRN, then generate the return again to allocate one' });
     }
   }
 

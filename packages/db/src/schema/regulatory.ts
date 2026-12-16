@@ -1,5 +1,5 @@
 import { boolean, date, integer, jsonb, numeric, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { pgTable } from 'drizzle-orm/pg-core';
+import { pgTable, primaryKey } from 'drizzle-orm/pg-core';
 
 import { bitemporalColumns } from '../temporal.js';
 
@@ -91,6 +91,15 @@ export const hesaValidationIssues = pgTable('hesa_validation_issue', {
   externalReference:         text('external_reference'),
   createdAt:                 timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** BL-736: the last SID reference allocated per institution and year of entry; it only moves forward. */
+export const hesaSidSequences = pgTable('hesa_sid_sequence', {
+  tenantId:      uuid('tenant_id').notNull().references(() => tenants.id),
+  entryYear:     text('entry_year').notNull(),
+  lastReference: integer('last_reference').notNull(),
+  updatedAt:     timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy:     text('updated_by').notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.entryYear] })]);
 
 export const hesaIdentifierAssignments = pgTable('hesa_identifier_assignment', {
   id:                        uuid('id').primaryKey().defaultRandom(),

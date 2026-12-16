@@ -4,6 +4,7 @@ import { hasPermission } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import { clockNow } from '../platform/clock.js';
+import { assertLoadableSid } from '../platform/regulatory/hesa-sid.js';
 import type {
   AddressInput,
   CreatePersonInput,
@@ -171,11 +172,13 @@ export function studentRoutes(fastify: FastifyInstance): void {
       schema: {
         params: Type.Object({ personId: Type.String() }),
         body: Type.Object({
-          hesaId: Type.String({ minLength: 1 }),
+          hesaId: Type.String({ minLength: 1, description: 'A 17-digit HESA SID with a correct check digit, or a continuing student\'s 13-digit HUSID (BL-736)' }),
         }),
         response: {
           204: Type.Null(),
           404: ErrorSchema,
+          409: ErrorSchema,
+          422: ErrorSchema,
         },
       },
       preHandler: [requirePermission('student:write')],
@@ -183,6 +186,8 @@ export function studentRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
       const body = request.body as { hesaId: string };
+      // BL-736: a loaded identifier is a valid SID, or a continuing student's legacy HUSID.
+      assertLoadableSid(body.hesaId);
 
       await fastify.studentService.updateHesaId(personId, request.tenantId, body.hesaId, { correlationId: request.id });
 

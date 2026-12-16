@@ -13,3 +13,4 @@ export * from './restriction-effect.js';
 export * from './settings-catalogue.js';
 export * from './evaluated-flags.js';
 export * from './ec-outcome-mapping.js';
+export * from './hesa-sid.js';

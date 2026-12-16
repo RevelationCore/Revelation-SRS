@@ -57,6 +57,13 @@
       "when": 1785000105000,
       "tag": "0007_ukvi_awareness_and_release_escalation",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1785000106000,
+      "tag": "0008_hesa_sid_allocation",
+      "breakpoints": true
     }
   ]
 }

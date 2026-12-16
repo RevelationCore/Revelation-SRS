@@ -70,7 +70,6 @@ const NOT_YET_READ = new Set([
   'hesaSubscriberId',
   'institutionName',
   'ucasProviderCode',
-  'ukprn',
 ]);
 
 /** Files allowed to look a flag up by key: the shared evaluator and the Temporal backend selection. */

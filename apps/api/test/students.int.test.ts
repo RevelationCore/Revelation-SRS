@@ -143,7 +143,7 @@ describe('PATCH /api/v1/students/:id/hesa-id', () => {
       method:  'PATCH',
       url:     `/api/v1/students/${personId}/hesa-id`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { hesaId: 'HESA1234567890' },
+      payload: { hesaId: '22100071454567891' },
     });
     expect(patch.statusCode).toBe(204);
 
@@ -153,7 +153,15 @@ describe('PATCH /api/v1/students/:id/hesa-id', () => {
       headers: { authorization: `Bearer ${jwt}` },
     });
     expect(get.statusCode).toBe(200);
-    expect(get.json<{ hesaId: string | null }>().hesaId).toBe('HESA1234567890');
+    expect(get.json<{ hesaId: string | null }>().hesaId).toBe('22100071454567891');
+  });
+
+  it('refuses an identifier that is not a SID with a correct check digit or a 13-digit HUSID (BL-736)', async () => {
+    const jwt = await ctx.makeJwt();
+    const patch = (hesaId: string) => ctx.app.inject({ method: 'PATCH', url: `/api/v1/students/${personId}/hesa-id`, headers: { authorization: `Bearer ${jwt}` }, payload: { hesaId } });
+    expect((await patch('22100071454567892')).statusCode).toBe(422);
+    expect((await patch('HESA1234567890')).statusCode).toBe(422);
+    expect((await patch('1310007145123')).statusCode).toBe(204);
   });
 });
 
