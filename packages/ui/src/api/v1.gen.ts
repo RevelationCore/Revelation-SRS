@@ -11703,6 +11703,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -11724,6 +11725,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -11736,6 +11739,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -11832,6 +11837,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -11853,6 +11859,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -11865,6 +11873,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -11979,6 +11989,8 @@ export interface operations {
                     reasonCategoryCode?: string;
                     requestedEffectiveDate: string;
                     expectedReturnDate?: string;
+                    /** @description BL-215: the last date the student attended, if known; the approval uses it unless the decider gives another */
+                    lastAttendanceDate?: string;
                     destinationProgrammeId?: string;
                     destinationModeOfStudyCode?: string;
                     destinationStudyIntensityPercent?: number;
@@ -12004,6 +12016,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -12025,6 +12038,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -12037,6 +12052,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12327,6 +12344,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -12348,6 +12366,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -12360,6 +12380,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12492,6 +12514,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -12513,6 +12536,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -12525,6 +12550,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12685,6 +12712,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -12706,6 +12734,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -12718,6 +12748,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12928,6 +12960,10 @@ export interface operations {
                     reason: string;
                     effectiveDate?: string;
                     returnDate?: string;
+                    /** @description BL-215: the last date the student attended, on or before the effective date. Required to approve a withdrawal, interruption or suspension (except one opened by a non-registration decision); sent to SLC */
+                    lastAttendanceDate?: string;
+                    /** @description BL-218: the new expected end date, after the effective date. Required to approve a return or transfer */
+                    expectedEndDate?: string;
                     retrospectiveReasonCode?: string;
                     /** @description The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason */
                     studentReason?: string;
@@ -12953,6 +12989,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -12974,6 +13011,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -12986,6 +13025,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -13176,6 +13217,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -13197,6 +13239,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -13209,6 +13253,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -13367,6 +13413,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -13388,6 +13435,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -13400,6 +13449,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -13538,6 +13589,7 @@ export interface operations {
                         reasonCategoryCode: string | null;
                         requestedEffectiveDate: string;
                         expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
                         destinationProgrammeId: string | null;
                         destinationModeOfStudyCode: string | null;
                         destinationStudyIntensityPercent: number | null;
@@ -13559,6 +13611,8 @@ export interface operations {
                         studentReason: string | null;
                         approvedEffectiveDate: string | null;
                         approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
                         rescindedAt: string | null;
                         rescindedBy: string | null;
                         rescindReason: string | null;
@@ -13571,6 +13625,8 @@ export interface operations {
                             effectiveDate: string;
                             returnDate: string | null;
                             sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -27972,6 +28028,8 @@ export interface operations {
                                 academicYear: string;
                                 /** Format: date */
                                 eventEffectiveDate: string;
+                                /** @description BL-215: the last date of attendance, for a withdrawal, interruption or suspension */
+                                lastAttendanceDate: string | null;
                                 schemeCode: string | null;
                                 channelCode: string | null;
                             }[];
@@ -28015,6 +28073,8 @@ export interface operations {
                         academicYear: string;
                         /** Format: date */
                         eventEffectiveDate: string;
+                        /** @description BL-215: the last date of attendance, for a withdrawal, interruption or suspension */
+                        lastAttendanceDate: string | null;
                         schemeCode: string | null;
                         channelCode: string | null;
                     } & {
@@ -32010,6 +32070,8 @@ export interface operations {
                         startDate: string | null;
                         expectedEndDate: string | null;
                         actualEndDate: string | null;
+                        /** @description BL-215: the last date of attendance of the latest withdrawal, interruption or suspension */
+                        lastAttendanceDate?: string | null;
                         feeBandCode: string | null;
                         fundingSourceCode: string | null;
                         slcReference: string | null;
@@ -32052,6 +32114,8 @@ export interface operations {
                         startDate: string | null;
                         expectedEndDate: string | null;
                         actualEndDate: string | null;
+                        /** @description BL-215: the last date of attendance of the latest withdrawal, interruption or suspension */
+                        lastAttendanceDate?: string | null;
                         feeBandCode: string | null;
                         fundingSourceCode: string | null;
                         slcReference: string | null;
@@ -32108,6 +32172,8 @@ export interface operations {
                         startDate: string | null;
                         expectedEndDate: string | null;
                         actualEndDate: string | null;
+                        /** @description BL-215: the last date of attendance of the latest withdrawal, interruption or suspension */
+                        lastAttendanceDate?: string | null;
                         feeBandCode: string | null;
                         fundingSourceCode: string | null;
                         slcReference: string | null;
@@ -32375,6 +32441,8 @@ export interface operations {
                         startDate: string | null;
                         expectedEndDate: string | null;
                         actualEndDate: string | null;
+                        /** @description BL-215: the last date of attendance of the latest withdrawal, interruption or suspension */
+                        lastAttendanceDate: string | null;
                         feeBandCode: string | null;
                         fundingSourceCode: string | null;
                         slcReference: string | null;
@@ -32486,6 +32554,8 @@ export interface operations {
                         startDate: string | null;
                         expectedEndDate: string | null;
                         actualEndDate: string | null;
+                        /** @description BL-215: the last date of attendance of the latest withdrawal, interruption or suspension */
+                        lastAttendanceDate: string | null;
                         feeBandCode: string | null;
                         fundingSourceCode: string | null;
                         slcReference: string | null;
@@ -32684,6 +32754,8 @@ export interface operations {
                         startDate: string | null;
                         expectedEndDate: string | null;
                         actualEndDate: string | null;
+                        /** @description BL-215: the last date of attendance of the latest withdrawal, interruption or suspension */
+                        lastAttendanceDate: string | null;
                         feeBandCode: string | null;
                         fundingSourceCode: string | null;
                         slcReference: string | null;

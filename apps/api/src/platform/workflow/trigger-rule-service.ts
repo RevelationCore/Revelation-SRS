@@ -31,6 +31,8 @@ export interface EnrolmentStatusTransitionTriggerContext {
   newStatus: EnrolmentStatusCode;
   /** The date the change takes effect (YYYY-MM-DD), which SLC needs; a future interruption is sent on the decision day (BL-458). */
   effectiveFrom?: string;
+  /** BL-215: the last date of attendance a withdrawal, interruption or suspension records, which SLC needs. */
+  lastAttendanceDate?: string;
 }
 
 export interface ConfiguredRule {
@@ -237,6 +239,7 @@ function payloadSummaryForRule(
       ...(triggerTypeCode === 'slc-confirmation' ? { slcReference: context.current.slcReference } : {}),
       notificationType: isResumption(context) ? 'resumption' : context.newStatus,
       ...(context.effectiveFrom ? { effectiveFrom: context.effectiveFrom } : {}),
+      ...(context.lastAttendanceDate ? { lastAttendanceDate: context.lastAttendanceDate } : {}),
       ...override,
     };
   }

@@ -72,8 +72,20 @@ async function open(enrolmentId: string, jwt: string, body: Record<string, unkno
   return res.json<Case>();
 }
 
-const decide = (id: string, decisionCode: 'approved' | 'rejected', jwt = deciderJwt, extra: Record<string, unknown> = {}) =>
-  call('POST', `/status-cases/${id}/decision`, jwt, { decisionCode, reason: 'Decided at registry review', studentReason: 'Decided at the registry review of your request.', ...extra });
+/**
+ * Decides a case. An approval records the date its kind needs unless the test
+ * gives one: the last date of attendance for a change that ends attendance
+ * (BL-215), the new expected end date for a return or transfer (BL-218).
+ */
+async function decide(id: string, decisionCode: 'approved' | 'rejected', jwt = deciderJwt, extra: Record<string, unknown> = {}) {
+  let dates: Record<string, string> = {};
+  if (decisionCode === 'approved') {
+    const type = (await call('GET', `/status-cases/${id}`, registryJwt)).json<{ caseTypeCode: string }>().caseTypeCode;
+    dates = ['withdrawal', 'interruption', 'suspension'].includes(type) ? { lastAttendanceDate: '2020-01-01' }
+      : ['return', 'transfer'].includes(type) ? { expectedEndDate: '2040-07-31' } : {};
+  }
+  return call('POST', `/status-cases/${id}/decision`, jwt, { decisionCode, reason: 'Decided at registry review', studentReason: 'Decided at the registry review of your request.', ...dates, ...extra });
+}
 
 describe('interruption and return', () => {
   it('a student requests an interruption; reviewers advise; the registry approves with a return condition', async () => {
@@ -217,6 +229,49 @@ describe('transfer', () => {
     expect(refused.json<{ detail: string }>().detail).toMatch(/destination programme/);
     await call('POST', `/status-cases/${t.statusCaseId}/assessments`, academicJwt, { assessorRoleCode: 'destination-academic', outcomeCode: 'supports' });
     expect((await decide(t.statusCaseId, 'approved')).statusCode).toBe(200);
+  });
+});
+
+describe('the dates a decision records (BL-215, BL-218)', () => {
+  it('a break records the last date of attendance on the case, the enrolment and the transition, and sends it to SLC', async () => {
+    const s = await student('Lad');
+    await ctx.fixture(sql`UPDATE enrolment SET slc_reference = 'SLC-LAD-1' WHERE id = ${s.enrolmentId}::uuid`);
+    const c = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'interruption', reasonCategoryCode: 'personal', requestedEffectiveDate: `${Y}-02-01`, expectedReturnDate: `${Y}-09-21` });
+    const missing = await decide(c.statusCaseId, 'approved', deciderJwt, { lastAttendanceDate: undefined });
+    expect(missing.statusCode).toBe(422);
+    expect(missing.body).toContain('last date the student attended');
+    expect((await decide(c.statusCaseId, 'approved', deciderJwt, { lastAttendanceDate: `${Y}-02-02` })).statusCode).toBe(422); // after the effective date
+    expect((await decide(c.statusCaseId, 'approved', deciderJwt, { expectedEndDate: `${Y + 3}-07-31` })).statusCode).toBe(422); // not for a break
+    const approved = await decide(c.statusCaseId, 'approved', deciderJwt, { lastAttendanceDate: `${Y}-01-24` });
+    expect(approved.statusCode, approved.body).toBe(200);
+    expect(approved.json()).toMatchObject({ approvedLastAttendanceDate: `${Y}-01-24`, approvedExpectedEndDate: null });
+    expect((await call('GET', `/enrolments/${s.enrolmentId}`, registryJwt)).json()).toMatchObject({ statusCode: 'intermitting', lastAttendanceDate: `${Y}-01-24` });
+    const [t] = await ctx.db.execute(sql`SELECT last_attendance_date::text AS d FROM enrolment_status_transition WHERE id = ${approved.json<Case>().enrolmentStatusTransitionId}::uuid`) as unknown as Array<{ d: string }>;
+    expect(t!.d).toBe(`${Y}-01-24`);
+    // The SLC change notice carries it, apart from the effective date.
+    const slc = await call('POST', `/enrolments/${s.enrolmentId}/slc-status-notification`, registryJwt);
+    expect(slc.statusCode, slc.body).toBeLessThan(300);
+    expect(slc.json()).toMatchObject({ confirmationType: 'intermission', eventEffectiveDate: `${Y}-02-01`, lastAttendanceDate: `${Y}-01-24` });
+
+    // The return sets the new expected end date and clears the last date of attendance.
+    const back = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'return', requestedEffectiveDate: `${Y}-09-21` });
+    const noEnd = await decide(back.statusCaseId, 'approved', deciderJwt, { expectedEndDate: undefined });
+    expect(noEnd.statusCode).toBe(422);
+    expect(noEnd.body).toContain('new expected end date');
+    expect((await decide(back.statusCaseId, 'approved', deciderJwt, { expectedEndDate: `${Y}-09-21` })).statusCode).toBe(422); // not after the effective date
+    expect((await decide(back.statusCaseId, 'approved', deciderJwt, { lastAttendanceDate: `${Y}-01-24` })).statusCode).toBe(422); // not for a return
+    const returned = await decide(back.statusCaseId, 'approved', deciderJwt, { expectedEndDate: `${Y + 3}-07-31` });
+    expect(returned.statusCode, returned.body).toBe(200);
+    expect(returned.json()).toMatchObject({ approvedExpectedEndDate: `${Y + 3}-07-31` });
+    expect((await call('GET', `/enrolments/${s.enrolmentId}`, registryJwt)).json()).toMatchObject({ statusCode: 'enrolled', expectedEndDate: `${Y + 3}-07-31`, lastAttendanceDate: null });
+  });
+
+  it('a transfer sets the new expected end date', async () => {
+    const s = await student('Ted');
+    const t = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'transfer', destinationModeOfStudyCode: 'part-time', requestedEffectiveDate: `${Y}-01-15` });
+    expect((await decide(t.statusCaseId, 'approved', deciderJwt, { expectedEndDate: undefined })).statusCode).toBe(422);
+    expect((await decide(t.statusCaseId, 'approved', deciderJwt, { expectedEndDate: `${Y + 4}-07-31` })).statusCode).toBe(200);
+    expect((await call('GET', `/enrolments/${s.enrolmentId}`, registryJwt)).json()).toMatchObject({ modeOfStudyCode: 'part-time', expectedEndDate: `${Y + 4}-07-31` });
   });
 });
 

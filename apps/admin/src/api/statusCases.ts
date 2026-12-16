@@ -46,6 +46,11 @@ export interface StatusCase {
   studentReason: string | null;
   approvedEffectiveDate: string | null;
   approvedReturnDate: string | null;
+  /** BL-215: the last date of attendance given when the case was opened, and the one an approval recorded. */
+  requestedLastAttendanceDate?: string | null;
+  approvedLastAttendanceDate?: string | null;
+  /** BL-218: the expected end date an approved return or transfer set. */
+  approvedExpectedEndDate?: string | null;
   /** Set when an approved change was rescinded before it took effect (ADR-037). */
   rescindedAt: string | null;
   rescindedBy: string | null;
@@ -108,7 +113,7 @@ export const checkRetrospective = (id: string, effectiveDate: string) =>
   api.get<RetrospectiveCheck>(`/api/v1/status-cases/${id}/retrospective-check?effectiveDate=${encodeURIComponent(effectiveDate)}`);
 /** A second decider confirms an approval dated beyond the limit. */
 export const confirmRetrospective = (id: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/retrospective-confirmation`, {});
-export const decideStatusCase = (id: string, body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string; sponsorAwareOn?: string }) =>
+export const decideStatusCase = (id: string, body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string; sponsorAwareOn?: string; lastAttendanceDate?: string; expectedEndDate?: string }) =>
   api.post<StatusCase>(`/api/v1/status-cases/${id}/decision`, body);
 export const withdrawStatusCase = (id: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/withdrawal`, {});
 /** Rescind an approved change before its effective date (ADR-037 item 6). */

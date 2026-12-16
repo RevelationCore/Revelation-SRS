@@ -70,7 +70,8 @@ async function open(enrolmentId: string, jwt: string, body: Record<string, unkno
 }
 
 const decide = (id: string, body: Record<string, unknown>, jwt = deciderJwt) =>
-  call('POST', `/status-cases/${id}/decision`, jwt, { reason: STAFF_REASON, ...body });
+  // Every case decided here ends attendance, which needs the last date of attendance (BL-215).
+  call('POST', `/status-cases/${id}/decision`, jwt, { reason: STAFF_REASON, ...(body['decisionCode'] === 'approved' ? { lastAttendanceDate: '2020-01-01' } : {}), ...body });
 
 beforeAll(async () => {
   ctx = await startTestApp();

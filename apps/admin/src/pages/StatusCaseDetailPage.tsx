@@ -100,7 +100,7 @@ export function StatusCaseDetailPage() {
             {found.decidedAt && (
               <p className="mt-4 text-sm">
                 {found.statusCode === 'approved' ? 'Approved' : found.statusCode === 'rejected' ? 'Rejected' : 'Closed'} by {found.decidedBy} on {new Date(found.decidedAt).toLocaleDateString('en-GB')}: {found.decisionReason}
-                {found.approvedEffectiveDate && ` (effective ${found.approvedEffectiveDate}${found.approvedReturnDate ? `, return ${found.approvedReturnDate}` : ''})`}
+                {found.approvedEffectiveDate && ` (effective ${found.approvedEffectiveDate}${found.approvedReturnDate ? `, return ${found.approvedReturnDate}` : ''}${found.approvedLastAttendanceDate ? `, last attended ${found.approvedLastAttendanceDate}` : ''}${found.approvedExpectedEndDate ? `, now ends ${found.approvedExpectedEndDate}` : ''})`}
               </p>
             )}
             {found.decidedAt && found.studentReason && (
@@ -305,7 +305,7 @@ function ConditionForm({ onSubmit }: { onSubmit: (body: { conditionTypeCode: str
   );
 }
 
-function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string; sponsorAwareOn?: string }) => Promise<boolean> }) {
+function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string; sponsorAwareOn?: string; lastAttendanceDate?: string; expectedEndDate?: string }) => Promise<boolean> }) {
   const [decision, setDecision] = useState<'approved' | 'rejected'>('approved');
   const [reason, setReason] = useState('');
   const [studentReason, setStudentReason] = useState('');
@@ -326,6 +326,16 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
   const awareTooLate = ukvi !== null && awareOn > ukvi.defaultDate;
   const [returnDate, setReturnDate] = useState(found.expectedReturnDate ?? '');
   const interruption = found.caseTypeCode === 'interruption';
+  // BL-215: a change that ends attendance records the last date attended (optional only after a non-registration decision).
+  const leaving = ['withdrawal', 'interruption', 'suspension'].includes(found.caseTypeCode);
+  const nonRegistration = found.reasonCategoryCode === 'non-registration' && (found.institutionalOutcomeRef ?? '').startsWith('case-decision:');
+  const [lastAttendance, setLastAttendance] = useState(found.requestedLastAttendanceDate ?? '');
+  const lastAttendanceRequired = decision === 'approved' && leaving && !nonRegistration;
+  const lastAttendanceTooLate = lastAttendance !== '' && effective !== '' && lastAttendance > effective;
+  // BL-218: a return or transfer sets when the student will now finish.
+  const movesEnd = found.caseTypeCode === 'return' || found.caseTypeCode === 'transfer';
+  const [expectedEnd, setExpectedEnd] = useState('');
+  const expectedEndTooEarly = expectedEnd !== '' && effective !== '' && expectedEnd <= effective;
   const concerns = found.assessments.filter((a) => a.outcomeCode === 'concerns').length;
   // SME-72: a withdrawal for not registering has a fixed reason; a leaver closure sends no notice.
   const fixedNotice = found.caseTypeCode === 'leaver-closure'
@@ -346,6 +356,8 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
             ...(beyond && retroReason ? { retrospectiveReasonCode: retroReason } : {}),
             ...(!fixedNotice && studentReason.trim() ? { studentReason: studentReason.trim() } : {}),
             ...(ukvi && awareOn ? { sponsorAwareOn: awareOn } : {}),
+            ...(decision === 'approved' && leaving && lastAttendance ? { lastAttendanceDate: lastAttendance } : {}),
+            ...(decision === 'approved' && movesEnd && expectedEnd ? { expectedEndDate: expectedEnd } : {}),
           });
         }}>
           <LabelledField label="Decision" htmlFor="case-decision">
@@ -359,6 +371,20 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
           {decision === 'approved' && interruption && (
             <LabelledField label="Return date" htmlFor="case-return" required>
               <Input id="case-return" type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
+            </LabelledField>
+          )}
+          {decision === 'approved' && leaving && (
+            <LabelledField label="Last date of attendance" htmlFor="case-last-attendance" required={lastAttendanceRequired}
+              hint="The last day the student attended, on or before the effective date. SLC funding and the HESA engagement end date depend on it."
+              {...(lastAttendanceTooLate ? { error: 'Cannot be after the effective date' } : {})}>
+              <Input id="case-last-attendance" type="date" value={lastAttendance} onChange={(e) => setLastAttendance(e.target.value)} />
+            </LabelledField>
+          )}
+          {decision === 'approved' && movesEnd && (
+            <LabelledField label="New expected end date" htmlFor="case-expected-end" required
+              hint={`When the student will now finish, after the effective date.${found.caseTypeCode === 'return' ? ' A break moves it later.' : ''}`}
+              {...(expectedEndTooEarly ? { error: 'Must be after the effective date' } : {})}>
+              <Input id="case-expected-end" type="date" value={expectedEnd} onChange={(e) => setExpectedEnd(e.target.value)} />
             </LabelledField>
           )}
           {beyond && (
@@ -384,7 +410,8 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
               </LabelledField>
             </div>
           )}
-          <Button type="submit" disabled={!reason.trim() || (studentReasonRequired && !studentReason.trim()) || (decision === 'approved' && interruption && !returnDate) || (beyond && !retroReason) || (awareRequired && !awareOn) || awareTooLate}>
+          <Button type="submit" disabled={!reason.trim() || (studentReasonRequired && !studentReason.trim()) || (decision === 'approved' && interruption && !returnDate) || (lastAttendanceRequired && !lastAttendance) || lastAttendanceTooLate
+            || (decision === 'approved' && movesEnd && (!expectedEnd || expectedEndTooEarly)) || (beyond && !retroReason) || (awareRequired && !awareOn) || awareTooLate}>
             {beyond ? 'Propose for confirmation' : 'Record decision'}
           </Button>
         </form>

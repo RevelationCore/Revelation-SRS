@@ -25,6 +25,7 @@ const RetrospectiveEffectSchema = Type.Object({
 });
 const RetrospectiveProposalSchema = Type.Object({
   decisionReason: Type.String(), studentReason: Type.Optional(Nullable(Type.String())), effectiveDate: Type.String(), returnDate: Nullable(Type.String()), sponsorAwareOn: Type.Optional(Nullable(Type.String())),
+  lastAttendanceDate: Type.Optional(Nullable(Type.String())), expectedEndDate: Type.Optional(Nullable(Type.String())),
   daysBack: Type.Integer(), limitDays: Type.Integer(), effect: RetrospectiveEffectSchema,
 });
 
@@ -32,6 +33,7 @@ const CaseSchema = Type.Object({
   statusCaseId: Type.String(), businessCaseId: Type.String(), enrolmentId: Type.String(), personId: Type.String(),
   caseTypeCode: Type.String(), initiatedByCode: Type.String(), reasonCategoryCode: Nullable(Type.String()),
   requestedEffectiveDate: Type.String(), expectedReturnDate: Nullable(Type.String()),
+  requestedLastAttendanceDate: Type.Optional(Nullable(Type.String({ description: 'BL-215: the last date of attendance given when the case was opened; the approval uses it unless the decider gives another' }))),
   destinationProgrammeId: Nullable(Type.String()), destinationModeOfStudyCode: Nullable(Type.String()),
   destinationStudyIntensityPercent: Type.Union([Type.Integer(), Type.Null()]),
   transferKinds: Type.Array(Type.String()),
@@ -43,6 +45,8 @@ const CaseSchema = Type.Object({
   decidedBy: Nullable(Type.String()), decidedAt: Nullable(Type.String()), decisionReason: Nullable(Type.String()),
   studentReason: Nullable(Type.String({ description: 'The reason written for the student and shown in their decision notice; decisionReason is for staff only' })),
   approvedEffectiveDate: Nullable(Type.String()), approvedReturnDate: Nullable(Type.String()),
+  approvedLastAttendanceDate: Nullable(Type.String({ description: 'BL-215: the last date of attendance an approved withdrawal, interruption or suspension recorded' })),
+  approvedExpectedEndDate: Nullable(Type.String({ description: 'BL-218: the expected end date an approved return or transfer set' })),
   rescindedAt: Nullable(Type.String()), rescindedBy: Nullable(Type.String()), rescindReason: Nullable(Type.String()),
   retrospectiveReasonCode: Nullable(Type.String()), retrospectiveProposedBy: Nullable(Type.String()), retrospectiveProposedAt: Nullable(Type.String()),
   retrospectiveProposal: Type.Union([RetrospectiveProposalSchema, Type.Null()]),
@@ -145,6 +149,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
         reasonCategoryCode: Type.Optional(Type.String()),
         requestedEffectiveDate: DateString,
         expectedReturnDate: Type.Optional(DateString),
+        lastAttendanceDate: Type.Optional({ ...DateString, description: 'BL-215: the last date the student attended, if known; the approval uses it unless the decider gives another' }),
         destinationProgrammeId: Type.Optional(Type.String()),
         destinationModeOfStudyCode: Type.Optional(Type.String()),
         destinationStudyIntensityPercent: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
@@ -232,6 +237,8 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
         decisionCode: Type.Union([Type.Literal('approved'), Type.Literal('rejected')]),
         reason: Type.String({ minLength: 1, maxLength: 2000 }),
         effectiveDate: Type.Optional(DateString), returnDate: Type.Optional(DateString),
+        lastAttendanceDate: Type.Optional({ ...DateString, description: 'BL-215: the last date the student attended, on or before the effective date. Required to approve a withdrawal, interruption or suspension (except one opened by a non-registration decision); sent to SLC' }),
+        expectedEndDate: Type.Optional({ ...DateString, description: 'BL-218: the new expected end date, after the effective date. Required to approve a return or transfer' }),
         retrospectiveReasonCode: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
         studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason' })),
         sponsorAwareOn: Type.Optional({ ...DateString, description: 'Sponsored students (SME-80): the date the institution knew of, or agreed to, the change; the UKVI report is due 10 working days after it. Defaults to the date a student asked to withdraw, otherwise today; may be earlier, never later; required when the effective date is before the case was opened' }),

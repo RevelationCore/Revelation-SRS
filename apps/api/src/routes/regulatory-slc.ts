@@ -35,6 +35,7 @@ const SlcConfirmationRecordSchema = Type.Object({
   expectedEndDate: Type.Union([Type.String(), Type.Null()]),
   academicYear: Type.String(),
   eventEffectiveDate: Type.String({ format: 'date' }),
+  lastAttendanceDate: Type.Union([Type.String({ format: 'date' }), Type.Null()], { description: 'BL-215: the last date of attendance, for a withdrawal, interruption or suspension' }),
   schemeCode: Type.Union([Type.String(), Type.Null()]),
   channelCode: Type.Union([Type.String(), Type.Null()]),
 });

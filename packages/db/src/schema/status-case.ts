@@ -15,6 +15,9 @@ export interface RetrospectiveProposal {
   returnDate: string | null;
   /** The UKVI awareness date the proposer recorded, carried to the confirmation (SME-80, BL-732). */
   sponsorAwareOn?: string | null;
+  /** BL-215 and BL-218: the dates the proposer recorded, carried to the confirmation. */
+  lastAttendanceDate?: string | null;
+  expectedEndDate?: string | null;
   daysBack: number;
   limitDays: number;
   effect: RetrospectiveEffect;
@@ -38,6 +41,8 @@ export const studentStatusCases = pgTable('student_status_case', {
   initiatedByCode:             text('initiated_by_code').notNull(),
   reasonCategoryCode:          text('reason_category_code'),
   requestedEffectiveDate:      date('requested_effective_date').notNull(),
+  /** BL-215: the last date of attendance given when the case was opened; the approval's default. */
+  requestedLastAttendanceDate: date('requested_last_attendance_date'),
   expectedReturnDate:          date('expected_return_date'),
   destinationProgrammeId:      uuid('destination_programme_id'),
   destinationModeOfStudyCode:  text('destination_mode_of_study_code'),
@@ -63,6 +68,10 @@ export const studentStatusCases = pgTable('student_status_case', {
   retrospectiveConfirmedBy:    text('retrospective_confirmed_by'),
   retrospectiveConfirmedAt:    timestamp('retrospective_confirmed_at', { withTimezone: true }),
   approvedReturnDate:          date('approved_return_date'),
+  /** BL-215: the last date of attendance, required to approve a withdrawal, interruption or suspension. */
+  approvedLastAttendanceDate:  date('approved_last_attendance_date'),
+  /** BL-218: the new expected end date, required to approve a return or transfer. */
+  approvedExpectedEndDate:     date('approved_expected_end_date'),
   enrolmentStatusTransitionId: uuid('enrolment_status_transition_id'),
   createdBy:                   text('created_by').notNull(),
   createdAt:                   timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

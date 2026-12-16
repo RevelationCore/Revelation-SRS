@@ -56,7 +56,7 @@ const statusAt = async (enrolmentId: string, at?: Date) => (await ctx.app.enrolm
 describe('the retrospective limit (BL-216)', () => {
   it('within the limit, one decider approves and the change applies', async () => {
     const c = await withdrawalCase('Within', 10);
-    const decided = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', studentReason: 'We have records showing you stopped studying.', reason: 'Withdrew' });
+    const decided = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', studentReason: 'We have records showing you stopped studying.', reason: 'Withdrew' });
     expect(decided.statusCode, decided.body).toBe(200);
     expect(decided.json()).toMatchObject({ statusCode: 'approved', retrospectiveProposal: null });
     expect(await statusAt(c.enrolmentId)).toBe('withdrawn');
@@ -69,12 +69,12 @@ describe('the retrospective limit (BL-216)', () => {
     expect(check.json()).toMatchObject({ daysBack: 60, limitDays: 30, beyondLimit: true, effect: { slcFunded: true } });
     expect(check.json<{ effect: { notes: string[] } }>().effect.notes.join(' ')).toMatch(/Student Loans Company .* 60 days ago/);
 
-    const noCode = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', studentReason: 'We have records showing you stopped studying.', reason: 'Stopped attending' });
+    const noCode = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', studentReason: 'We have records showing you stopped studying.', reason: 'Stopped attending' });
     expect(noCode.statusCode).toBe(422);
     expect(noCode.body).toMatch(/retrospectiveLimitDays/);
-    expect((await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', studentReason: 'We have records showing you stopped studying.', reason: 'x', retrospectiveReasonCode: 'not-a-reason' })).statusCode).toBe(422);
+    expect((await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', studentReason: 'We have records showing you stopped studying.', reason: 'x', retrospectiveReasonCode: 'not-a-reason' })).statusCode).toBe(422);
 
-    const proposed = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', studentReason: 'We have records showing you stopped studying.', reason: 'Stopped attending', retrospectiveReasonCode: 'attendance-evidence' });
+    const proposed = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', studentReason: 'We have records showing you stopped studying.', reason: 'Stopped attending', retrospectiveReasonCode: 'attendance-evidence' });
     expect(proposed.statusCode, proposed.body).toBe(200);
     expect(proposed.json()).toMatchObject({
       statusCode: 'requested', retrospectiveReasonCode: 'attendance-evidence', retrospectiveProposedBy: 'retro-decider-a',
@@ -101,7 +101,7 @@ describe('the retrospective limit (BL-216)', () => {
     expect((await call('PATCH', '/tenant/configuration', admin, { statusCase: { retrospectiveLimitDays: 90 } })).statusCode).toBe(200);
     try {
       const c = await withdrawalCase('Configured', 60);
-      const decided = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', studentReason: 'We have records showing you stopped studying.', reason: 'Withdrew' });
+      const decided = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', studentReason: 'We have records showing you stopped studying.', reason: 'Withdrew' });
       expect(decided.statusCode, decided.body).toBe(200);
       expect(decided.json()).toMatchObject({ statusCode: 'approved', retrospectiveProposal: null });
     } finally {
@@ -117,7 +117,7 @@ describe('the retrospective limit (BL-216)', () => {
     expect((await call('PATCH', '/tenant/configuration', admin, { statusCase: { retrospectiveConfirmerRoles: ['programme-approver'] } })).statusCode).toBe(200);
     try {
       const c = await withdrawalCase('Senior', 60);
-      const proposed = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', studentReason: 'We have records showing you stopped studying.', reason: 'Late notice', retrospectiveReasonCode: 'late-notification' });
+      const proposed = await call('POST', `/status-cases/${c.statusCaseId}/decision`, deciderA, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', studentReason: 'We have records showing you stopped studying.', reason: 'Late notice', retrospectiveReasonCode: 'late-notification' });
       expect(proposed.json()).toMatchObject({ statusCode: 'requested', retrospectiveConfirmerRoles: ['programme-approver'] });
       const refused = await call('POST', `/status-cases/${c.statusCaseId}/retrospective-confirmation`, deciderB);
       expect(refused.statusCode).toBe(403);

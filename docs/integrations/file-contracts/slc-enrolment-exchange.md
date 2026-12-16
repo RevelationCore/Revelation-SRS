@@ -64,6 +64,7 @@ Generates a batch of pending SLC enrolment confirmations for all enrolments wher
         "expectedEndDate": "2028-06-30",
         "academicYear": "2025-26",
         "eventEffectiveDate": "2025-09-15",
+        "lastAttendanceDate": null,
         "schemeCode": "sfe",
         "channelCode": "slc-student-information-service"
       }
@@ -83,7 +84,7 @@ Generates a batch of pending SLC enrolment confirmations for all enrolments wher
 
 ### Year, effective date and scheme (BL-296)
 
-`academicYear` is the academic year (from 1 August) the change falls in, and `feeAmount` is that year's fee, not whichever year's fee is found first. `eventEffectiveDate` is the date the change took effect: the start date for an enrolment, the last date of attendance for a withdrawal, interruption or suspension, and the return date for a resumption. SLC uses it for liability and overpayment.
+`academicYear` is the academic year (from 1 August) the change falls in, and `feeAmount` is that year's fee, not whichever year's fee is found first. `eventEffectiveDate` is the date the change took effect: the start date for an enrolment, the decision's effective date for a withdrawal, interruption or suspension, and the return date for a resumption. SLC uses it for liability and overpayment. `lastAttendanceDate` is, for a withdrawal, interruption or suspension, the last date the student attended, recorded on the decision and kept apart from the effective date; it is null otherwise (BL-215).
 
 `schemeCode` is the scheme funding the student that year (`sfe`, `sfw`, `sfni` or `saas`), recorded on the year's fee liability with `PUT /api/v1/fee-liabilities/{liabilityId}/student-finance-scheme` and carried forward at re-enrolment. `channelCode` says where the line goes: SLC's Student Information Service for SFE, SFW and SFNI; SAAS's own institution channel for SAAS. Adapters must route by `channelCode` and never send a SAAS line to SLC. A separate SAAS contract waits on the SAAS channel specification (BL-741).
 
@@ -128,6 +129,7 @@ Returns a single `SlcConfirmationRecord` (same schema as confirmation batch item
   "expectedEndDate": "2028-06-30",
   "academicYear": "2026-27",
   "eventEffectiveDate": "2027-02-12",
+  "lastAttendanceDate": "2027-02-05",
   "schemeCode": "sfe",
   "channelCode": "slc-student-information-service"
 }

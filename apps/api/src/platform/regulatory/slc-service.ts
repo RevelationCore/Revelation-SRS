@@ -68,8 +68,10 @@ export interface SlcConfirmationRecord {
   expectedEndDate: string | null;
   /** BL-296: the academic year the change belongs to; feeAmount is that year's fee. */
   academicYear: string;
-  /** BL-296: the date the change took effect (for a withdrawal, the last date of attendance), which drives liability and overpayment. */
+  /** BL-296: the date the change took effect, which drives liability and overpayment. */
   eventEffectiveDate: string;
+  /** BL-215: for a withdrawal, interruption or suspension, the last date the student attended (kept apart from the effective date); otherwise null. */
+  lastAttendanceDate: string | null;
   /** BL-296: the student-finance scheme funding that year (sfe, sfw, sfni, saas), or null if none is recorded. */
   schemeCode: string | null;
   /** BL-296: the channel the scheme's changes are reported through: SLC's Student Information Service, or SAAS. */
@@ -220,7 +222,10 @@ export class SlcService {
       const academicYear = typeof summary['academicYear'] === 'string' ? summary['academicYear'] : academicYearOf(eventEffectiveDate);
       const fee = await this.#feeFor(tenantId, row.enrolment.id, academicYear);
       const record = buildConfirmationRecord(row.trigger.id, row.enrolment, fee,
-        summary['notificationType'] === 'resumption', { academicYear, eventEffectiveDate, channels });
+        summary['notificationType'] === 'resumption', {
+          academicYear, eventEffectiveDate, channels,
+          lastAttendanceDate: typeof summary['lastAttendanceDate'] === 'string' ? summary['lastAttendanceDate'] : null,
+        });
       const line = {
         directionCode: 'outbound' as const,
         exchangeTypeCode: 'slc-confirmation',
@@ -427,7 +432,7 @@ export class SlcService {
 
     // BL-296: the status change being reported is the latest transition. Its
     // id keys the line, so a second suspension is a second notification, and
-    // its effective date (the last date of attendance) and year's fee are sent.
+    // its effective date, last date of attendance (BL-215) and year's fee are sent.
     const transition = await this.#latestTransition(tenantId, enrolmentId);
     const timeZone = await tenantTimeZone(this.db, tenantId);
     const eventEffectiveDate = transition ? dateInZone(transition.effectiveAt, timeZone) : dateInZone(clockNow(), timeZone);
@@ -448,6 +453,7 @@ export class SlcService {
       expectedEndDate: enrolment.expectedEndDate,
       academicYear,
       eventEffectiveDate,
+      lastAttendanceDate: transition?.lastAttendanceDate ?? null,
       schemeCode: scheme,
       channelCode: scheme ? channels.get(scheme) ?? null : null,
     };
@@ -631,9 +637,9 @@ export class SlcService {
   }
 
   /** The enrolment's latest status change: its id, effective time, and from and to (a return from interruption or suspension is F3's resumption). */
-  async #latestTransition(tenantId: string, enrolmentId: string): Promise<{ id: string; effectiveAt: Date; from: string; to: string } | null> {
+  async #latestTransition(tenantId: string, enrolmentId: string): Promise<{ id: string; effectiveAt: Date; from: string; to: string; lastAttendanceDate: string | null } | null> {
     const [latest] = await withTenantContext(this.db, tenantId, (tx) => tx.select({
-      id: enrolmentStatusTransitions.id, effectiveAt: enrolmentStatusTransitions.effectiveAt,
+      id: enrolmentStatusTransitions.id, effectiveAt: enrolmentStatusTransitions.effectiveAt, lastAttendanceDate: enrolmentStatusTransitions.lastAttendanceDate,
       from: enrolmentStatusTransitions.fromStatusCode, to: enrolmentStatusTransitions.toStatusCode,
     })
       .from(enrolmentStatusTransitions)
@@ -681,7 +687,7 @@ function buildConfirmationRecord(
   enrolment: EnrolmentRow,
   fee: FeeLiabilityRow | null,
   resumed: boolean,
-  context: { academicYear: string; eventEffectiveDate: string; channels: Map<string, string> },
+  context: { academicYear: string; eventEffectiveDate: string; channels: Map<string, string>; lastAttendanceDate: string | null },
 ): SlcConfirmationRecord {
   const scheme = fee?.studentFinanceSchemeCode ?? null;
   return {
@@ -696,6 +702,7 @@ function buildConfirmationRecord(
     expectedEndDate: enrolment.expectedEndDate,
     academicYear: context.academicYear,
     eventEffectiveDate: context.eventEffectiveDate,
+    lastAttendanceDate: context.lastAttendanceDate,
     schemeCode: scheme,
     channelCode: scheme ? context.channels.get(scheme) ?? null : null,
   };

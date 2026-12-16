@@ -65,6 +65,9 @@ const STARTS_FROM: Record<StatusCaseType, string[]> = {
 };
 
 /** Enrolment status an approval moves to (transfer and closure keep it). */
+/** BL-215: the changes that end attendance, which record the last date of attendance. */
+const LEAVING: StatusCaseType[] = ['withdrawal', 'interruption', 'suspension'];
+
 const TARGET_STATUS: Partial<Record<StatusCaseType, 'intermitting' | 'suspended' | 'enrolled' | 'withdrawn'>> = {
   interruption: 'intermitting',
   suspension: 'suspended',
@@ -82,6 +85,8 @@ export interface OpenStatusCaseInput {
   reasonCategoryCode?: string;
   requestedEffectiveDate: string;
   expectedReturnDate?: string;
+  /** BL-215: the last date the student attended, if known when the case is opened; on or before the requested effective date. */
+  lastAttendanceDate?: string;
   destinationProgrammeId?: string;
   destinationModeOfStudyCode?: string;
   /** Reduced-intensity study as a transfer (Phase 4 D-31): percentage of full time. */
@@ -173,6 +178,12 @@ export interface StatusCaseDto {
    */
   ukviAwareness: { defaultDate: string; openedOn: string } | null;
   approvedReturnDate: string | null;
+  /** BL-215: the last date of attendance given when the case was opened. */
+  requestedLastAttendanceDate: string | null;
+  /** BL-215: the last date of attendance an approved withdrawal, interruption or suspension recorded. */
+  approvedLastAttendanceDate: string | null;
+  /** BL-218: the expected end date an approved return or transfer set. */
+  approvedExpectedEndDate: string | null;
   enrolmentStatusTransitionId: string | null;
   createdBy: string;
   createdAt: Date;
@@ -301,6 +312,12 @@ export class StatusCaseService {
     if (type === 'interruption' && !input.expectedReturnDate) {
       throw new ValidationError('An interruption needs an expected return date (BP-02-007 BR-1: time-bound)');
     }
+    if (input.lastAttendanceDate && !LEAVING.includes(type)) {
+      throw new ValidationError('A last date of attendance is recorded only for a withdrawal, interruption or suspension');
+    }
+    if (input.lastAttendanceDate && input.lastAttendanceDate > input.requestedEffectiveDate) {
+      throw new ValidationError('The last date of attendance cannot be after the requested effective date');
+    }
     if (input.expectedReturnDate && input.expectedReturnDate <= input.requestedEffectiveDate) {
       throw new ValidationError('The expected return date must be after the effective date');
     }
@@ -349,6 +366,7 @@ export class StatusCaseService {
         reasonCategoryCode: input.reasonCategoryCode ?? null,
         requestedEffectiveDate: input.requestedEffectiveDate,
         expectedReturnDate: input.expectedReturnDate ?? null,
+        requestedLastAttendanceDate: input.lastAttendanceDate ?? null,
         destinationProgrammeId: (input.destinationProgrammeId ?? null) as Uuid | null,
         destinationModeOfStudyCode: input.destinationModeOfStudyCode ?? null,
         destinationStudyIntensityPercent: input.destinationStudyIntensityPercent ?? null,
@@ -517,6 +535,10 @@ export class StatusCaseService {
      * effective date is before the case was opened.
      */
     sponsorAwareOn?: string;
+    /** BL-215: the last date the student attended; required to approve a withdrawal, interruption or suspension. */
+    lastAttendanceDate?: string;
+    /** BL-218: the new expected end date; required to approve a return or transfer. */
+    expectedEndDate?: string;
   }, actorId: string, options: { confirmingRetrospective?: boolean } = {}): Promise<StatusCaseDto> {
     const row = await this.#requireOpen(tenantId, statusCaseId);
     if (row.createdBy === actorId) {
@@ -555,6 +577,7 @@ export class StatusCaseService {
     const returnDate = input.returnDate ?? row.expectedReturnDate;
     if (type === 'interruption' && !returnDate) throw new ValidationError('An approved interruption needs a return date');
     if (returnDate && returnDate <= effectiveDate) throw new ValidationError('The return date must be after the effective date');
+    const { lastAttendanceDate, expectedEndDate } = this.#decisionDates(type, row, effectiveDate, input, options.confirmingRetrospective === true);
 
     if (type === 'return' && row.relatedCaseId) {
       const open = (await this.#conditions(tenantId, row.relatedCaseId)).filter((c) => c.statusCode === 'open');
@@ -628,7 +651,8 @@ export class StatusCaseService {
           }
           await this.#code(tenantId, 'student_status_case', 'retrospective_reason_code', input.retrospectiveReasonCode);
           const proposal: RetrospectiveProposal = {
-            decisionReason: input.reason, studentReason, effectiveDate, returnDate: returnDate ?? null, sponsorAwareOn, daysBack: check.daysBack, limitDays: check.limitDays, effect: check.effect,
+            decisionReason: input.reason, studentReason, effectiveDate, returnDate: returnDate ?? null, sponsorAwareOn, lastAttendanceDate, expectedEndDate,
+            daysBack: check.daysBack, limitDays: check.limitDays, effect: check.effect,
           };
           await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
             retrospectiveReasonCode: input.retrospectiveReasonCode, retrospectiveProposedBy: actorId, retrospectiveProposedAt: now,
@@ -650,7 +674,12 @@ export class StatusCaseService {
     const transitionId = type === 'leaver-closure' ? null : deterministicUuid(`status-case:${row.id}`);
     if (transitionId && !(await this.#transitionExists(tenantId, transitionId))) {
       const validFrom = startOfDayInZone(effectiveDate, timeZone);
-      const options = { transitionId, reasonCode: row.reasonCategoryCode ?? type, reasonText: `Status case ${row.id}` };
+      const options = {
+        transitionId, reasonCode: row.reasonCategoryCode ?? type, reasonText: `Status case ${row.id}`,
+        // BL-215: the last date of attendance goes on the enrolment and to SLC; a return clears it. BL-218: the new end date.
+        ...(LEAVING.includes(type) ? { lastAttendanceDate } : type === 'return' ? { lastAttendanceDate: null } : {}),
+        ...(expectedEndDate ? { expectedEndDate } : {}),
+      };
       if (type === 'transfer') {
         await this.enrolments.changeStudyArrangement(row.enrolmentId, tenantId, {
           programmeId: row.destinationProgrammeId, modeOfStudyCode: row.destinationModeOfStudyCode,
@@ -664,6 +693,7 @@ export class StatusCaseService {
     await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
       statusCode: 'approved', decidedBy: actorId, decidedAt: now, decisionReason: input.reason, studentReason,
       approvedEffectiveDate: effectiveDate, approvedReturnDate: returnDate ?? null,
+      approvedLastAttendanceDate: lastAttendanceDate, approvedExpectedEndDate: expectedEndDate,
       enrolmentStatusTransitionId: transitionId, updatedAt: now,
       ...(retrospectiveConfirmation ? { retrospectiveConfirmedBy: retrospectiveConfirmation.by, retrospectiveConfirmedAt: retrospectiveConfirmation.at } : {}),
     }).where(eq(studentStatusCases.id, row.id)));
@@ -679,6 +709,46 @@ export class StatusCaseService {
     }
     if (type !== 'leaver-closure') await this.#sendNotice(tenantId, statusCaseId, actorId);
     return this.getCase(tenantId, statusCaseId);
+  }
+
+  /**
+   * BL-215 and BL-218: the dates an approval records besides the effective
+   * date. A withdrawal, interruption or suspension needs the last date of
+   * attendance (on or before the effective date, which may be ahead for a
+   * planned break), except one opened
+   * by a non-registration decision, where the student did not attend the
+   * year. A return or transfer needs the new expected end date, after the
+   * effective date. Neither is accepted where it does not belong.
+   */
+  #decisionDates(type: StatusCaseType, row: { retrospectiveProposal: RetrospectiveProposal | null; requestedLastAttendanceDate: string | null } & Parameters<typeof nonRegistrationDecisionId>[0], effectiveDate: string, input: { lastAttendanceDate?: string; expectedEndDate?: string }, confirming: boolean): { lastAttendanceDate: string | null; expectedEndDate: string | null } {
+    const proposed = confirming ? row.retrospectiveProposal : null;
+    const lastAttendanceDate = input.lastAttendanceDate ?? proposed?.lastAttendanceDate ?? (LEAVING.includes(type) ? row.requestedLastAttendanceDate : null) ?? null;
+    const expectedEndDate = input.expectedEndDate ?? proposed?.expectedEndDate ?? null;
+    if (LEAVING.includes(type)) {
+      if (!lastAttendanceDate && !nonRegistrationDecisionId(row)) {
+        throw new ValidationError('Give the last date the student attended: SLC funding and the HESA engagement end date depend on it, not on the decision date', [
+          { field: 'lastAttendanceDate', message: 'Required to approve a withdrawal, interruption or suspension' },
+        ]);
+      }
+      if (lastAttendanceDate && lastAttendanceDate > effectiveDate) {
+        throw new ValidationError('The last date of attendance cannot be after the effective date', [{ field: 'lastAttendanceDate', message: `On or before ${effectiveDate}` }]);
+      }
+    } else if (input.lastAttendanceDate) {
+      throw new ValidationError('A last date of attendance is recorded only for a withdrawal, interruption or suspension', [{ field: 'lastAttendanceDate', message: 'Not for this kind of change' }]);
+    }
+    if (type === 'return' || type === 'transfer') {
+      if (!expectedEndDate) {
+        throw new ValidationError('Give the new expected end date: a return or transfer changes when the student will finish', [
+          { field: 'expectedEndDate', message: 'Required to approve a return or transfer' },
+        ]);
+      }
+      if (expectedEndDate <= effectiveDate) {
+        throw new ValidationError('The expected end date must be after the effective date', [{ field: 'expectedEndDate', message: `After ${effectiveDate}` }]);
+      }
+    } else if (input.expectedEndDate) {
+      throw new ValidationError('A new expected end date is set only by a return or transfer', [{ field: 'expectedEndDate', message: 'Not for this kind of change' }]);
+    }
+    return { lastAttendanceDate, expectedEndDate };
   }
 
   /**
@@ -844,6 +914,8 @@ export class StatusCaseService {
       decisionCode: 'approved', reason: proposal.decisionReason, effectiveDate: proposal.effectiveDate,
       ...(proposal.studentReason ? { studentReason: proposal.studentReason } : {}),
       ...(proposal.returnDate ? { returnDate: proposal.returnDate } : {}),
+      ...(proposal.lastAttendanceDate ? { lastAttendanceDate: proposal.lastAttendanceDate } : {}),
+      ...(proposal.expectedEndDate ? { expectedEndDate: proposal.expectedEndDate } : {}),
       ...(row.retrospectiveReasonCode ? { retrospectiveReasonCode: row.retrospectiveReasonCode } : {}),
     }, actorId, { confirmingRetrospective: true });
   }
@@ -1018,6 +1090,7 @@ export class StatusCaseService {
       initiatedByCode: row.initiatedByCode,
       reasonCategoryCode: row.reasonCategoryCode,
       requestedEffectiveDate: row.requestedEffectiveDate,
+      requestedLastAttendanceDate: row.requestedLastAttendanceDate,
       expectedReturnDate: row.expectedReturnDate,
       destinationProgrammeId: row.destinationProgrammeId,
       destinationModeOfStudyCode: row.destinationModeOfStudyCode,
@@ -1041,6 +1114,7 @@ export class StatusCaseService {
       studentReason: row.studentReason,
       approvedEffectiveDate: row.approvedEffectiveDate,
       approvedReturnDate: row.approvedReturnDate,
+      approvedLastAttendanceDate: row.approvedLastAttendanceDate, approvedExpectedEndDate: row.approvedExpectedEndDate,
       rescindedAt: row.rescindedAt, rescindedBy: row.rescindedBy, rescindReason: row.rescindReason,
       retrospectiveReasonCode: row.retrospectiveReasonCode, retrospectiveProposedBy: row.retrospectiveProposedBy, retrospectiveProposedAt: row.retrospectiveProposedAt,
       retrospectiveProposal: row.retrospectiveProposal, retrospectiveConfirmedBy: row.retrospectiveConfirmedBy, retrospectiveConfirmedAt: row.retrospectiveConfirmedAt,

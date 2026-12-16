@@ -28,7 +28,8 @@
         "confirmationType",
         "startDate",
         "academicYear",
-        "eventEffectiveDate"
+        "eventEffectiveDate",
+        "lastAttendanceDate"
       ],
       "additionalProperties": false,
       "properties": {
@@ -96,7 +97,15 @@
         "eventEffectiveDate": {
           "type": "string",
           "format": "date",
-          "description": "The date the change took effect: for an enrolment, the start date; for a withdrawal, interruption or suspension, the last date of attendance; for a resumption, the return date. Drives liability and overpayment (BL-296)."
+          "description": "The date the change took effect: for an enrolment, the start date; for a withdrawal, interruption or suspension, the decision's effective date; for a resumption, the return date. Drives liability and overpayment (BL-296)."
+        },
+        "lastAttendanceDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "For a withdrawal, interruption or suspension, the last date the student attended, kept apart from the effective date; null otherwise (BL-215)."
         },
         "schemeCode": {
           "type": [

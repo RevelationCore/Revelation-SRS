@@ -327,7 +327,7 @@ describe('Stage 3 — SLC payload validation', () => {
           startDate: '2025-09-15',
           expectedEndDate: '2028-06-30',
           academicYear: '2025-26',
-          eventEffectiveDate: '2025-09-15',
+          eventEffectiveDate: '2025-09-15', lastAttendanceDate: null,
           schemeCode: 'sfe',
           channelCode: 'slc-student-information-service',
         },

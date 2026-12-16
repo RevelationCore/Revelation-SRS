@@ -91,8 +91,11 @@ describe('failure to register', () => {
     expect((await call('POST', `/status-cases/${statusCaseId}/decision`, registryJwt, { decisionCode: 'approved', reason: 'Non-registration' })).statusCode).toBe(409);
     const approved = await call('POST', `/status-cases/${statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Non-registration' });
     expect(approved.statusCode, approved.body).toBe(200);
-    const enrolment = (await call('GET', `/enrolments/${s.enrolmentId}`, registryJwt)).json<{ statusCode: string }>();
+    const enrolment = (await call('GET', `/enrolments/${s.enrolmentId}`, registryJwt)).json<{ statusCode: string; lastAttendanceDate: string | null }>();
     expect(enrolment.statusCode).toBe('withdrawn');
+    // BL-215: the last engagement the decision recorded is the withdrawal's last date of attendance.
+    expect(enrolment.lastAttendanceDate).toBe('2026-05-20');
+    expect(approved.json()).toMatchObject({ requestedLastAttendanceDate: '2026-05-20', approvedLastAttendanceDate: '2026-05-20' });
   });
 
   it('a late registration closes the case; a sponsored student\'s lapse is flagged and raises a UKVI alert with the 10-working-day deadline', async () => {

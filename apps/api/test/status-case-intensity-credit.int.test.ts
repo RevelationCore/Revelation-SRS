@@ -34,7 +34,7 @@ const openTransfer = async (enrolmentId: string, body: Record<string, unknown>) 
   return res.json<Case>();
 };
 // Today: in effect at once, and before the spring period the tests register in.
-const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: TODAY }, decider);
+const decide = (id: string) => f.inject('POST', `/api/v1/status-cases/${id}/decision`, { decisionCode: 'approved', reason: 'Agreed', effectiveDate: TODAY, expectedEndDate: '2040-07-31' }, decider);
 
 describe('Reduced-intensity study as a transfer', () => {
   it('refuses while later registrations exceed the pro-rated maximum, then applies mode and intensity', async () => {

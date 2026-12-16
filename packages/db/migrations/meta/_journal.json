@@ -113,6 +113,13 @@
       "when": 1785000113000,
       "tag": "0015_reassessment_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1785000114000,
+      "tag": "0016_attendance_and_end_dates",
+      "breakpoints": true
     }
   ]
 }

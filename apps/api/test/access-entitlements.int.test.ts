@@ -46,7 +46,7 @@ describe('access and entitlements (D-19)', () => {
 
     // Withdrawal: study access is revoked (library), the account stays limited for results and appeals.
     const withdrawal = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2026-06-01', institutionalOutcomeRef: 'board:1' })).json<{ statusCaseId: string }>();
-    expect((await call('POST', `/status-cases/${withdrawal.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Withdrawn', studentReason: 'The programme board decided you cannot continue.' })).statusCode).toBe(200);
+    expect((await call('POST', `/status-cases/${withdrawal.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', reason: 'Withdrawn', studentReason: 'The programme board decided you cannot continue.' })).statusCode).toBe(200);
     expect((await iamItems(personId)).at(-1)?.payload).toMatchObject({ accessLevel: 'limited', enrolmentStatuses: ['withdrawn'] });
 
     // Leaver closure ends the account 45 days on (the tenant's grace for a withdrawal).

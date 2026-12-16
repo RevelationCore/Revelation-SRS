@@ -216,6 +216,8 @@ export class NonRegistrationService implements RegistrationLapseHandler {
     await this.statusCases.openCase(tenantId, dto.enrolmentId, {
       caseTypeCode: 'withdrawal', initiatedByCode: 'institution', reasonCategoryCode: 'non-registration',
       requestedEffectiveDate: effectiveDate, institutionalOutcomeRef: `case-decision:${decisionId}`,
+      // BL-215: the last engagement is the last date of attendance the withdrawal records (no longer discarded).
+      ...(input.lastEngagementDate ? { lastAttendanceDate: input.lastEngagementDate } : {}),
     }, actorId);
     await this.businessCases.advanceCaseStatus(caseId, tenantId, 'decided', actorId);
     return this.getCase(tenantId, caseId);

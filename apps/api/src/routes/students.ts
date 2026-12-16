@@ -966,6 +966,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
     startDate:           Type.Union([Type.String(), Type.Null()]),
     expectedEndDate:     Type.Union([Type.String(), Type.Null()]),
     actualEndDate:       Type.Union([Type.String(), Type.Null()]),
+    lastAttendanceDate:  Type.Optional(Type.Union([Type.String(), Type.Null()], { description: 'BL-215: the last date of attendance of the latest withdrawal, interruption or suspension' })),
     feeBandCode:         Type.Union([Type.String(), Type.Null()]),
     fundingSourceCode:   Type.Union([Type.String(), Type.Null()]),
     slcReference:        Type.Union([Type.String(), Type.Null()]),

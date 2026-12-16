@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
@@ -73,9 +73,16 @@ describe('status cases', () => {
       }));
     renderCase(['registry-administrator']);
     await userEvent.type(await screen.findByLabelText(/^Reason \(staff only\)/), 'Medical evidence seen');
+    // BL-215: the last date of attendance is required, and may not be after the effective date.
+    expect(screen.getByRole('button', { name: 'Record decision' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^Last date of attendance/), { target: { value: '2027-01-12' } });
+    expect(screen.getByText('Cannot be after the effective date')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Record decision' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^Last date of attendance/), { target: { value: '2027-01-08' } });
+    expect(screen.queryByLabelText(/^New expected end date/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Record decision' }));
     expect(await screen.findByText(/record UKVI compliance advice/)).toBeVisible();
-    expect(body).toEqual({ decisionCode: 'approved', reason: 'Medical evidence seen', effectiveDate: '2027-01-10', returnDate: '2027-09-20' });
+    expect(body).toEqual({ decisionCode: 'approved', reason: 'Medical evidence seen', effectiveDate: '2027-01-10', returnDate: '2027-09-20', lastAttendanceDate: '2027-01-08' });
   });
 
   it('a case the institution started needs a reason for the student before it can be decided (SME-72)', async () => {
@@ -91,8 +98,25 @@ describe('status cases', () => {
     const submit = screen.getByRole('button', { name: 'Record decision' });
     expect(submit).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/^Reason for the student/), 'The conduct panel found the allegation proven.');
+    fireEvent.change(screen.getByLabelText(/^Last date of attendance/), { target: { value: '2027-01-09' } });
     expect(submit).toBeEnabled();
     await userEvent.click(submit);
-    await expect.poll(() => body).toEqual({ decisionCode: 'approved', reason: 'Panel minute 4', effectiveDate: '2027-01-10', studentReason: 'The conduct panel found the allegation proven.' });
+    await expect.poll(() => body).toEqual({ decisionCode: 'approved', reason: 'Panel minute 4', effectiveDate: '2027-01-10', studentReason: 'The conduct panel found the allegation proven.', lastAttendanceDate: '2027-01-09' });
+  });
+
+  it('a return asks for the new expected end date, after the effective date (BL-218)', async () => {
+    let body: unknown;
+    server.use(valueSets, http.get(`${API}/api/v1/status-cases/sc-1`, () => HttpResponse.json(statusCase({ caseTypeCode: 'return', expectedReturnDate: null }))),
+      http.post(`${API}/api/v1/status-cases/sc-1/decision`, async ({ request }) => { body = await request.json(); return HttpResponse.json(statusCase({ statusCode: 'approved' })); }));
+    renderCase(['registry-administrator']);
+    await userEvent.type(await screen.findByLabelText(/^Reason \(staff only\)/), 'Fit to return');
+    expect(screen.queryByLabelText(/^Last date of attendance/)).toBeNull();
+    const submit = screen.getByRole('button', { name: 'Record decision' });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^New expected end date/), { target: { value: '2027-01-10' } });
+    expect(screen.getByText('Must be after the effective date')).toBeVisible();
+    fireEvent.change(screen.getByLabelText(/^New expected end date/), { target: { value: '2030-07-31' } });
+    await userEvent.click(submit);
+    await expect.poll(() => body).toMatchObject({ decisionCode: 'approved', expectedEndDate: '2030-07-31' });
   });
 });

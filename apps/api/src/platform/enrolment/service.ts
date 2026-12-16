@@ -90,6 +90,8 @@ export interface EnrolmentDto {
   startDate:           string;          // required at creation; never null
   expectedEndDate:     string | null;
   actualEndDate:       string | null;
+  /** BL-215: the last date of attendance of the latest withdrawal, interruption or suspension. */
+  lastAttendanceDate:  string | null;
   feeBandCode:         string | null;
   fundingSourceCode:   string | null;
   slcReference:        string | null;
@@ -145,6 +147,18 @@ export interface TransitionOptions {
   reasonText?: string;
   /** ID for the enrolment_status_transition row, so a caller can reference it (e.g. a status case). */
   transitionId?: string;
+  /** BL-215: the last date of attendance this change records (null clears it, on a return). Sent to SLC. */
+  lastAttendanceDate?: string | null;
+  /** BL-218: the new expected end date a return or transfer sets. */
+  expectedEndDate?: string;
+}
+
+/** The enrolment fields a transition's options set, as a version patch. */
+function optionPatch(options: TransitionOptions): Partial<typeof enrolments.$inferSelect> {
+  return {
+    ...(options.lastAttendanceDate !== undefined ? { lastAttendanceDate: options.lastAttendanceDate } : {}),
+    ...(options.expectedEndDate ? { expectedEndDate: options.expectedEndDate } : {}),
+  };
 }
 
 /** A recorded enrolment change not yet in effect (ADR-037 item 2). */
@@ -609,7 +623,7 @@ export class EnrolmentService {
     const changeKey = `enrolment-status:${enrolmentId}:${newStatus}:${validFrom.toISOString()}`;
     const immediate = validFrom.getTime() <= now.getTime();
     const prepared = immediate
-      ? { ...await this.#prepareStatusEffect(tenantId, atDate, newStatus, activating, changeKey, validFrom), actorId, ...(options.reasonCode ? { reasonCode: options.reasonCode } : {}) }
+      ? { ...await this.#prepareStatusEffect(tenantId, atDate, newStatus, activating, changeKey, validFrom, options.lastAttendanceDate ?? null), actorId, ...(options.reasonCode ? { reasonCode: options.reasonCode } : {}) }
       : null;
     const eventIds: string[] = [];
     let effectId = '';
@@ -618,6 +632,7 @@ export class EnrolmentService {
       const change = await this.#change(tx, enrolmentId, tenantId, validFrom, now, {
         statusCode: newStatus,
         ...(terminal ? { actualEndDate: dateOnly(validFrom) } : {}),
+        ...optionPatch(options),
       });
 
       await tx.insert(enrolmentStatusTransitions).values({
@@ -629,6 +644,7 @@ export class EnrolmentService {
         reasonCode:     options.reasonCode ?? null,
         reasonText:     options.reasonText ?? null,
         effectiveAt:    validFrom,
+        lastAttendanceDate: options.lastAttendanceDate ?? null,
         actorId,
         createdAt:      now,
       });
@@ -644,7 +660,7 @@ export class EnrolmentService {
       const [effect] = await tx.insert(scheduledEffects).values({
         tenantId: tenantId as Uuid, entityType: 'enrolment', entityId: enrolmentId as Uuid, versionId: change.effectiveVersionId as Uuid,
         changeKind: 'status', changeKey, effectiveAt: validFrom,
-        payload: { from, to: newStatus, activating, actorId, ...(options.reasonCode ? { reasonCode: options.reasonCode } : {}) },
+        payload: { from, to: newStatus, activating, actorId, ...(options.reasonCode ? { reasonCode: options.reasonCode } : {}), ...(options.lastAttendanceDate ? { lastAttendanceDate: options.lastAttendanceDate } : {}) },
       }).returning({ id: scheduledEffects.id });
       effectId = effect!.id;
 
@@ -702,6 +718,7 @@ export class EnrolmentService {
         ...(change.programmeId ? { programmeId: change.programmeId } : {}),
         ...(change.modeOfStudyCode ? { modeOfStudyCode: change.modeOfStudyCode } : {}),
         ...(change.studyIntensityPercent != null ? { studyIntensityPercent: change.studyIntensityPercent } : {}),
+        ...optionPatch(options),
       });
       await tx.insert(enrolmentStatusTransitions).values({
         ...(options.transitionId ? { id: options.transitionId as Uuid } : {}),
@@ -796,7 +813,7 @@ export class EnrolmentService {
       const prior = versions.find((v) => v.validTo?.getTime() === effectiveFrom.getTime());
       const pending = versions.find((v) => v.validFrom.getTime() === effectiveFrom.getTime());
       if (!prior || !pending) throw new ConflictError('There is no recorded change taking effect on that date');
-      const fields = [...ENROLMENT_ORDERED_FIELDS, 'actualEndDate'] as const;
+      const fields = [...ENROLMENT_ORDERED_FIELDS, 'actualEndDate', 'lastAttendanceDate', 'expectedEndDate'] as const;
       const later = versions.find((v) => v.validFrom > effectiveFrom && fields.some((f) => v[f] !== pending[f]));
       if (later) throw new ConflictError(`A later change is recorded from ${dateOnly(later.validFrom)}: rescind it first`);
       const restore = Object.fromEntries(fields.map((f) => [f, prior[f]])) as Partial<typeof enrolments.$inferSelect>;
@@ -840,12 +857,12 @@ export class EnrolmentService {
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(scheduledEffects)
       .where(and(eq(scheduledEffects.id, effectId as Uuid), eq(scheduledEffects.tenantId, tenantId as Uuid))).limit(1));
     if (!row || row.appliedAt || row.cancelledAt || row.effectiveAt.getTime() > clockNow().getTime()) return false;
-    const payload = row.payload as { from?: string; to?: string; activating?: boolean; slcNotice?: Record<string, unknown>; actorId?: string; reasonCode?: string };
+    const payload = row.payload as { from?: string; to?: string; activating?: boolean; slcNotice?: Record<string, unknown>; actorId?: string; reasonCode?: string; lastAttendanceDate?: string };
     let prepared: PreparedEffect;
     if (row.changeKind === 'status') {
       const before = await this.#versionAt(row.entityId, tenantId, new Date(row.effectiveAt.getTime() - 1));
       prepared = {
-        ...await this.#prepareStatusEffect(tenantId, before, payload.to as EnrolmentStatusCode, payload.activating === true, row.changeKey, row.effectiveAt),
+        ...await this.#prepareStatusEffect(tenantId, before, payload.to as EnrolmentStatusCode, payload.activating === true, row.changeKey, row.effectiveAt, payload.lastAttendanceDate ?? null),
         ...(typeof payload.actorId === 'string' ? { actorId: payload.actorId } : {}),
         ...(typeof payload.reasonCode === 'string' ? { reasonCode: payload.reasonCode } : {}),
       };
@@ -894,7 +911,7 @@ export class EnrolmentService {
   }
 
   /** What a status change does when it takes effect, decided before its transaction (the rule evaluators read the database). */
-  async #prepareStatusEffect(tenantId: string, before: EnrolmentDto, newStatus: EnrolmentStatusCode, activating: boolean, changeKey?: string, effectiveAt?: Date): Promise<PreparedEffect> {
+  async #prepareStatusEffect(tenantId: string, before: EnrolmentDto, newStatus: EnrolmentStatusCode, activating: boolean, changeKey?: string, effectiveAt?: Date, lastAttendanceDate: string | null = null): Promise<PreparedEffect> {
     const activationInput: CreateEnrolmentInput = {
       personId: before.personId, modeOfStudyCode: before.modeOfStudyCode, academicYearOfEntry: before.academicYearOfEntry, startDate: before.startDate,
       ...(before.programmeId ? { programmeId: before.programmeId } : {}),
@@ -906,7 +923,7 @@ export class EnrolmentService {
     };
     const at = effectiveAt ?? clockNow();
     const triggers = [
-      ...(await this.triggerRules.evaluateEnrolmentStatusTransition(tenantId, { current: before, newStatus, effectiveFrom: dateOnly(at) })),
+      ...(await this.triggerRules.evaluateEnrolmentStatusTransition(tenantId, { current: before, newStatus, effectiveFrom: dateOnly(at), ...(lastAttendanceDate ? { lastAttendanceDate } : {}) })),
       ...(activating ? await this.triggerRules.evaluateEnrolmentCreation(tenantId, activationInput) : []),
     ];
     return {
@@ -1131,6 +1148,7 @@ export class EnrolmentService {
       academicYearOfEntry: row.academicYearOfEntry,
       startDate:           row.startDate,
       expectedEndDate:     row.expectedEndDate,
+      lastAttendanceDate:  row.lastAttendanceDate,
       actualEndDate:       row.actualEndDate,
       feeBandCode:         row.feeBandCode,
       fundingSourceCode:   row.fundingSourceCode,
