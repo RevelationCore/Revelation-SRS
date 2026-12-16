@@ -118,6 +118,22 @@ export function registrationCheckRoutes(fastify: FastifyInstance): void {
     await reply.send(finWire(result));
   });
 
+  // BL-296: the student-finance scheme (SFE, SFW, SFNI, SAAS) funding the student in this liability's year.
+  fastify.put('/fee-liabilities/:liabilityId/student-finance-scheme', {
+    schema: {
+      params: Type.Object({ liabilityId: Type.String() }),
+      body: Type.Object({ studentFinanceSchemeCode: Type.Union([Type.String({ minLength: 1 }), Type.Null()]) }),
+      response: { 200: Json, 404: ErrorSchema, 422: ErrorSchema },
+    },
+    preHandler: [requirePermission('financial-registration:write')],
+  }, async (request, reply) => {
+    const { liabilityId } = request.params as { liabilityId: string };
+    const { studentFinanceSchemeCode } = request.body as { studentFinanceSchemeCode: string | null };
+    const result = await fin().setStudentFinanceScheme(request.tenantId, liabilityId, studentFinanceSchemeCode, request.user.sub);
+    await audit(fastify, request, 'fee_liability', liabilityId, `Student finance scheme ${result.academicYear}: ${studentFinanceSchemeCode ?? 'none'}`);
+    await reply.send(finWire(result));
+  });
+
   // F-FIN-SIS-01: Finance's report of an arrangement or a hold.
   fastify.post('/financial-registration/finance-updates', {
     schema: {

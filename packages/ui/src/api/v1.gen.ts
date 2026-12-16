@@ -1332,6 +1332,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fee-liabilities/{liabilityId}/student-finance-scheme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replaceFeeLiabilitiesByLiabilityIdStudentFinanceScheme"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/financial-registration/finance-updates": {
         parameters: {
             query?: never;
@@ -14793,6 +14809,64 @@ export interface operations {
             };
         };
     };
+    replaceFeeLiabilitiesByLiabilityIdStudentFinanceScheme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                liabilityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    studentFinanceSchemeCode: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
     createFinancialRegistrationFinanceUpdates: {
         parameters: {
             query?: never;
@@ -27757,6 +27831,11 @@ export interface operations {
                                 feeAmount: string | null;
                                 startDate: string;
                                 expectedEndDate: string | null;
+                                academicYear: string;
+                                /** Format: date */
+                                eventEffectiveDate: string;
+                                schemeCode: string | null;
+                                channelCode: string | null;
                             }[];
                             held?: {
                                 triggerId: string;
@@ -27795,6 +27874,11 @@ export interface operations {
                         feeAmount: string | null;
                         startDate: string;
                         expectedEndDate: string | null;
+                        academicYear: string;
+                        /** Format: date */
+                        eventEffectiveDate: string;
+                        schemeCode: string | null;
+                        channelCode: string | null;
                     } & {
                         held?: boolean;
                     };

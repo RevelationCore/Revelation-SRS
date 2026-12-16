@@ -41,6 +41,8 @@ export interface FinancialRegistrationDto {
   payerArrangementCode: string | null;
   financeReference: string | null;
   holdReasonCode: string | null;
+  /** BL-296: the student-finance scheme funding this year (SFE, SFW, SFNI or SAAS), if any. */
+  studentFinanceSchemeCode: string | null;
   statusSourceCode: string | null;
   statusUpdatedBy: string | null;
   statusUpdatedAt: Date | null;
@@ -120,6 +122,19 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
     const dto = toDto(row!);
     await this.#sendSnapshot(tenantId, dto, `fin-status:${dto.liabilityId}:${now.toISOString()}`);
     return dto;
+  }
+
+  /**
+   * BL-296: records which student-finance scheme funds the student this year,
+   * which decides the channel its changes go to (SLC or SAAS). Null clears it.
+   */
+  async setStudentFinanceScheme(tenantId: string, liabilityId: string, schemeCode: string | null, actorId: string): Promise<FinancialRegistrationDto> {
+    const current = await this.#liability(tenantId, liabilityId);
+    if (schemeCode) await this.#code(tenantId, 'student_finance_scheme_code', schemeCode);
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(feeLiabilities)
+      .set({ studentFinanceSchemeCode: schemeCode, statusUpdatedBy: actorId, statusUpdatedAt: clockNow() })
+      .where(eq(feeLiabilities.id, current.liabilityId as Uuid)).returning());
+    return toDto(row!);
   }
 
   /** F-FIN-SIS-01: Finance reports a year's arrangement or hold. Identified by enrolment and year. */
@@ -294,7 +309,7 @@ function toDto(r: FeeLiability): FinancialRegistrationDto {
   return {
     liabilityId: r.id, enrolmentId: r.enrolmentId, personId: r.personId, academicYear: r.academicYear, feeBandCode: r.feeBandCode,
     feeStatusCode: r.feeStatusCode, financialStatusCode: status, payerArrangementCode: r.payerArrangementCode, financeReference: r.financeReference,
-    holdReasonCode: r.holdReasonCode, statusSourceCode: r.statusSourceCode, statusUpdatedBy: r.statusUpdatedBy, statusUpdatedAt: r.statusUpdatedAt,
+    holdReasonCode: r.holdReasonCode, studentFinanceSchemeCode: r.studentFinanceSchemeCode, statusSourceCode: r.statusSourceCode, statusUpdatedBy: r.statusUpdatedBy, statusUpdatedAt: r.statusUpdatedAt,
     financiallyRegistered: status === 'arranged' || status === 'not-required',
   };
 }

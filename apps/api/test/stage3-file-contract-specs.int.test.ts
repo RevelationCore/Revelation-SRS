@@ -326,6 +326,10 @@ describe('Stage 3 — SLC payload validation', () => {
           feeAmount: '9250.00',
           startDate: '2025-09-15',
           expectedEndDate: '2028-06-30',
+          academicYear: '2025-26',
+          eventEffectiveDate: '2025-09-15',
+          schemeCode: 'sfe',
+          channelCode: 'slc-student-information-service',
         },
       ],
     });

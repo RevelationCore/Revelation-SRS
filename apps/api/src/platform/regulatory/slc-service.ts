@@ -7,6 +7,8 @@ import {
   enrolments,
   feeLiabilities,
   integrationExchanges,
+  valueSetMembers,
+  valueSets as valueSetTable,
   slcNotifications,
   workflowDefinitions,
   workflowDefinitionVersions,
@@ -32,6 +34,8 @@ import { GovernedReview, type ReviewEffectInput } from '../platform-controls/gov
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { academicYearOf } from '../calendar/academic-year.js';
+import { dateInZone, tenantTimeZone } from '../calendar/day-boundary.js';
 import { clockNow } from '../clock.js';
 import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 
@@ -62,6 +66,14 @@ export interface SlcConfirmationRecord {
   feeAmount: string | null;
   startDate: string;
   expectedEndDate: string | null;
+  /** BL-296: the academic year the change belongs to; feeAmount is that year's fee. */
+  academicYear: string;
+  /** BL-296: the date the change took effect (for a withdrawal, the last date of attendance), which drives liability and overpayment. */
+  eventEffectiveDate: string;
+  /** BL-296: the student-finance scheme funding that year (sfe, sfw, sfni, saas), or null if none is recorded. */
+  schemeCode: string | null;
+  /** BL-296: the channel the scheme's changes are reported through: SLC's Student Information Service, or SAAS. */
+  channelCode: string | null;
 }
 
 export interface SlcConfirmationPayload {
@@ -178,7 +190,6 @@ export class SlcService {
         .select({
           trigger: enrolmentDownstreamTriggers,
           enrolment: enrolments,
-          fee: feeLiabilities,
         })
         .from(enrolmentDownstreamTriggers)
         .innerJoin(
@@ -187,13 +198,6 @@ export class SlcService {
             eq(enrolments.id, enrolmentDownstreamTriggers.enrolmentId),
             eq(enrolments.tenantId, tenantId),
             enrolmentCurrent(),
-          ),
-        )
-        .leftJoin(
-          feeLiabilities,
-          and(
-            eq(feeLiabilities.enrolmentId, enrolments.id),
-            eq(feeLiabilities.tenantId, tenantId),
           ),
         )
         .where(
@@ -206,13 +210,17 @@ export class SlcService {
         ),
     );
 
-    const seenTriggers = new Set<string>();
+    const timeZone = await tenantTimeZone(this.db, tenantId);
+    const channels = await this.#schemeChannels(tenantId);
     for (const row of rows) {
-      if (seenTriggers.has(row.trigger.id)) continue;
-      seenTriggers.add(row.trigger.id);
-
-      const record = buildConfirmationRecord(row.trigger.id, row.enrolment, row.fee,
-        (row.trigger.payloadSummary)?.['notificationType'] === 'resumption');
+      const summary = row.trigger.payloadSummary ?? {};
+      // BL-296: the change's own effective date, and the fee and scheme of the year it falls in.
+      const eventEffectiveDate = effectiveDateOf(summary['effectiveFrom'], timeZone)
+        ?? (summary['notificationType'] ? dateInZone(row.trigger.createdAt, timeZone) : row.enrolment.startDate);
+      const academicYear = typeof summary['academicYear'] === 'string' ? summary['academicYear'] : academicYearOf(eventEffectiveDate);
+      const fee = await this.#feeFor(tenantId, row.enrolment.id, academicYear);
+      const record = buildConfirmationRecord(row.trigger.id, row.enrolment, fee,
+        summary['notificationType'] === 'resumption', { academicYear, eventEffectiveDate, channels });
       const line = {
         directionCode: 'outbound' as const,
         exchangeTypeCode: 'slc-confirmation',
@@ -417,13 +425,16 @@ export class SlcService {
       throw new ValidationError('Cannot generate SLC status notification without an SLC reference');
     }
 
-    const feeRows = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx
-        .select()
-        .from(feeLiabilities)
-        .where(and(eq(feeLiabilities.tenantId, tenantId), eq(feeLiabilities.enrolmentId, enrolmentId)))
-        .limit(1),
-    );
+    // BL-296: the status change being reported is the latest transition. Its
+    // id keys the line, so a second suspension is a second notification, and
+    // its effective date (the last date of attendance) and year's fee are sent.
+    const transition = await this.#latestTransition(tenantId, enrolmentId);
+    const timeZone = await tenantTimeZone(this.db, tenantId);
+    const eventEffectiveDate = transition ? dateInZone(transition.effectiveAt, timeZone) : dateInZone(clockNow(), timeZone);
+    const academicYear = academicYearOf(eventEffectiveDate);
+    const fee = await this.#feeFor(tenantId, enrolmentId, academicYear);
+    const channels = await this.#schemeChannels(tenantId);
+    const scheme = fee?.studentFinanceSchemeCode ?? null;
 
     const record: SlcConfirmationRecord = {
       triggerId: `status:${enrolmentId}`,
@@ -431,16 +442,22 @@ export class SlcService {
       slcReference: enrolment.slcReference,
       programmeId: enrolment.programmeId,
       modeOfStudyCode: enrolment.modeOfStudyCode,
-      confirmationType: mapSlcConfirmationType(enrolment.statusCode, await this.#resumed(tenantId, enrolmentId, enrolment.statusCode)),
-      feeAmount: formatFeeAmount(feeRows[0]?.amountMinorUnits ?? null),
+      confirmationType: mapSlcConfirmationType(enrolment.statusCode, transition !== null && transition.to === 'enrolled' && ['intermitting', 'suspended'].includes(transition.from)),
+      feeAmount: formatFeeAmount(fee?.amountMinorUnits ?? null),
       startDate: enrolment.startDate,
       expectedEndDate: enrolment.expectedEndDate,
+      academicYear,
+      eventEffectiveDate,
+      schemeCode: scheme,
+      channelCode: scheme ? channels.get(scheme) ?? null : null,
     };
 
     const line = {
       directionCode: 'outbound' as const,
       exchangeTypeCode: 'slc-status-change',
-      idempotencyKey: `slc-status:${enrolmentId}:${enrolment.statusCode}:${record.confirmationType}`,
+      idempotencyKey: transition
+        ? `slc-status:${enrolmentId}:${transition.id}`
+        : `slc-status:${enrolmentId}:${enrolment.statusCode}:${record.confirmationType}`,
       personId: enrolment.personId,
       payloadHash: hashPayload(record),
       payloadSummary: { ...record },
@@ -613,14 +630,37 @@ export class SlcService {
     return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_SLC_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> });
   }
 
-  /** Whether the enrolment's latest status change was a return from interruption or suspension (F3). */
-  async #resumed(tenantId: string, enrolmentId: string, statusCode: string): Promise<boolean> {
-    if (statusCode !== 'enrolled') return false;
-    const [latest] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ from: enrolmentStatusTransitions.fromStatusCode, to: enrolmentStatusTransitions.toStatusCode })
+  /** The enrolment's latest status change: its id, effective time, and from and to (a return from interruption or suspension is F3's resumption). */
+  async #latestTransition(tenantId: string, enrolmentId: string): Promise<{ id: string; effectiveAt: Date; from: string; to: string } | null> {
+    const [latest] = await withTenantContext(this.db, tenantId, (tx) => tx.select({
+      id: enrolmentStatusTransitions.id, effectiveAt: enrolmentStatusTransitions.effectiveAt,
+      from: enrolmentStatusTransitions.fromStatusCode, to: enrolmentStatusTransitions.toStatusCode,
+    })
       .from(enrolmentStatusTransitions)
       .where(and(eq(enrolmentStatusTransitions.tenantId, tenantId as Uuid), eq(enrolmentStatusTransitions.enrolmentId, enrolmentId as Uuid)))
       .orderBy(desc(enrolmentStatusTransitions.createdAt)).limit(1));
-    return latest?.to === 'enrolled' && ['intermitting', 'suspended'].includes(latest.from);
+    return latest ?? null;
+  }
+
+  /** BL-296: the fee liability of one academic year, not whichever row comes first. */
+  async #feeFor(tenantId: string, enrolmentId: string, academicYear: string): Promise<FeeLiabilityRow | null> {
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(feeLiabilities).where(and(
+      eq(feeLiabilities.tenantId, tenantId as Uuid), eq(feeLiabilities.enrolmentId, enrolmentId as Uuid), eq(feeLiabilities.academicYear, academicYear),
+    )).limit(1));
+    return row ?? null;
+  }
+
+  /** BL-296: each student-finance scheme's reporting channel, from the value set's metadata. */
+  async #schemeChannels(tenantId: string): Promise<Map<string, string>> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ code: valueSetMembers.code, meta: valueSetMembers.sourceMetadata })
+      .from(valueSetMembers).innerJoin(valueSetTable, eq(valueSetTable.id, valueSetMembers.valueSetId))
+      .where(eq(valueSetTable.setCode, 'student-finance-scheme-code')));
+    const channels = new Map<string, string>();
+    for (const r of rows) {
+      const channel = (r.meta as { channelCode?: string } | null)?.channelCode;
+      if (channel) channels.set(r.code, channel);
+    }
+    return channels;
   }
 
   #publishNotificationReceived(
@@ -640,8 +680,10 @@ function buildConfirmationRecord(
   triggerId: string,
   enrolment: EnrolmentRow,
   fee: FeeLiabilityRow | null,
-  resumed = false,
+  resumed: boolean,
+  context: { academicYear: string; eventEffectiveDate: string; channels: Map<string, string> },
 ): SlcConfirmationRecord {
+  const scheme = fee?.studentFinanceSchemeCode ?? null;
   return {
     triggerId,
     enrolmentId: enrolment.id,
@@ -652,7 +694,19 @@ function buildConfirmationRecord(
     feeAmount: formatFeeAmount(fee?.amountMinorUnits ?? null),
     startDate: enrolment.startDate,
     expectedEndDate: enrolment.expectedEndDate,
+    academicYear: context.academicYear,
+    eventEffectiveDate: context.eventEffectiveDate,
+    schemeCode: scheme,
+    channelCode: scheme ? context.channels.get(scheme) ?? null : null,
   };
+}
+
+/** A trigger's effectiveFrom, a date or an instant, as a date on the institution's calendar. */
+function effectiveDateOf(value: unknown, timeZone: string): string | null {
+  if (typeof value !== 'string' || value.length < 10) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : dateInZone(at, timeZone);
 }
 
 /** F3 (BL-214): a return to study from interruption or suspension is a resumption, not a new enrolment. */

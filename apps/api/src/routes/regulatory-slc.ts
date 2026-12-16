@@ -33,6 +33,10 @@ const SlcConfirmationRecordSchema = Type.Object({
   feeAmount: Type.Union([Type.String(), Type.Null()]),
   startDate: Type.String(),
   expectedEndDate: Type.Union([Type.String(), Type.Null()]),
+  academicYear: Type.String(),
+  eventEffectiveDate: Type.String({ format: 'date' }),
+  schemeCode: Type.Union([Type.String(), Type.Null()]),
+  channelCode: Type.Union([Type.String(), Type.Null()]),
 });
 
 const SlcNotificationSchema = Type.Object({

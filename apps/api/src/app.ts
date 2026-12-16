@@ -183,6 +183,7 @@ import { researchStaffRoutes } from './routes/research-staff.js';
 import { nonWorkingDayRoutes } from './routes/non-working-days.js';
 import { caseDeadlineRoutes } from './routes/case-deadlines.js';
 import { CaseDeadlineService } from './platform/cases/case-deadline-service.js';
+import { academicYearOf } from './platform/calendar/academic-year.js';
 import { RegulatoryLineHolds } from './platform/privacy/regulatory-holds.js';
 import { RestrictionNotices } from './platform/privacy/recipients.js';
 import { AutomatedOutcomeGate } from './platform/privacy/automated-outcome-gate.js';
@@ -1281,12 +1282,6 @@ declare module 'fastify' {
 }
 
 /** The academic year (August to July) a date falls in. */
-function academicYearOf(isoDate: string): string {
-  const year = Number(isoDate.slice(0, 4));
-  const start = Number(isoDate.slice(5, 7)) >= 8 ? year : year - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
-}
-
 /** The curriculum object type a write route changes, for the master check (D-22). */
 function curriculumWriteType(method: string, url: string): 'programme' | 'module' | 'rule-set' | 'module-group' | 'module-group-member' | 'learning-outcome' | 'module-offering' | null {
   if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) return null;

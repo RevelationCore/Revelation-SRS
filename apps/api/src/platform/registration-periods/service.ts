@@ -311,9 +311,14 @@ export class RegistrationPeriodService {
       }).returning();
       const [enrolment] = await tx.select().from(enrolments).where(and(eq(enrolments.id, current.enrolmentId), enrolmentCurrent())).limit(1);
       if (enrolment) {
+        // BL-296: the scheme funding the student usually stays the same, so the latest earlier year's carries forward.
+        const [earlier] = await tx.select({ scheme: feeLiabilities.studentFinanceSchemeCode }).from(feeLiabilities)
+          .where(and(eq(feeLiabilities.enrolmentId, enrolment.id), lt(feeLiabilities.academicYear, period.academicYear)))
+          .orderBy(desc(feeLiabilities.academicYear)).limit(1);
         await tx.insert(feeLiabilities).values({
           tenantId: tenantId as Uuid, enrolmentId: enrolment.id, personId: enrolment.personId, academicYear: period.academicYear,
           feeBandCode: enrolment.feeBandCode ?? null, fundingSourceCode: enrolment.fundingSourceCode ?? null, feeStatusCode: enrolment.feeStatusCode ?? null, statusCode: 'generated', generatedAt: now,
+          studentFinanceSchemeCode: earlier?.scheme ?? null,
         }).onConflictDoNothing();
         // The event commits with the confirmation (ADR-038), which lifts the
         // BP-02-010 interim rule that no adapter may depend on it alone.

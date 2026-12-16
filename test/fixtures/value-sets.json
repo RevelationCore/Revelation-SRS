@@ -8121,6 +8121,50 @@
    }
   ]
  },
+ "fee_liability/student_finance_scheme_code": {
+  "setCode": "student-finance-scheme-code",
+  "displayName": "Student Finance Scheme",
+  "entityName": "fee_liability",
+  "fieldName": "student_finance_scheme_code",
+  "members": [
+   {
+    "code": "sfe",
+    "displayLabel": "Student Finance England",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sfw",
+    "displayLabel": "Student Finance Wales",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "sfni",
+    "displayLabel": "Student Finance Northern Ireland",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "saas",
+    "displayLabel": "Student Awards Agency Scotland",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "foi_request/status_code": {
   "setCode": "foi-request-status-code",
   "displayName": "FOI Request Status",

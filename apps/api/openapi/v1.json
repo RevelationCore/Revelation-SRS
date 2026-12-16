@@ -21500,6 +21500,122 @@
         }
       }
     },
+    "/api/v1/fee-liabilities/{liabilityId}/student-finance-scheme": {
+      "put": {
+        "operationId": "replaceFeeLiabilitiesByLiabilityIdStudentFinanceScheme",
+        "tags": [
+          "enrolments"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "studentFinanceSchemeCode"
+                ],
+                "properties": {
+                  "studentFinanceSchemeCode": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "liabilityId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/financial-registration/finance-updates": {
       "post": {
         "operationId": "createFinancialRegistrationFinanceUpdates",
@@ -54336,7 +54452,11 @@
                               "confirmationType",
                               "feeAmount",
                               "startDate",
-                              "expectedEndDate"
+                              "expectedEndDate",
+                              "academicYear",
+                              "eventEffectiveDate",
+                              "schemeCode",
+                              "channelCode"
                             ],
                             "properties": {
                               "triggerId": {
@@ -54403,6 +54523,33 @@
                                 "type": "string"
                               },
                               "expectedEndDate": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "academicYear": {
+                                "type": "string"
+                              },
+                              "eventEffectiveDate": {
+                                "format": "date",
+                                "type": "string"
+                              },
+                              "schemeCode": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "channelCode": {
                                 "anyOf": [
                                   {
                                     "type": "string"
@@ -54479,7 +54626,11 @@
                         "confirmationType",
                         "feeAmount",
                         "startDate",
-                        "expectedEndDate"
+                        "expectedEndDate",
+                        "academicYear",
+                        "eventEffectiveDate",
+                        "schemeCode",
+                        "channelCode"
                       ],
                       "properties": {
                         "triggerId": {
@@ -54546,6 +54697,33 @@
                           "type": "string"
                         },
                         "expectedEndDate": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "academicYear": {
+                          "type": "string"
+                        },
+                        "eventEffectiveDate": {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        "schemeCode": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "channelCode": {
                           "anyOf": [
                             {
                               "type": "string"

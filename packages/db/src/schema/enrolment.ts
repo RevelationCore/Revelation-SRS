@@ -77,6 +77,8 @@ export const feeLiabilities = pgTable('fee_liability', {
   academicYear:      text('academic_year').notNull(),
   feeBandCode:       text('fee_band_code'),
   fundingSourceCode: text('funding_source_code'),
+  /** BL-296: the student-finance scheme funding this year (student-finance-scheme-code: sfe, sfw, sfni, saas). */
+  studentFinanceSchemeCode: text('student_finance_scheme_code'),
   // Currency-aware monetary fields (Stage 1, Clean SRS Convergence).
   currencyCode:       text('currency_code').notNull().default('GBP'),
   amountMinorUnits:   bigint('amount_minor_units', { mode: 'bigint' }),
