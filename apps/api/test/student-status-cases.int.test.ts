@@ -4,6 +4,9 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { dateInZone } from '../src/platform/calendar/day-boundary.js';
+import { addWorkingDaysToDate } from '../src/platform/calendar/working-days.js';
+
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -271,7 +274,7 @@ describe('sponsored students', () => {
     expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, complianceJwt, {
       assessorRoleCode: 'compliance', outcomeCode: 'supports', note: 'Report to UKVI within 10 working days',
     })).statusCode).toBe(200);
-    expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
+    expect((await decide(w.statusCaseId, 'approved', deciderJwt, { sponsorAwareOn: dateInZone(new Date(), 'Europe/London') })).statusCode).toBe(200);
   });
 
   // BL-213 (pre-review BP-02 F2): approving the change raises the UKVI report, due in 10 working days.
@@ -282,17 +285,65 @@ describe('sponsored students', () => {
     const deadlineFor = async (alertId: string) => (await ctx.db.execute(sql`
       SELECT deadline_type_code, owner_role_code, status_code, due_at FROM case_deadline WHERE subject_type = 'ukvi_compliance_alert' AND subject_id = ${alertId}`)) as unknown as
       Array<{ deadline_type_code: string; owner_role_code: string; status_code: string; due_at: Date }>;
-    async function sponsoredDecided(name: string, body: Record<string, unknown>) {
+    const today = () => dateInZone(new Date(), 'Europe/London');
+    async function sponsoredOpen(name: string, body: Record<string, unknown>) {
       const s = await student(name);
       await ctx.db.execute(sql`
         INSERT INTO ukvi_visa_status (id, tenant_id, enrolment_id, cas_reference, status_code, effective_date, valid_from)
         VALUES (gen_random_uuid(), ${ctx.tenantId}, ${s.enrolmentId}, ${`CAS-${name}`}, 'active', '2026-09-01', now())`);
       const c = await open(s.enrolmentId, s.jwt, body);
       expect((await call('POST', `/status-cases/${c.statusCaseId}/assessments`, complianceJwt, { assessorRoleCode: 'compliance', outcomeCode: 'supports' })).statusCode).toBe(200);
-      const decided = await decide(c.statusCaseId, 'approved');
-      expect(decided.statusCode, decided.body).toBe(200);
       return { ...s, statusCaseId: c.statusCaseId };
     }
+    // These changes are dated last year, before the case was opened, so the awareness date is recorded (SME-80).
+    async function sponsoredDecided(name: string, body: Record<string, unknown>) {
+      const s = await sponsoredOpen(name, body);
+      const decided = await decide(s.statusCaseId, 'approved', deciderJwt, { sponsorAwareOn: today() });
+      expect(decided.statusCode, decided.body).toBe(200);
+      return s;
+    }
+    const awareOn = async (alertId: string) => ((await ctx.db.execute(sql`SELECT sponsor_aware_on::text AS d FROM ukvi_compliance_alert WHERE id = ${alertId}`)) as unknown as Array<{ d: string | null }>)[0]!.d;
+    const dueDate = async (alertId: string) => dateInZone(new Date((await deadlineFor(alertId))[0]!.due_at), 'Europe/London');
+
+    it('SME-80 (BL-732): a student\'s withdrawal is known from the day they asked; the report is due 10 working days after that', async () => {
+      const s = await sponsoredOpen('Ukr', { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y + 2}-02-01`, reasonCategoryCode: 'personal' });
+      // The student asked six days ago; the case is decided today.
+      await ctx.db.execute(sql`UPDATE student_status_case SET created_at = now() - interval '6 days' WHERE id = ${s.statusCaseId}`);
+      const asked = dateInZone(new Date(Date.now() - 6 * 86_400_000), 'Europe/London');
+      const cases = (await call('GET', `/enrolments/${s.enrolmentId}/status-cases`, deciderJwt)).json<Array<{ ukviAwareness: { defaultDate: string; openedOn: string } | null }>>();
+      expect(cases[0]!.ukviAwareness).toEqual({ defaultDate: asked, openedOn: asked });
+      // A later date than the default is refused.
+      const late = await decide(s.statusCaseId, 'approved', deciderJwt, { sponsorAwareOn: today() });
+      expect(late.statusCode).toBe(422);
+      expect(late.json<{ detail: string }>().detail).toContain('cannot be after');
+      expect((await decide(s.statusCaseId, 'approved')).statusCode).toBe(200);
+      const [alert] = await alertsFor(s.enrolmentId);
+      expect(await awareOn(alert!.alertId)).toBe(asked);
+      expect(await dueDate(alert!.alertId)).toBe(await addWorkingDaysToDate(ctx.db, ctx.tenantId, asked, 10, 'statutory'));
+    });
+
+    it('SME-80: any change but a student\'s withdrawal, approved for a future date, is known and reported from the decision', async () => {
+      const s = await sponsoredOpen('Uki2', { caseTypeCode: 'transfer', requestedEffectiveDate: `${Y + 2}-02-01`, reasonCategoryCode: 'academic', destinationModeOfStudyCode: 'part-time' });
+      await ctx.db.execute(sql`UPDATE student_status_case SET created_at = now() - interval '6 days' WHERE id = ${s.statusCaseId}`);
+      expect((await decide(s.statusCaseId, 'approved')).statusCode).toBe(200);
+      const [alert] = await alertsFor(s.enrolmentId);
+      expect(await awareOn(alert!.alertId)).toBe(today());
+      expect(await dueDate(alert!.alertId)).toBe(await addWorkingDaysToDate(ctx.db, ctx.tenantId, today(), 10, 'statutory'));
+    });
+
+    it('SME-80: a change dated before the case needs the awareness date; one long past leaves a due date already missed', async () => {
+      const s = await sponsoredOpen('Ukp', { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
+      const missing = await decide(s.statusCaseId, 'approved');
+      expect(missing.statusCode).toBe(422);
+      expect(missing.json<{ detail: string }>().detail).toContain('record the date the institution knew');
+      expect((await decide(s.statusCaseId, 'approved', deciderJwt, { sponsorAwareOn: `${Y}-02-03` })).statusCode).toBe(200);
+      const [alert] = await alertsFor(s.enrolmentId);
+      expect(await awareOn(alert!.alertId)).toBe(`${Y}-02-03`);
+      const [deadline] = await deadlineFor(alert!.alertId);
+      // The due date is kept as it fell, in the past, for the sweep to mark missed (ADR-039).
+      expect(new Date(deadline!.due_at).getTime()).toBeLessThan(Date.now());
+      expect(await dueDate(alert!.alertId)).toBe(await addWorkingDaysToDate(ctx.db, ctx.tenantId, `${Y}-02-03`, 10, 'statutory'));
+    });
 
     it('raises a withdrawal report with a statutory deadline, which making the report meets', async () => {
       const s = await sponsoredDecided('Ukw', { caseTypeCode: 'withdrawal', requestedEffectiveDate: `${Y}-02-01`, reasonCategoryCode: 'personal' });
@@ -352,7 +403,7 @@ describe('sponsored students', () => {
     expect((await call('POST', `/status-cases/${w.statusCaseId}/assessments`, complianceJwt, {
       assessorRoleCode: 'compliance', outcomeCode: 'supports',
     })).statusCode).toBe(200);
-    expect((await decide(w.statusCaseId, 'approved', deciderAndCompliance)).statusCode).toBe(200);
+    expect((await decide(w.statusCaseId, 'approved', deciderAndCompliance, { sponsorAwareOn: dateInZone(new Date(), 'Europe/London') })).statusCode).toBe(200);
   });
 
   // BL-220 (BP-02 delegate review F9, R8): each assessor code needs its own role.

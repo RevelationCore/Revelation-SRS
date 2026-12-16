@@ -24,7 +24,7 @@ const RetrospectiveEffectSchema = Type.Object({
   notes: Type.Array(Type.String()),
 });
 const RetrospectiveProposalSchema = Type.Object({
-  decisionReason: Type.String(), studentReason: Type.Optional(Nullable(Type.String())), effectiveDate: Type.String(), returnDate: Nullable(Type.String()),
+  decisionReason: Type.String(), studentReason: Type.Optional(Nullable(Type.String())), effectiveDate: Type.String(), returnDate: Nullable(Type.String()), sponsorAwareOn: Type.Optional(Nullable(Type.String())),
   daysBack: Type.Integer(), limitDays: Type.Integer(), effect: RetrospectiveEffectSchema,
 });
 
@@ -48,6 +48,10 @@ const CaseSchema = Type.Object({
   retrospectiveProposal: Type.Union([RetrospectiveProposalSchema, Type.Null()]),
   retrospectiveConfirmedBy: Nullable(Type.String()), retrospectiveConfirmedAt: Nullable(Type.String()),
   retrospectiveConfirmerRoles: Type.Array(Type.String()),
+  ukviAwareness: Type.Union([Type.Object({
+    defaultDate: Type.String({ description: 'SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded' }),
+    openedOn: Type.String({ description: 'The date the case was opened; an effective date before it needs sponsorAwareOn' }),
+  }), Type.Null()]),
   enrolmentStatusTransitionId: Nullable(Type.String()), createdBy: Type.String(), createdAt: Type.String(),
   assessments: Type.Array(Type.Object({
     assessmentId: Type.String(), assessorRoleCode: Type.String(), outcomeCode: Type.String(),
@@ -230,6 +234,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
         effectiveDate: Type.Optional(DateString), returnDate: Type.Optional(DateString),
         retrospectiveReasonCode: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
         studentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 2000, description: 'The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason' })),
+        sponsorAwareOn: Type.Optional({ ...DateString, description: 'Sponsored students (SME-80): the date the institution knew of, or agreed to, the change; the UKVI report is due 10 working days after it. Defaults to the date a student asked to withdraw, otherwise today; may be earlier, never later; required when the effective date is before the case was opened' }),
       }),
       response: { 200: CaseSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
     },

@@ -26,6 +26,13 @@ export function startOfDayInZone(date: string, timeZone: string = DEFAULT_TIME_Z
   return new Date(at);
 }
 
+/** 23:59:59 on a calendar date in a time zone: the last moment a deadline stated as a date is met. */
+export function endOfDayInZone(date: string, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return new Date(startOfDayInZone(next.toISOString().slice(0, 10), timeZone).getTime() - 1000);
+}
+
 /** The calendar date of an instant in a time zone (YYYY-MM-DD). */
 export function dateInZone(at: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);

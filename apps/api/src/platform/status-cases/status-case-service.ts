@@ -28,8 +28,8 @@ import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
-import { dateInZone, startOfDayInZone, tenantTimeZone } from '../calendar/day-boundary.js';
-import { addWorkingDaysFor } from '../calendar/working-days.js';
+import { dateInZone, endOfDayInZone, startOfDayInZone, tenantTimeZone } from '../calendar/day-boundary.js';
+import { addWorkingDaysToDate } from '../calendar/working-days.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 import type { DecisionNoticeService } from '../decision-notices/decision-notice-service.js';
 import type { EnrolmentService } from '../enrolment/service.js';
@@ -165,6 +165,13 @@ export interface StatusCaseDto {
   retrospectiveConfirmedAt: Date | null;
   /** Who may confirm a held back-dated approval here (statusCase.retrospectiveConfirmerRoles). */
   retrospectiveConfirmerRoles: string[];
+  /**
+   * SME-80 (BL-732): for an open case a sponsored student would need a UKVI
+   * report for, the default date the report clock starts if it were decided
+   * today, and the date the case was opened (an effective date before it
+   * needs the awareness date recorded). Null for other cases.
+   */
+  ukviAwareness: { defaultDate: string; openedOn: string } | null;
   approvedReturnDate: string | null;
   enrolmentStatusTransitionId: string | null;
   createdBy: string;
@@ -208,6 +215,15 @@ export const UKVI_SHORT_BREAK_DAYS = 60;
 const UKVI_REPORT_TYPE: Partial<Record<StatusCaseType, string>> = {
   withdrawal: 'withdrawal', transfer: 'change-of-course', interruption: 'deferral', suspension: 'deferral',
 };
+
+/**
+ * SME-80: the default date the institution knew of a sponsored student's
+ * change. A student's own withdrawal is known when they asked (Doc 2 table
+ * 7.5 row g); anything else when it is decided (rows f and i).
+ */
+export function defaultSponsorAwareOn(type: StatusCaseType, initiatedByCode: string, openedOn: string, decidedOn: string): string {
+  return type === 'withdrawal' && initiatedByCode === 'student' ? openedOn : decidedOn;
+}
 
 export function ukviReportNeeded(type: StatusCaseType, effectiveDate: string, returnDate: string | null): boolean {
   if (type !== 'interruption' && type !== 'suspension') return true;
@@ -493,6 +509,14 @@ export class StatusCaseService {
      * institution started, and to approve dates other than those requested.
      */
     studentReason?: string;
+    /**
+     * SME-80 (BL-732): the date the institution knew of, or agreed to, a
+     * sponsored student's change. The UKVI report is due 10 working days
+     * after it. Defaults to the date a student asked to withdraw, otherwise
+     * the decision date; may be earlier, never later; required when the
+     * effective date is before the case was opened.
+     */
+    sponsorAwareOn?: string;
   }, actorId: string, options: { confirmingRetrospective?: boolean } = {}): Promise<StatusCaseDto> {
     const row = await this.#requireOpen(tenantId, statusCaseId);
     if (row.createdBy === actorId) {
@@ -569,6 +593,25 @@ export class StatusCaseService {
       throw new ValidationError(`The effective date may be at most ${futureLimitDays} days ahead (statusCase.futureLimitDays)`);
     }
 
+    // SME-80 (BL-732): the UKVI clock runs from when the institution knew, never the effective date.
+    let sponsorAwareOn: string | null = null;
+    if (sponsored && UKVI_REPORT_TYPE[type]) {
+      const opened = dateInZone(row.createdAt, timeZone);
+      const fallback = defaultSponsorAwareOn(type, row.initiatedByCode, opened, today);
+      const given = input.sponsorAwareOn ?? (options.confirmingRetrospective ? row.retrospectiveProposal?.sponsorAwareOn ?? undefined : undefined);
+      if (given && given > fallback) {
+        throw new ValidationError(`The date the institution knew of the change cannot be after ${fallback}`, [
+          { field: 'sponsorAwareOn', message: 'The UKVI report clock may start earlier than the default, never later' },
+        ]);
+      }
+      if (!given && effectiveDate < opened) {
+        throw new ValidationError('The change took effect before this case was opened: record the date the institution knew of it, which starts the UKVI report clock', [
+          { field: 'sponsorAwareOn', message: 'Required when the effective date is before the case was opened' },
+        ]);
+      }
+      sponsorAwareOn = given ?? fallback;
+    }
+
     // BL-216 (SME-30): further back than statusCase.retrospectiveLimitDays
     // (default 30) needs a reason code and a second status-case:decide
     // holder. The first approval is held as a proposal, with the funding
@@ -585,7 +628,7 @@ export class StatusCaseService {
           }
           await this.#code(tenantId, 'student_status_case', 'retrospective_reason_code', input.retrospectiveReasonCode);
           const proposal: RetrospectiveProposal = {
-            decisionReason: input.reason, studentReason, effectiveDate, returnDate: returnDate ?? null, daysBack: check.daysBack, limitDays: check.limitDays, effect: check.effect,
+            decisionReason: input.reason, studentReason, effectiveDate, returnDate: returnDate ?? null, sponsorAwareOn, daysBack: check.daysBack, limitDays: check.limitDays, effect: check.effect,
           };
           await withTenantContext(this.db, tenantId, (tx) => tx.update(studentStatusCases).set({
             retrospectiveReasonCode: input.retrospectiveReasonCode, retrospectiveProposedBy: actorId, retrospectiveProposedAt: now,
@@ -624,7 +667,7 @@ export class StatusCaseService {
       enrolmentStatusTransitionId: transitionId, updatedAt: now,
       ...(retrospectiveConfirmation ? { retrospectiveConfirmedBy: retrospectiveConfirmation.by, retrospectiveConfirmedAt: retrospectiveConfirmation.at } : {}),
     }).where(eq(studentStatusCases.id, row.id)));
-    if (sponsored) await this.#raiseUkviReport(tenantId, row, type, effectiveDate, returnDate ?? null, now, actorId);
+    if (sponsored && sponsorAwareOn) await this.#raiseUkviReport(tenantId, row, type, effectiveDate, returnDate ?? null, sponsorAwareOn, timeZone, now, actorId);
     await this.#recordDecision(tenantId, row, 'approved', input.reason, actorId, now);
     // A leaver closure makes no status transition, so what follows it (ending the account, D-19) is told here.
     if (type === 'leaver-closure') {
@@ -640,25 +683,27 @@ export class StatusCaseService {
 
   /**
    * BL-213: the UKVI report a sponsored student's approved change needs, as a
-   * compliance alert with a statutory deadline 10 working days after the
-   * decision, owned by the regulatory officer. A short break needs no report:
+   * compliance alert with a statutory deadline at the end of the 10th working
+   * day after the awareness date (SME-80, BL-732), owned by the regulatory
+   * officer. A due date already past stays as it is and is swept as missed. A short break needs no report:
    * the alert is written already closed as not-required, so the record shows
    * the question was asked. Idempotent on the case.
    */
   async #raiseUkviReport(
-    tenantId: string, row: { id: string; enrolmentId: string }, type: StatusCaseType, effectiveDate: string, returnDate: string | null, now: Date, actorId: string,
+    tenantId: string, row: { id: string; enrolmentId: string }, type: StatusCaseType, effectiveDate: string, returnDate: string | null,
+    sponsorAwareOn: string, timeZone: string, now: Date, actorId: string,
   ): Promise<void> {
     const alertTypeCode = UKVI_REPORT_TYPE[type];
     if (!alertTypeCode) return;
     const sourceRef = `student-status-case:${row.id}`;
     const needed = ukviReportNeeded(type, effectiveDate, returnDate);
-    const dueAt = needed ? await addWorkingDaysFor(this.db, tenantId, now, UKVI_REPORT_WORKING_DAYS, 'statutory') : null;
+    const dueAt = needed ? endOfDayInZone(await addWorkingDaysToDate(this.db, tenantId, sponsorAwareOn, UKVI_REPORT_WORKING_DAYS, 'statutory'), timeZone) : null;
     await withTenantContext(this.db, tenantId, async (tx) => {
       const [existing] = await tx.select({ id: ukviComplianceAlerts.id }).from(ukviComplianceAlerts).where(and(
         eq(ukviComplianceAlerts.tenantId, tenantId as Uuid), eq(ukviComplianceAlerts.sourceRef, sourceRef))).limit(1);
       if (existing) return;
       const [alert] = await tx.insert(ukviComplianceAlerts).values({
-        tenantId: tenantId as Uuid, enrolmentId: row.enrolmentId as Uuid, alertTypeCode, triggeredAt: now, sourceRef,
+        tenantId: tenantId as Uuid, enrolmentId: row.enrolmentId as Uuid, alertTypeCode, triggeredAt: now, sourceRef, sponsorAwareOn,
         ...(needed ? {} : { resolvedAt: now, resolvedBy: actorId, resolutionCode: 'not-required' }),
       }).onConflictDoNothing().returning({ id: ukviComplianceAlerts.id });
       if (!alert || !dueAt) return;
@@ -946,6 +991,14 @@ export class StatusCaseService {
     return rows.map(conditionDto);
   }
 
+  async #ukviAwareness(tenantId: string, row: StudentStatusCase): Promise<StatusCaseDto['ukviAwareness']> {
+    const type = row.caseTypeCode as StatusCaseType;
+    if (!UKVI_REPORT_TYPE[type] || row.statusCode !== 'requested') return null;
+    const zone = await tenantTimeZone(this.db, tenantId);
+    const openedOn = dateInZone(row.createdAt, zone);
+    return { defaultDate: defaultSponsorAwareOn(type, row.initiatedByCode, openedOn, dateInZone(clockNow(), zone)), openedOn };
+  }
+
   async #dto(tenantId: string, row: StudentStatusCase): Promise<StatusCaseDto> {
     const [assessments, conditions] = await Promise.all([
       withTenantContext(this.db, tenantId, (tx) => tx.select().from(statusCaseAssessments)
@@ -992,6 +1045,7 @@ export class StatusCaseService {
       retrospectiveReasonCode: row.retrospectiveReasonCode, retrospectiveProposedBy: row.retrospectiveProposedBy, retrospectiveProposedAt: row.retrospectiveProposedAt,
       retrospectiveProposal: row.retrospectiveProposal, retrospectiveConfirmedBy: row.retrospectiveConfirmedBy, retrospectiveConfirmedAt: row.retrospectiveConfirmedAt,
       retrospectiveConfirmerRoles: row.retrospectiveProposal ? await this.retrospectiveConfirmerRoles(tenantId) : [],
+      ukviAwareness: await this.#ukviAwareness(tenantId, row),
       enrolmentStatusTransitionId: row.enrolmentStatusTransitionId,
       createdBy: row.createdBy,
       createdAt: row.createdAt,

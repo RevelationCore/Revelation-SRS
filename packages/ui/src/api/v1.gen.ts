@@ -11656,6 +11656,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -11672,6 +11673,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -11778,6 +11785,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -11794,6 +11802,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -11943,6 +11957,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -11959,6 +11974,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -12259,6 +12280,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12275,6 +12297,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -12417,6 +12445,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12433,6 +12462,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -12603,6 +12638,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12619,6 +12655,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -12810,6 +12852,8 @@ export interface operations {
                     retrospectiveReasonCode?: string;
                     /** @description The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason */
                     studentReason?: string;
+                    /** @description Sponsored students (SME-80): the date the institution knew of, or agreed to, the change; the UKVI report is due 10 working days after it. Defaults to the date a student asked to withdraw, otherwise today; may be earlier, never later; required when the effective date is before the case was opened */
+                    sponsorAwareOn?: string;
                 };
             };
         };
@@ -12862,6 +12906,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -12878,6 +12923,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -13078,6 +13129,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -13094,6 +13146,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -13262,6 +13320,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -13278,6 +13337,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
@@ -13426,6 +13491,7 @@ export interface operations {
                             studentReason?: string | null;
                             effectiveDate: string;
                             returnDate: string | null;
+                            sponsorAwareOn?: string | null;
                             daysBack: number;
                             limitDays: number;
                             effect: {
@@ -13442,6 +13508,12 @@ export interface operations {
                         retrospectiveConfirmedBy: string | null;
                         retrospectiveConfirmedAt: string | null;
                         retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;

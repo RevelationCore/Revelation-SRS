@@ -305,12 +305,14 @@ function ConditionForm({ onSubmit }: { onSubmit: (body: { conditionTypeCode: str
   );
 }
 
-function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string }) => Promise<boolean> }) {
+function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body: { decisionCode: 'approved' | 'rejected'; reason: string; effectiveDate?: string; returnDate?: string; retrospectiveReasonCode?: string; studentReason?: string; sponsorAwareOn?: string }) => Promise<boolean> }) {
   const [decision, setDecision] = useState<'approved' | 'rejected'>('approved');
   const [reason, setReason] = useState('');
   const [studentReason, setStudentReason] = useState('');
   const [effective, setEffective] = useState(found.requestedEffectiveDate);
   const [retroReason, setRetroReason] = useState('');
+  // SME-80 (BL-732): the UKVI report clock starts on the date the institution knew, prefilled with the default.
+  const [awareOn, setAwareOn] = useState(found.ukviAwareness?.defaultDate ?? '');
   const [check, setCheck] = useState<RetrospectiveCheck | null>(null);
   useEffect(() => {
     if (decision !== 'approved' || !/^\d{4}-\d{2}-\d{2}$/.test(effective) || found.caseTypeCode === 'leaver-closure') { setCheck(null); return; }
@@ -319,6 +321,9 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
     return () => { live = false; };
   }, [decision, effective, found.statusCaseId, found.caseTypeCode]);
   const beyond = decision === 'approved' && check?.beyondLimit === true;
+  const ukvi = decision === 'approved' && check?.effect.sponsored === true && found.ukviAwareness ? found.ukviAwareness : null;
+  const awareRequired = ukvi !== null && /^\d{4}-\d{2}-\d{2}$/.test(effective) && effective < ukvi.openedOn;
+  const awareTooLate = ukvi !== null && awareOn > ukvi.defaultDate;
   const [returnDate, setReturnDate] = useState(found.expectedReturnDate ?? '');
   const interruption = found.caseTypeCode === 'interruption';
   const concerns = found.assessments.filter((a) => a.outcomeCode === 'concerns').length;
@@ -340,6 +345,7 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
             ...(decision === 'approved' && interruption && returnDate ? { returnDate } : {}),
             ...(beyond && retroReason ? { retrospectiveReasonCode: retroReason } : {}),
             ...(!fixedNotice && studentReason.trim() ? { studentReason: studentReason.trim() } : {}),
+            ...(ukvi && awareOn ? { sponsorAwareOn: awareOn } : {}),
           });
         }}>
           <LabelledField label="Decision" htmlFor="case-decision">
@@ -360,6 +366,13 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
               <CodeSelect entity="student_status_case" field="retrospective_reason_code" id="case-retro-reason" value={retroReason} onChange={setRetroReason} emptyLabel="Choose a reason" />
             </LabelledField>
           )}
+          {ukvi && (
+            <LabelledField label="Date the institution knew of the change" htmlFor="case-ukvi-aware" required={awareRequired}
+              hint={`Starts the 10-working-day UKVI report clock. Default ${ukvi.defaultDate}; it may be earlier, never later.`}
+              {...(awareTooLate ? { error: `Cannot be after ${ukvi.defaultDate}` } : {})}>
+              <Input id="case-ukvi-aware" type="date" max={ukvi.defaultDate} value={awareOn} onChange={(e) => setAwareOn(e.target.value)} />
+            </LabelledField>
+          )}
           <LabelledField label="Reason (staff only)" htmlFor="case-reason" required>
             <Input id="case-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
           </LabelledField>
@@ -371,7 +384,7 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
               </LabelledField>
             </div>
           )}
-          <Button type="submit" disabled={!reason.trim() || (studentReasonRequired && !studentReason.trim()) || (decision === 'approved' && interruption && !returnDate) || (beyond && !retroReason)}>
+          <Button type="submit" disabled={!reason.trim() || (studentReasonRequired && !studentReason.trim()) || (decision === 'approved' && interruption && !returnDate) || (beyond && !retroReason) || (awareRequired && !awareOn) || awareTooLate}>
             {beyond ? 'Propose for confirmation' : 'Record decision'}
           </Button>
         </form>

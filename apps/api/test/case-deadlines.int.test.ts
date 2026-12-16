@@ -76,10 +76,10 @@ describe('case deadlines (ADR-039, ADR-041, BL-581)', () => {
     expect(await deadlines.sweep()).toEqual({ warned: 0, missed: 0 });
     const missed = await row(late);
     // A deadline already past is not warned: the miss takes it.
-    expect(missed).toMatchObject({ status_code: 'missed', warned_at: null, escalated_to_role_code: 'tenant-administrator' });
+    expect(missed).toMatchObject({ status_code: 'missed', warned_at: null, escalated_to_role_code: 'regulatory-officer' }); // SME-76 (BL-728)
     expect(await missedEvents()).toBe(1);
     const [event] = (await ctx.db.execute(sql`SELECT payload, partition_key FROM event_outbox WHERE event_type = ${EVENT_TYPES.CASE_DEADLINE_MISSED}`)) as unknown as Array<{ payload: Record<string, unknown>; partition_key: string }>;
-    expect(event!.payload).toMatchObject({ deadlineId: late, statutory: true, deadlineTypeCode: TYPE, ownerRoleCode: 'dpo', escalatedToRoleCode: 'tenant-administrator' });
+    expect(event!.payload).toMatchObject({ deadlineId: late, statutory: true, deadlineTypeCode: TYPE, ownerRoleCode: 'dpo', escalatedToRoleCode: 'regulatory-officer' });
     expect(event!.partition_key).toBe(missed['subject_id']);
 
     expect(await count(sql`SELECT count(*)::int AS n FROM notification`)).toBe(before.notifications);
@@ -128,14 +128,16 @@ describe('case deadlines (ADR-039, ADR-041, BL-581)', () => {
     expect(await ids('/case-deadlines', ['dpo'], 'dpo-2')).toEqual([missed, warned, named, later].sort(byDue(await dueMap())));
     expect(await ids('/case-deadlines?scope=team', ['dpo'], 'dpo-1')).toHaveLength(4);
     expect(await ids('/case-deadlines?attention=true', ['dpo'], 'dpo-1')).toEqual([missed, warned]);
-    expect(await ids('/case-deadlines', ['tenant-administrator'])).toEqual([missed]);
+    // SME-76 (BL-728): a miss escalates to the regulatory officer, which needs no other permission to see it.
+    expect(await ids('/case-deadlines', ['regulatory-officer'])).toEqual([missed]);
+    expect(await ids('/case-deadlines', ['tenant-administrator'])).toEqual([]);
     expect(await ids('/case-deadlines', ['registry-administrator'])).toEqual([]);
     expect(await ids('/case-deadlines?scope=all', ['registry-administrator'])).toHaveLength(4);
     expect((await call('/case-deadlines?scope=all', ['regulatory-officer'])).statusCode).toBe(403);
     expect((await call('/case-deadlines', ['student'])).statusCode).toBe(403);
 
     expect((await call('/case-deadlines/attention-count', ['dpo'], 'dpo-1')).json()).toEqual({ count: 2, missed: 1 });
-    expect((await call('/case-deadlines/attention-count', ['tenant-administrator'])).json()).toEqual({ count: 1, missed: 1 });
+    expect((await call('/case-deadlines/attention-count', ['regulatory-officer'])).json()).toEqual({ count: 1, missed: 1 });
 
     // Pages in due order.
     const first = (await call('/case-deadlines?limit=2', ['dpo'], 'dpo-1')).json<{ items: Array<{ id: string }>; nextCursor: string }>();

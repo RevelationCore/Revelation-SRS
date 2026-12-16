@@ -13,6 +13,8 @@ export interface RetrospectiveProposal {
   studentReason?: string | null;
   effectiveDate: string;
   returnDate: string | null;
+  /** The UKVI awareness date the proposer recorded, carried to the confirmation (SME-80, BL-732). */
+  sponsorAwareOn?: string | null;
   daysBack: number;
   limitDays: number;
   effect: RetrospectiveEffect;

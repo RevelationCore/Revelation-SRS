@@ -9858,6 +9858,7 @@
                       "retrospectiveConfirmedBy",
                       "retrospectiveConfirmedAt",
                       "retrospectiveConfirmerRoles",
+                      "ukviAwareness",
                       "enrolmentStatusTransitionId",
                       "createdBy",
                       "createdAt",
@@ -10169,6 +10170,16 @@
                                   }
                                 ]
                               },
+                              "sponsorAwareOn": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "daysBack": {
                                 "type": "integer"
                               },
@@ -10259,6 +10270,30 @@
                         "items": {
                           "type": "string"
                         }
+                      },
+                      "ukviAwareness": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "defaultDate",
+                              "openedOn"
+                            ],
+                            "properties": {
+                              "defaultDate": {
+                                "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                                "type": "string"
+                              },
+                              "openedOn": {
+                                "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "enrolmentStatusTransitionId": {
                         "anyOf": [
@@ -10598,6 +10633,7 @@
                       "retrospectiveConfirmedBy",
                       "retrospectiveConfirmedAt",
                       "retrospectiveConfirmerRoles",
+                      "ukviAwareness",
                       "enrolmentStatusTransitionId",
                       "createdBy",
                       "createdAt",
@@ -10909,6 +10945,16 @@
                                   }
                                 ]
                               },
+                              "sponsorAwareOn": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "daysBack": {
                                 "type": "integer"
                               },
@@ -10999,6 +11045,30 @@
                         "items": {
                           "type": "string"
                         }
+                      },
+                      "ukviAwareness": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "defaultDate",
+                              "openedOn"
+                            ],
+                            "properties": {
+                              "defaultDate": {
+                                "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                                "type": "string"
+                              },
+                              "openedOn": {
+                                "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "enrolmentStatusTransitionId": {
                         "anyOf": [
@@ -11493,6 +11563,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -11804,6 +11875,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -11894,6 +11975,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -12767,6 +12872,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -13078,6 +13184,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -13168,6 +13284,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -13588,6 +13728,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -13899,6 +14040,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -13989,6 +14140,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -14469,6 +14644,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -14780,6 +14956,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -14870,6 +15056,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -15526,6 +15736,11 @@
                     "maxLength": 2000,
                     "description": "The reason the student sees in their decision notice. Required to refuse, to decide a case the institution started, and to approve dates other than those requested; never the staff reason",
                     "type": "string"
+                  },
+                  "sponsorAwareOn": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                    "description": "Sponsored students (SME-80): the date the institution knew of, or agreed to, the change; the UKVI report is due 10 working days after it. Defaults to the date a student asked to withdraw, otherwise today; may be earlier, never later; required when the effective date is before the case was opened"
                   }
                 }
               }
@@ -15585,6 +15800,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -15896,6 +16112,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -15986,6 +16212,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -16547,6 +16797,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -16858,6 +17109,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -16948,6 +17209,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -17420,6 +17705,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -17731,6 +18017,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -17821,6 +18117,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [
@@ -18244,6 +18564,7 @@
                     "retrospectiveConfirmedBy",
                     "retrospectiveConfirmedAt",
                     "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
@@ -18555,6 +18876,16 @@
                                 }
                               ]
                             },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "daysBack": {
                               "type": "integer"
                             },
@@ -18645,6 +18976,30 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "enrolmentStatusTransitionId": {
                       "anyOf": [

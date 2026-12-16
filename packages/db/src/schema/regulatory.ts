@@ -151,6 +151,8 @@ export const ukviComplianceAlerts = pgTable('ukvi_compliance_alert', {
   sourceRef:     text('source_ref'),
   /** ukvi-alert-resolution-code: reported, or not-required when no report was due. */
   resolutionCode: text('resolution_code'),
+  /** The date the sponsor knew of, or agreed to, the change; the report clock runs from it (SME-80, BL-732). */
+  sponsorAwareOn: date('sponsor_aware_on'),
   /** The attendance threshold rule that raised the alert (Phase 5 D-35). */
   ruleVersions:  jsonb('rule_versions').notNull().default([]).$type<Array<Record<string, unknown>>>(),
 });

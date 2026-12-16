@@ -50,6 +50,13 @@
       "when": 1785000104000,
       "tag": "0006_sponsor_status_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1785000105000,
+      "tag": "0007_ukvi_awareness_and_release_escalation",
+      "breakpoints": true
     }
   ]
 }
