@@ -2,7 +2,7 @@
 
 > Status: Draft — implemented (this repository's `modules/wellbeing` + `apps/admin`/`apps/portal`); process/national/data SME review still pending, see Review record
 > Domain: 04 — Learning, engagement and support
-> Owner: TBC
+> Owner: Head of Disability Services (product default, [SME-81](../../decisions/sme-delegate-decisions-2026-12-16.md#sme-81-process-owners-boundaries-and-requirement-mapping-for-44-process-pages); the institution names the holder, adoption checklist A-108)
 > Version: 0.3
 > Last reviewed: 2026-12-12
 > Review by: 2027-02-15
@@ -56,7 +56,7 @@ This process manages an individual student's reasonable-adjustment case from dis
 | Adjustment Approver | Decides adjustments proposed without a case, and withdrawals of manual, migrated or legacy adjustments; never the proposer (ADR-033, ADR-034) |
 | Wellbeing service | Records an approved outcome in core, and ends one early, through its tenant-bound service identity, naming the case (ADR-029, ADR-033, ADR-034) |
 
-**Accountable owner:** Enrolled Student service owner or delegated authority (TBC)
+**Accountable owner:** Head of Disability Services (product default, SME-81; the institution names the holder, A-108)
 
 **System of record:** SRS for the student-record outcome; specialist systems retain their governed source evidence.
 
@@ -193,7 +193,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Open |
+| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Decided 2026-12-16 (SME-81): owner office as above; boundary and mapping as the 2026-11-21 pre-review proposes; the named holder is adoption checklist A-108 |
 | OQ-2 | Which national, provider-type and mode variants require configuration? | Four-nation SME | Open |
 | OQ-3 | Which evidence stays in a specialist system and what minimum outcome enters the SRS? | Data protection/data owner | **Answered (2026-08-15):** evidence content (medical letters, assessor reports, DSA award letters) stays entirely in the wellbeing module's own document store (`packages/documents`) and is never replicated into SRS; SRS receives only the typed `reasonable_adjustment` outcome record (type, scope, validity dates) plus an opaque back-reference to the case, no evidence content or clinical narrative. EDRMS: **Resolved** (2026-11-29, AI delegate decision; ratifiable by the product owner, with the institution's records manager) — the built-in PostgreSQL store is the supported default; an EDRMS adapter behind `DocumentStorageAdapter` is built only when an institution requires one, and must keep the ADR-030 scan, tenant isolation, audited retrieval and two-person disposal (A-89); see [SME delegate decisions, 2026-11-29](../../decisions/sme-delegate-decisions-2026-11-29.md) (SME-48) |
 

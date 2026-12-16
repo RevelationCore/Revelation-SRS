@@ -286,6 +286,25 @@ The register's floors also deliver BL-405 (the governed-steps table asked for by
 5. Any provision ratified without an external examiner, which needs the Academic Registrar's exception and a reason.
 6. Its UK nation (BL-641).
 
+## Amendment, 2026-12-16: hard-coded case and wellbeing transition maps (BL-592)
+
+**Decided by**: the product owner, in person (not a delegate decision).
+
+BL-592 asked whether the transition maps in `modules/wellbeing/src/domain/status-rules.ts` and the business-case services break principle 4. They do not, on these terms. Principle 4 forbids *privately* encoding *institution-specific* process order. Under this ADR, the product authors in code the transitions of statutory and governed processes. That code is not private once the process register lists it, and it is not institution-specific once versions and variants are written by the product and chosen by setup flag. The maps stay in code. They comply when BL-636 registers them and BL-655 and BL-657 pin their version and variant on each case. Until then, the breach is that the maps are unregistered and unversioned, not that they are written in code.
+
+The initial class fixture in Decision 1 left out four wellbeing maps. They are classified as follows:
+
+| Map | Class | Reason |
+|---|---|---|
+| `MENTAL_HEALTH_CASE_TRANSITIONS` | governed | Closing, discharging or holding a case changes the support and safeguarding a student receives, and involves special-category health data. A local redesign must not be able to skip assessment or discharge. |
+| `INTERVENTION_PLAN_TRANSITIONS` | governed | A plan is the agreed record of the support a student is given. Completion and discontinuation stay final. |
+| `ALERT_TRIAGE_TRANSITIONS` | local | Triage is working practice. Only the shortcuts out of `pending` (`pending → assigned`, `pending → resolved`, `pending → dismissed`) are marked `removable`, so an institution can require a review first. No other transition is removable, so an alert can always reach a final state, and `resolved` and `dismissed` stay final. |
+| `EVIDENCE_TRANSITIONS` | invariant, whatever the class of the case it belongs to | `verified` and `rejected` are final, because an outcome relies on them. No variant changes this map. |
+
+`DISABILITY_CASE_TRANSITIONS` and `EC_CLAIM_TRANSITIONS` are already governed under BP-04-004 and BP-04-005. The business-case transition maps take the class of their process in the existing fixture.
+
+A dismissed alert records the actor and an audit entry, but no reason. BL-727 adds the reason.
+
 ## Sources
 
 - [OIA Good Practice Framework: handling complaints and academic appeals](https://www.oiahe.org.uk/resources-and-publications/good-practice-framework/handling-complaints-and-academic-appeals/the-process/)

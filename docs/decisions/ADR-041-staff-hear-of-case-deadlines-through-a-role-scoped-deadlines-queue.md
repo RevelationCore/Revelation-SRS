@@ -1,6 +1,6 @@
 # ADR-041: Staff Hear of Case Deadlines Through a Role-Scoped Deadlines Queue on the Deadline Rows
 
-**Status**: Accepted (the seeded escalation role for `restriction-statutory-release` is a product default, ratifiable by the DPO; see "To be confirmed")
+**Status**: Accepted (the seeded escalation role for `restriction-statutory-release` is a product default, ratifiable by the DPO; decided 2026-12-16 by SME-76 as `regulatory-officer`, see "To be confirmed")
 **Date**: 2026-11-30
 **Follows**: [ADR-039](ADR-039-governed-cases-stay-off-temporal-and-every-deadline-is-swept.md) (`case_deadline` and the `case-deadlines` sweep); [ADR-038](ADR-038-one-transactional-outbox-for-domain-events.md) (the event outbox); [ADR-040](ADR-040-processing-restrictions-enforced-where-data-leaves-or-an-outcome-takes-effect.md) decision 2.1 (the first deadline: `restriction-statutory-release` for the DPO); [ADR-027](ADR-027-shared-runtime-state-in-postgresql.md) (worker jobs under an advisory lock with row claims); [ADR-035](ADR-035-service-metrics-and-alerts-that-can-fire.md) (metrics and alerts)
 **Amends**: ADR-039 decision 3. "Sends a notification to the owner" and "notifies the owner and the escalation role" are met by the deadline row's own state, listed in a role-scoped Deadlines queue, not by a separate notification. Adds one column, `escalated_to_role_code`. Allows `close` on a `missed` row.
@@ -120,6 +120,8 @@ ADR-039 decision 3 says the `case-deadlines` sweep, at `warn_at`, "sends a notif
 
 - **The escalation role for `restriction-statutory-release`** (`tenant-administrator` by default). The DPO, or the institution's senior information risk owner, should confirm or change it through the tenant's value-set metadata. It goes to the sme-decision-maker delegate with the other ADR-040 defaults.
 - **Pull-only warnings.** Whether an institution needs a pushed warning (the deferred digest) before go-live is an adoption-checklist item for each institution's DPO and registry lead.
+
+> Decided 2026-12-16 ([SME-76](sme-delegate-decisions-2026-12-16.md#sme-76-who-is-told-when-a-restricted-persons-held-regulator-line-misses-its-statutory-date), BL-612), by the AI SME delegate under the product owner's delegation; ratifiable by the DPO or senior information risk owner. The seeded escalation role for `restriction-statutory-release` becomes `regulatory-officer` (it owns the regulator relationship and already reads the Deadlines queue; `tenant-administrator` cannot act on a held line). Item 7 changes when the seed migration lands (backlog row from SME-76). Pull-only warnings stay the product default; each institution's DPO records whether that is acceptable in adoption checklist A-107. Until BL-584 ships, a miss is not pushed either.
 
 ## Guard
 

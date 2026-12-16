@@ -2,7 +2,7 @@
 
 > Status: Draft
 > Domain: 05 — Assessment and results
-> Owner: TBC
+> Owner: Academic Registrar (product default, [SME-81](../../decisions/sme-delegate-decisions-2026-12-16.md#sme-81-process-owners-boundaries-and-requirement-mapping-for-44-process-pages); the institution names the holder, adoption checklist A-108)
 > Version: 0.1
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
@@ -53,7 +53,7 @@ Correcting a ratified academic outcome gives the institution a controlled route 
 | Assessment Officer | Provides evidence, decision, system processing or governed support |
 | Enrolled Student | Provides evidence, decision, system processing or governed support |
 
-**Accountable owner:** Registry Officer service owner or delegated authority (TBC)
+**Accountable owner:** Academic Registrar (product default, SME-81; the institution names the holder, A-108)
 
 **System of record:** SRS for the student-record outcome; specialist systems retain their governed source evidence.
 
@@ -178,7 +178,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Open |
+| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Decided 2026-12-16 (SME-81): owner office as above; boundary and mapping as the 2026-11-21 pre-review proposes; the named holder is adoption checklist A-108 |
 | OQ-2 | Which national, provider-type and mode variants require configuration? | Four-nation SME | Open |
 | OQ-3 | Which evidence stays in a specialist system and what minimum outcome enters the SRS? | Data protection/data owner | Open |
 

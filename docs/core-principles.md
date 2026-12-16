@@ -232,6 +232,8 @@ This applies to (but is not limited to):
 
 Rules are stored as versioned, audited configuration within the system. The history of which rules were active at any point in time is preserved (bitemporal, §3) so that past decisions can be reconstructed under the rules that applied at the time.
 
+An institution setting has one store, the settings catalogue, and code that reads it; no table or screen keeps a second copy, and a setting nothing reads is removed or says it is not used ([ADR-044](decisions/ADR-044-one-store-for-institution-settings-and-a-reader-for-every-identifier.md)).
+
 ---
 
 ## 14. Feature Flags and Process Variation

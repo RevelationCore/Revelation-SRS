@@ -2,7 +2,7 @@
 
 > Status: Draft
 > Domain: 04 — Learning, engagement and support
-> Owner: TBC
+> Owner: Academic Registrar (product default, [SME-81](../../decisions/sme-delegate-decisions-2026-12-16.md#sme-81-process-owners-boundaries-and-requirement-mapping-for-44-process-pages); the institution names the holder, adoption checklist A-108)
 > Version: 0.2
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
@@ -55,7 +55,7 @@ This process manages a student's claim that specific circumstances affected thei
 
 Nobody holds `ec-case-officer` or `ec-decision-maker` until the institution assigns them (adoption checklist A-72), so no claim can be decided. Wellbeing advisers help the student make a claim but hold neither `ec-claim:read` nor `ec-claim:manage` (removed 2026-12-11, BL-469). Panel mode, with at least three voting members including the chair, one from outside the student's school and nobody conflicted, is BL-173 and BL-255. Decided by the AI SME delegate on 2026-11-29 ([record](../../decisions/sme-delegate-decisions-2026-11-29.md)), adopting the [delegate review of BP-04](../delegate-reviews/review-bp-04-001-006.md); ratifiable by the Academic Registrar with the EC process owner.
 
-**Accountable owner:** Enrolled Student service owner or delegated authority (TBC)
+**Accountable owner:** Academic Registrar (product default, SME-81; the institution names the holder, A-108)
 
 **System of record:** SRS for the student-record outcome; specialist systems retain their governed source evidence.
 
@@ -182,7 +182,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Open |
+| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Decided 2026-12-16 (SME-81): owner office as above; boundary and mapping as the 2026-11-21 pre-review proposes; the named holder is adoption checklist A-108 |
 | OQ-2 | Which national, provider-type and mode variants require configuration? | Four-nation SME | Open |
 | OQ-3 | Which evidence stays in a specialist system and what minimum outcome enters the SRS? | Data protection/data owner | Open |
 
