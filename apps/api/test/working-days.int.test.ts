@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { addWorkingDaysFor } from '../src/platform/calendar/working-days.js';
+import { addWorkingDaysFor, workingDaysBeforeFor } from '../src/platform/calendar/working-days.js';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
@@ -53,6 +53,23 @@ describe('Working days (D-42)', () => {
     expect((await call('POST', '/calendar/non-working-days/import', GOV_UK)).json<{ imported: number }>().imported).toBe(0);
     const list = (await call('GET', '/calendar/non-working-days?from=2027-01-01&to=2027-12-31')).json<Array<{ date: string }>>();
     expect(list.map((d) => d.date)).toEqual(['2027-05-03', '2027-07-12', '2027-11-30', '2027-12-29']);
+  });
+
+  it('counts from the institution\'s calendar date, not the UTC date, and keeps the local time (BL-737)', async () => {
+    // 00:30 BST on Monday 14 June 2027 is 23:30 UTC on Sunday 13 June. One working day on is Tuesday 15 June,
+    // at 00:30 BST; counting on UTC dates gave Monday 14 June.
+    const lateNight = new Date('2027-06-13T23:30:00Z');
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, lateNight, 1, 'statutory')).toISOString()).toBe('2027-06-14T23:30:00.000Z');
+    expect((await workingDaysBeforeFor(ctx.db, ctx.tenantId, new Date('2027-06-14T23:30:00Z'), 1, 'statutory')).toISOString()).toBe('2027-06-13T23:30:00.000Z');
+  });
+
+  it('keeps the local time of day across both clock changes (BL-737)', async () => {
+    // Friday 26 March 2027 09:00 GMT + 2 working days = Tuesday 30 March 09:00 BST (08:00 UTC).
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, new Date('2027-03-26T09:00:00Z'), 2, 'statutory')).toISOString()).toBe('2027-03-30T08:00:00.000Z');
+    // Friday 29 October 2027 09:00 BST + 2 working days = Tuesday 2 November 09:00 GMT.
+    expect((await addWorkingDaysFor(ctx.db, ctx.tenantId, new Date('2027-10-29T08:00:00Z'), 2, 'statutory')).toISOString()).toBe('2027-11-02T09:00:00.000Z');
+    // Backwards across the spring change: Tuesday 30 March 09:00 BST, 2 working days before = Friday 26 March 09:00 GMT.
+    expect((await workingDaysBeforeFor(ctx.db, ctx.tenantId, new Date('2027-03-30T08:00:00Z'), 2, 'statutory')).toISOString()).toBe('2027-03-26T09:00:00.000Z');
   });
 
   it('refuses a file that is not in the GOV.UK format, and a fetch the tenant has not turned on', async () => {

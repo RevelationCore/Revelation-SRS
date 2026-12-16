@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { statutoryResponseDate } from '../src/platform/privacy/rights-request-service.js';
+
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -254,7 +256,11 @@ describe('the statutory clock on a rights request (BL-288, BL-583)', () => {
     const resumed = await post(`/rights-requests/${requestId}/clock-resume`);
     expect(resumed.statusCode, resumed.body).toBe(200);
     const after = resumed.json<{ statutoryDeadlineDate: string }>().statutoryDeadlineDate;
-    expect(new Date(after).getTime()).toBeGreaterThanOrEqual(new Date(before).getTime() + 3 * 24 * 3600 * 1000);
+    // The three days are added to the statutory date before it rolls to a working day, so compare with that
+    // (comparing with `before` + 3 failed whenever `before` had already rolled over a weekend).
+    const raw = statutoryResponseDate(new Date((await stored(requestId)).received_at), 0, 3).toISOString().slice(0, 10);
+    expect(after >= raw && after > before).toBe(true);
+    expect(new Date(after).getTime() - new Date(raw).getTime()).toBeLessThan(5 * 24 * 3600 * 1000);
     const ds = await deadlines(requestId);
     expect(ds.map((d) => d.status_code)).toEqual(['cancelled', 'open']);
     expect(new Date(ds[1]!.due_at).toISOString().slice(0, 10)).toBe(after);

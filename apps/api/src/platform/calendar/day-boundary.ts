@@ -31,6 +31,21 @@ export function dateInZone(at: Date, timeZone: string = DEFAULT_TIME_ZONE): stri
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
 
+/** The wall-clock time of day of an instant in a time zone, in milliseconds after local midnight. */
+export function timeOfDayInZone(at: Date, timeZone: string = DEFAULT_TIME_ZONE): number {
+  const local = at.getTime() + offsetMs(timeZone, at.getTime());
+  return ((local % 86_400_000) + 86_400_000) % 86_400_000;
+}
+
+/** The instant at a wall-clock time of day (ms after midnight) on a calendar date in a time zone. */
+export function atTimeOfDayInZone(date: string, msOfDay: number, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const wall = Date.UTC(y, m - 1, d) + msOfDay;
+  let at = wall - offsetMs(timeZone, wall);
+  at = wall - offsetMs(timeZone, at); // across a clock change
+  return new Date(at);
+}
+
 /** The institution's time zone: the defaultTimezone setting (BL-632 catalogue), else Europe/London. */
 export async function tenantTimeZone(db: Db, tenantId: string): Promise<string> {
   // The catalogue refuses an unknown zone, so a bad stored value reads as the default.

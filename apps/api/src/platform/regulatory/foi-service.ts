@@ -12,7 +12,7 @@ import {
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { ValueSetService } from '../value-sets/service.js';
-import { addWorkingDaysFor } from '../calendar/working-days.js';
+import { addWorkingDaysToDate } from '../calendar/working-days.js';
 import { clockNow } from '../clock.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
 
@@ -81,7 +81,7 @@ export class FoiService {
     if (!input.requestReference.trim()) throw new ValidationError('FOI request reference is required');
     if (!input.description.trim()) throw new ValidationError('FOI request description is required');
     const receivedDate = parseIsoDate(input.receivedDate, 'receivedDate');
-    const statutoryDeadlineDate = await addWorkingDaysFor(this.db, tenantId, receivedDate, 20, 'statutory');
+    const statutoryDeadlineDate = parseIsoDate(await addWorkingDaysToDate(this.db, tenantId, toIsoDate(receivedDate), 20, 'statutory'), 'statutoryDeadlineDate');
     const requestId = randomUUID();
     const now = clockNow();
 

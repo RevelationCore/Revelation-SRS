@@ -20,7 +20,7 @@ import { ConflictError, EVENT_TYPES, ForbiddenError, NotFoundError, ValidationEr
 
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
-import { addWorkingDaysFor } from '../calendar/working-days.js';
+import { addWorkingDaysToDate } from '../calendar/working-days.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
@@ -294,7 +294,8 @@ export class RightsRequestService {
   /** The statutory date, on the next working day (statutory calendar). */
   async #dueDate(tenantId: string, receivedAt: Date, extensionMonths: number, pausedDays: number): Promise<Date> {
     const date = statutoryResponseDate(receivedAt, extensionMonths, pausedDays);
-    return addWorkingDaysFor(this.db, tenantId, new Date(date.getTime() - DAY_MS), 1, 'statutory');
+    const dayBefore = new Date(date.getTime() - DAY_MS).toISOString().slice(0, 10);
+    return new Date(`${await addWorkingDaysToDate(this.db, tenantId, dayBefore, 1, 'statutory')}T00:00:00Z`);
   }
 
   async #setDeadline(tx: TenantScopedDb, tenantId: string, request: { id: string; businessCaseId: string; requestTypeCode: string }, due: Date, actorId: string): Promise<void> {

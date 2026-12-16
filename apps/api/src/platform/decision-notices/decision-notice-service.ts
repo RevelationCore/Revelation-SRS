@@ -10,6 +10,7 @@ import {
 } from '@revelation-srs/db';
 
 import { clockNow } from '../clock.js';
+import { dateInZone, tenantTimeZone } from '../calendar/day-boundary.js';
 import { addWorkingDaysFor, type CalendarDivision } from '../calendar/working-days.js';
 import type { CommunicationService } from '../communications/communication-service.js';
 import type { NotificationService } from '../notifications/notification-service.js';
@@ -179,7 +180,7 @@ export class DecisionNoticeService {
       const due = timeLimitDayType === 'calendar-days'
         ? new Date(sentAt.getTime() + timeLimit * DAY_MS)
         : await addWorkingDaysFor(this.db, tenantId, sentAt, timeLimit, 'institutional');
-      askBy = due.toISOString().slice(0, 10);
+      askBy = dateInZone(due, await tenantTimeZone(this.db, tenantId)); // the institution's date (BL-737)
     }
     return {
       route,
