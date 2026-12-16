@@ -49277,13 +49277,13 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "qualificationCode",
                   "awardDate",
                   "authorityRef"
                 ],
                 "properties": {
                   "qualificationCode": {
                     "minLength": 1,
+                    "description": "Optional: the qualification is the programme’s research award; if given it must match (SME-69)",
                     "type": "string"
                   },
                   "awardDate": {
@@ -65922,6 +65922,7 @@
                       "durationYears",
                       "modeOfStudyCode",
                       "sourceSystemReference",
+                      "researchAwardQualificationCode",
                       "validFrom",
                       "validTo",
                       "recordedAt",
@@ -66027,6 +66028,16 @@
                           }
                         ]
                       },
+                      "researchAwardQualificationCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "validFrom": {
                         "type": "string"
                       },
@@ -66114,6 +66125,18 @@
                   },
                   "sourceSystemReference": {
                     "type": "string"
+                  },
+                  "researchAwardQualificationCode": {
+                    "description": "The research award this programme version leads to (value set award-qualification-code, route research, at the programme’s FHEQ level; SME-69). Null clears it",
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "validFrom": {
                     "format": "date-time",
@@ -66213,6 +66236,7 @@
                     "durationYears",
                     "modeOfStudyCode",
                     "sourceSystemReference",
+                    "researchAwardQualificationCode",
                     "validFrom",
                     "validTo",
                     "recordedAt",
@@ -66309,6 +66333,16 @@
                       ]
                     },
                     "sourceSystemReference": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "researchAwardQualificationCode": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -66429,6 +66463,18 @@
                   },
                   "sourceSystemReference": {
                     "type": "string"
+                  },
+                  "researchAwardQualificationCode": {
+                    "description": "The research award this programme version leads to (value set award-qualification-code, route research, at the programme’s FHEQ level; SME-69). Null clears it",
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "validFrom": {
                     "format": "date-time",
@@ -66554,6 +66600,7 @@
                       "durationYears",
                       "modeOfStudyCode",
                       "sourceSystemReference",
+                      "researchAwardQualificationCode",
                       "validFrom",
                       "validTo",
                       "recordedAt",
@@ -66650,6 +66697,16 @@
                         ]
                       },
                       "sourceSystemReference": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "researchAwardQualificationCode": {
                         "anyOf": [
                           {
                             "type": "string"

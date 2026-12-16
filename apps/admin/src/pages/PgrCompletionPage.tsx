@@ -230,7 +230,6 @@ function RecordCompletionPanel({ completionCaseId, onRecorded }: { completionCas
 }
 
 function ConferAwardForm({ completionCaseId, onConferred }: { completionCaseId: string; onConferred: () => void }) {
-  const [qualificationCode, setQualificationCode] = useState('PhD');
   const [awardDate, setAwardDate] = useState('');
   const [authorityRef, setAuthorityRef] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -240,7 +239,7 @@ function ConferAwardForm({ completionCaseId, onConferred }: { completionCaseId: 
     e.preventDefault();
     setSubmitting(true); setError('');
     try {
-      await conferResearchAward(completionCaseId, { qualificationCode: qualificationCode.trim(), awardDate: awardDate.trim(), authorityRef: authorityRef.trim() });
+      await conferResearchAward(completionCaseId, { awardDate: awardDate.trim(), authorityRef: authorityRef.trim() });
       onConferred();
     } catch (err) {
       setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to confer award');
@@ -253,9 +252,9 @@ function ConferAwardForm({ completionCaseId, onConferred }: { completionCaseId: 
       <CardBody>
         {error && <p className="mb-3 text-sm text-danger-600">{error}</p>}
         <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-2 gap-3 items-end">
-          <LabelledField label="Qualification" htmlFor="comp-qualification" required>
-            <Input id="comp-qualification" value={qualificationCode} onChange={(e) => setQualificationCode(e.target.value)} placeholder="PhD" />
-          </LabelledField>
+          <p className="col-span-2 text-sm text-neutral-600">
+            The qualification conferred is the research award the student&rsquo;s programme leads to. If the programme names none, conferral is refused.
+          </p>
           <LabelledField label="Award date" htmlFor="comp-award-date" required>
             <Input id="comp-award-date" type="date" value={awardDate} onChange={(e) => setAwardDate(e.target.value)} />
           </LabelledField>

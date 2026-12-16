@@ -25,6 +25,7 @@ import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { assertChangeAfterCurrentVersion } from '../bitemporal-guard.js';
 import { clockNow } from '../clock.js';
+import { assertProgrammeResearchAward } from '../pgr/research-award.js';
 
 export interface CreateProgrammeInput {
   code: string;
@@ -38,6 +39,8 @@ export interface CreateProgrammeInput {
   durationYears?: number;
   modeOfStudyCode?: string;
   sourceSystemReference?: string;
+  /** SME-69 (BL-684): the research award this programme leads to; null clears it. */
+  researchAwardQualificationCode?: string | null;
   validFrom?: Date;
 }
 
@@ -58,6 +61,7 @@ export interface ProgrammeDto {
   durationYears: number | null;
   modeOfStudyCode: string | null;
   sourceSystemReference: string | null;
+  researchAwardQualificationCode: string | null;
   validFrom: Date;
   validTo: Date | null;
   recordedAt: Date;
@@ -152,6 +156,7 @@ export class CatalogueService {
 
   async createProgramme(tenantId: string, input: CreateProgrammeInput): Promise<string> {
     await this.#validateProgrammeInput(tenantId, input);
+    await assertProgrammeResearchAward(this.valueSets, tenantId, input.researchAwardQualificationCode, input.fheqLevel);
 
     const programmeId = randomUUID();
     const now = clockNow();
@@ -175,6 +180,7 @@ export class CatalogueService {
         durationYears:         input.durationYears ?? null,
         modeOfStudyCode:       input.modeOfStudyCode ?? null,
         sourceSystemReference: input.sourceSystemReference ?? null,
+        researchAwardQualificationCode: input.researchAwardQualificationCode ?? null,
         validFrom,
         validTo:               null,
         recordedAt:            now,
@@ -250,6 +256,11 @@ export class CatalogueService {
       assertChangeAfterCurrentVersion(current.validFrom, validFrom);
       newCode   = input.code  ?? current.code;
       newTitle  = input.title ?? current.title;
+      // SME-69: the version's research award must suit its level, whichever of the two changed.
+      const researchAward = input.researchAwardQualificationCode !== undefined ? input.researchAwardQualificationCode : current.researchAwardQualificationCode;
+      if (input.researchAwardQualificationCode !== undefined || input.fheqLevel !== undefined) {
+        await assertProgrammeResearchAward(this.valueSets, tenantId, researchAward, input.fheqLevel ?? current.fheqLevel);
+      }
 
       await tx
         .update(programmes)
@@ -271,6 +282,7 @@ export class CatalogueService {
         durationYears:         input.durationYears ?? current.durationYears,
         modeOfStudyCode:       input.modeOfStudyCode ?? current.modeOfStudyCode,
         sourceSystemReference: input.sourceSystemReference ?? current.sourceSystemReference,
+        researchAwardQualificationCode: researchAward,
         validFrom,
         validTo:               null,
         recordedAt:            now,
@@ -666,6 +678,7 @@ function programmeToDto(row: typeof programmes.$inferSelect): ProgrammeDto {
     durationYears:         row.durationYears,
     modeOfStudyCode:       row.modeOfStudyCode,
     sourceSystemReference: row.sourceSystemReference,
+    researchAwardQualificationCode: row.researchAwardQualificationCode,
     validFrom:             row.validFrom,
     validTo:               row.validTo,
     recordedAt:            row.recordedAt,

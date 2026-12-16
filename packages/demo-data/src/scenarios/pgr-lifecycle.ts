@@ -130,6 +130,7 @@ async function loadReferenceData(db: Db, tenantId: string): Promise<void> {
     qualificationTypeCode: '100', // HESA: research-based higher degree (doctoral)
     owningSchool:          'School of Computer Science',
     fheqLevel:             8,
+    researchAwardQualificationCode: 'phd', // SME-69: the research award this programme leads to
     creditTotal:           null,
     durationYears:         3,
     modeOfStudyCode:       'full-time',
@@ -445,7 +446,7 @@ async function loadPgr(db: Db, tenantId: string): Promise<void> {
     tenantId, enrolmentId: enrolmentId(tenantId, avery.seq),
     personId: personRef(tenantId, avery.seq),
     examBoardId: null, sourceCaseId: completionCaseId,
-    qualificationCode: 'PhD', classificationCode: 'pass', awardDate: '2029-07-15',
+    qualificationCode: 'phd', classificationCode: 'pass', awardDate: '2029-07-15',
     hearGeneratedAt: null, certificateIssuedAt: null, hearDocument: null,
     actorId: ACTOR, validFrom: now, validTo: null, recordedAt: now, recordedUntil: null,
   }];

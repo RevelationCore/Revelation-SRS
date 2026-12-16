@@ -35,6 +35,7 @@ const ProgrammeSchema = Type.Object({
   durationYears:         Type.Union([Type.Number(), Type.Null()]),
   modeOfStudyCode:       Type.Union([Type.String(), Type.Null()]),
   sourceSystemReference: Type.Union([Type.String(), Type.Null()]),
+  researchAwardQualificationCode: Type.Union([Type.String(), Type.Null()]),
   validFrom:             Type.String(),
   validTo:               Type.Union([Type.String(), Type.Null()]),
   recordedAt:            Type.String(),
@@ -53,6 +54,7 @@ const ProgrammeBodySchema = Type.Object({
   durationYears:         Type.Optional(Type.Integer({ minimum: 0 })),
   modeOfStudyCode:       Type.Optional(Type.String()),
   sourceSystemReference: Type.Optional(Type.String()),
+  researchAwardQualificationCode: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()], { description: 'The research award this programme version leads to (value set award-qualification-code, route research, at the programme\u2019s FHEQ level; SME-69). Null clears it' })),
   validFrom:             Type.Optional(Type.String({ format: 'date-time' })),
 });
 

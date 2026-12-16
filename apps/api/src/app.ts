@@ -630,6 +630,7 @@ export async function buildApp(
   const pgrExamination = new ExaminationService(db, businessCases, valueSets);
   pgrExamination.useCaseDeadlines(caseDeadlines);
   const pgrCompletion = new CompletionService(db, businessCases, pgrExamination, pgrSupervision, awards, regulatoryExchanges);
+  pgrCompletion.useValueSets(valueSets);
   // BL-607: CRIS lines are held like the regulator exchanges' and, once released, sent as stored.
   for (const s of [pgrSupervision, pgrProgressReview, pgrCompletion]) s.useRestrictionHolds(regulatoryHolds);
   for (const t of ['pgr-supervision-published', 'pgr-milestone-published', 'pgr-candidature-closed']) regulatoryHolds.sendAsStored(t);

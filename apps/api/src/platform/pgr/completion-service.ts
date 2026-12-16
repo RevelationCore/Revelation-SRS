@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or } from 'drizzle-orm';
 import {
   awardConferments,
   caseDecisions,
+  enrolmentCurrent,
+  enrolments,
+  programmes,
   finalThesisDeposits,
   pgrCompletionCases,
   type Db,
@@ -16,8 +19,10 @@ import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import { PARTNER_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 import type { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
+import type { ValueSetService } from '../value-sets/service.js';
 
 import type { ExaminationService } from './examination-service.js';
+import { ResearchAwardRefusedError, resolveResearchAward } from './research-award.js';
 import type { SupervisionService } from './supervision-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -35,7 +40,8 @@ export interface RecordFinalDepositInput {
 }
 
 export interface ConferResearchAwardInput {
-  qualificationCode: string;
+  /** Optional (SME-69): the programme's research award is conferred; if given it must match. */
+  qualificationCode?: string;
   awardDate:         string;
   /** The delegated authority the award is conferred under, e.g. a Senate minute (BL-436). */
   authorityRef:      string;
@@ -78,6 +84,29 @@ export class CompletionService {
   /** Holds a processing-paused person's CRIS line (ADR-040, BL-607); a released one is sent as stored. */
   useRestrictionHolds(holds: RegulatoryLineHolds): void {
     this.#holds = holds;
+  }
+
+  #valueSets: ValueSetService | null = null;
+
+  /** SME-69 (BL-684): the award-qualification-code value set decides what a research award may be. */
+  useValueSets(valueSets: ValueSetService): void {
+    this.#valueSets = valueSets;
+  }
+
+  /** The programme version in effect now for the enrolment, or null if the enrolment has no programme. */
+  async #programmeInEffect(tenantId: string, enrolmentId: string): Promise<{ researchAwardQualificationCode: string | null; fheqLevel: number | null } | null> {
+    const now = clockNow();
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const [enrolment] = await tx.select({ programmeId: enrolments.programmeId }).from(enrolments)
+        .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1);
+      if (!enrolment?.programmeId) return null;
+      const [programme] = await tx.select({ researchAwardQualificationCode: programmes.researchAwardQualificationCode, fheqLevel: programmes.fheqLevel })
+        .from(programmes).where(and(
+          eq(programmes.tenantId, tenantId as Uuid), eq(programmes.id, enrolment.programmeId),
+          isNull(programmes.recordedUntil), lte(programmes.validFrom, now), or(isNull(programmes.validTo), gt(programmes.validTo, now)),
+        )).limit(1);
+      return programme ?? null;
+    });
   }
 
   constructor(
@@ -191,9 +220,16 @@ export class CompletionService {
     if (completed?.by === actorId) throw new ConflictError('The person who recorded completion cannot confer the award');
     const outcome = await this.examinationService.getLatestOutcome(tenantId, completionCase.examinationCaseId);
     if (outcome?.decidedBy === actorId) throw new ConflictError('The person who ratified the examination outcome cannot confer the award');
+    // SME-69 (BL-684): a later outcome can be recorded after the case opened, so the outcome is checked again.
+    if (!outcome || !COMPLETABLE_OUTCOMES.has(outcome.outcomeCode)) {
+      throw new ResearchAwardRefusedError('research-award-outcome-not-completable', `The examination's latest outcome (${outcome?.outcomeCode ?? 'none'}) is not a pass, so no research award can be conferred`);
+    }
+    if (!this.#valueSets) throw new Error('CompletionService needs the value sets to confer a research award');
+    const qualificationCode = await resolveResearchAward(this.#valueSets, tenantId,
+      await this.#programmeInEffect(tenantId, completionCase.enrolmentId), input.qualificationCode);
 
     const awardId = await this.awardService.conferResearchAward(completionCase.enrolmentId, tenantId, {
-      qualificationCode: input.qualificationCode,
+      qualificationCode,
       awardDate:         input.awardDate,
       sourceCaseId:      completionCaseId,
     }, actorId);

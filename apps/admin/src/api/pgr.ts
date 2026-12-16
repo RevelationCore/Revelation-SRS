@@ -413,8 +413,8 @@ export function recordCompletion(completionCaseId: string): Promise<void> {
   return api.post(`/api/v1/pgr/completions/${completionCaseId}/complete`, {});
 }
 
+/** SME-69 (BL-684): the qualification is the programme's research award, so none is sent. */
 export function conferResearchAward(completionCaseId: string, body: {
-  qualificationCode: string;
   awardDate:         string;
   authorityRef:      string;
 }): Promise<{ awardId: string }> {

@@ -25633,7 +25633,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    qualificationCode: string;
+                    /** @description Optional: the qualification is the programme’s research award; if given it must match (SME-69) */
+                    qualificationCode?: string;
                     awardDate: string;
                     /** @description The delegated authority the award is conferred under, e.g. a Senate minute (BL-436) */
                     authorityRef: string;
@@ -32526,6 +32527,7 @@ export interface operations {
                         durationYears: number | null;
                         modeOfStudyCode: string | null;
                         sourceSystemReference: string | null;
+                        researchAwardQualificationCode: string | null;
                         validFrom: string;
                         validTo: string | null;
                         recordedAt: string;
@@ -32556,6 +32558,8 @@ export interface operations {
                     durationYears?: number;
                     modeOfStudyCode?: string;
                     sourceSystemReference?: string;
+                    /** @description The research award this programme version leads to (value set award-qualification-code, route research, at the programme’s FHEQ level; SME-69). Null clears it */
+                    researchAwardQualificationCode?: string | null;
                     /** Format: date-time */
                     validFrom?: string;
                 };
@@ -32619,6 +32623,7 @@ export interface operations {
                         durationYears: number | null;
                         modeOfStudyCode: string | null;
                         sourceSystemReference: string | null;
+                        researchAwardQualificationCode: string | null;
                         validFrom: string;
                         validTo: string | null;
                         recordedAt: string;
@@ -32665,6 +32670,8 @@ export interface operations {
                     durationYears?: number;
                     modeOfStudyCode?: string;
                     sourceSystemReference?: string;
+                    /** @description The research award this programme version leads to (value set award-qualification-code, route research, at the programme’s FHEQ level; SME-69). Null clears it */
+                    researchAwardQualificationCode?: string | null;
                     /** Format: date-time */
                     validFrom?: string;
                 };
@@ -32738,6 +32745,7 @@ export interface operations {
                         durationYears: number | null;
                         modeOfStudyCode: string | null;
                         sourceSystemReference: string | null;
+                        researchAwardQualificationCode: string | null;
                         validFrom: string;
                         validTo: string | null;
                         recordedAt: string;

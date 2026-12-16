@@ -1102,7 +1102,7 @@ export function pgrRoutes(fastify: FastifyInstance): void {
       schema: {
         params: Type.Object({ completionCaseId: Type.String() }),
         body: Type.Object({
-          qualificationCode: Type.String({ minLength: 1 }),
+          qualificationCode: Type.Optional(Type.String({ minLength: 1, description: 'Optional: the qualification is the programme\u2019s research award; if given it must match (SME-69)' })),
           awardDate:         Type.String({ minLength: 1 }),
           authorityRef:      Type.String({ minLength: 1, description: 'The delegated authority the award is conferred under, e.g. a Senate minute (BL-436)' }),
         }),

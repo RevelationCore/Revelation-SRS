@@ -12291,6 +12291,122 @@
    }
   ]
  },
+ "programme/research_award_qualification_code": {
+  "setCode": "award-qualification-code",
+  "displayName": "Award Qualification",
+  "entityName": "programme",
+  "fieldName": "research_award_qualification_code",
+  "members": [
+   {
+    "code": "phd",
+    "displayLabel": "PhD",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dphil",
+    "displayLabel": "DPhil",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "md-res",
+    "displayLabel": "MD (Res)",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "edd",
+    "displayLabel": "EdD",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dba",
+    "displayLabel": "DBA",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dclinpsy",
+    "displayLabel": "DClinPsy",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "engd",
+    "displayLabel": "EngD",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "dprof",
+    "displayLabel": "DProf",
+    "description": null,
+    "sortOrder": 80,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "mphil",
+    "displayLabel": "MPhil",
+    "description": null,
+    "sortOrder": 90,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "mres",
+    "displayLabel": "MRes",
+    "description": null,
+    "sortOrder": 100,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "msc-res",
+    "displayLabel": "MSc by Research",
+    "description": null,
+    "sortOrder": 110,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "ma-res",
+    "displayLabel": "MA by Research",
+    "description": null,
+    "sortOrder": 120,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "progression_calculation_evidence/decision_code": {
   "setCode": "decision-code",
   "displayName": "Progression Decision",
@@ -17476,6 +17592,77 @@
     "displayLabel": "Dismissed",
     "description": null,
     "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "wellbeing.ec_claim/status_code": {
+  "setCode": "wellbeing-ec-claim-status",
+  "displayName": "EC Claim Status",
+  "entityName": "wellbeing.ec_claim",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "active",
+    "displayLabel": "Received",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "submitted",
+    "displayLabel": "Submitted",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "evidence_pending",
+    "displayLabel": "Waiting for evidence",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "under_review",
+    "displayLabel": "Being considered",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "upheld",
+    "displayLabel": "Upheld",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "not_upheld",
+    "displayLabel": "Not upheld",
+    "description": null,
+    "sortOrder": 60,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "closed",
+    "displayLabel": "Closed",
+    "description": null,
+    "sortOrder": 70,
     "active": true,
     "hidden": false,
     "selectable": true
