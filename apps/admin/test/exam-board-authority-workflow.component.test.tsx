@@ -44,14 +44,20 @@ describe('students without a reassessment plan (BL-180, SME-59)', () => {
       http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/data-packs/:id/verification`, () => HttpResponse.json({ status: 'verified', superseded: false, decisions: [] })),
       http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/reassessment-exceptions`, () => HttpResponse.json([{
         progressionDecisionId: 'pd-1', enrolmentId: 'e-1', decisionCode: 'resit', studentName: 'Alice Demo', studentNumber: 'SN0000002',
-        ruleTypeCode: 'resit-mark-cap', ruleSet: false, reason: 'Resit mark cap not set for MSc Data Science',
+        moduleRegistrationId: 'mr-1', moduleCode: 'DS101', ruleTypeCode: 'resit-mark-cap', ruleSet: false, limitReached: false, reason: 'Resit mark cap not set for MSc Data Science',
+      }, {
+        progressionDecisionId: 'pd-1', enrolmentId: 'e-1', decisionCode: 'resit', studentName: 'Alice Demo', studentNumber: 'SN0000002',
+        moduleRegistrationId: 'mr-2', moduleCode: 'DS102', ruleTypeCode: 'reassessment-attempt-limit', ruleSet: false, limitReached: true,
+        reason: 'Attempt limit reached: this would be attempt 3 of 2 allowed. The board decides what happens instead',
       }])),
     );
     const { container } = renderWithProviders(<Routes><Route path="/exam-boards/:boardId" element={<ExamBoardDetailPage />} /></Routes>, { roles: ['exam-board-chair'], route: ROUTE });
     await screen.findByRole('heading', { name: /progression/i });
     await userEvent.click(screen.getByRole('tab', { name: 'Sign-off & ratify' }));
     expect(await screen.findByRole('heading', { name: 'Students without a reassessment plan' })).toBeVisible();
-    expect(screen.getByText(/Alice Demo \(SN0000002\)/).closest('li')).toHaveTextContent('Resit mark cap not set for MSc Data Science');
+    const items = screen.getAllByText(/Alice Demo \(SN0000002\)/).map((el) => el.closest('li'));
+    expect(items[0]).toHaveTextContent('DS101: Resit mark cap not set for MSc Data Science');
+    expect(items[1]).toHaveTextContent('DS102: Attempt limit reached: this would be attempt 3 of 2 allowed');
     await expectNoA11yViolations(container);
   });
 });

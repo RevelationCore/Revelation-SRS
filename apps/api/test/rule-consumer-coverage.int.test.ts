@@ -61,9 +61,11 @@ const RULES: Record<string, [string, Record<string, unknown>, 'programme' | 'ten
  * Rule types read when a reassessment plan is created, whose value then
  * reaches the result as the plan's cap (source 'reassessment-plan', see the
  * D-43b test below), not as a cited version. award-conferment.int.test.ts
- * checks the configured repeat-stage cap reaches the plan (BL-180, SME-59).
+ * checks the configured repeat-stage cap reaches the plan (BL-180, SME-59),
+ * and that the attempt and repeat limits decide whether a plan is created at
+ * all (BL-181, SME-21): they gate the plan, so no calculation cites them.
  */
-const CITED_THROUGH_PLAN: string[] = ['repeat-stage-mark-cap'];
+const CITED_THROUGH_PLAN: string[] = ['repeat-stage-mark-cap', 'reassessment-attempt-limit', 'repeat-stage-limit'];
 
 describe('Rule consumer coverage (Phase 5 D-35)', () => {
   const versionOf = new Map<string, string>();

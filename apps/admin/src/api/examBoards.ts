@@ -117,15 +117,24 @@ export function signOffExternalExaminer(
 }
 
 /** Ratification names the hash of the pack the board decided on (D-36). */
-/** SME-59 (BL-180): a ratified decision left without a reassessment plan because a cap rule is not set. */
+/**
+ * SME-59 (BL-180), SME-21 (BL-181): a ratified decision left without a
+ * reassessment plan for a module (or the stage): a cap or limit rule is not
+ * set, or the plan would go past the attempt or repeat limit.
+ */
 export interface ReassessmentException {
   progressionDecisionId: string;
   enrolmentId:           string;
   decisionCode:          'resit' | 'repeat-year';
   studentName:           string | null;
   studentNumber:         string | null;
-  ruleTypeCode:          'resit-mark-cap' | 'repeat-stage-mark-cap';
+  /** Null for a repeated stage. */
+  moduleRegistrationId:  string | null;
+  moduleCode:            string | null;
+  ruleTypeCode:          'resit-mark-cap' | 'repeat-stage-mark-cap' | 'reassessment-attempt-limit' | 'repeat-stage-limit';
   ruleSet:               boolean;
+  /** Past the limit: the board decides what happens instead. */
+  limitReached:          boolean;
   reason:                string;
 }
 

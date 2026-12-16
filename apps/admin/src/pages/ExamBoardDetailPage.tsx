@@ -889,13 +889,14 @@ function ReassessmentExceptionsCard({ boardId }: { boardId: string }) {
     <Card>
       <CardHeader
         title="Students without a reassessment plan"
-        description="Their resit or repeat-year decision is ratified, but no reassessment was created because their programme had no mark cap rule. Set the rule under Academic rules, then create each student’s reassessment from their record; they stay listed until it exists."
+        description="Their resit or repeat-year decision is ratified, but no reassessment was created: their programme has no mark cap or attempt limit rule, or the reassessment would go past the limit. Set a missing rule under Academic rules, then create the reassessment from the student’s record. Where the limit is reached, the board decides what happens instead. Students stay listed until a reassessment exists."
       />
       <CardBody>
         <ul className="space-y-1 text-sm text-neutral-800">
           {rows.map((r) => (
-            <li key={r.progressionDecisionId}>
-              <span className="font-medium">{r.studentName ?? 'Student'}{r.studentNumber ? ` (${r.studentNumber})` : ''}</span>: {r.reason}.
+            <li key={`${r.progressionDecisionId}:${r.moduleRegistrationId ?? 'stage'}`}>
+              <span className="font-medium">{r.studentName ?? 'Student'}{r.studentNumber ? ` (${r.studentNumber})` : ''}</span>
+              {r.moduleCode ? `, ${r.moduleCode}` : ''}: {r.reason}.
             </li>
           ))}
         </ul>

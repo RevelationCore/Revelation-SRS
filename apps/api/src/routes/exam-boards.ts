@@ -440,15 +440,18 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
     '/exam-boards/:boardId/reassessment-exceptions',
     {
       schema: {
-        summary: 'Students on the board left without a reassessment plan because a cap rule is not set (SME-59)',
+        summary: 'Students on the board left without a reassessment plan: a cap or limit rule is not set, or the attempt or repeat limit is reached (SME-59, SME-21)',
         params: Type.Object({ boardId: Type.String() }),
         response: {
           200: Type.Array(Type.Object({
             progressionDecisionId: Type.String(), enrolmentId: Type.String(),
             decisionCode: Type.Union([Type.Literal('resit'), Type.Literal('repeat-year')]),
             studentName: Type.Union([Type.String(), Type.Null()]), studentNumber: Type.Union([Type.String(), Type.Null()]),
-            ruleTypeCode: Type.Union([Type.Literal('resit-mark-cap'), Type.Literal('repeat-stage-mark-cap')]),
-            ruleSet: Type.Boolean(),
+            moduleRegistrationId: Type.Union([Type.String(), Type.Null()], { description: 'The module, or null for a repeated stage' }),
+            moduleCode: Type.Union([Type.String(), Type.Null()]),
+            ruleTypeCode: Type.Union([Type.Literal('resit-mark-cap'), Type.Literal('repeat-stage-mark-cap'), Type.Literal('reassessment-attempt-limit'), Type.Literal('repeat-stage-limit')]),
+            ruleSet: Type.Boolean({ description: 'The rules now allow the plan: registry can create it' }),
+            limitReached: Type.Boolean({ description: 'The plan would go past the attempt or repeat limit: the board decides (D-12)' }),
             reason: Type.String(),
           })),
         },

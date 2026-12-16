@@ -19,12 +19,12 @@ import {
   misconductPenaltyEffects,
   moduleOfferings,
   moduleRegistrations,
+  modules,
   moduleResults,
   personIdentities,
-  persons,
   programmes,
+  persons,
   progressionDecisions,
-  reassessmentPlans,
   reasonableAdjustments,
   type Db,
   withTenantContext,
@@ -44,7 +44,10 @@ import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import type { RulesEngine } from '../rules-engine/engine.js';
-import { type ModulePlanType, type ReassessmentCaps, planReassessmentsAtRatification } from '../progression/reassessment-at-ratification.js';
+import {
+  type ModulePlanType, type ReassessmentCaps, type ReassessmentRuleType,
+  hasLivePlan, planReassessmentsAtRatification, priorPlans, reassessmentCalls,
+} from '../progression/reassessment-at-ratification.js';
 import { clockNow } from '../clock.js';
 import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
@@ -163,19 +166,35 @@ interface CoveredModuleResult {
   resultCode: string;
 }
 
-/** A ratified decision left without a reassessment plan because a cap rule is not set (SME-59). */
+/**
+ * A ratified decision left without a reassessment plan for a module (or the
+ * stage): a cap or limit rule is not set (SME-59, SME-21), or the plan would
+ * go past the attempt or repeat limit (D-12, BL-181).
+ */
 export interface ReassessmentException {
   progressionDecisionId: string;
   enrolmentId:           string;
   decisionCode:          'resit' | 'repeat-year';
   studentName:           string | null;
   studentNumber:         string | null;
-  /** The cap rule the plan needs. */
-  ruleTypeCode:          'resit-mark-cap' | 'repeat-stage-mark-cap';
-  /** Whether that rule is now set (registry can create the plan), or still missing. */
+  /** The module, or null for a repeated stage. */
+  moduleRegistrationId:  string | null;
+  moduleCode:            string | null;
+  /** The rule the plan needs, or whose limit it reaches. */
+  ruleTypeCode:          ReassessmentRuleType;
+  /** Whether the rules now allow the plan (registry can create it). */
   ruleSet:               boolean;
+  /** The plan would go past the limit: the board decides what happens instead. */
+  limitReached:          boolean;
   reason:                string;
 }
+
+const RULE_LABEL: Record<ReassessmentRuleType, string> = {
+  'resit-mark-cap': 'Resit mark cap',
+  'repeat-stage-mark-cap': 'Repeat-stage mark cap',
+  'reassessment-attempt-limit': 'Attempt limit',
+  'repeat-stage-limit': 'Repeat limit',
+};
 
 export class BoardService {
   constructor(
@@ -898,55 +917,78 @@ export class BoardService {
   }
 
   /**
-   * SME-59 (BL-180), with BL-181: the students on a ratified board whose
-   * resit or repeat-year decision has no reassessment plan, which happens when
-   * their programme's cap rule was not set at ratification. Registry sets the
-   * rule, then creates the plans; a student leaves the list once a plan exists.
+   * SME-59 (BL-180) and SME-21 (BL-181): the students on a ratified board
+   * whose resit or repeat-year decision left a module (or the stage) without
+   * a reassessment plan: a cap or limit rule was not set at ratification, or
+   * the plan would go past the attempt or repeat limit. Worked out with the
+   * same function ratification plans with, against the rules in force now,
+   * so a student leaves the list once a plan exists; setting a rule never
+   * hides them.
    */
   async reassessmentExceptions(examBoardId: string, tenantId: string): Promise<ReassessmentException[]> {
     const t = tenantId as `${string}-${string}-${string}-${string}-${string}`;
-    const rows = await withTenantContext(this.db, tenantId, async (tx) => {
-      const decisions = await tx.select({ id: progressionDecisions.id, enrolmentId: progressionDecisions.enrolmentId, decisionCode: progressionDecisions.decisionCode })
-        .from(progressionDecisions).where(and(
-          eq(progressionDecisions.tenantId, t), eq(progressionDecisions.examBoardId, examBoardId as typeof t),
-          inArray(progressionDecisions.decisionCode, ['resit', 'repeat-year']), isNull(progressionDecisions.recordedUntil),
-        ));
-      if (decisions.length === 0) return [];
-      const planned = new Set((await tx.select({ decision: reassessmentPlans.progressionDecisionId }).from(reassessmentPlans).where(and(
-        eq(reassessmentPlans.tenantId, t), inArray(reassessmentPlans.progressionDecisionId, decisions.map((d) => d.id as typeof t)),
-        sql`${reassessmentPlans.statusCode} <> 'cancelled'`,
-      ))).map((r) => r.decision));
-      const open = decisions.filter((d) => !planned.has(d.id));
-      if (open.length === 0) return [];
-      const people = await tx.select({
-        enrolmentId: enrolments.id, studentNumber: persons.studentNumber, first: personIdentities.legalFirstName, family: personIdentities.legalFamilyName,
-        programmeTitle: programmes.title,
-      }).from(enrolments)
-        .innerJoin(persons, eq(persons.id, enrolments.personId))
-        .leftJoin(personIdentities, and(eq(personIdentities.personId, persons.id), isNull(personIdentities.recordedUntil)))
-        .leftJoin(programmes, and(eq(programmes.id, enrolments.programmeId), isNull(programmes.recordedUntil)))
-        .where(and(eq(enrolments.tenantId, t), inArray(enrolments.id, open.map((d) => d.enrolmentId as typeof t)), enrolmentCurrent()));
-      return open.map((d) => ({ ...d, person: people.find((p) => p.enrolmentId === d.enrolmentId) }));
+    const board = await this.#getBoard(examBoardId, tenantId);
+    const loaded = await withTenantContext(this.db, tenantId, async (tx) => {
+      const decisions = await tx.select({
+        progressionDecisionId: progressionDecisions.id, enrolmentId: progressionDecisions.enrolmentId,
+        decisionCode: progressionDecisions.decisionCode, academicYear: progressionDecisions.academicYear,
+      }).from(progressionDecisions).where(and(
+        eq(progressionDecisions.tenantId, t), eq(progressionDecisions.examBoardId, examBoardId as typeof t),
+        inArray(progressionDecisions.decisionCode, ['resit', 'repeat-year']), isNull(progressionDecisions.recordedUntil),
+      ));
+      if (decisions.length === 0) return null;
+      const enrolmentIds = [...new Set(decisions.map((d) => d.enrolmentId))];
+      const prior = await priorPlans(tx, tenantId, enrolmentIds);
+      return { decisions, prior };
     });
-    if (rows.length === 0) return [];
-    const caps = await this.#reassessmentCaps(tenantId, rows.map((r) => r.enrolmentId));
-    const out: ReassessmentException[] = [];
-    for (const r of rows) {
-      const c = caps.get(r.enrolmentId) ?? { resit: undefined, repeatStage: undefined };
-      const ruleTypeCode = r.decisionCode === 'repeat-year' ? 'repeat-stage-mark-cap' as const : 'resit-mark-cap' as const;
-      const ruleSet = (ruleTypeCode === 'repeat-stage-mark-cap' ? c.repeatStage : c.resit) !== undefined;
-      const programme = r.person?.programmeTitle ?? 'this programme';
-      const what = ruleTypeCode === 'resit-mark-cap' ? 'Resit mark cap' : 'Repeat-stage mark cap';
-      // A student stays listed until a plan exists, so setting the rule never hides them.
-      out.push({
-        progressionDecisionId: r.id, enrolmentId: r.enrolmentId, decisionCode: r.decisionCode as 'resit' | 'repeat-year',
-        studentName: r.person?.first ? `${r.person.first} ${r.person.family ?? ''}`.trim() : null,
-        studentNumber: r.person?.studentNumber ?? null,
-        ruleTypeCode, ruleSet,
-        reason: ruleSet ? `${what} now set: create the reassessment from the student’s record` : `${what} not set for ${programme}`,
-      });
-    }
-    return out;
+    if (!loaded) return [];
+    const { decisions, prior } = loaded;
+    const enrolmentIds = new Set(decisions.map((d) => d.enrolmentId));
+    const registrations = (await this.#getBoardRegistrations(board, tenantId)).filter((r) => enrolmentIds.has(r.enrolmentId));
+    const regIds = registrations.map((r) => r.moduleRegistrationId as typeof t);
+    const results = regIds.length === 0 ? [] : await withTenantContext(this.db, tenantId, (tx) => tx.select({
+      moduleRegistrationId: moduleResults.moduleRegistrationId, resultCode: moduleResults.resultCode, moduleCode: modules.code,
+    }).from(moduleResults)
+      .innerJoin(moduleRegistrations, and(eq(moduleRegistrations.id, moduleResults.moduleRegistrationId), isNull(moduleRegistrations.recordedUntil)))
+      .innerJoin(moduleOfferings, eq(moduleOfferings.id, moduleRegistrations.moduleOfferingId))
+      .leftJoin(modules, and(eq(modules.id, moduleOfferings.moduleId), isNull(modules.recordedUntil)))
+      .where(and(eq(moduleResults.tenantId, t), inArray(moduleResults.moduleRegistrationId, regIds), isNull(moduleResults.recordedUntil))));
+    const enrolmentOf = new Map(registrations.map((r) => [r.moduleRegistrationId, r]));
+    const titles = await withTenantContext(this.db, tenantId, (tx) => tx.select({ enrolmentId: enrolments.id, title: programmes.title })
+      .from(enrolments).leftJoin(programmes, and(eq(programmes.id, enrolments.programmeId), isNull(programmes.recordedUntil)))
+      .where(and(eq(enrolments.tenantId, t), inArray(enrolments.id, [...enrolmentIds] as Array<typeof t>), enrolmentCurrent())));
+    const caps = await this.#reassessmentCaps(tenantId, [...enrolmentIds]);
+    const settings = await withTenantContext(this.db, tenantId, (tx) => readTenantSettings(tx, tenantId));
+
+    const calls = reassessmentCalls({
+      decisions, prior,
+      results: results.map((r) => ({ moduleRegistrationId: r.moduleRegistrationId, enrolmentId: enrolmentOf.get(r.moduleRegistrationId)!.enrolmentId, resultCode: r.resultCode })),
+      capsFor: (enrolmentId) => caps.get(enrolmentId) ?? { resit: undefined, repeatStage: undefined },
+      modulePlanType: settings.value<ModulePlanType>('progression.reassessment.modulePlanType'),
+    }).filter((c) => !hasLivePlan(prior, c.decision.progressionDecisionId, c.moduleRegistrationId))
+      .filter((c) => c.decision.decisionCode !== 'defer' && c.plan?.planTypeCode !== 'deferral');
+
+    return calls.map((c) => {
+      const person = registrations.find((r) => r.enrolmentId === c.decision.enrolmentId);
+      const moduleCode = results.find((r) => r.moduleRegistrationId === c.moduleRegistrationId)?.moduleCode ?? null;
+      const gap = c.gap;
+      const stage = c.moduleRegistrationId === null;
+      const ruleTypeCode: ReassessmentRuleType = gap?.ruleTypeCode ?? (stage ? 'repeat-stage-mark-cap' : 'resit-mark-cap');
+      const what = RULE_LABEL[ruleTypeCode];
+      const reason = !gap ? `${stage ? 'Repeat' : 'Reassessment'} now allowed: create it from the student’s record`
+        : gap.limitReached ? (stage
+          ? `Repeat limit reached: this would be repeat ${gap.attempt} of ${gap.limit} allowed. The board decides what happens instead`
+          : `Attempt limit reached: this would be attempt ${gap.attempt} of ${gap.limit} allowed. The board decides what happens instead`)
+          : `${what} not set for ${titles.find((x) => x.enrolmentId === c.decision.enrolmentId)?.title ?? 'this programme'}`;
+      return {
+        progressionDecisionId: c.decision.progressionDecisionId, enrolmentId: c.decision.enrolmentId,
+        decisionCode: c.decision.decisionCode as 'resit' | 'repeat-year',
+        studentName: person ? `${person.legalFirstName} ${person.legalFamilyName ?? ''}`.trim() : null,
+        studentNumber: person?.studentNumber ?? null,
+        moduleRegistrationId: c.moduleRegistrationId, moduleCode,
+        ruleTypeCode, ruleSet: !gap, limitReached: gap?.limitReached ?? false, reason,
+      };
+    });
   }
 
   /**
@@ -972,6 +1014,8 @@ export class BoardService {
       caps.set(row.id, {
         resit: await unset(() => this.rules!.resolveResitMarkCap(ctx)),
         repeatStage: await unset(() => this.rules!.resolveRepeatStageMarkCap(ctx)),
+        attempts: await unset(() => this.rules!.resolveAttemptLimit(ctx)),
+        repeats: await unset(() => this.rules!.resolveRepeatStageLimit(ctx)),
       });
     }
     return caps;

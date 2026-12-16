@@ -248,6 +248,24 @@
     "selectable": true
    },
    {
+    "code": "reassessment-attempt-limit",
+    "displayLabel": "Reassessment attempt limit",
+    "description": null,
+    "sortOrder": 360,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "repeat-stage-limit",
+    "displayLabel": "Repeat stage limit",
+    "description": null,
+    "sortOrder": 370,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
     "code": "classification-boundary",
     "displayLabel": "Classification boundary",
     "description": null,

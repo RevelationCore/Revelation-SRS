@@ -403,6 +403,17 @@ export class TenantAdminService {
    * mark or null (uncapped by decision).
    */
   async #assertCapRule(tenantId: string, ruleTypeCode: string, value: Record<string, unknown>, programmeId: string | null, validFrom: Date): Promise<void> {
+    // SME-21 (BL-181): an attempt limit counts the first attempt, so at least one; a repeat limit may be none.
+    if (ruleTypeCode === 'reassessment-attempt-limit') {
+      const n = value['attempts'];
+      if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > 10) throw new ValidationError('An attempt limit is a whole number of attempts from 1 to 10, the first attempt included', [{ field: 'ruleValue.attempts', message: 'A whole number from 1 to 10' }]);
+      return;
+    }
+    if (ruleTypeCode === 'repeat-stage-limit') {
+      const n = value['repeats'];
+      if (!Number.isInteger(n) || (n as number) < 0 || (n as number) > 5) throw new ValidationError('A repeat limit is a whole number of repeats from 0 to 5', [{ field: 'ruleValue.repeats', message: 'A whole number from 0 to 5' }]);
+      return;
+    }
     if (ruleTypeCode !== 'resit-mark-cap' && ruleTypeCode !== 'repeat-stage-mark-cap') return;
     const cap = value['cap'];
     const isMark = typeof cap === 'number' && Number.isFinite(cap) && cap >= 0 && cap <= 100;

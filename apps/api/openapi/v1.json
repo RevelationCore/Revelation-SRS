@@ -39817,7 +39817,7 @@
     "/api/v1/exam-boards/{boardId}/reassessment-exceptions": {
       "get": {
         "operationId": "getExamBoardsByBoardIdReassessmentExceptions",
-        "summary": "Students on the board left without a reassessment plan because a cap rule is not set (SME-59)",
+        "summary": "Students on the board left without a reassessment plan: a cap or limit rule is not set, or the attempt or repeat limit is reached (SME-59, SME-21)",
         "tags": [
           "governance"
         ],
@@ -39847,8 +39847,11 @@
                       "decisionCode",
                       "studentName",
                       "studentNumber",
+                      "moduleRegistrationId",
+                      "moduleCode",
                       "ruleTypeCode",
                       "ruleSet",
+                      "limitReached",
                       "reason"
                     ],
                     "properties": {
@@ -39894,6 +39897,27 @@
                           }
                         ]
                       },
+                      "moduleRegistrationId": {
+                        "description": "The module, or null for a repeated stage",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "moduleCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "ruleTypeCode": {
                         "anyOf": [
                           {
@@ -39907,10 +39931,27 @@
                             "enum": [
                               "repeat-stage-mark-cap"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "reassessment-attempt-limit"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "repeat-stage-limit"
+                            ]
                           }
                         ]
                       },
                       "ruleSet": {
+                        "description": "The rules now allow the plan: registry can create it",
+                        "type": "boolean"
+                      },
+                      "limitReached": {
+                        "description": "The plan would go past the attempt or repeat limit: the board decides (D-12)",
                         "type": "boolean"
                       },
                       "reason": {

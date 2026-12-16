@@ -11,6 +11,8 @@ export type RuleTypeCode =
   | 'late-penalty-cap'
   | 'resit-mark-cap'
   | 'repeat-stage-mark-cap'
+  | 'reassessment-attempt-limit'
+  | 'repeat-stage-limit'
   | 'compensation-threshold'
   | 'compensation-credit-limit'
   | 'condonement-threshold'
@@ -48,6 +50,8 @@ export const RULE_TYPE_DOMAIN: Record<RuleTypeCode, RuleDomain> = {
   'late-penalty-cap':               'assessment',
   'resit-mark-cap':                 'assessment',
   'repeat-stage-mark-cap':          'assessment',
+  'reassessment-attempt-limit':     'progression',
+  'repeat-stage-limit':             'progression',
   'compensation-threshold':         'progression',
   'compensation-credit-limit':      'progression',
   'condonement-threshold':          'progression',
@@ -395,6 +399,26 @@ export class RulesEngine {
    */
   async resolveRepeatStageMarkCap(ctx: RuleContext, trace?: RuleTrace): Promise<number | null> {
     return (await this.getRuleOrDefault<{ cap: number | null }>(ctx, 'repeat-stage-mark-cap', 'default', { cap: null }, trace)).cap;
+  }
+
+  /**
+   * SME-21 (BL-181): the attempts a module allows in total, the first
+   * included; deferred sittings do not count. With no rule, two (the starter
+   * value) as a built-in default in demo, development and test only; throws
+   * RuleNotConfiguredError in production, so no plan is created and the
+   * board lists the student.
+   */
+  async resolveAttemptLimit(ctx: RuleContext, trace?: RuleTrace): Promise<number> {
+    return (await this.getRuleOrDefault<{ attempts: number }>(ctx, 'reassessment-attempt-limit', 'default', { attempts: 2 }, trace)).attempts;
+  }
+
+  /**
+   * SME-21 (BL-181): how many times a student may repeat a stage. With no
+   * rule, once (the starter value) as a built-in default outside production;
+   * throws RuleNotConfiguredError in production.
+   */
+  async resolveRepeatStageLimit(ctx: RuleContext, trace?: RuleTrace): Promise<number> {
+    return (await this.getRuleOrDefault<{ repeats: number }>(ctx, 'repeat-stage-limit', 'default', { repeats: 1 }, trace)).repeats;
   }
 
   async getClassificationBoundaries(ctx: RuleContext, trace?: RuleTrace): Promise<Array<{ code: string; minimumMark: number }>> {

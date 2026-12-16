@@ -2795,7 +2795,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Students on the board left without a reassessment plan because a cap rule is not set (SME-59) */
+        /** Students on the board left without a reassessment plan: a cap or limit rule is not set, or the attempt or repeat limit is reached (SME-59, SME-21) */
         get: operations["getExamBoardsByBoardIdReassessmentExceptions"];
         put?: never;
         post?: never;
@@ -21586,8 +21586,14 @@ export interface operations {
                         decisionCode: "resit" | "repeat-year";
                         studentName: string | null;
                         studentNumber: string | null;
-                        ruleTypeCode: "resit-mark-cap" | "repeat-stage-mark-cap";
+                        /** @description The module, or null for a repeated stage */
+                        moduleRegistrationId: string | null;
+                        moduleCode: string | null;
+                        ruleTypeCode: "resit-mark-cap" | "repeat-stage-mark-cap" | "reassessment-attempt-limit" | "repeat-stage-limit";
+                        /** @description The rules now allow the plan: registry can create it */
                         ruleSet: boolean;
+                        /** @description The plan would go past the attempt or repeat limit: the board decides (D-12) */
+                        limitReached: boolean;
                         reason: string;
                     }[];
                 };

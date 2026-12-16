@@ -516,6 +516,7 @@ export async function buildApp(
   const awards      = new AwardService(db, events, rules, enrolments);
   const conferment = new ConfermentService(db, valueSets, enrolments, awards);
   conferment.useCaseDeadlines(caseDeadlines);
+  conferment.useRules(rules);
   // Rendered with pdfmake and signed by the configured signer (Phase 3 D-20).
   const awardDocuments = new AwardDocumentService(db, valueSets, documentStore, businessCases, config.documentSigner ?? signerFromEnv(config.nodeEnv), new PdfmakeRenderer(), config.publicApiUrl ?? `http://localhost:${config.port}`);
   const graduation = new GraduationService(db);

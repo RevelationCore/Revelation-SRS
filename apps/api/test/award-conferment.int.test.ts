@@ -155,8 +155,10 @@ describe('reassessment plans', () => {
     expect(deferral).toMatchObject({ attemptNumber: 2, markCap: null });
     const first = (await call('POST', `/progression-decisions/${resit}/reassessment-plans`, jwt, { planTypeCode: 'referral', moduleRegistrationId, markCap: 40, dueDate: '2026-08-15' })).json<{ reassessmentPlanId: string; attemptNumber: number; markCap: number }>();
     expect(first).toMatchObject({ attemptNumber: 2, markCap: 40 });
-    const second = (await call('POST', `/progression-decisions/${resit}/reassessment-plans`, jwt, { planTypeCode: 'additional-attempt', moduleRegistrationId })).json<{ attemptNumber: number }>();
-    expect(second.attemptNumber).toBe(3);
+    // A third attempt is past the starter limit of two, the built-in default in test (SME-21, BL-181).
+    const second = await call('POST', `/progression-decisions/${resit}/reassessment-plans`, jwt, { planTypeCode: 'additional-attempt', moduleRegistrationId });
+    expect(second.statusCode).toBe(409);
+    expect(second.json<{ detail: string }>().detail).toBe('Attempt limit reached: this would be attempt 3 of 2 allowed. The board decides what happens instead');
 
     // A dated plan is the registry's deadline (BL-583); completing it meets it.
     const planDeadline = async () => ((await ctx.db.execute(sql`SELECT status_code, deadline_type_code FROM case_deadline WHERE subject_id = ${first.reassessmentPlanId}::uuid`)) as unknown as Array<{ status_code: string; deadline_type_code: string }>)[0];
@@ -164,7 +166,7 @@ describe('reassessment plans', () => {
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'completed', note: 'Passed at 45, capped 40' })).json<{ statusCode: string }>().statusCode).toBe('completed');
     expect((await planDeadline())!.status_code).toBe('met');
     expect((await call('POST', `/reassessment-plans/${first.reassessmentPlanId}/closure`, jwt, { statusCode: 'expired' })).statusCode).toBe(409);
-    expect((await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<unknown[]>()).toHaveLength(3);
+    expect((await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<unknown[]>()).toHaveLength(2);
   });
 
   it('ratifying a board creates the plans its resit decisions call for (D-12)', async () => {
@@ -390,7 +392,11 @@ describe('reassessment caps at ratification (BL-180, SME-59)', () => {
       // Setting the rule does not hide the student: they stay listed until registry creates the plan.
       const set = await rule(r.programmeId, 'resit-mark-cap', { cap: 50 });
       expect(set.statusCode, set.body).toBe(201);
-      expect(await r.exceptions()).toEqual([expect.objectContaining({ ruleSet: true })]);
+      // The attempt limit is needed too (SME-21, BL-181), and a plan is refused until it is set.
+      expect(await r.exceptions()).toEqual([expect.objectContaining({ ruleTypeCode: 'reassessment-attempt-limit', ruleSet: false, limitReached: false, reason: 'Attempt limit not set for CAP1 Programme' })]);
+      expect((await call('POST', `/progression-decisions/${r.decisionId}/reassessment-plans`, registry, { planTypeCode: 'referral', moduleRegistrationId: r.moduleRegistrationId, markCap: 50 })).statusCode).toBe(409);
+      expect((await rule(r.programmeId, 'reassessment-attempt-limit', { attempts: 2 })).statusCode).toBe(201);
+      expect(await r.exceptions()).toEqual([expect.objectContaining({ ruleSet: true, moduleRegistrationId: r.moduleRegistrationId, moduleCode: 'CAP1F' })]);
       expect((await call('POST', `/progression-decisions/${r.decisionId}/reassessment-plans`, registry, { planTypeCode: 'referral', moduleRegistrationId: r.moduleRegistrationId, markCap: 50 })).statusCode).toBe(201);
       expect(await r.exceptions()).toEqual([]);
     });
@@ -434,6 +440,52 @@ describe('reassessment caps at ratification (BL-180, SME-59)', () => {
     expect((await rule(programmeId, 'resit-mark-cap', { cap: 'forty' })).statusCode).toBe(422);
     expect((await rule(programmeId, 'repeat-stage-mark-cap', { cap: 120 })).statusCode).toBe(422);
     expect((await rule(programmeId, 'resit-mark-cap', { cap: 50 })).statusCode).toBe(201);
+  });
+
+  it('a plan past the attempt or repeat limit is not created; the board sees why, and a manual plan is refused (BL-181, SME-21)', async () => {
+    await asProduction(async () => {
+      const once = await ratified('LIM1', 'resit', async (programmeId) => {
+        expect((await rule(programmeId, 'pass-mark', { mark: 40 }, 'undergraduate-default')).statusCode).toBe(201);
+        expect((await rule(programmeId, 'resit-mark-cap', { cap: 40 })).statusCode).toBe(201);
+        expect((await rule(programmeId, 'reassessment-attempt-limit', { attempts: 1 })).statusCode).toBe(201);
+      });
+      expect(once.plans).toEqual([]);
+      expect(await once.exceptions()).toEqual([expect.objectContaining({
+        progressionDecisionId: once.decisionId, moduleCode: 'LIM1F', ruleTypeCode: 'reassessment-attempt-limit', ruleSet: false, limitReached: true,
+        reason: 'Attempt limit reached: this would be attempt 2 of 1 allowed. The board decides what happens instead',
+      })]);
+      const manual = await call('POST', `/progression-decisions/${once.decisionId}/reassessment-plans`, registry, { planTypeCode: 'referral', moduleRegistrationId: once.moduleRegistrationId, markCap: 40 });
+      expect(manual.statusCode).toBe(409);
+      expect(manual.json<{ detail: string }>().detail).toMatch(/Attempt limit reached/);
+
+      const twice = await ratified('LIM2', 'resit', async (programmeId) => {
+        expect((await rule(programmeId, 'pass-mark', { mark: 40 }, 'undergraduate-default')).statusCode).toBe(201);
+        expect((await rule(programmeId, 'resit-mark-cap', { cap: 40 })).statusCode).toBe(201);
+        expect((await rule(programmeId, 'reassessment-attempt-limit', { attempts: 2 })).statusCode).toBe(201);
+      });
+      expect(twice.plans).toEqual([expect.objectContaining({ planTypeCode: 'referral', markCap: 40 })]);
+      expect(await twice.exceptions()).toEqual([]);
+
+      const noRepeat = await ratified('LIM3', 'repeat-year', async (programmeId) => {
+        expect((await rule(programmeId, 'pass-mark', { mark: 40 }, 'undergraduate-default')).statusCode).toBe(201);
+        expect((await rule(programmeId, 'repeat-stage-mark-cap', { cap: null })).statusCode).toBe(201);
+        expect((await rule(programmeId, 'repeat-stage-limit', { repeats: 0 })).statusCode).toBe(201);
+      });
+      expect(noRepeat.plans).toEqual([]);
+      expect(await noRepeat.exceptions()).toEqual([expect.objectContaining({
+        moduleRegistrationId: null, ruleTypeCode: 'repeat-stage-limit', limitReached: true,
+        reason: 'Repeat limit reached: this would be repeat 1 of 0 allowed. The board decides what happens instead',
+      })]);
+      expect((await call('POST', `/progression-decisions/${noRepeat.decisionId}/reassessment-plans`, registry, { planTypeCode: 'repeat-stage' })).statusCode).toBe(409);
+    });
+  });
+
+  it('refuses a malformed attempt or repeat limit', async () => {
+    const programmeId = (await call('POST', '/programmes', jwt, { code: 'LIM4', title: 'LIM4 Programme', fheqLevel: 6, creditTotal: 360 })).json<{ programmeId: string }>().programmeId;
+    expect((await rule(programmeId, 'reassessment-attempt-limit', { attempts: 0 })).statusCode).toBe(422);
+    expect((await rule(programmeId, 'reassessment-attempt-limit', { attempts: 1.5 })).statusCode).toBe(422);
+    expect((await rule(programmeId, 'repeat-stage-limit', { repeats: -1 })).statusCode).toBe(422);
+    expect((await rule(programmeId, 'repeat-stage-limit', { repeats: 1 })).statusCode).toBe(201);
   });
 
   it('a repeated stage takes its own cap rule: uncapped by decision, or listed in production when unset', async () => {
