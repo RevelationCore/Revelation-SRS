@@ -193,6 +193,33 @@ describe('reassessment plans', () => {
     })]);
   });
 
+  it('ratifying a defer decision plans a deferral sitting for each deferred module, and nothing for the others (BL-435, N06-1)', async () => {
+    const f = await createAwardFixture('REA5');
+    const academicPeriodId = (await call('POST', '/academic-periods', jwt, {
+      academicYear: '2025-26', periodCode: 'REA5-SEM1', periodTypeCode: 'semester', startDate: '2025-09-22', endDate: '2026-01-16',
+    })).json<{ academicPeriodId: string }>().academicPeriodId;
+    const registration = async (code: string, rawMark: number) => {
+      const moduleId = (await call('POST', '/modules', jwt, { code, title: code, creditValue: 20 })).json<{ moduleId: string }>().moduleId;
+      const moduleOfferingId = (await call('POST', '/module-offerings', jwt, { moduleId, academicPeriodId, deliveryModeCode: 'in-person', capacity: 100 })).json<{ moduleOfferingId: string }>().moduleOfferingId;
+      const moduleRegistrationId = (await call('POST', '/module-registrations', jwt, { enrolmentId: f.enrolmentId, moduleOfferingId, registrationDate: '2025-10-01' })).json<{ moduleRegistrationId: string }>().moduleRegistrationId;
+      const componentId = (await call('POST', `/module-offerings/${moduleOfferingId}/components`, jwt, { componentTypeCode: 'coursework', title: 'Coursework', weighting: 100 })).json<{ assessmentComponentId: string }>().assessmentComponentId;
+      expect((await call('POST', `/module-registrations/${moduleRegistrationId}/marks`, jwt, { assessmentComponentId: componentId, rawMark })).statusCode).toBe(201);
+      return moduleRegistrationId;
+    };
+    const deferredModule = await registration('REA5D', 0);
+    await registration('REA5F', 22);
+    // Approved EC: the module's result is deferred, not failed.
+    await ctx.fixture(sql`UPDATE module_result SET result_code = 'deferred' WHERE module_registration_id = ${deferredModule}::uuid AND recorded_until IS NULL`);
+    const defer = await decision(f.enrolmentId, 'defer', false);
+
+    const boardId = (await call('POST', '/exam-boards', jwt, { boardTypeCode: 'award', academicYear: '2025-26', academicPeriodId })).json<{ examBoardId: string }>().examBoardId;
+    await signoffBoard(boardId);
+    await ratifyBoard(boardId);
+
+    const plans = (await call('GET', `/enrolments/${f.enrolmentId}/reassessment-plans`, jwt)).json<Array<{ progressionDecisionId: string; planTypeCode: string; moduleRegistrationId: string; markCap: number | null }>>();
+    expect(plans).toEqual([expect.objectContaining({ progressionDecisionId: defer, planTypeCode: 'deferral', moduleRegistrationId: deferredModule, markCap: null })]);
+  });
+
   it("names a failed module's reassessment as the institution's regulations do (progression.reassessment.modulePlanType, SME-60)", async () => {
     const admin = await ctx.makeJwt({ sub: 'rea-settings-admin', roles: ['tenant-administrator'] });
     const setKind = (kind: string | null) => ctx.app.inject({ method: 'PATCH', url: '/api/v1/tenant/configuration', headers: { authorization: `Bearer ${admin}` }, payload: { progression: { reassessment: { modulePlanType: kind } } } });

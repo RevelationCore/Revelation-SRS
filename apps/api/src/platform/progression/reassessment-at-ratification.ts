@@ -25,7 +25,10 @@ export interface RatifiedResult { moduleRegistrationId: string; enrolmentId: str
  * ratifying and planning succeed or fail together.
  *
  * A resit decision gets one plan per failed module (`referral` by default;
- * a deferred result gets `deferral`, uncapped). A repeat-year decision gets
+ * a deferred result gets `deferral`, uncapped). A defer decision gets a
+ * `deferral` plan for each deferred module, and nothing for the rest: the
+ * board decides those once the deferred results are in (BL-435, N06-1). A
+ * repeat-year decision gets
  * one `repeat-stage` plan. The due date and period come from the year's
  * reassessment period when the calendar has one; otherwise they are left
  * empty for staff to set. A decision and module that already have a live
@@ -40,7 +43,7 @@ export async function planReassessmentsAtRatification(tx: Tx, tenantId: string, 
   modulePlanType: ModulePlanType;
   actorId: string;
 }): Promise<number> {
-  const decisions = input.decisions.filter((d) => d.decisionCode === 'resit' || d.decisionCode === 'repeat-year');
+  const decisions = input.decisions.filter((d) => ['resit', 'repeat-year', 'defer'].includes(d.decisionCode));
   if (decisions.length === 0) return 0;
 
   const existing = await tx.select({ decision: reassessmentPlans.progressionDecisionId, module: reassessmentPlans.moduleRegistrationId })
@@ -81,6 +84,7 @@ export async function planReassessmentsAtRatification(tx: Tx, tenantId: string, 
     }
     for (const r of input.results.filter((x) => x.enrolmentId === d.enrolmentId)) {
       if (has(d.progressionDecisionId, r.moduleRegistrationId)) continue;
+      if (d.decisionCode === 'defer' && r.resultCode !== 'deferred') continue;
       if (r.resultCode === 'deferred') {
         rows.push({ ...base, planTypeCode: 'deferral', moduleRegistrationId: r.moduleRegistrationId, attemptNumber: Math.max(2, used(d.enrolmentId, r.moduleRegistrationId)), markCap: null });
       } else if (FAILED.includes(r.resultCode) && caps.resit !== undefined) {

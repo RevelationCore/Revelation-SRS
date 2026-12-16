@@ -116,6 +116,29 @@ describe('Progression decisions', () => {
     expect((await getProgression(deferred.enrolmentId)).json<{ decisionCode: string }>().decisionCode).toBe('defer');
   });
 
+  it('BL-435 (N06-1): a ratified defer is decided again when the results arrive, without a correction; a final decision is not', async () => {
+    const resultOf = (code: string) => sql`(SELECT mr.version_id FROM module_result mr
+      JOIN module_registration r ON r.id = mr.module_registration_id JOIN module_offering o ON o.id = r.module_offering_id
+      JOIN module m ON m.id = o.module_id WHERE m.code = ${code} AND mr.recorded_until IS NULL)`;
+    const deferred = await createProgressionFixture('PDEF3');
+    await addModuleResult(deferred, 'PDEF3A', 72);
+    await ctx.fixture(sql`UPDATE module_result SET result_code = 'deferred' WHERE version_id IN ${resultOf('PDEF3A')}`);
+    await evaluateProgression(deferred.enrolmentId);
+    // The board ratifies the defer, which locks it.
+    await ctx.fixture(sql`UPDATE progression_decision SET locked = true WHERE enrolment_id = ${deferred.enrolmentId}::uuid AND recorded_until IS NULL`);
+
+    // The deferred sitting is passed.
+    await ctx.fixture(sql`UPDATE module_result SET result_code = 'pass' WHERE version_id IN ${resultOf('PDEF3A')}`);
+    const again = await evaluateProgression(deferred.enrolmentId);
+    expect(again.statusCode, again.body).toBe(201);
+    expect((await getProgression(deferred.enrolmentId)).json<{ decisionCode: string; locked: boolean }>())
+      .toMatchObject({ decisionCode: 'progress', locked: false });
+
+    // Once that decision is ratified, it is final: changing it needs a correction.
+    await ctx.fixture(sql`UPDATE progression_decision SET locked = true WHERE enrolment_id = ${deferred.enrolmentId}::uuid AND recorded_until IS NULL`);
+    expect((await evaluateProgression(deferred.enrolmentId)).statusCode).toBe(403);
+  });
+
   it('evaluates a passing progression decision and publishes an event', async () => {
     const fixture = await createProgressionFixture('PRG101');
     await addModuleResult(fixture, 'PRG101A', 60);

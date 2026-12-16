@@ -133,7 +133,11 @@ export class ProgressionService {
     const evidence = this.#decide(outcomes, rules, missingResults);
     const { decisionCode } = evidence;
     const current = await this.#getCurrentDecision(enrolmentId, tenantId, academicYear);
-    if (current) assertNotLocked(current, 'ProgressionDecision', current.progressionDecisionId);
+    // BL-435 (N06-1): a ratified `defer` is provisional. When the deferred
+    // results arrive, it is decided again, unlocked, for a later board to
+    // ratify; only a final decision needs a correction case to change.
+    const reopensDeferral = current?.locked === true && current.decisionCode === 'defer';
+    if (current && !reopensDeferral) assertNotLocked(current, 'ProgressionDecision', current.progressionDecisionId);
 
     const now = clockNow();
     const progressionDecisionId = current?.progressionDecisionId ?? randomUUID();
@@ -159,8 +163,9 @@ export class ProgressionService {
         academicYear,
         yearOfStudy,
         decisionCode,
-        examBoardId: current?.examBoardId as `${string}-${string}-${string}-${string}-${string}` | null | undefined ?? null,
-        locked: current?.locked ?? false,
+        // A reopened deferral is no longer the earlier board's decision: the next board ratifies it.
+        examBoardId: reopensDeferral ? null : current?.examBoardId as `${string}-${string}-${string}-${string}-${string}` | null | undefined ?? null,
+        locked: reopensDeferral ? false : current?.locked ?? false,
         actorId,
         validFrom: now,
         validTo: null,
@@ -172,7 +177,7 @@ export class ProgressionService {
       // The event commits with the decision (ADR-038).
       const payload: ProgressionDecidedV1Payload = {
         progressionDecisionId, enrolmentId, personId: enrolment.personId, academicYear, yearOfStudy, decisionCode,
-        ...(current?.examBoardId ? { examBoardId: current.examBoardId } : {}),
+        ...(current?.examBoardId && !reopensDeferral ? { examBoardId: current.examBoardId } : {}),
       };
       eventIds.push(await this.events.enqueue(tx, { tenantId, type: EVENT_TYPES.PROGRESSION_DECIDED, partitionKey: enrolment.personId, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
     });
