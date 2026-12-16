@@ -378,7 +378,7 @@ describe('reassessment caps at ratification (BL-180, SME-59)', () => {
   async function asProduction<T>(f: () => Promise<T>): Promise<T> {
     expect((await call('PATCH', '/tenant/configuration', admin, { rules: { builtInDefaults: 'refuse' } })).statusCode).toBe(200);
     try { return await f(); } finally {
-      await ctx.db.execute(sql`UPDATE tenant SET configuration = jsonb_set(configuration, '{rules}', '{"builtInDefaults":"allow"}') WHERE id = ${ctx.tenantId}::uuid`);
+      await ctx.db.execute(sql`UPDATE tenant SET configuration = jsonb_set(configuration, '{rules}', '{"builtInDefaults":"allow","changeApproval":"none"}') WHERE id = ${ctx.tenantId}::uuid`);
     }
   }
 

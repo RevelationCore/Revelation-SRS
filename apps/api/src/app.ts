@@ -1052,6 +1052,7 @@ export async function buildApp(
       ['/environment-promotions',    'platform-controls'],
       ['/tenants',                   'tenant-admin'],
       ['/academic-rules',            'tenant-admin'],
+      ['/academic-rule-proposals',   'tenant-admin'],
       ['/tenant/',                   'tenant-admin'],
       ['/globalisation',             'globalisation'],
       ['/communication',             'communications'],

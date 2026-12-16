@@ -81222,6 +81222,9 @@
       "get": {
         "operationId": "getAcademicRuleProposals",
         "summary": "Proposed academic rule changes and their decisions (SME-16)",
+        "tags": [
+          "tenant-admin"
+        ],
         "parameters": [
           {
             "schema": {
@@ -81370,6 +81373,9 @@
       "post": {
         "operationId": "createAcademicRuleProposalsByProposalIdDecision",
         "summary": "Approve (which writes the rule) or reject a proposed rule change; never its own author (SME-16)",
+        "tags": [
+          "tenant-admin"
+        ],
         "requestBody": {
           "required": true,
           "content": {

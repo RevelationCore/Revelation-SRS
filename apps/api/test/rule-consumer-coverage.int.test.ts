@@ -172,7 +172,7 @@ describe('Built-in defaults (D-35)', () => {
     await expectRefused();
 
     // Set behind the route's back, 'allow' is ignored outside development and test.
-    await ctx.db.execute(sql`UPDATE tenant SET configuration = jsonb_set(configuration, '{rules}', '{"builtInDefaults":"allow"}') WHERE id = ${tenantId}`);
+    await ctx.db.execute(sql`UPDATE tenant SET configuration = jsonb_set(configuration, '{rules}', '{"builtInDefaults":"allow","changeApproval":"none"}') WHERE id = ${tenantId}`);
     const warnings: string[] = [];
     const production = new RulesEngine(ctx.db, { nodeEnv: 'production', log: { warn: (_o, msg) => warnings.push(msg) } });
     const ruleCtx = { tenantId, programmeId: randomUUID() };
