@@ -187,7 +187,7 @@ export function CircumstancesPage() {
                     </div>
                     <div>
                       <dt className="text-xs font-medium text-neutral-500">{t('portal.circumstances.claimStatus')}</dt>
-                      <dd className="mt-0.5"><Badge value={claim.statusCode} label={claim.statusCode.replace(/_/g, ' ')} /></dd>
+                      <dd className="mt-0.5"><CodeBadge entity="wellbeing.ec_claim" field="status_code" code={claim.statusCode} /></dd>
                     </div>
                     {claim.affectedModuleCodes.length > 0 && (
                       <div>
