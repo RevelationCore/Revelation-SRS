@@ -733,6 +733,14 @@ function assertConsistent(configuration: Record<string, unknown>): void {
       { field: 'registration.identityVerification.sponsoredOnlyReason', message: 'Give the reason for verifying sponsored students only' },
     ]);
   }
+  // BL-576: not confirming attendance to SLC at re-registration needs the institution's alternative.
+  const slc = configuration['slc'] as Record<string, unknown> | undefined;
+  const alternative = slc?.['reRegistrationAlternative'];
+  if (slc?.['confirmOnReRegistration'] === false && (typeof alternative !== 'string' || alternative.trim() === '')) {
+    throw new ValidationError('slc.confirmOnReRegistration = false needs the way attendance is confirmed to SLC instead, in slc.reRegistrationAlternative', [
+      { field: 'slc.reRegistrationAlternative', message: 'Say how continuing students’ attendance is confirmed to SLC instead' },
+    ]);
+  }
   const clearing = configuration['clearing'] as Record<string, unknown> | undefined;
   const opens = clearing?.['opensAt'];
   const closes = clearing?.['closesAt'];

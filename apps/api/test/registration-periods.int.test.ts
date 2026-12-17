@@ -123,3 +123,62 @@ describe('a period left open after its close date (BL-463)', () => {
     }
   });
 });
+
+describe('SLC attendance confirmation on re-registration (BL-576, SME-50)', () => {
+  const regulatoryJwt = () => ctx.makeJwt({ sub: 'reg-regulatory', roles: ['regulatory-officer'] });
+  async function slcStudent(name: string, entry: string, slc: boolean) {
+    const personId = (await call('POST', '/students', registryJwt, { legalFirstName: name, legalFamilyName: 'Funded' })).json<{ personId: string }>().personId;
+    const res = await call('POST', '/enrolments', registryJwt, {
+      personId, modeOfStudyCode: 'full-time', academicYearOfEntry: entry, startDate: `${entry.slice(0, 4)}-09-21`,
+      ...(slc ? { fundingSourceCode: 'slc', slcReference: `SLC-${name}` } : {}),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const enrolmentId = res.json<{ enrolmentId: string }>().enrolmentId;
+    return { personId, enrolmentId, jwt: await ctx.makeJwt({ sub: `student-${name}`, roles: ['student'], srsPersonId: personId }) };
+  }
+  const reRegistrationTriggers = async (enrolmentId: string) => (await ctx.db.execute(sql`
+    SELECT id, payload_summary FROM enrolment_downstream_trigger
+    WHERE enrolment_id = ${enrolmentId}::uuid AND trigger_type_code = 'slc-confirmation' AND payload_summary->>'reason' = 're-registration'`)) as unknown as Array<{ id: string; payload_summary: Record<string, unknown> }>;
+  const preview = async () => (await call('POST', '/regulatory/slc/confirmations/generate?dryRun=true', await regulatoryJwt()))
+    .json<{ payload: { confirmations: Array<{ triggerId: string; confirmationType: string; academicYear: string; eventEffectiveDate: string }> } }>().payload.confirmations;
+
+  it('queues one confirmation for the year for an SLC-funded continuing student, none for others, and sends it only once the year has started', async () => {
+    const funded = await slcStudent('Fund', '2023-24', true);
+    const selfFunded = await slcStudent('Self', '2023-24', false);
+    await call('PATCH', '/tenant/configuration', adminJwt, { registrationTermsVersion: '2024.1' });
+    expect((await call('POST', '/registration-periods', registryJwt, { academicYear: '2024-25', opensAt: '2024-06-01T00:00:00Z', closesAt: '2035-01-01T00:00:00Z' })).statusCode).toBe(201);
+    for (const s of [funded, selfFunded]) {
+      const [mine] = (await registrations(s)).filter((r) => r.termsVersion === '2024.1');
+      const res = await call('POST', `/registration-confirmations/${mine!.confirmation.confirmationId}/confirmation`, s.jwt, { acceptedTermsVersion: '2024.1' });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+    const [trigger, ...more] = await reRegistrationTriggers(funded.enrolmentId);
+    expect(more).toEqual([]);
+    expect(trigger!.payload_summary).toMatchObject({ academicYear: '2024-25', notBefore: '2024-08-01', slcReference: 'SLC-Fund' });
+    expect(await reRegistrationTriggers(selfFunded.enrolmentId)).toEqual([]);
+    expect((await preview()).find((c) => c.triggerId === trigger!.id)).toMatchObject({ confirmationType: 'enrolment', academicYear: '2024-25', eventEffectiveDate: '2024-08-01' });
+
+    // One per enrolment per year, whatever writes it.
+    await expect(ctx.db.execute(sql`INSERT INTO enrolment_downstream_trigger (tenant_id, enrolment_id, trigger_type_code, payload_summary)
+      VALUES (${ctx.tenantId}::uuid, ${funded.enrolmentId}::uuid, 'slc-confirmation', '{"reason":"re-registration","academicYear":"2024-25"}'::jsonb)`)).rejects.toThrow();
+  });
+
+  it('a year that has not started yet waits in the queue', async () => {
+    const future = await slcStudent('Futr', '2038-39', true);
+    await call('PATCH', '/tenant/configuration', adminJwt, { registrationTermsVersion: '2040.1' });
+    expect((await call('POST', '/registration-periods', registryJwt, { academicYear: '2040-41', opensAt: '2026-01-01T00:00:00Z', closesAt: '2041-01-01T00:00:00Z' })).statusCode).toBe(201);
+    const [mine] = (await registrations(future)).filter((r) => r.termsVersion === '2040.1');
+    expect((await call('POST', `/registration-confirmations/${mine!.confirmation.confirmationId}/confirmation`, future.jwt, { acceptedTermsVersion: '2040.1' })).statusCode).toBe(200);
+    const [trigger] = await reRegistrationTriggers(future.enrolmentId);
+    expect(trigger).toBeDefined();
+    expect((await preview()).find((c) => c.triggerId === trigger!.id)).toBeUndefined();
+  });
+
+  it('switching it off needs the institution\'s alternative', async () => {
+    const off = await call('PATCH', '/tenant/configuration', adminJwt, { slc: { confirmOnReRegistration: false } });
+    expect(off.statusCode).toBe(422);
+    expect(off.json()).toMatchObject({ errors: [{ field: 'slc.reRegistrationAlternative' }] });
+    expect((await call('PATCH', '/tenant/configuration', adminJwt, { slc: { confirmOnReRegistration: false, reRegistrationAlternative: 'Confirmed in bulk through SLC SIS by Student Finance in October' } })).statusCode).toBe(200);
+    await call('PATCH', '/tenant/configuration', adminJwt, { slc: null });
+  });
+});

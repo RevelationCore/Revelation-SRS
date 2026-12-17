@@ -214,8 +214,11 @@ export class SlcService {
 
     const timeZone = await tenantTimeZone(this.db, tenantId);
     const channels = await this.#schemeChannels(tenantId);
+    const today = dateInZone(now, timeZone);
     for (const row of rows) {
       const summary = row.trigger.payloadSummary ?? {};
+      // BL-576: a re-registration confirmation waits for its year to start; it stays pending until then.
+      if (typeof summary['notBefore'] === 'string' && today < summary['notBefore']) continue;
       // BL-296: the change's own effective date, and the fee and scheme of the year it falls in.
       const eventEffectiveDate = effectiveDateOf(summary['effectiveFrom'], timeZone)
         ?? (summary['notificationType'] ? dateInZone(row.trigger.createdAt, timeZone) : row.enrolment.startDate);

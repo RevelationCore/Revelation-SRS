@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  enrolmentDownstreamTriggers,
   enrolments,
   feeLiabilities,
   progressionDecisions,
@@ -15,6 +16,7 @@ import {
 import { ConflictError, EVENT_TYPES, NotFoundError, ValidationError, type StudentReEnrolledV1Payload } from '@revelation-srs/domain';
 import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
+import { academicYearStart } from '../calendar/academic-year.js';
 import { addWorkingDaysFor } from '../calendar/working-days.js';
 import { clockNow } from '../clock.js';
 import type { CaseDeadlineService } from '../cases/case-deadline-service.js';
@@ -297,6 +299,10 @@ export class RegistrationPeriodService {
     // Activate first: if the confirmation then fails it can be retried, as the student is already enrolled.
     if (period.periodTypeCode === 'initial') await this.#activate?.(tenantId, current.enrolmentId, actorId);
 
+    const settings = await readTenantSettings(this.db, tenantId);
+    const alternative = settings.value<string | null>('slc.reRegistrationAlternative');
+    // A stored 'no' without the institution's alternative is read as yes (BL-576).
+    const confirmOnReRegistration = settings.value<boolean>('slc.confirmOnReRegistration') !== false || !alternative?.trim();
     const now = clockNow();
     const eventIds: string[] = [];
     const updated = await withTenantContext(this.db, tenantId, async (tx) => {
@@ -320,6 +326,21 @@ export class RegistrationPeriodService {
           feeBandCode: enrolment.feeBandCode ?? null, fundingSourceCode: enrolment.fundingSourceCode ?? null, feeStatusCode: enrolment.feeStatusCode ?? null, statusCode: 'generated', generatedAt: now,
           studentFinanceSchemeCode: earlier?.scheme ?? null,
         }).onConflictDoNothing();
+        // SME-50 (BL-576): a continuing SLC-funded student is confirmed to SLC
+        // once a year, when they re-register; the trigger goes in the next
+        // approved batch, not before the year starts. The partial unique index
+        // keeps it to one per enrolment per year.
+        if (period.periodTypeCode !== 'initial' && confirmOnReRegistration
+          && (enrolment.fundingSourceCode === 'slc' || enrolment.slcReference)) {
+          const yearStart = academicYearStart(period.academicYear);
+          await tx.insert(enrolmentDownstreamTriggers).values({
+            tenantId: tenantId as Uuid, enrolmentId: enrolment.id, triggerTypeCode: 'slc-confirmation', statusCode: 'pending',
+            payloadSummary: {
+              reason: 're-registration', academicYear: period.academicYear, effectiveFrom: yearStart, notBefore: yearStart,
+              ...(enrolment.slcReference ? { slcReference: enrolment.slcReference } : {}),
+            },
+          }).onConflictDoNothing();
+        }
         // The event commits with the confirmation (ADR-038), which lifts the
         // BP-02-010 interim rule that no adapter may depend on it alone.
         const payload: StudentReEnrolledV1Payload = {
