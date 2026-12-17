@@ -136,8 +136,8 @@ describe('reassessment plans', () => {
   async function decision(enrolmentId: string, decisionCode: string, locked: boolean, academicYear = '2025-26'): Promise<string> {
     const id = randomUUID();
     await ctx.db.execute(sql`
-      INSERT INTO progression_decision (version_id, id, tenant_id, enrolment_id, academic_year, year_of_study, decision_code, locked, actor_id, valid_from)
-      VALUES (${randomUUID()}, ${id}, ${ctx.tenantId}, ${enrolmentId}, ${academicYear}, '1', ${decisionCode}, ${locked}, 'board', now())`);
+      INSERT INTO progression_decision (version_id, id, tenant_id, enrolment_id, academic_year, year_of_study, decision_code, calculated_decision_code, locked, actor_id, valid_from)
+      VALUES (${randomUUID()}, ${id}, ${ctx.tenantId}, ${enrolmentId}, ${academicYear}, '1', ${decisionCode}, ${decisionCode}, ${locked}, 'board', now())`);
     return id;
   }
 
@@ -364,8 +364,8 @@ describe('reassessment caps at ratification (BL-180, SME-59)', () => {
     expect((await call('POST', `/module-registrations/${moduleRegistrationId}/marks`, jwt, { assessmentComponentId: componentId, rawMark: 22 })).statusCode).toBe(201);
     const decisionId = randomUUID();
     await ctx.db.execute(sql`
-      INSERT INTO progression_decision (version_id, id, tenant_id, enrolment_id, academic_year, year_of_study, decision_code, locked, actor_id, valid_from)
-      VALUES (${randomUUID()}, ${decisionId}, ${ctx.tenantId}, ${enrolmentId}, '2025-26', '1', ${decisionCode}, false, 'board', now())`);
+      INSERT INTO progression_decision (version_id, id, tenant_id, enrolment_id, academic_year, year_of_study, decision_code, calculated_decision_code, locked, actor_id, valid_from)
+      VALUES (${randomUUID()}, ${decisionId}, ${ctx.tenantId}, ${enrolmentId}, '2025-26', '1', ${decisionCode}, ${decisionCode}, false, 'board', now())`);
     const boardId = (await call('POST', '/exam-boards', jwt, { boardTypeCode: 'award', academicYear: '2025-26', academicPeriodId })).json<{ examBoardId: string }>().examBoardId;
     await signoffBoard(boardId);
     await ratifyBoard(boardId);

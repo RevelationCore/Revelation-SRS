@@ -426,6 +426,7 @@ async function loadAssessment(db: Db, tenantId: string): Promise<void> {
     academicYear: ACADEMIC_YEAR,
     yearOfStudy:  '1',
     decisionCode: 'resit',
+    calculatedDecisionCode: 'resit',
     locked:       true,
     actorId:      ACTOR,
     validFrom:    ratifiedAt2025,

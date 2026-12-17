@@ -25,6 +25,11 @@ const ProgressionDecisionSchema = Type.Object({
   academicYear: Type.String(),
   yearOfStudy: Type.String(),
   decisionCode: Type.String(),
+  /** BL-278: what the rules produced; differs from decisionCode only with the board's recorded discretion. */
+  calculatedDecisionCode: Type.String(),
+  discretion: Type.Union([Type.Object({
+    typeCode: Type.String(), reason: Type.String(), decidedBy: Type.String(), decidedAt: Type.String(),
+  }), Type.Null()]),
   examBoardId: Type.Union([Type.String(), Type.Null()]),
   locked: Type.Boolean(),
   actorId: Type.String(),
@@ -127,6 +132,41 @@ export function progressionRoutes(fastify: FastifyInstance): void {
       const { enrolmentId } = request.params as { enrolmentId: string };
       const history = await fastify.progressionService.getProgressionHistory(enrolmentId, request.tenantId);
       await reply.send(history.map(decisionToWire));
+    },
+  );
+
+  // BP-06 pre-review G2 (BL-278): the board's discretion, recorded beside the calculation, before ratification.
+  fastify.post(
+    '/progression-decisions/:progressionDecisionId/discretion',
+    {
+      schema: {
+        params: Type.Object({ progressionDecisionId: Type.String() }),
+        body: Type.Object({
+          decisionCode: Type.String({ minLength: 1, maxLength: 50 }),
+          discretionTypeCode: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+          reason: Type.Optional(Type.String({ maxLength: 2000 })),
+        }),
+        response: { 200: ProgressionDecisionSchema, 403: ErrorSchema, 404: ErrorSchema },
+      },
+      preHandler: [requirePermission('exam-board:ratify')],
+    },
+    async (request, reply) => {
+      const { progressionDecisionId } = request.params as { progressionDecisionId: string };
+      const body = request.body as { decisionCode: string; discretionTypeCode?: string; reason?: string };
+      const decision = await fastify.progressionService.recordDiscretion(progressionDecisionId, request.tenantId, body, request.user.sub);
+      await fastify.audit.record({
+        tenantId: request.tenantId,
+        entityType: 'progression_decision',
+        entityId: progressionDecisionId,
+        actionType: 'update',
+        // Codes only: the reason stays on the decision (audit-free-text).
+        afterValue: { decisionCode: decision.decisionCode, calculatedDecisionCode: decision.calculatedDecisionCode, discretionTypeCode: decision.discretion?.typeCode ?? null },
+        actorType: 'user',
+        actorId: request.user.sub,
+        actorDisplayName: request.user.displayName,
+        correlationId: request.id,
+      });
+      await reply.send(decisionToWire(decision));
     },
   );
 
@@ -341,6 +381,7 @@ export function progressionRoutes(fastify: FastifyInstance): void {
 function decisionToWire(decision: ProgressionDecisionDto) {
   return {
     ...decision,
+    discretion: decision.discretion ? { ...decision.discretion, decidedAt: decision.discretion.decidedAt.toISOString() } : null,
     validFrom: decision.validFrom.toISOString(),
     validTo: decision.validTo?.toISOString() ?? null,
     recordedAt: decision.recordedAt.toISOString(),

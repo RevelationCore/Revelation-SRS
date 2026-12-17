@@ -25,7 +25,7 @@ import type { MarkService } from '../assessment/mark-service.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import type { EventOutbox } from '../integration-bus/event-outbox.js';
-import type { ProgressionService } from '../progression/progression-service.js';
+import { POST_RATIFICATION_DISCRETION, discretionColumns, type ProgressionService } from '../progression/progression-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { TransitionValidator, type TransitionValidationResult } from '../workflow/transition-service.js';
 import { clockNow } from '../clock.js';
@@ -255,7 +255,7 @@ export class CorrectionService {
     const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
-      const { beforeValue, beforeVersionId, afterVersionId } = await this.#dispatchAmendment(tx, tenantId, currentCase.enrolmentId, input, actorId, now);
+      const { beforeValue, beforeVersionId, afterVersionId } = await this.#dispatchAmendment(tx, tenantId, currentCase.enrolmentId, input, actorId, now, caseId);
 
       // The exact versions before and after, so the correction can be reproduced (D-37, BPR-D13).
       const ref = async (versionId: string, purposeCode: 'amendment-before' | 'amendment-after') => {
@@ -357,6 +357,7 @@ export class CorrectionService {
     input:    ApplyAmendmentInput,
     actorId:  string,
     now: Date,
+    caseId: string,
   ): Promise<{ beforeValue: unknown; beforeVersionId: string; afterVersionId: string }> {
     // ADR-013: a correction restates the same valid period. The superseded
     // version leaves the current record (recorded_until) but keeps its valid
@@ -531,7 +532,10 @@ export class CorrectionService {
           enrolmentId: current.enrolmentId,
           academicYear: current.academicYear,
           yearOfStudy: current.yearOfStudy,
-          decisionCode,
+          // BL-278: a change made by the case is recorded as the case's, beside the calculation.
+          ...discretionColumns(decisionCode, current.calculatedDecisionCode, decisionCode === current.decisionCode && current.discretionTypeCode
+            ? { typeCode: current.discretionTypeCode, reason: current.discretionReason ?? '', by: current.discretionBy ?? actorId, at: current.discretionAt ?? now }
+            : { typeCode: POST_RATIFICATION_DISCRETION, reason: `Changed after ratification by post-ratification case ${caseId}`, by: actorId, at: now }),
           examBoardId: current.examBoardId,
           locked: true,
           actorId,

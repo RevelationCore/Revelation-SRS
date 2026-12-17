@@ -212,6 +212,68 @@ describe('Progression decisions', () => {
     expect(locked.statusCode).toBe(403);
   });
 
+  it('BL-278 (G2): the board decides an outcome other than the calculated one, recorded beside it with the discretion and reason', async () => {
+    const fixture = await createProgressionFixture('PDIS1');
+    await addModuleResult(fixture, 'PDIS1A', 20);
+    await evaluateProgression(fixture.enrolmentId);
+    const calculated = (await getProgression(fixture.enrolmentId)).json<{ progressionDecisionId: string; decisionCode: string; calculatedDecisionCode: string; discretion: unknown }>();
+    expect(calculated.decisionCode).not.toBe('progress');
+    expect(calculated).toMatchObject({ calculatedDecisionCode: calculated.decisionCode, discretion: null });
+    const chair = await ctx.makeJwt({ sub: 'board-chair', roles: ['exam-board-chair'] });
+    const discretion = (as: string, payload: Record<string, unknown>) => ctx.app.inject({
+      method: 'POST', url: `/api/v1/progression-decisions/${calculated.progressionDecisionId}/discretion`, headers: { authorization: `Bearer ${as}` }, payload,
+    });
+
+    expect((await discretion(await ctx.makeJwt({ roles: ['exam-board-member'] }), { decisionCode: 'progress', discretionTypeCode: 'academic-judgement', reason: 'x' })).statusCode).toBe(403);
+    const noType = await discretion(chair, { decisionCode: 'progress', reason: 'The board agreed' });
+    expect(noType.statusCode).toBe(422);
+    expect(noType.json()).toMatchObject({ errors: [{ field: 'discretionTypeCode' }] });
+    expect((await discretion(chair, { decisionCode: 'progress', discretionTypeCode: 'academic-judgement' })).statusCode).toBe(422);
+    expect((await discretion(chair, { decisionCode: 'progress', discretionTypeCode: 'post-ratification-correction', reason: 'x' })).statusCode).toBe(422);
+    expect((await discretion(chair, { decisionCode: 'promoted', discretionTypeCode: 'academic-judgement', reason: 'x' })).statusCode).toBe(422);
+
+    const decided = await discretion(chair, { decisionCode: 'progress', discretionTypeCode: 'exceptional-circumstances', reason: 'Accepted circumstances for the failed module; credit is not affected' });
+    expect(decided.statusCode, decided.body).toBe(200);
+    expect(decided.json()).toMatchObject({
+      decisionCode: 'progress', calculatedDecisionCode: calculated.decisionCode,
+      discretion: { typeCode: 'exceptional-circumstances', reason: 'Accepted circumstances for the failed module; credit is not affected', decidedBy: 'board-chair' },
+    });
+    expect(capturedEvents.filter((e) => e.type === 'srs.progression.decided').at(-1)?.payload).toMatchObject({ decisionCode: 'progress' });
+
+    // Running the calculation again keeps the board's decision and refreshes the calculated one beside it.
+    expect((await evaluateProgression(fixture.enrolmentId)).statusCode).toBe(201);
+    expect((await getProgression(fixture.enrolmentId)).json()).toMatchObject({
+      decisionCode: 'progress', calculatedDecisionCode: calculated.decisionCode, discretion: { typeCode: 'exceptional-circumstances' },
+    });
+
+    // The database refuses a difference with no discretion.
+    await expect(ctx.fixture(sql`UPDATE progression_decision SET discretion_type_code = NULL, discretion_reason = NULL, discretion_by = NULL, discretion_at = NULL
+      WHERE id = ${calculated.progressionDecisionId} AND recorded_until IS NULL`)).rejects.toMatchObject({ cause: expect.objectContaining({ constraint_name: 'progression_decision_discretion_ck' }) as unknown });
+
+    // Deciding the calculated outcome again removes the discretion.
+    const back = await discretion(chair, { decisionCode: calculated.decisionCode });
+    expect(back.json()).toMatchObject({ decisionCode: calculated.decisionCode, discretion: null });
+
+    // Once ratified, only a post-ratification case changes it.
+    await ctx.fixture(sql`UPDATE progression_decision SET locked = true WHERE id = ${calculated.progressionDecisionId} AND recorded_until IS NULL`);
+    expect((await discretion(chair, { decisionCode: 'progress', discretionTypeCode: 'academic-judgement', reason: 'Late' })).statusCode).toBe(403);
+
+    // A post-ratification case's change is recorded as the case's, beside the calculation.
+    const caseJwt = await ctx.makeJwt({ sub: 'case-chair', roles: ['exam-board-chair', 'registry-administrator'] });
+    const req = (method: 'POST' | 'PATCH', url: string, payload: Record<string, unknown>) => ctx.app.inject({ method, url: `/api/v1${url}`, headers: { authorization: `Bearer ${caseJwt}` }, payload });
+    const opened = await req('POST', `/enrolments/${fixture.enrolmentId}/correction-cases`, { caseTypeCode: 'appeal' });
+    expect(opened.statusCode, opened.body).toBe(201);
+    const caseId = opened.json<{ caseId: string }>().caseId;
+    expect((await req('PATCH', `/correction-cases/${caseId}/status`, { statusCode: 'under-review' })).statusCode).toBe(204);
+    expect((await req('PATCH', `/correction-cases/${caseId}/status`, { statusCode: 'upheld' })).statusCode).toBe(204);
+    const amended = await req('POST', `/correction-cases/${caseId}/amendments`, { entityType: 'progression_decision', entityId: calculated.progressionDecisionId, afterValue: { decisionCode: 'progress' } });
+    expect(amended.statusCode, amended.body).toBe(201);
+    expect((await getProgression(fixture.enrolmentId)).json()).toMatchObject({
+      decisionCode: 'progress', calculatedDecisionCode: calculated.decisionCode, locked: true,
+      discretion: { typeCode: 'post-ratification-correction', reason: `Changed after ratification by post-ratification case ${caseId}`, decidedBy: 'case-chair' },
+    });
+  });
+
   it('does not expose progression decisions through another tenant', async () => {
     const fixture = await createProgressionFixture('PRG105');
     await addModuleResult(fixture, 'PRG105A', 55);

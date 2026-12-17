@@ -40,7 +40,7 @@ async function boardRequiresRepeat(enrolmentId: string, failedOfferingId: string
     });
     await tx.insert(progressionDecisions).values({
       versionId: randomUUID(), id: decisionId, tenantId: t, enrolmentId: enrolmentId as T, academicYear: '2025-26', yearOfStudy: '1',
-      decisionCode: 'repeat-year', locked: true, actorId: 'board', validFrom: now, validTo: null, recordedAt: now, recordedUntil: null,
+      decisionCode: 'repeat-year', calculatedDecisionCode: 'repeat-year', locked: true, actorId: 'board', validFrom: now, validTo: null, recordedAt: now, recordedUntil: null,
     });
     await tx.insert(reassessmentPlans).values({
       id: planId, tenantId: t, enrolmentId: enrolmentId as T, progressionDecisionId: decisionId, planTypeCode,

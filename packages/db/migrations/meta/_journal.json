@@ -141,6 +141,13 @@
       "when": 1785000117000,
       "tag": "0019_slc_re_registration_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1785000118000,
+      "tag": "0020_progression_board_discretion",
+      "breakpoints": true
     }
   ]
 }

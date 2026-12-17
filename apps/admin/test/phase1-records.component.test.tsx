@@ -30,7 +30,7 @@ describe('progression (D-3)', () => {
   it('shows how the decision was reached, including recognised credit and exceptions; a locked year cannot be re-run', async () => {
     server.use(
       http.get(`${API}/api/v1/enrolments/enr-1/progression/history`, () => HttpResponse.json([
-        { progressionDecisionId: 'pd-1', enrolmentId: 'enr-1', academicYear: '2026-27', yearOfStudy: '1', decisionCode: 'progress', examBoardId: null, locked: true, recordedUntil: null },
+        { progressionDecisionId: 'pd-1', enrolmentId: 'enr-1', academicYear: '2026-27', yearOfStudy: '1', decisionCode: 'progress', calculatedDecisionCode: 'progress', discretion: null, examBoardId: null, locked: true, recordedUntil: null },
       ])),
       http.get(`${API}/api/v1/progression-decisions/pd-1/evidence`, () => HttpResponse.json({
         requiredCredits: 120, earnedCredits: 120, compensationCredits: 20, unresolvedCredits: 0, compensationThreshold: 30, compensationCreditLimit: 40,
@@ -45,6 +45,42 @@ describe('progression (D-3)', () => {
     await userEvent.type(screen.getByLabelText(/Academic year/), '2026-27');
     expect(screen.getByRole('button', { name: 'Run progression' })).toBeDisabled();
     await expectNoA11yViolations(container);
+  });
+});
+
+describe('the board’s discretion on progression (BL-278)', () => {
+  it('records a decision other than the calculated one with the kind of discretion and the reason, and shows it beside the calculation', async () => {
+    let body: unknown;
+    const decision = { progressionDecisionId: 'pd-2', enrolmentId: 'enr-2', academicYear: '2026-27', yearOfStudy: '1', decisionCode: 'resit', calculatedDecisionCode: 'resit', discretion: null, examBoardId: null, locked: false, recordedUntil: null };
+    let current: Record<string, unknown> = decision;
+    server.use(
+      http.get(`${API}/api/v1/fields/:entity/:field/value-set`, ({ params }) => HttpResponse.json({
+        setCode: 'x', displayName: 'x',
+        members: ({
+          decision_code: [{ code: 'progress', displayLabel: 'Progress' }, { code: 'resit', displayLabel: 'Resit' }],
+          discretion_type_code: [{ code: 'academic-judgement', displayLabel: 'Academic judgement of the board' }, { code: 'post-ratification-correction', displayLabel: 'Changed by a post-ratification case' }],
+        } as Record<string, Array<{ code: string; displayLabel: string }>>)[String(params['field'])]?.map((m, i) => ({ ...m, description: null, sortOrder: i })) ?? [],
+      })),
+      http.get(`${API}/api/v1/enrolments/enr-2/progression/history`, () => HttpResponse.json([current])),
+      http.get(`${API}/api/v1/progression-decisions/pd-2/evidence`, () => HttpResponse.json({}, { status: 404 })),
+      http.post(`${API}/api/v1/progression-decisions/pd-2/discretion`, async ({ request }) => {
+        body = await request.json();
+        current = { ...decision, decisionCode: 'progress', discretion: { typeCode: 'academic-judgement', reason: 'Strong overall profile', decidedBy: 'chair', decidedAt: '2027-06-20T10:00:00Z' } };
+        return HttpResponse.json(current);
+      }),
+    );
+    const { container } = renderWithProviders(<ProgressionSection enrolmentId="enr-2" canRun={false} canDecide />, { roles: ['exam-board-chair'] });
+    await userEvent.click(await screen.findByRole('button', { name: 'Record the board’s decision' }));
+    await userEvent.selectOptions(screen.getByLabelText(/^Decision/), 'progress');
+    expect(screen.getByRole('button', { name: 'Record decision' })).toBeDisabled();
+    expect(screen.queryByRole('option', { name: 'Changed by a post-ratification case' })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText(/Kind of discretion/), 'academic-judgement');
+    await userEvent.type(screen.getByLabelText(/The board’s reason/), 'Strong overall profile');
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Record decision' }));
+    expect(await screen.findByText(/Strong overall profile/)).toBeVisible();
+    expect(body).toEqual({ decisionCode: 'progress', discretionTypeCode: 'academic-judgement', reason: 'Strong overall profile' });
+    expect(screen.getByText(/The board decided this instead of the calculated/)).toBeVisible();
   });
 });
 

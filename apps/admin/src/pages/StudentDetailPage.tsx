@@ -183,6 +183,7 @@ export function StudentDetailPage() {
                 canWritePlans: userHasAnyPermission(roles, ['reassessment:write']),
                 canReadBoards: userHasAnyPermission(roles, ['exam-board:read']),
                 canRunProgression: userHasAnyPermission(roles, ['progression:write']),
+                canDecideProgression: userHasAnyPermission(roles, ['exam-board:ratify']),
                 canReadDocuments: userHasAnyPermission(roles, ['document:read']),
                 canIssueDocuments: userHasAnyPermission(roles, ['document:issue']),
                 canRevokeDocuments: userHasAnyPermission(roles, ['document:revoke']),

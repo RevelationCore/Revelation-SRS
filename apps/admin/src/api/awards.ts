@@ -62,10 +62,16 @@ export interface ProgressionDecision {
   academicYear: string;
   yearOfStudy: string;
   decisionCode: string;
+  /** BL-278: what the rules produced; differs from decisionCode only with the board's discretion. */
+  calculatedDecisionCode: string;
+  discretion: { typeCode: string; reason: string; decidedBy: string; decidedAt: string } | null;
   examBoardId: string | null;
   locked: boolean;
   recordedUntil: string | null;
 }
+
+export const recordProgressionDiscretion = (progressionDecisionId: string, body: { decisionCode: string; discretionTypeCode?: string; reason?: string }) =>
+  api.post<ProgressionDecision>(`/api/v1/progression-decisions/${progressionDecisionId}/discretion`, body);
 
 export const listAwardRecommendations = (enrolmentId: string) =>
   api.get<AwardRecommendation[]>(`/api/v1/enrolments/${enrolmentId}/award-recommendations`);

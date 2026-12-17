@@ -53,8 +53,8 @@ describe('annual re-registration', () => {
     // Unratified results for the previous year block confirmation until the board ratifies.
     const decisionId = randomUUID();
     await ctx.db.execute(sql`
-      INSERT INTO progression_decision (version_id, id, tenant_id, enrolment_id, academic_year, year_of_study, decision_code, locked, actor_id, valid_from)
-      VALUES (${randomUUID()}, ${decisionId}, ${ctx.tenantId}, ${continuing.enrolmentId}, '2026-27', '2', 'progress', false, 'board', now())`);
+      INSERT INTO progression_decision (version_id, id, tenant_id, enrolment_id, academic_year, year_of_study, decision_code, calculated_decision_code, locked, actor_id, valid_from)
+      VALUES (${randomUUID()}, ${decisionId}, ${ctx.tenantId}, ${continuing.enrolmentId}, '2026-27', '2', 'progress', 'progress', false, 'board', now())`);
     const [mine] = await registrations(continuing);
     expect(mine).toMatchObject({ confirmation: { statusCode: 'pending' }, termsVersion: '2027.1', blockers: [{ code: 'results-pending' }] });
     const id = mine!.confirmation.confirmationId;

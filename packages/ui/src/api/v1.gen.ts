@@ -3013,6 +3013,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/progression-decisions/{progressionDecisionId}/discretion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createProgressionDecisionsByProgressionDecisionIdDiscretion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/progression-decisions/{progressionDecisionId}/evidence": {
         parameters: {
             query?: never;
@@ -22365,6 +22381,13 @@ export interface operations {
                         academicYear: string;
                         yearOfStudy: string;
                         decisionCode: string;
+                        calculatedDecisionCode: string;
+                        discretion: {
+                            typeCode: string;
+                            reason: string;
+                            decidedBy: string;
+                            decidedAt: string;
+                        } | null;
                         examBoardId: string | null;
                         locked: boolean;
                         actorId: string;
@@ -22472,6 +22495,13 @@ export interface operations {
                         academicYear: string;
                         yearOfStudy: string;
                         decisionCode: string;
+                        calculatedDecisionCode: string;
+                        discretion: {
+                            typeCode: string;
+                            reason: string;
+                            decidedBy: string;
+                            decidedAt: string;
+                        } | null;
                         examBoardId: string | null;
                         locked: boolean;
                         actorId: string;
@@ -22480,6 +22510,84 @@ export interface operations {
                         recordedAt: string;
                         recordedUntil: string | null;
                     }[];
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
+    createProgressionDecisionsByProgressionDecisionIdDiscretion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                progressionDecisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    decisionCode: string;
+                    discretionTypeCode?: string;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        progressionDecisionId: string;
+                        enrolmentId: string;
+                        academicYear: string;
+                        yearOfStudy: string;
+                        decisionCode: string;
+                        calculatedDecisionCode: string;
+                        discretion: {
+                            typeCode: string;
+                            reason: string;
+                            decidedBy: string;
+                            decidedAt: string;
+                        } | null;
+                        examBoardId: string | null;
+                        locked: boolean;
+                        actorId: string;
+                        validFrom: string;
+                        validTo: string | null;
+                        recordedAt: string;
+                        recordedUntil: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
                 };
             };
             /** @description Default Response */

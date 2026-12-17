@@ -42037,6 +42037,8 @@
                     "academicYear",
                     "yearOfStudy",
                     "decisionCode",
+                    "calculatedDecisionCode",
+                    "discretion",
                     "examBoardId",
                     "locked",
                     "actorId",
@@ -42060,6 +42062,39 @@
                     },
                     "decisionCode": {
                       "type": "string"
+                    },
+                    "calculatedDecisionCode": {
+                      "type": "string"
+                    },
+                    "discretion": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "typeCode",
+                            "reason",
+                            "decidedBy",
+                            "decidedAt"
+                          ],
+                          "properties": {
+                            "typeCode": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "decidedBy": {
+                              "type": "string"
+                            },
+                            "decidedAt": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "examBoardId": {
                       "anyOf": [
@@ -42172,6 +42207,8 @@
                       "academicYear",
                       "yearOfStudy",
                       "decisionCode",
+                      "calculatedDecisionCode",
+                      "discretion",
                       "examBoardId",
                       "locked",
                       "actorId",
@@ -42195,6 +42232,39 @@
                       },
                       "decisionCode": {
                         "type": "string"
+                      },
+                      "calculatedDecisionCode": {
+                        "type": "string"
+                      },
+                      "discretion": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "typeCode",
+                              "reason",
+                              "decidedBy",
+                              "decidedAt"
+                            ],
+                            "properties": {
+                              "typeCode": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "decidedBy": {
+                                "type": "string"
+                              },
+                              "decidedAt": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "examBoardId": {
                         "anyOf": [
@@ -42238,6 +42308,232 @@
                           }
                         ]
                       }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/progression-decisions/{progressionDecisionId}/discretion": {
+      "post": {
+        "operationId": "createProgressionDecisionsByProgressionDecisionIdDiscretion",
+        "tags": [
+          "progression"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decisionCode"
+                ],
+                "properties": {
+                  "decisionCode": {
+                    "minLength": 1,
+                    "maxLength": 50,
+                    "type": "string"
+                  },
+                  "discretionTypeCode": {
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "progressionDecisionId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "workflow",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "progressionDecisionId",
+                    "enrolmentId",
+                    "academicYear",
+                    "yearOfStudy",
+                    "decisionCode",
+                    "calculatedDecisionCode",
+                    "discretion",
+                    "examBoardId",
+                    "locked",
+                    "actorId",
+                    "validFrom",
+                    "validTo",
+                    "recordedAt",
+                    "recordedUntil"
+                  ],
+                  "properties": {
+                    "progressionDecisionId": {
+                      "type": "string"
+                    },
+                    "enrolmentId": {
+                      "type": "string"
+                    },
+                    "academicYear": {
+                      "type": "string"
+                    },
+                    "yearOfStudy": {
+                      "type": "string"
+                    },
+                    "decisionCode": {
+                      "type": "string"
+                    },
+                    "calculatedDecisionCode": {
+                      "type": "string"
+                    },
+                    "discretion": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "typeCode",
+                            "reason",
+                            "decidedBy",
+                            "decidedAt"
+                          ],
+                          "properties": {
+                            "typeCode": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "decidedBy": {
+                              "type": "string"
+                            },
+                            "decidedAt": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "examBoardId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "locked": {
+                      "type": "boolean"
+                    },
+                    "actorId": {
+                      "type": "string"
+                    },
+                    "validFrom": {
+                      "type": "string"
+                    },
+                    "validTo": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recordedAt": {
+                      "type": "string"
+                    },
+                    "recordedUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
                     }
                   }
                 }

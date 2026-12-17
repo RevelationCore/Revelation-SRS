@@ -188,6 +188,7 @@ export function generateProgressionDecision(
     academicYear,
     yearOfStudy,
     decisionCode,
+    calculatedDecisionCode: decisionCode,
     examBoardId,
     locked:       true,
     actorId:      ACTOR,

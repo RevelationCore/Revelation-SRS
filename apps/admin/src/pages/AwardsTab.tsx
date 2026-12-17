@@ -31,6 +31,8 @@ export interface AwardsTabPermissions {
   canReadBoards: boolean;
   /** Optional so existing callers keep working; default false. */
   canRunProgression?: boolean;
+  /** BL-278: the board records discretion on progression (exam-board:ratify). */
+  canDecideProgression?: boolean;
   canIssueDocuments?: boolean;
   canRevokeDocuments?: boolean;
   canReadDocuments?: boolean;
@@ -55,7 +57,7 @@ export function AwardsTab({ personId, permissions }: { personId: string; permiss
     <EnrolmentScoped personId={personId} idPrefix="awards">
       {(enrolment) => (
         <>
-          <ProgressionSection enrolmentId={enrolment.enrolmentId} canRun={permissions.canRunProgression ?? false} />
+          <ProgressionSection enrolmentId={enrolment.enrolmentId} canRun={permissions.canRunProgression ?? false} canDecide={permissions.canDecideProgression ?? false} />
           <AwardRecommendations enrolmentId={enrolment.enrolmentId} permissions={permissions} />
           {permissions.canReadPlans && <ReassessmentPlans enrolmentId={enrolment.enrolmentId} canWrite={permissions.canWritePlans} />}
         </>

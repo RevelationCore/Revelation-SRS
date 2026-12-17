@@ -17,7 +17,13 @@ export const progressionDecisions = pgTable('progression_decision', {
   enrolmentId:   uuid('enrolment_id').notNull(),
   academicYear:  text('academic_year').notNull(),   // e.g. '2025-26'
   yearOfStudy:   text('year_of_study').notNull(),   // e.g. '1' | '2' | '3'
-  decisionCode:  text('decision_code').notNull(),   // progress | resit | repeat-year | withdraw
+  decisionCode:  text('decision_code').notNull(),   // the decided outcome: progress | resit | repeat-year | withdraw
+  /** BL-278: what the rules produced; differs from decision_code only with a recorded discretion. */
+  calculatedDecisionCode: text('calculated_decision_code').notNull(),
+  discretionTypeCode:     text('discretion_type_code'),
+  discretionReason:       text('discretion_reason'),
+  discretionBy:           text('discretion_by'),
+  discretionAt:           timestamp('discretion_at', { withTimezone: true }),
   examBoardId:   uuid('exam_board_id'),             // set after ratification
   locked:        boolean('locked').notNull().default(false),
   actorId:       text('actor_id').notNull(),

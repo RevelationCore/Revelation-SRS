@@ -12727,6 +12727,59 @@
    }
   ]
  },
+ "progression_decision/calculated_decision_code": {
+  "setCode": "decision-code",
+  "displayName": "Progression Decision",
+  "entityName": "progression_decision",
+  "fieldName": "calculated_decision_code",
+  "members": [
+   {
+    "code": "progress",
+    "displayLabel": "Progress to Next Year",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "resit",
+    "displayLabel": "Resit Required",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "defer",
+    "displayLabel": "Deferred until results are complete",
+    "description": null,
+    "sortOrder": 25,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "repeat-year",
+    "displayLabel": "Repeat Year",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "withdraw",
+    "displayLabel": "Withdraw",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "progression_decision/decision_code": {
   "setCode": "decision-code",
   "displayName": "Progression Decision",
@@ -12774,6 +12827,68 @@
     "displayLabel": "Withdraw",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
+ "progression_decision/discretion_type_code": {
+  "setCode": "progression-discretion-type-code",
+  "displayName": "Progression Discretion Type",
+  "entityName": "progression_decision",
+  "fieldName": "discretion_type_code",
+  "members": [
+   {
+    "code": "compensation-beyond-rule",
+    "displayLabel": "Compensation beyond the rule",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "condonement",
+    "displayLabel": "Condonement of a failed module",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "exceptional-circumstances",
+    "displayLabel": "Exceptional circumstances",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "academic-judgement",
+    "displayLabel": "Academic judgement of the board",
+    "description": null,
+    "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "correction-of-calculation",
+    "displayLabel": "The calculation did not reflect the regulations",
+    "description": null,
+    "sortOrder": 50,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "post-ratification-correction",
+    "displayLabel": "Changed by a post-ratification case",
+    "description": null,
+    "sortOrder": 90,
     "active": true,
     "hidden": false,
     "selectable": true
