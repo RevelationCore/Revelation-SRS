@@ -514,7 +514,7 @@ describe('Post-ratification events', () => {
     });
     await ctx.app.inject({
       method: 'PATCH', url: `/api/v1/correction-cases/${caseId}/status`,
-      headers: { authorization: `Bearer ${chairJwt}` }, payload: { statusCode: 'upheld' },
+      headers: { authorization: `Bearer ${ctx.asDecider(chairJwt)}` }, payload: { statusCode: 'upheld', errorCategoryCode: 'data-entry' },
     });
   });
 

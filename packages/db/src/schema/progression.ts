@@ -85,9 +85,12 @@ export const postRatificationCases = pgTable('post_ratification_case', {
   // correction was needed and under what authority, independent of the
   // generic case-status workflow above.
   supersededVersionId: uuid('superseded_version_id'), // the exact version this case is correcting, if known up front
-  errorCategoryCode:   text('error_category_code'),   // data-entry | calculation | procedural | third-party
+  errorCategoryCode:   text('error_category_code'),   // data-entry | calculation | procedural | third-party | academic-judgement
   evidenceRef:         uuid('evidence_ref'),           // FK -> case_evidence_reference.id, nullable
   authorisedBy:        text('authorised_by'),          // authority who approved raising the case, if distinct from actorId
+  /** BL-270: who upheld the case, and under which authority its error category requires. */
+  decidedBy:             text('decided_by'),
+  decisionAuthorityCode: text('decision_authority_code'),   // delegated-officer | chairs-action
 });
 
 export type PostRatificationCase    = typeof postRatificationCases.$inferSelect;

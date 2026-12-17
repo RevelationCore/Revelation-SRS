@@ -265,7 +265,8 @@ describe('Progression decisions', () => {
     expect(opened.statusCode, opened.body).toBe(201);
     const caseId = opened.json<{ caseId: string }>().caseId;
     expect((await req('PATCH', `/correction-cases/${caseId}/status`, { statusCode: 'under-review' })).statusCode).toBe(204);
-    expect((await req('PATCH', `/correction-cases/${caseId}/status`, { statusCode: 'upheld' })).statusCode).toBe(204);
+    const upheld = await ctx.app.inject({ method: 'PATCH', url: `/api/v1/correction-cases/${caseId}/status`, headers: { authorization: `Bearer ${ctx.asDecider(caseJwt)}` }, payload: { statusCode: 'upheld', errorCategoryCode: 'data-entry' } });
+    expect(upheld.statusCode, upheld.body).toBe(204);
     const amended = await req('POST', `/correction-cases/${caseId}/amendments`, { entityType: 'progression_decision', entityId: calculated.progressionDecisionId, afterValue: { decisionCode: 'progress' } });
     expect(amended.statusCode, amended.body).toBe(201);
     expect((await getProgression(fixture.enrolmentId)).json()).toMatchObject({

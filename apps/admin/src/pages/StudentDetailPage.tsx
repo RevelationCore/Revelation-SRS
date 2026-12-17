@@ -1116,6 +1116,9 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
   const { members: caseTypes }   = useValueSet('post_ratification_case', 'case_type_code');
   const { members: caseStatuses } = useValueSet('post_ratification_case', 'status_code');
   const { members: errorCategories } = useValueSet('post_ratification_case', 'error_category_code');
+  const { members: decisionAuthorities } = useValueSet('post_ratification_case', 'decision_authority_code');
+  /** The error category chosen to uphold a case that was opened without one. */
+  const [upholdCategory, setUpholdCategory] = useState<Record<string, string>>({});
   const [enrolments,   setEnrolments]   = useState<Enrolment[]>([]);
   const [cases,        setCases]        = useState<CorrectionCase[]>([]);
   const [selectedEnrolId, setSelectedEnrolId] = useState('');
@@ -1184,10 +1187,13 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
   async function handleStatusChange(caseId: string, statusCode: string) {
     setUpdatingId(caseId); setError('');
     try {
-      await updateCaseStatus(caseId, statusCode);
+      await updateCaseStatus(caseId, statusCode, statusCode === 'upheld' ? upholdCategory[caseId] : undefined);
       await loadCases(selectedEnrolId);
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 422 || err.status === 400)) {
+      // Upholding is refused for who may decide it, or an academic judgement (BL-270): say why.
+      if (err instanceof ApiError && (err.status === 403 || err.status === 422) && err.detail) {
+        setError(err.detail);
+      } else if (err instanceof ApiError && (err.status === 422 || err.status === 400)) {
         setError('This status transition is not permitted.');
       } else {
         setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Update failed');
@@ -1285,6 +1291,12 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
                   {c.authorisedBy && (
                     <p className="text-xs text-neutral-500 mt-0.5">Authorised by: {c.authorisedBy}</p>
                   )}
+                  {c.decidedBy && (
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Upheld by {c.decidedBy}
+                      {c.decisionAuthorityCode && ` (${decisionAuthorities.find(s => s.code === c.decisionAuthorityCode)?.displayLabel ?? c.decisionAuthorityCode})`}
+                    </p>
+                  )}
                 </div>
                 <Badge value={c.statusCode} label={caseStatuses.find(s => s.code === c.statusCode)?.displayLabel} />
               </div>
@@ -1294,6 +1306,18 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
                 if (targetButtons.length === 0) return null;
                 return (
                   <div className="mt-3 flex items-center gap-2 flex-wrap">
+                    {validTargets.includes('upheld') && !c.errorCategoryCode && (
+                      <LabelledField label="Error category (needed to uphold)" htmlFor={`uphold-cat-${c.caseId}`}>
+                        <Select
+                          id={`uphold-cat-${c.caseId}`}
+                          value={upholdCategory[c.caseId] ?? ''}
+                          onChange={(e) => setUpholdCategory((m) => ({ ...m, [c.caseId]: e.target.value }))}
+                        >
+                          <option value="">— Select —</option>
+                          {errorCategories.map(({ code, displayLabel }) => <option key={code} value={code}>{displayLabel}</option>)}
+                        </Select>
+                      </LabelledField>
+                    )}
                     <span className="text-xs text-neutral-500">Move to:</span>
                     {targetButtons.map(({ code, displayLabel }) => (
                       <Button

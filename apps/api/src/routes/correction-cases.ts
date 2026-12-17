@@ -1,5 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requirePermission } from '@revelation-srs/auth';
+import { hasPermission } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import type {
@@ -31,6 +32,8 @@ const CorrectionCaseSchema = Type.Object({
   errorCategoryCode: Type.Union([Type.String(), Type.Null()]),
   evidenceRef:       Type.Union([Type.String(), Type.Null()]),
   authorisedBy:      Type.Union([Type.String(), Type.Null()]),
+  decidedBy:             Type.Union([Type.String(), Type.Null()]),
+  decisionAuthorityCode: Type.Union([Type.String(), Type.Null()]),
 });
 
 const OpenCaseBody = Type.Object({
@@ -52,6 +55,8 @@ const AdvanceStatusBody = Type.Object({
     Type.Literal('not-upheld'),
     Type.Literal('withdrawn'),
   ]),
+  /** BL-270: set or confirm the error category as the case is upheld; it decides who may uphold. */
+  errorCategoryCode: Type.Optional(Type.String({ minLength: 1 })),
 });
 
 const ApplyAmendmentBody = Type.Object({
@@ -110,18 +115,22 @@ export function correctionCasesRoutes(fastify: FastifyInstance): void {
       schema: {
         params:   Type.Object({ caseId: Type.String() }),
         body:     AdvanceStatusBody,
-        response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
+        response: { 204: Type.Null(), 403: ErrorSchema, 404: ErrorSchema, 422: ErrorSchema },
       },
       preHandler: [requirePermission('exam-board:ratify')],
     },
     async (request, reply) => {
       const { caseId } = request.params as { caseId: string };
-      const { statusCode } = request.body as { statusCode: CaseStatusCode };
+      const { statusCode, errorCategoryCode } = request.body as { statusCode: CaseStatusCode; errorCategoryCode?: string };
       const transitionDecision = await fastify.correctionService.advanceCaseStatus(
         caseId,
         request.tenantId,
         statusCode,
         request.user.sub,
+        {
+          ...(errorCategoryCode ? { errorCategoryCode } : {}),
+          mayActAsChair: hasPermission(request.user.roles, 'correction:decide:chairs-action'),
+        },
       );
 
       await fastify.audit.record({

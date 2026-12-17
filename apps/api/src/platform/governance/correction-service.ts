@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import {
   marks,
   moduleRegistrations,
@@ -15,6 +15,7 @@ import {
   enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
+  DomainError,
   EVENT_TYPES,
   NotFoundError,
   ValidationError,
@@ -72,6 +73,9 @@ export interface CorrectionCaseDto {
   errorCategoryCode: string | null;
   evidenceRef:       string | null;
   authorisedBy:      string | null;
+  /** BL-270: who upheld it, and under which authority. */
+  decidedBy:             string | null;
+  decisionAuthorityCode: string | null;
 }
 
 export interface AmendmentDto {
@@ -97,6 +101,32 @@ const ALLOWED_STATUS_TRANSITIONS: Record<CaseStatusCode, CaseStatusCode[]> = {
   'not-upheld':   [],
   'withdrawn':    [],
 };
+
+// ── Correction authority (BL-270) ────────────────────────────────────────────
+
+export type CorrectionAuthority = 'delegated-officer' | 'chairs-action';
+
+/**
+ * Who may uphold a correction, by its error category (pre-review BP-05 F8,
+ * BP-05-011 E1.1). A clerical or third-party data error is put right by a
+ * delegated officer; a calculation or procedural error needs chair's action;
+ * an academic judgement is never changed by correction. A category the
+ * institution adds to the value set needs chair's action until mapped.
+ */
+export const CORRECTION_AUTHORITY: Readonly<Record<string, CorrectionAuthority | 'refused'>> = {
+  'data-entry':         'delegated-officer',
+  'third-party':        'delegated-officer',
+  'calculation':        'chairs-action',
+  'procedural':         'chairs-action',
+  'academic-judgement': 'refused',
+};
+
+export interface UpholdContext {
+  /** Set or confirm the error category as the case is upheld. */
+  errorCategoryCode?: string;
+  /** The decider holds correction:decide:chairs-action. */
+  mayActAsChair: boolean;
+}
 
 // ── Service ───────────────────────────────────────────────────────────────────
 
@@ -185,9 +215,36 @@ export class CorrectionService {
     tenantId:   string,
     newStatus:  CaseStatusCode,
     actorId:    string,
+    uphold:     UpholdContext = { mayActAsChair: false },
   ): Promise<TransitionValidationResult<CaseStatusCode>> {
     const current = await this.#getCurrentCase(caseId, tenantId);
     if (!current) throw new NotFoundError('CorrectionCase', caseId);
+
+    // BL-270: upholding needs the error category, the authority it requires,
+    // and someone other than whoever opened the case.
+    let errorCategoryCode = current.errorCategoryCode;
+    let decision: { decidedBy: string; decisionAuthorityCode: CorrectionAuthority } | null = null;
+    if (newStatus === 'upheld') {
+      errorCategoryCode = uphold.errorCategoryCode ?? current.errorCategoryCode;
+      if (!errorCategoryCode) {
+        throw new ValidationError('Record the error category before upholding: it decides who may uphold the case', [
+          { field: 'errorCategoryCode', message: 'Required to uphold' },
+        ]);
+      }
+      const authority = CORRECTION_AUTHORITY[errorCategoryCode] ?? 'chairs-action';
+      if (authority === 'refused') {
+        throw new ValidationError('An academic judgement is not changed by correction: refer it to the board to reconsider, or the student may appeal', [
+          { field: 'errorCategoryCode', message: 'academic-judgement cannot be upheld as a correction' },
+        ]);
+      }
+      if (authority === 'chairs-action' && !uphold.mayActAsChair) {
+        throw new DomainError(`A ${errorCategoryCode} error is put right by chair's action: an exam board chair must uphold it`, 'insufficient-authority', 403);
+      }
+      if (await this.#openedBy(caseId, tenantId) === actorId) {
+        throw new DomainError('You opened this case, so someone else must uphold it', 'separation-of-duties', 403);
+      }
+      decision = { decidedBy: actorId, decisionAuthorityCode: authority };
+    }
 
     const now = clockNow();
     const transitionDecision = await this.transitionValidator.assertAllowed({
@@ -224,9 +281,11 @@ export class CorrectionService {
         recordedAt:   now,
         recordedUntil: null,
         supersededVersionId: null,
-        errorCategoryCode:   current.errorCategoryCode,
+        errorCategoryCode:   errorCategoryCode,
         evidenceRef:         current.evidenceRef ? (current.evidenceRef as `${string}-${string}-${string}-${string}-${string}`) : null,
         authorisedBy:        current.authorisedBy,
+        decidedBy:             decision?.decidedBy ?? current.decidedBy,
+        decisionAuthorityCode: decision?.decisionAuthorityCode ?? current.decisionAuthorityCode,
       });
     });
 
@@ -621,6 +680,17 @@ export class CorrectionService {
     };
   }
 
+  /** Whoever recorded the case's first version: the person who opened it. */
+  async #openedBy(caseId: string, tenantId: string): Promise<string | null> {
+    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx.select({ actorId: postRatificationCases.actorId }).from(postRatificationCases).where(and(
+        eq(postRatificationCases.id, caseId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(postRatificationCases.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+      )).orderBy(asc(postRatificationCases.recordedAt)).limit(1),
+    );
+    return rows[0]?.actorId ?? null;
+  }
+
   async #getCurrentCase(caseId: string, tenantId: string): Promise<CorrectionCaseDto | null> {
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.select().from(postRatificationCases).where(and(
@@ -661,5 +731,7 @@ function caseToDto(row: typeof postRatificationCases.$inferSelect): CorrectionCa
     errorCategoryCode: row.errorCategoryCode,
     evidenceRef:       row.evidenceRef,
     authorisedBy:      row.authorisedBy,
+    decidedBy:             row.decidedBy,
+    decisionAuthorityCode: row.decisionAuthorityCode,
   };
 }

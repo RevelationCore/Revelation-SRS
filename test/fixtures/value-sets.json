@@ -12116,6 +12116,32 @@
    }
   ]
  },
+ "post_ratification_case/decision_authority_code": {
+  "setCode": "correction-decision-authority-code",
+  "displayName": "Correction Decision Authority",
+  "entityName": "post_ratification_case",
+  "fieldName": "decision_authority_code",
+  "members": [
+   {
+    "code": "delegated-officer",
+    "displayLabel": "Delegated officer",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "chairs-action",
+    "displayLabel": "Chair's action",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "post_ratification_case/error_category_code": {
   "setCode": "correction-error-category-code",
   "displayName": "Correction Error Category",
@@ -12154,6 +12180,15 @@
     "displayLabel": "Third-party error",
     "description": null,
     "sortOrder": 40,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "academic-judgement",
+    "displayLabel": "Academic judgement",
+    "description": null,
+    "sortOrder": 50,
     "active": true,
     "hidden": false,
     "selectable": true

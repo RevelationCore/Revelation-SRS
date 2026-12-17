@@ -23383,6 +23383,8 @@ export interface operations {
                         errorCategoryCode: string | null;
                         evidenceRef: string | null;
                         authorisedBy: string | null;
+                        decidedBy: string | null;
+                        decisionAuthorityCode: string | null;
                     }[];
                 };
             };
@@ -23477,6 +23479,7 @@ export interface operations {
             content: {
                 "application/json": {
                     statusCode: "under-review" | "upheld" | "not-upheld" | "withdrawn";
+                    errorCategoryCode?: string;
                 };
             };
         };
@@ -23487,6 +23490,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
             };
             /** @description Default Response */
             404: {

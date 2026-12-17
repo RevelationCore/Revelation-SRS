@@ -114,8 +114,8 @@ describe('End-to-end: mark → ratify → amend', () => {
     const uphold = await ctx.app.inject({
       method:  'PATCH',
       url:     `/api/v1/correction-cases/${caseId}/status`,
-      headers: { authorization: `Bearer ${chairJwt}` },
-      payload: { statusCode: 'upheld' },
+      headers: { authorization: `Bearer ${ctx.asDecider(chairJwt)}` },
+      payload: { statusCode: 'upheld', errorCategoryCode: 'data-entry' },
     });
     expect(uphold.statusCode).toBe(204);
     // The rule versions the mark was calculated under (BL-272).
@@ -471,7 +471,70 @@ async function upholdCase(caseId: string): Promise<void> {
 
   const toUpheld = await ctx.app.inject({
     method: 'PATCH', url: `/api/v1/correction-cases/${caseId}/status`,
-    headers: { authorization: `Bearer ${chairJwt}` }, payload: { statusCode: 'upheld' },
+    headers: { authorization: `Bearer ${ctx.asDecider(chairJwt)}` }, payload: { statusCode: 'upheld', errorCategoryCode: 'data-entry' },
   });
   expect(toUpheld.statusCode).toBe(204);
 }
+
+// ── Correction authority by error category (BL-270) ──────────────────────────
+
+describe('Who may uphold a correction', () => {
+  const patch = (caseId: string, token: string, payload: Record<string, unknown>) => ctx.app.inject({
+    method: 'PATCH', url: `/api/v1/correction-cases/${caseId}/status`,
+    headers: { authorization: `Bearer ${token}` }, payload,
+  });
+  const underReview = async (code: string) => {
+    const fixture = await createCorrectionFixture(code);
+    const { caseId } = await openCase(fixture.enrolmentId);
+    expect((await patch(caseId, chairJwt, { statusCode: 'under-review' })).statusCode).toBe(204);
+    enrolmentOf.set(caseId, fixture.enrolmentId);
+    return caseId;
+  };
+  const enrolmentOf = new Map<string, string>();
+  type CaseRow = { caseId: string; statusCode: string; errorCategoryCode: string | null; decidedBy: string | null; decisionAuthorityCode: string | null };
+  const current = async (caseId: string) => (await ctx.app.inject({
+    method: 'GET', url: `/api/v1/enrolments/${enrolmentOf.get(caseId)}/correction-cases`, headers: { authorization: `Bearer ${chairJwt}` },
+  })).json<CaseRow[]>().find((c) => c.caseId === caseId);
+
+  it('needs the error category to uphold, and refuses whoever opened the case', async () => {
+    const caseId = await underReview('AUTH01');
+    const noCategory = await patch(caseId, ctx.asDecider(chairJwt), { statusCode: 'upheld' });
+    expect(noCategory.statusCode).toBe(422);
+    expect(noCategory.body).toContain('error category');
+
+    const own = await patch(caseId, chairJwt, { statusCode: 'upheld', errorCategoryCode: 'data-entry' });
+    expect(own.statusCode).toBe(403);
+    expect(own.json<{ type: string }>().type).toBe('https://srs.example.com/errors/separation-of-duties');
+    expect((await current(caseId)).statusCode).toBe('under-review');
+  });
+
+  it('lets a delegated officer uphold a data-entry error and records the authority', async () => {
+    const caseId = await underReview('AUTH02');
+    const officer = await ctx.makeJwt({ sub: 'registry-officer', roles: ['registry-administrator'] });
+    expect((await patch(caseId, officer, { statusCode: 'upheld', errorCategoryCode: 'data-entry' })).statusCode).toBe(204);
+    expect(await current(caseId)).toMatchObject({
+      statusCode: 'upheld', errorCategoryCode: 'data-entry', decidedBy: 'registry-officer', decisionAuthorityCode: 'delegated-officer',
+    });
+  });
+
+  it('needs chair\'s action for a calculation error', async () => {
+    const caseId = await underReview('AUTH03');
+    const officer = await ctx.makeJwt({ sub: 'registry-officer', roles: ['registry-administrator'] });
+    const refused = await patch(caseId, officer, { statusCode: 'upheld', errorCategoryCode: 'calculation' });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json<{ type: string }>().type).toBe('https://srs.example.com/errors/insufficient-authority');
+
+    const chair = await ctx.makeJwt({ sub: 'second-chair', roles: ['exam-board-chair'] });
+    expect((await patch(caseId, chair, { statusCode: 'upheld', errorCategoryCode: 'calculation' })).statusCode).toBe(204);
+    expect(await current(caseId)).toMatchObject({ decidedBy: 'second-chair', decisionAuthorityCode: 'chairs-action' });
+  });
+
+  it('never upholds an academic judgement as a correction', async () => {
+    const caseId = await underReview('AUTH04');
+    const res = await patch(caseId, ctx.asDecider(chairJwt), { statusCode: 'upheld', errorCategoryCode: 'academic-judgement' });
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain('appeal');
+    // It can still be closed as not upheld.
+    expect((await patch(caseId, chairJwt, { statusCode: 'not-upheld' })).statusCode).toBe(204);
+  });
+});

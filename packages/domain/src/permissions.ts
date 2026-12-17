@@ -89,6 +89,8 @@ export const PERMISSION_ROLES = {
   // They hold no tenant-wide student, enrolment, registration or mark read.
   'exam-board:read:appointed':  ['external-examiner'] as Role[],
   'exam-board:external-signoff': ['external-examiner'] as Role[],
+  // BL-270: a calculation or procedural correction is upheld by chair's action.
+  'correction:decide:chairs-action': ['exam-board-chair'] as Role[],
   'external-examiner:appoint':  ['registry-administrator'] as Role[],
   'external-examiner:read':     ['registry-administrator', 'exam-board-chair'] as Role[],
   'adjustment:read:own':       ['student'] as Role[],
