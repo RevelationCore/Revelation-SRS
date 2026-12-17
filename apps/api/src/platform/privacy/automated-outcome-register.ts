@@ -76,6 +76,10 @@ export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
     status: 'not-a-decision', reason: 'an alert asks a practitioner to triage it (ADR-040 4.2)',
   },
   {
+    file: `${API}/status-cases/status-case-service.ts`, site: 'a leaver closure opened, with its generated items, when an enrolment ends (BL-230)',
+    status: 'not-a-decision', reason: 'opens a worklist for the registry; nothing about the student changes until a person approves the closure, with a second person deciding it',
+  },
+  {
     file: 'modules/wellbeing/src/routes/admin-retention.ts', site: 'closing wellbeing cases past their retention date',
     status: 'not-a-decision', reason: 'a retention action on a date a person set; held under processing-paused by the module\'s projection (ADR-040 4.7, BL-626)',
   },
