@@ -1,0 +1,13 @@
+{
+  "name": "VLE_EVENTS", "subjects": [], "retention": "limits", "storage": "file",
+  "num_replicas": 1, "discard": "old", "max_age": 2592000000000000, "max_bytes": 2147483648,
+  "duplicate_window": 600000000000,
+  "sources": [{ "name": "SRS_EVENTS", "subject_transforms": [
+    { "src": "srs.catalogue.programme-updated",                      "dest": "srs.catalogue.programme-updated" },
+    { "src": "srs.catalogue.module-updated",                         "dest": "srs.catalogue.module-updated" },
+    { "src": "srs.catalogue.learning-outcome-updated",               "dest": "srs.catalogue.learning-outcome-updated" },
+    { "src": "srs.adjustment.distribution-requested.vle",            "dest": "srs.adjustment.distribution-requested.vle" },
+    { "src": "srs.adjustment.distribution-withdrawal-requested.vle", "dest": "srs.adjustment.distribution-withdrawal-requested.vle" },
+    { "src": "srs.delivery.requested.f-sis-vle-01",                  "dest": "srs.delivery.requested.f-sis-vle-01" }
+  ]}]
+}

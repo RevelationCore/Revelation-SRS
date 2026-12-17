@@ -95,7 +95,7 @@ describe('UCAS adapter feed', () => {
 
     await call('POST', `/applications/${id}/assessments`, selectorJwt, { assessmentTypeCode: 'academic', outcomeCode: 'meets' });
     await call('POST', `/applications/${id}/recommendation`, officerJwt, { recommendationCode: 'offer', reason: 'Meets criteria' });
-    const offerId = (await call('POST', `/applications/${id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' } }))
+    const offerId = (await call('POST', `/applications/${id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional' } }))
       .json<Application>().offers[0]!.id;
     await call('POST', `/admissions-offers/${offerId}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
     const confirmed = await call('POST', `/admissions-offers/${offerId}/confirmation`, selectorJwt, { decisionCode: 'confirmed' });

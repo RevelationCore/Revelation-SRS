@@ -238,6 +238,12 @@ describe('retention enforcement (NFR-PRIV-003)', () => {
 
   beforeAll(async () => {
     adminToken = await ctx.makeJwt({ roles: ['dpo', 'registry-administrator'] });
+    // The institution's periods (BL-464, BL-478): six years after study for the
+  // student record and the fee records every enrolment generates.
+    await ctx.db.execute(sql`
+      INSERT INTO retention_schedule (tenant_id, entity_type, retention_period_months, trigger_event_code)
+      VALUES (${ctx.tenantId}::uuid, 'student-record', '72', 'end-of-study'),
+             (${ctx.tenantId}::uuid, 'finance-record', '72', 'end-of-study')`);
   });
 
   test('dry-run sweep returns result with dryRun=true and no changes', async () => {
@@ -269,7 +275,7 @@ describe('retention enforcement (NFR-PRIV-003)', () => {
     sevenYearsAgo.setFullYear(sevenYearsAgo.getFullYear() - 7);
     const cutoffStr = sevenYearsAgo.toISOString().slice(0, 10);
 
-    await ctx.db.execute(sql`
+    await ctx.fixture(sql`
       UPDATE enrolment
          SET status_code    = 'withdrawn',
              actual_end_date = ${cutoffStr}
@@ -301,7 +307,7 @@ describe('retention enforcement (NFR-PRIV-003)', () => {
     sevenYearsAgo.setFullYear(sevenYearsAgo.getFullYear() - 7);
     const cutoffStr = sevenYearsAgo.toISOString().slice(0, 10);
 
-    await ctx.db.execute(sql`
+    await ctx.fixture(sql`
       UPDATE enrolment
          SET status_code    = 'withdrawn',
              actual_end_date = ${cutoffStr}
@@ -309,19 +315,18 @@ describe('retention enforcement (NFR-PRIV-003)', () => {
          AND tenant_id  = ${ctx.tenantId}::uuid
     `);
 
-    const applyResponse = await ctx.app.inject({
-      method:  'POST',
-      url:     '/api/v1/admin/retention/enforce?dryRun=false',
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-
-    expect(applyResponse.statusCode).toBe(200);
-    const applyBody = JSON.parse(applyResponse.body) as { dryRun: boolean; details: unknown };
-    expect(applyBody.dryRun).toBe(false);
-
-    const detail = (applyBody.details as Array<{ personId: string; action: string }>)
-      .find((d) => d.personId === personId);
-    expect(detail?.action).toBe('anonymised');
+    // Disposal is two-person since BL-327: prepare, a second DPO approves, execute.
+    const approverToken = await ctx.makeJwt({ sub: 'second-dpo', roles: ['dpo'] });
+    const prepared = await ctx.app.inject({ method: 'POST', url: '/api/v1/admin/retention/plans', headers: { authorization: `Bearer ${adminToken}` } });
+    expect(prepared.statusCode, prepared.body).toBe(201);
+    const plan = JSON.parse(prepared.body) as { planId: string; personIds: string[] };
+    expect(plan.personIds).toContain(personId);
+    const approved = await ctx.app.inject({ method: 'POST', url: `/api/v1/admin/retention/plans/${plan.planId}/approve`, headers: { authorization: `Bearer ${approverToken}` } });
+    expect(approved.statusCode, approved.body).toBe(200);
+    const applyResponse = await ctx.app.inject({ method: 'POST', url: `/api/v1/admin/retention/plans/${plan.planId}/execute`, headers: { authorization: `Bearer ${adminToken}` } });
+    expect(applyResponse.statusCode, applyResponse.body).toBe(200);
+    const applyBody = JSON.parse(applyResponse.body) as { certificates: Array<{ personId: string }> };
+    expect(applyBody.certificates.map((c) => c.personId)).toContain(personId);
 
     // Verify DB state — identity names replaced with ANON- token
     const identityRows = await ctx.db.execute<{ legal_first_name: string }>(sql`

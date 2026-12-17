@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import {
   type WorkflowTask, listWorkflowTasks, completeWorkflowTask, getWorkflowCommand,
 } from '../api/tasks.js';

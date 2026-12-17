@@ -39,7 +39,7 @@ export function RegulatoryCollectionsPage() {
         )}
         {snapshotId && <RecordStep snapshotId={snapshotId} onError={setError} />}
         {collectionId && <ValidationStep collectionId={collectionId} onError={setError} />}
-        {collectionId && <SignoffStep collectionId={collectionId} onError={setError} />}
+        {collectionId && snapshotId && <SignoffStep collectionId={collectionId} snapshotId={snapshotId} onError={setError} />}
         {collectionId && snapshotId && (
           <SubmitStep collectionId={collectionId} snapshotId={snapshotId} onError={setError} />
         )}
@@ -238,7 +238,7 @@ function ValidationStep({ collectionId, onError }: { collectionId: string; onErr
   );
 }
 
-function SignoffStep({ collectionId, onError }: { collectionId: string; onError: (msg: string) => void }) {
+function SignoffStep({ collectionId, snapshotId, onError }: { collectionId: string; snapshotId: string; onError: (msg: string) => void }) {
   const [commentary, setCommentary] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [signedOff, setSignedOff]   = useState(false);
@@ -246,7 +246,7 @@ function SignoffStep({ collectionId, onError }: { collectionId: string; onError:
   async function handleSignoff() {
     setSubmitting(true); onError('');
     try {
-      await signOffCollection(collectionId, commentary.trim() || undefined);
+      await signOffCollection(collectionId, snapshotId, commentary.trim() || undefined);
       setSignedOff(true);
     } catch (err) {
       onError(err instanceof ApiError ? (err.detail ?? err.message) : 'Sign-off failed');
@@ -258,9 +258,12 @@ function SignoffStep({ collectionId, onError }: { collectionId: string; onError:
       <CardHeader title="5. Sign off" />
       <CardBody>
         {signedOff ? (
-          <p className="text-sm text-success-700">Collection signed off.</p>
+          <p className="text-sm text-success-700">Snapshot signed off. Its records can no longer change.</p>
         ) : (
           <div className="space-y-3">
+            <p className="text-sm text-neutral-600">
+              An accountable officer who did not prepare this snapshot signs it off. Signing off freezes its records.
+            </p>
             <LabelledField label="Commentary" htmlFor="rc-commentary" hint="Optional">
               <Input id="rc-commentary" value={commentary} onChange={(e) => setCommentary(e.target.value)} />
             </LabelledField>

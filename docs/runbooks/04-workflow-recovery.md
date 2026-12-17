@@ -85,9 +85,20 @@ Temporal stay on Temporal.
 
 ## Step 4 — NATS unavailable
 
-Workflow events are saved in `workflow_event_outbox` and published by the
-reconciler when NATS returns. Consumers receive each event's stable `id` and
-must de-duplicate on it. No action is needed beyond restoring NATS.
+Workflow and identity events are saved in `event_outbox` (ADR-038) and
+published by the reconciler when NATS returns. Consumers receive each event's
+stable `id` and must de-duplicate on it. Events for one partition key (for
+example one student) go out in order: a row that keeps failing holds back only
+its own key, and its `last_error` says why. No action is needed beyond
+restoring NATS. Published rows are deleted after `EVENT_OUTBOX_RETENTION_DAYS`
+(default 7).
+
+The `SRS_EVENTS` stream is set explicitly (BL-573), by the `srs-nats-streams`
+job and again by the API and worker when they connect: file storage, a
+10-minute duplicate window (longer than the relay's 5-minute backoff cap, so a
+republish after a crash is dropped) and a maximum age of
+`EVENT_STREAM_MAX_AGE_DAYS` (default 30). Change the job's `--max-age` and the
+variable together; `pnpm check:k8s` fails if they differ.
 
 ---
 

@@ -39,6 +39,9 @@ import { isTimeAdjustment, percentOfDuration } from '../../vle-platforms/time-ac
 import { syncPersonAccommodations } from './accommodation-sync.js';
 import { getAdjustmentMapping, recordInstruction, setMappingStatus } from './adjustment-map-repository.js';
 
+/** What a handler did with an instruction: counted, unless it was not this connector's to handle. */
+export type InstructionOutcome = 'ok' | 'failed' | 'skipped';
+
 export interface HandlerContext {
   tx:             VleTx;
   tenantId:       string;
@@ -51,7 +54,7 @@ export interface HandlerContext {
 export async function handleDistributionRequested(
   envelope: DomainEventEnvelope<AdjustmentDistributionRequestedV1Payload>,
   ctx:      HandlerContext,
-): Promise<void> {
+): Promise<InstructionOutcome> {
   const p = envelope.payload;
   const { tx, tenantId, srsAckClient, platformDriver, log } = ctx;
   const ids = { eventId: envelope.id, adjustmentId: p.adjustmentId, distributionId: p.distributionId };
@@ -60,13 +63,13 @@ export async function handleDistributionRequested(
   // misrouted or replayed message.
   if (p.targetSystem !== 'vle') {
     log.debug({ ...ids, targetSystem: p.targetSystem }, 'F-SIS-VLE-02: instruction not for VLE — skipping');
-    return;
+    return 'skipped';
   }
 
   const existing = await getAdjustmentMapping(tx, tenantId, p.distributionId);
   if (existing && (existing.statusCode === 'acknowledged' || existing.statusCode === 'withdrawn')) {
     log.debug({ ...ids, statusCode: existing.statusCode }, 'F-SIS-VLE-02: instruction already handled — skipping');
-    return;
+    return 'skipped';
   }
 
   await recordInstruction(tx, tenantId, {
@@ -89,7 +92,7 @@ export async function handleDistributionRequested(
     await setMappingStatus(tx, tenantId, p.distributionId, 'failed', { errorDetail: reason });
     if (srsAckClient) await srsAckClient.reportFailure(p.adjustmentId, p.distributionId, reason);
     log.warn(ids, 'F-SIS-VLE-02: time adjustment without a usable amount — failure reported to SRS');
-    return;
+    return 'failed';
   }
 
   const now = new Date();
@@ -108,19 +111,20 @@ export async function handleDistributionRequested(
   }
 
   log.debug(ids, 'F-SIS-VLE-02: instruction applied');
+  return 'ok';
 }
 
 export async function handleDistributionWithdrawalRequested(
   envelope: DomainEventEnvelope<AdjustmentDistributionWithdrawalRequestedV1Payload>,
   ctx:      HandlerContext,
-): Promise<void> {
+): Promise<InstructionOutcome> {
   const p = envelope.payload;
   const { tx, tenantId, srsAckClient, platformDriver, log } = ctx;
   const ids = { eventId: envelope.id, adjustmentId: p.adjustmentId, distributionId: p.distributionId };
 
   if (p.targetSystem !== 'vle') {
     log.debug({ ...ids, targetSystem: p.targetSystem }, 'F-SIS-VLE-02: withdrawal not for VLE — skipping');
-    return;
+    return 'skipped';
   }
 
   const now = new Date();
@@ -144,4 +148,5 @@ export async function handleDistributionWithdrawalRequested(
   }
 
   log.debug(ids, 'F-SIS-VLE-02: withdrawal applied');
+  return 'ok';
 }

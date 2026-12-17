@@ -14,7 +14,7 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ReviewExecutionService, type TemporalGateway } from '../src/platform/platform-controls/review-execution-service.js';
-import { WorkflowEventOutbox } from '../src/platform/platform-controls/workflow-event-outbox.js';
+import { EventOutbox } from '../src/platform/integration-bus/event-outbox.js';
 import { AuditService } from '../src/platform/audit/service.js';
 import { FeatureFlagService } from '../src/platform/platform-controls/feature-flag-service.js';
 import type { IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
@@ -131,7 +131,7 @@ async function decide(workflowTaskId: string, decisionCode: string, opts: { role
   const jwt = await ctx.makeJwt({ roles: opts.roles ?? ['registry-administrator'] });
   return ctx.app.inject({
     method: 'POST', url: `/api/v1/workflow-tasks/${workflowTaskId}/completion`,
-    headers: { authorization: `Bearer ${jwt}`, ...(opts.key ? { 'idempotency-key': opts.key } : {}) },
+    headers: { authorization: `Bearer ${ctx.asDecider(jwt)}`, ...(opts.key ? { 'idempotency-key': opts.key } : {}) },
     payload: { decisionCode },
   });
 }
@@ -196,7 +196,7 @@ describe('generic review on Temporal', () => {
     const jwt = await ctx.makeJwt({ roles: ['registry-administrator'] });
     const res = await ctx.app.inject({
       method: 'POST', url: `/api/v1/workflow-tasks/${started.workflowTaskId}/completion`,
-      headers: { authorization: `Bearer ${jwt}` }, payload: {},
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` }, payload: {},
     });
     expect(res.statusCode).toBe(422);
   });
@@ -264,13 +264,13 @@ describe('generic review on Temporal', () => {
     const jwt = await ctx.makeJwt({ roles: ['tenant-administrator'] });
     const complete = await ctx.app.inject({
       method: 'POST', url: `/api/v1/workflow-instances/${started.workflowInstanceId}/completion`,
-      headers: { authorization: `Bearer ${jwt}` }, payload: { statusCode: 'completed' },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` }, payload: { statusCode: 'completed' },
     });
     expect(complete.statusCode).toBe(409);
 
     const cancel = await ctx.app.inject({
       method: 'POST', url: `/api/v1/workflow-instances/${started.workflowInstanceId}/completion`,
-      headers: { authorization: `Bearer ${jwt}` }, payload: { statusCode: 'cancelled' },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` }, payload: { statusCode: 'cancelled' },
     });
     expect(cancel.statusCode).toBe(200);
     expect(await instanceRow(started.workflowInstanceId)).toMatchObject({ status_code: 'cancelled', execution_status: 'cancelled' });
@@ -352,14 +352,14 @@ describe('recovery', () => {
     };
     const disconnectedBus = { isConnected: () => false } as unknown as IntegrationBusPublisher;
     const offline = new ReviewExecutionService(
-      ctx.db, new AuditService(ctx.db), new WorkflowEventOutbox(ctx.db, disconnectedBus), new FeatureFlagService(ctx.db),
+      ctx.db, new AuditService(ctx.db), new EventOutbox(ctx.db, disconnectedBus), new FeatureFlagService(ctx.db),
       { enabled: true, namespace: NAMESPACE, taskQueue: TASK_QUEUE, environmentCode: 'test', decisionWaitMs: 1_000 },
       unreachable,
     );
     const { workflowDefinitionVersionId, definitionCode } = await publishedReview();
     const saved = await offline.startReview({
       tenantId: ctx.tenantId, workflowDefinitionVersionId, workflowCode: definitionCode,
-      subjectEntityType: 'student', startedBy: 'test-user-001', context: {},
+      subjectEntityType: 'student', startedBy: 'offline-requester', context: {},
       task: { stepKey: REVIEW_STEP, assigneeRoleCode: 'registry-administrator', payload: {} },
     });
     expect(saved.executionStatus).toBe('starting');
@@ -408,11 +408,33 @@ describe('recovery', () => {
     expect(forged).toMatchObject({ outcome: 'superseded', errorCode: 'unknown-command' });
   });
 
+  it('the worker refuses a decision saved for the person who started the review (BL-654)', async () => {
+    const started = await startReview();
+    // Written straight to the table, past the API's own check, as a forged or
+    // older command would be.
+    const command = await row<{ id: string }>(sql`
+      INSERT INTO workflow_command (tenant_id, workflow_instance_id, workflow_task_id, task_revision, command_type, idempotency_key, payload_hash, decision_code, payload, actor_id)
+      SELECT t.tenant_id, t.workflow_instance_id, t.id, t.revision, 'decision', ${`starter-${randomUUID()}`}, 'h', 'approved', '{}'::jsonb, i.started_by
+      FROM workflow_task t JOIN workflow_instance i ON i.id = t.workflow_instance_id
+      WHERE t.id = ${started.workflowTaskId}::uuid
+      RETURNING id`);
+    const outcome = await ctx.app.reviewActivitiesService.applyReviewCommand({
+      tenantId: ctx.tenantId, workflowInstanceId: started.workflowInstanceId, commandId: command.id,
+    });
+    expect(outcome).toMatchObject({ outcome: 'failed', instanceClosed: false, errorCode: 'separation-of-duties' });
+    const task = await row<{ status_code: string }>(sql`SELECT status_code FROM workflow_task WHERE id = ${started.workflowTaskId}::uuid`);
+    expect(task.status_code).not.toBe('completed');
+  });
+
   it('saves workflow events while NATS is down', async () => {
-    const before = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM workflow_event_outbox WHERE published_at IS NULL`);
+    const before = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM event_outbox WHERE published_at IS NULL`);
     await startReview();
-    const after = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM workflow_event_outbox WHERE published_at IS NULL`);
+    const after = await row<{ n: number }>(sql`SELECT count(*)::int AS n FROM event_outbox WHERE published_at IS NULL`);
     expect(after.n).toBeGreaterThan(before.n);
+    // The reconcile loop reports the same backlog, with its age (ADR-035 srs_outbox_*).
+    const backlog = await ctx.app.workflowReconciler.outboxBacklog(ctx.tenantId);
+    expect(backlog.pending).toBeGreaterThanOrEqual(1);
+    expect(backlog.oldestAgeSeconds).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -449,7 +471,7 @@ describe('module registration change approval on Temporal', () => {
   async function decideRequest(workflowInstanceId: string, decisionCode: 'approved' | 'rejected') {
     return ctx.app.inject({
       method: 'POST', url: `/api/v1/module-registration-requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${tutorJwt}` }, payload: { decisionCode },
+      headers: { authorization: `Bearer ${ctx.asDecider(tutorJwt)}` }, payload: { decisionCode },
     });
   }
 

@@ -8,7 +8,7 @@ import {
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError } from '@revelation-srs/domain';
+import { ForbiddenError, NotFoundError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
 
@@ -94,11 +94,11 @@ export class WorkflowDefinitionService {
       ).orderBy(asc(workflowDefinitionVersions.versionNumber)),
     );
     if (rows.length === 0) return [];
-    const stepRows = await this.db
+    const stepRows = await withTenantContext(this.db, tenantId, async (tx) => tx
       .select()
       .from(workflowSteps)
       .where(inArray(workflowSteps.workflowDefinitionVersionId, rows.map((r) => r.id)))
-      .orderBy(asc(workflowSteps.sortOrder));
+      .orderBy(asc(workflowSteps.sortOrder)));
     return rows.map((r) => versionToDto(r, stepRows.filter((s) => s.workflowDefinitionVersionId === r.id)));
   }
 
@@ -115,11 +115,11 @@ export class WorkflowDefinitionService {
         .limit(1),
     );
     if (!rows[0]) throw new NotFoundError('WorkflowDefinitionVersion', workflowDefinitionVersionId);
-    const stepRows = await this.db
+    const stepRows = await withTenantContext(this.db, tenantId, async (tx) => tx
       .select()
       .from(workflowSteps)
       .where(eq(workflowSteps.workflowDefinitionVersionId, workflowDefinitionVersionId as `${string}-${string}-${string}-${string}-${string}`))
-      .orderBy(asc(workflowSteps.sortOrder));
+      .orderBy(asc(workflowSteps.sortOrder)));
     return versionToDto(rows[0].version, stepRows);
   }
 
@@ -175,7 +175,7 @@ export class WorkflowDefinitionService {
     input: UpdateWorkflowDefinitionInput,
   ): Promise<void> {
     const existing = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx.select({ id: workflowDefinitions.id })
+      tx.select({ id: workflowDefinitions.id, tenantId: workflowDefinitions.tenantId })
         .from(workflowDefinitions)
         .where(and(
           eq(workflowDefinitions.id, workflowDefinitionId as `${string}-${string}-${string}-${string}-${string}`),
@@ -184,6 +184,13 @@ export class WorkflowDefinitionService {
         .limit(1),
     );
     if (!existing[0]) throw new NotFoundError('WorkflowDefinition', workflowDefinitionId);
+    // BL-653 (ADR-043): a product definition is shared by every tenant, so no
+    // tenant may rename, describe, enable or disable it. Its steps change
+    // only in code; per-tenant variation goes through assignment rules,
+    // settings and (later) the variants and optional steps ADR-043 allows.
+    if (existing[0].tenantId === null) {
+      throw new ForbiddenError('This is a product workflow shared by every institution, so it cannot be changed or switched off here');
+    }
     await withTenantContext(this.db, tenantId, async (tx) =>
       tx.update(workflowDefinitions)
         .set({

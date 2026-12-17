@@ -1,16 +1,16 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, Checkbox, LabelledField, Badge, Spinner, StatusNotice, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeBadge, CodeLabel, CodeSelect, useCodes,
 } from '@revelation-srs/ui';
-import type { Permission } from '@revelation-srs/domain';
+import { isRestrictedAssessmentType, type Permission, SAFEGUARDING_OUTCOMES } from '@revelation-srs/domain';
 
 import { ApiError } from '../api/client.js';
 import {
   type ApplicationDetail, type ConditionInput, type EnrolmentConversion, type Offer, type OfferCondition,
   confirmSuggestedMet, convertToEnrolment, getEnrolmentConversion,
   getApplication, confirmIdentity, routeApplication, recordAssessment, recommendApplication, decideApplication,
-  recordOfferResponse, changeOffer, withdrawOffer, confirmOffer, recordConditionEvidence, decideCondition,
+  recordOfferResponse, changeOffer, withdrawOffer, confirmOffer, approveOfferWithdrawal, recordConditionEvidence, verifyConditionEvidence, decideCondition,
 } from '../api/applications.js';
 import { type CasCase, listCasCaseWorklist, openCasCaseForApplication } from '../api/casCases.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -68,6 +68,9 @@ export function ApplicationDetailPage() {
   const can = (permission: Permission) => userHasAnyPermission(roles, [permission]);
   const canWrite = can('application:write');
   const canAssess = can('application:assess');
+  // SME-75: only suitability officers see or decide safeguarding detail; an assessor can refer a concern.
+  const canSuitability = can('application:suitability');
+  const canRecordAny = canAssess || canSuitability;
   const canDecide = can('offer:decide');
   const canReceive = can('application:receive');
   const offers = [...app.offers].sort((a, b) => b.version - a.version);
@@ -117,7 +120,7 @@ export function ApplicationDetailPage() {
         )}
 
         <Card>
-          <CardHeader title="Assessments" description="Each assessment is kept with its assessor and evidence version; a safeguarding concern blocks an offer recommendation." />
+          <CardHeader title="Assessments" description="Each assessment is kept with its assessor and evidence version; a safeguarding concern blocks an offer recommendation until a suitability officer clears it." />
           <CardBody>
             {app.assessments.length === 0 ? <p className="text-sm text-neutral-600">No assessments yet.</p> : (
               <Table>
@@ -132,16 +135,25 @@ export function ApplicationDetailPage() {
                     <TableRow key={a.id}>
                       <TableCell><CodeLabel entity="application_assessment" field="assessment_type_code" code={a.assessmentTypeCode} /></TableCell>
                       <TableCell><CodeBadge entity="application_assessment" field="outcome_code" code={a.outcomeCode} /></TableCell>
-                      <TableCell className="text-xs">{a.evidenceRef ? `${a.evidenceRef}${a.evidenceVersion ? ` (v${a.evidenceVersion})` : ''}` : '—'}</TableCell>
-                      <TableCell className="text-xs">{a.assessedBy}</TableCell>
+                      {a.restricted && a.assessedBy === null ? (
+                        <>
+                          <TableCell className="text-xs text-neutral-600">Restricted: detail is visible to admissions suitability officers</TableCell>
+                          <TableCell className="text-xs">—</TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell className="text-xs">{a.evidenceRef ? `${a.evidenceRef}${a.evidenceVersion ? ` (v${a.evidenceVersion})` : ''}` : '—'}</TableCell>
+                          <TableCell className="text-xs">{a.assessedBy}</TableCell>
+                        </>
+                      )}
                       <TableCell className="text-xs">{new Date(a.assessedAt).toLocaleString('en-GB')}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             )}
-            {canAssess && assessable && <AssessmentForm onSubmit={(body) => act(() => recordAssessment(app.id, body))} />}
-            {canAssess && !app.personId && <p className="mt-4 text-sm text-neutral-600">Confirm the applicant identity before assessing.</p>}
+            {canRecordAny && assessable && <AssessmentForm assess={canAssess} suitability={canSuitability} onSubmit={(body) => act(() => recordAssessment(app.id, body))} />}
+            {canRecordAny && !app.personId && <p className="mt-4 text-sm text-neutral-600">Confirm the applicant identity before assessing.</p>}
           </CardBody>
         </Card>
 
@@ -310,18 +322,31 @@ function RoutingCard({ current, onRoute }: { current: string | null; onRoute: (r
   );
 }
 
-function AssessmentForm({ onSubmit }: { onSubmit: (body: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }) => Promise<boolean> }) {
-  const { members: types } = useValueSet('application_assessment', 'assessment_type_code');
-  const { members: outcomes } = useValueSet('application_assessment', 'outcome_code');
+/**
+ * SME-75: an assessor records academic, contextual, interview and portfolio assessments, and can only
+ * refer a safeguarding concern (no detail); a suitability officer records safeguarding outcomes (clear or concern).
+ */
+function AssessmentForm({ assess, suitability, onSubmit }: {
+  assess: boolean;
+  suitability: boolean;
+  onSubmit: (body: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }) => Promise<boolean>;
+}) {
+  const { members: allTypes } = useValueSet('application_assessment', 'assessment_type_code');
+  const { members: allOutcomes } = useValueSet('application_assessment', 'outcome_code');
   const [type, setType] = useState('');
-  const [outcome, setOutcome] = useState('');
+  const [chosenOutcome, setOutcome] = useState('');
+  const types = allTypes.filter((m) => (isRestrictedAssessmentType(m.code) ? true : assess));
+  const restricted = type !== '' && isRestrictedAssessmentType(type);
+  const referral = restricted && !suitability;
+  const outcomes = restricted ? allOutcomes.filter((m) => (SAFEGUARDING_OUTCOMES as readonly string[]).includes(m.code) && (suitability || m.code === 'concern')) : allOutcomes;
+  const outcome = referral ? 'concern' : chosenOutcome;
   const [evidenceRef, setEvidenceRef] = useState('');
   const [evidenceVersion, setEvidenceVersion] = useState('');
   const [note, setNote] = useState('');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const ok = await onSubmit({
+    const ok = await onSubmit(referral ? { assessmentTypeCode: type, outcomeCode: 'concern' } : {
       assessmentTypeCode: type, outcomeCode: outcome,
       ...(evidenceRef.trim() ? { evidenceRef: evidenceRef.trim() } : {}),
       ...(evidenceVersion.trim() ? { evidenceVersion: evidenceVersion.trim() } : {}),
@@ -333,29 +358,37 @@ function AssessmentForm({ onSubmit }: { onSubmit: (body: { assessmentTypeCode: s
   return (
     <form className="mt-4 grid grid-cols-2 gap-3 items-end md:grid-cols-4" onSubmit={(e) => void submit(e)}>
       <LabelledField label="Assessment" htmlFor="assessment-type" required>
-        <Select id="assessment-type" value={type} onChange={(e) => setType(e.target.value)}>
+        <Select id="assessment-type" value={type} onChange={(e) => { setType(e.target.value); setOutcome(''); }}>
           <option value="">Choose…</option>
           {types.map((m) => <option key={m.code} value={m.code}>{m.displayLabel}</option>)}
         </Select>
       </LabelledField>
       <LabelledField label="Outcome" htmlFor="assessment-outcome" required>
-        <Select id="assessment-outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+        <Select id="assessment-outcome" value={outcome} disabled={referral} onChange={(e) => setOutcome(e.target.value)}>
           <option value="">Choose…</option>
           {outcomes.map((m) => <option key={m.code} value={m.code}>{m.displayLabel}</option>)}
         </Select>
       </LabelledField>
-      <LabelledField label="Evidence reference" htmlFor="assessment-evidence">
-        <Input id="assessment-evidence" value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)} />
-      </LabelledField>
-      <LabelledField label="Evidence version" htmlFor="assessment-version">
-        <Input id="assessment-version" value={evidenceVersion} onChange={(e) => setEvidenceVersion(e.target.value)} />
-      </LabelledField>
-      <div className="col-span-2 md:col-span-3">
-        <LabelledField label="Note" htmlFor="assessment-note">
-          <Input id="assessment-note" value={note} onChange={(e) => setNote(e.target.value)} />
-        </LabelledField>
-      </div>
-      <Button type="submit" disabled={!type || !outcome}>Record assessment</Button>
+      {referral ? (
+        <p className="col-span-2 text-sm text-neutral-600">
+          Refer the concern without detail. An admissions suitability officer reviews it and records the outcome.
+        </p>
+      ) : (
+        <>
+          <LabelledField label="Evidence reference" htmlFor="assessment-evidence">
+            <Input id="assessment-evidence" value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)} />
+          </LabelledField>
+          <LabelledField label="Evidence version" htmlFor="assessment-version">
+            <Input id="assessment-version" value={evidenceVersion} onChange={(e) => setEvidenceVersion(e.target.value)} />
+          </LabelledField>
+          <div className="col-span-2 md:col-span-3">
+            <LabelledField label="Note" htmlFor="assessment-note">
+              <Input id="assessment-note" value={note} onChange={(e) => setNote(e.target.value)} />
+            </LabelledField>
+          </div>
+        </>
+      )}
+      <Button type="submit" disabled={!type || !outcome}>{referral ? 'Refer for suitability review' : 'Record assessment'}</Button>
     </form>
   );
 }
@@ -433,6 +466,8 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
   const [offerType, setOfferType] = useState<'conditional' | 'unconditional'>('conditional');
   const [expiresOn, setExpiresOn] = useState('');
   const [conditions, setConditions] = useState<ConditionInput[]>([{ conditionTypeCode: '', description: '' }]);
+  const [termsVersion, setTermsVersion] = useState('');
+  const [offerLetterRef, setOfferLetterRef] = useState('');
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -443,6 +478,7 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
         offer: {
           offerTypeCode: offerType, ...(expiresOn ? { expiresOn } : {}),
           ...(offerType === 'conditional' ? { conditions: cleanConditions(conditions) } : {}),
+          termsVersion: termsVersion.trim(), offerLetterRef: offerLetterRef.trim(),
         },
       });
   }
@@ -469,6 +505,12 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
                   <LabelledField label="Expires on" htmlFor="offer-expires">
                     <Input id="offer-expires" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
                   </LabelledField>
+                  <LabelledField label="Terms and conditions version" htmlFor="offer-terms" required>
+                    <Input id="offer-terms" value={termsVersion} onChange={(e) => setTermsVersion(e.target.value)} />
+                  </LabelledField>
+                  <LabelledField label="Offer letter reference" htmlFor="offer-letter" required>
+                    <Input id="offer-letter" value={offerLetterRef} onChange={(e) => setOfferLetterRef(e.target.value)} />
+                  </LabelledField>
                 </>
               ) : (
                 <div className="md:col-span-2">
@@ -481,7 +523,7 @@ function DecisionCard({ app, canDecide, isRecommender, onSubmit }: {
             {decision === 'offer' && offerType === 'conditional' && (
               <ConditionsEditor conditions={conditions} onChange={setConditions} idPrefix="decision-condition" />
             )}
-            <div><Button type="submit">{decision === 'offer' ? 'Make offer' : 'Reject application'}</Button></div>
+            <div><Button type="submit" disabled={decision === 'offer' && (!termsVersion.trim() || !offerLetterRef.trim())}>{decision === 'offer' ? 'Make offer' : 'Reject application'}</Button></div>
           </form>
         )}
       </CardBody>
@@ -507,6 +549,7 @@ function OfferCard({ offer, programmeName, canDecide, canReceive, act }: {
       <CardBody>
         <div className="flex flex-col gap-4">
           {offer.changeReason && <p className="text-sm text-neutral-600">Changed: {offer.changeReason}</p>}
+          {offer.termsVersion && <p className="text-sm text-neutral-600">Terms {offer.termsVersion} · letter {offer.offerLetterRef}{offer.acceptedTermsVersion ? ` · accepted terms ${offer.acceptedTermsVersion} (letter ${offer.acceptedOfferLetterRef})` : ''}</p>}
           {offer.responseCode && (
             <p className="text-sm">Applicant {offer.responseCode === 'accept' ? 'accepted' : 'declined'}{offer.responseSourceAt ? ` on ${new Date(offer.responseSourceAt).toLocaleString('en-GB')}` : ''}.</p>
           )}
@@ -540,7 +583,8 @@ function OfferCard({ offer, programmeName, canDecide, canReceive, act }: {
             <ChangeOfferForm
               offer={offer}
               onChange={(body) => act(() => changeOffer(offer.id, body))}
-              onWithdraw={() => act(() => withdrawOffer(offer.id))}
+              onWithdraw={(body) => act(() => withdrawOffer(offer.id, body))}
+              onApproveWithdrawal={() => act(() => approveOfferWithdrawal(offer.id))}
             />
           )}
         </div>
@@ -572,6 +616,11 @@ function ConditionsTable({ conditions, offerOpen, canDecide, canReceive, act, of
               {c.evidence.length === 0 ? 'None' : c.evidence.map((e) => (
                 <div key={e.id}>
                   {provenances.label(e.provenanceCode)}: {e.evidenceRef}{e.reportedValue ? ` = ${e.reportedValue}` : ''} {e.verified ? '(verified)' : '(unverified)'}
+                  {!e.verified && offerOpen && canReceive && c.statusCode === 'pending' && (
+                    <Button size="sm" variant="ghost" className="ml-1" onClick={() => void act(() => verifyConditionEvidence(e.id))}>
+                      Verify<span className="sr-only"> evidence {e.evidenceRef} for {c.description}</span>
+                    </Button>
+                  )}
                   {e.matchOutcomeCode && <span className="ml-1 font-medium">· <CodeLabel entity="condition_evidence" field="match_outcome_code" code={e.matchOutcomeCode} /></span>}
                   {e.embargoedUntil && <span className="ml-1 text-warning-700">· embargoed until {e.embargoedUntil}</span>}
                 </div>
@@ -602,7 +651,6 @@ function ConditionActions({ condition, canDecide, canReceive, act, idPrefix }: {
   const [provenance, setProvenance] = useState('');
   const [evidenceRef, setEvidenceRef] = useState('');
   const [reportedValue, setReportedValue] = useState('');
-  const [verified, setVerified] = useState(false);
   const [status, setStatus] = useState<'met' | 'waived' | 'unmet'>('met');
   const [note, setNote] = useState('');
 
@@ -619,7 +667,7 @@ function ConditionActions({ condition, canDecide, canReceive, act, idPrefix }: {
       <form className="flex flex-col items-end gap-2" onSubmit={(e) => {
         e.preventDefault();
         void act(() => recordConditionEvidence(condition.id, {
-          provenanceCode: provenance, evidenceRef: evidenceRef.trim(), verified,
+          provenanceCode: provenance, evidenceRef: evidenceRef.trim(),
           ...(reportedValue.trim() ? { reportedValue: reportedValue.trim() } : {}),
         })).then((ok) => { if (ok) setMode(''); });
       }}>
@@ -635,9 +683,7 @@ function ConditionActions({ condition, canDecide, canReceive, act, idPrefix }: {
         <LabelledField label="Reported value" htmlFor={`${idPrefix}-value`}>
           <Input id={`${idPrefix}-value`} value={reportedValue} onChange={(e) => setReportedValue(e.target.value)} />
         </LabelledField>
-        <label className="flex items-center gap-2 text-sm" htmlFor={`${idPrefix}-verified`}>
-          <Checkbox id={`${idPrefix}-verified`} checked={verified} onChange={(e) => setVerified(e.target.checked)} /> Verified at source
-        </label>
+        <p className="max-w-xs text-right text-xs text-neutral-500">Recorded as unverified. Verify it separately; whoever verifies it cannot also decide the condition met.</p>
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={!provenance || !evidenceRef.trim()}>Record evidence</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setMode('')}>Cancel</Button>
@@ -721,25 +767,64 @@ function ConfirmationForm({ offer, onSubmit }: { offer: Offer; onSubmit: (body: 
   );
 }
 
-function ChangeOfferForm({ offer, onChange, onWithdraw }: {
+function ChangeOfferForm({ offer, onChange, onWithdraw, onApproveWithdrawal }: {
   offer: Offer;
   onChange: (body: Parameters<typeof changeOffer>[1]) => Promise<boolean>;
-  onWithdraw: () => Promise<boolean>;
+  onWithdraw: (body: { reasonCode: string; note: string }) => Promise<boolean>;
+  onApproveWithdrawal: () => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [withdrawNote, setWithdrawNote] = useState('');
   const [reason, setReason] = useState('');
   const [offerType, setOfferType] = useState(offer.offerTypeCode);
   const [expiresOn, setExpiresOn] = useState(offer.expiresOn ?? '');
   const [replaceConditions, setReplaceConditions] = useState(false);
+  const [changeLetterRef, setChangeLetterRef] = useState('');
+  const [changeTermsVersion, setChangeTermsVersion] = useState(offer.termsVersion ?? '');
   const [conditions, setConditions] = useState<ConditionInput[]>(
     offer.conditions.map((c) => ({ conditionTypeCode: c.conditionTypeCode, description: c.description, ...(c.requiredValue ? { requiredValue: c.requiredValue } : {}) })),
   );
 
+  // BL-193: an accepted offer's withdrawal waits for a second person.
+  if (offer.withdrawalProposedBy) {
+    return (
+      <div className="flex flex-col gap-2 rounded border border-warning-300 bg-warning-50 p-3 text-sm">
+        <p>Withdrawal proposed by {offer.withdrawalProposedBy}: <CodeLabel entity="admissions_offer" field="withdrawal_reason_code" code={offer.withdrawalReasonCode ?? ''} />. {offer.withdrawalNote}</p>
+        <p className="text-xs text-neutral-600">The offer stays accepted until someone other than the proposer approves the withdrawal.</p>
+        <div><Button size="sm" variant="secondary" className="border-danger-300 text-danger-700 hover:bg-danger-50" onClick={() => void onApproveWithdrawal()}>Approve withdrawal</Button></div>
+      </div>
+    );
+  }
+  if (withdrawing) {
+    return (
+      <form className="flex flex-col gap-3 rounded border border-neutral-200 p-3" onSubmit={(e) => {
+        e.preventDefault();
+        void onWithdraw({ reasonCode: withdrawReason, note: withdrawNote.trim() }).then((ok) => { if (ok) setWithdrawing(false); });
+      }}>
+        <p className="text-sm font-medium">Withdraw offer</p>
+        {offer.statusCode === 'accepted' && <p className="text-xs text-neutral-600">The applicant has accepted this offer, so the withdrawal is proposed here and must be approved by someone else.</p>}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 items-end">
+          <LabelledField label="Reason" htmlFor={`withdraw-reason-${offer.id}`} required>
+            <CodeSelect entity="admissions_offer" field="withdrawal_reason_code" id={`withdraw-reason-${offer.id}`} value={withdrawReason} onChange={setWithdrawReason} />
+          </LabelledField>
+          <LabelledField label="Note" htmlFor={`withdraw-note-${offer.id}`} required>
+            <Textarea id={`withdraw-note-${offer.id}`} rows={1} value={withdrawNote} onChange={(e) => setWithdrawNote(e.target.value)} />
+          </LabelledField>
+        </div>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={!withdrawReason || !withdrawNote.trim()}>{offer.statusCode === 'accepted' ? 'Propose withdrawal' : 'Withdraw offer'}</Button>
+          <Button type="button" variant="ghost" onClick={() => setWithdrawing(false)}>Cancel</Button>
+        </div>
+      </form>
+    );
+  }
   if (!open) {
     return (
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>Change offer</Button>
-        <Button variant="secondary" size="sm" className="border-danger-300 text-danger-700 hover:bg-danger-50" onClick={() => void onWithdraw()}>Withdraw offer</Button>
+        <Button variant="secondary" size="sm" className="border-danger-300 text-danger-700 hover:bg-danger-50" onClick={() => setWithdrawing(true)}>Withdraw offer</Button>
       </div>
     );
   }
@@ -748,6 +833,7 @@ function ChangeOfferForm({ offer, onChange, onWithdraw }: {
       e.preventDefault();
       void onChange({
         reason: reason.trim(), offerTypeCode: offerType, ...(expiresOn ? { expiresOn } : {}),
+        offerLetterRef: changeLetterRef.trim(), ...(changeTermsVersion.trim() ? { termsVersion: changeTermsVersion.trim() } : {}),
         ...(replaceConditions ? { conditions: offerType === 'conditional' ? cleanConditions(conditions) : [] } : offerType === 'unconditional' ? { conditions: [] } : {}),
       }).then((ok) => { if (ok) setOpen(false); });
     }}>
@@ -762,6 +848,12 @@ function ChangeOfferForm({ offer, onChange, onWithdraw }: {
         <LabelledField label="Reason for the change" htmlFor={`change-reason-${offer.id}`} required>
           <Textarea id={`change-reason-${offer.id}`} rows={1} value={reason} onChange={(e) => setReason(e.target.value)} />
         </LabelledField>
+        <LabelledField label="Terms and conditions version" htmlFor={`change-terms-${offer.id}`}>
+          <Input id={`change-terms-${offer.id}`} value={changeTermsVersion} onChange={(e) => setChangeTermsVersion(e.target.value)} />
+        </LabelledField>
+        <LabelledField label="New offer letter reference" htmlFor={`change-letter-${offer.id}`} required>
+          <Input id={`change-letter-${offer.id}`} value={changeLetterRef} onChange={(e) => setChangeLetterRef(e.target.value)} />
+        </LabelledField>
       </div>
       {offerType === 'conditional' && (
         <>
@@ -773,7 +865,7 @@ function ChangeOfferForm({ offer, onChange, onWithdraw }: {
         </>
       )}
       <div className="flex gap-2">
-        <Button type="submit" disabled={!reason.trim()}>Save new version</Button>
+        <Button type="submit" disabled={!reason.trim() || !changeLetterRef.trim()}>Save new version</Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
       </div>
     </form>

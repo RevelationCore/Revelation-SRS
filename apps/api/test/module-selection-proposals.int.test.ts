@@ -125,7 +125,7 @@ describe('Module selection proposals', () => {
     expect(credit.statusCode).toBe(201);
     expect((await ctx.app.inject({
       method: 'POST', url: `/api/v1/recognised-credits/${credit.json<{ recognisedCreditId: string }>().recognisedCreditId}/decision`,
-      headers: { authorization: `Bearer ${decider}` }, payload: { decisionCode: 'approved', reason: 'Equivalent prior learning' },
+      headers: { authorization: `Bearer ${ctx.asDecider(decider)}` }, payload: { decisionCode: 'approved', reason: 'Equivalent prior learning' },
     })).statusCode).toBe(200);
 
     const proposalId = await createProposal(enrolmentId, 4);
@@ -204,7 +204,7 @@ describe('Module selection proposals', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/module-selection-proposals/${proposalId}/decision`,
-      headers: { authorization: `Bearer ${approverJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(approverJwt)}` },
       payload: { decisionCode: 'approved', reason: 'Additional capacity authorised' },
     });
     expect(decide.statusCode).toBe(200);
@@ -240,7 +240,7 @@ describe('Module selection proposals', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/module-selection-proposals/${proposalId}/decision`,
-      headers: { authorization: `Bearer ${approverJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(approverJwt)}` },
       payload: { decisionCode: 'rejected', reason: 'No additional capacity available' },
     });
     expect(decide.statusCode).toBe(200);
@@ -268,7 +268,7 @@ describe('Module selection proposals', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/module-selection-proposals/${proposalId}/decision`,
-      headers: { authorization: `Bearer ${studentJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(studentJwt)}` },
       payload: { decisionCode: 'approved', reason: 'attempt' },
     });
     expect(decide.statusCode).toBe(403);

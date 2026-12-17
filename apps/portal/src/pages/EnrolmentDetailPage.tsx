@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext.js';
 import { useApiData } from '../hooks/useApiData.js';
@@ -109,7 +109,7 @@ export function EnrolmentDetailPage() {
               {supervision && supervision.length > 0 && (
                 <div>
                   <h3 className="text-xs font-medium text-neutral-500 mb-2">Supervisory team</h3>
-                  <Table>
+                  <Table caption={t('portal.tables.supervisors')}>
                     <TableHead>
                       <tr>
                         <TableHeaderCell>Role</TableHeaderCell>
@@ -130,7 +130,7 @@ export function EnrolmentDetailPage() {
               {milestones && milestones.length > 0 && (
                 <div>
                   <h3 className="text-xs font-medium text-neutral-500 mb-2">Milestones</h3>
-                  <Table>
+                  <Table caption={t('portal.tables.milestones')}>
                     <TableHead>
                       <tr>
                         <TableHeaderCell>Milestone</TableHeaderCell>
@@ -156,7 +156,7 @@ export function EnrolmentDetailPage() {
           <Card>
             <CardHeader title="Status history" />
             <CardBody>
-              <Table>
+              <Table caption={t('portal.tables.statusHistory')}>
                 <TableHead>
                   <tr>
                     <TableHeaderCell>From</TableHeaderCell>
@@ -184,7 +184,7 @@ export function EnrolmentDetailPage() {
           <Card>
             <CardHeader title="Fee liability" />
             <CardBody>
-              <Table>
+              <Table caption={t('portal.tables.fees')}>
                 <TableHead>
                   <tr>
                     <TableHeaderCell>Academic year</TableHeaderCell>
@@ -212,7 +212,7 @@ export function EnrolmentDetailPage() {
           <Card>
             <CardHeader title="Record history" />
             <CardBody>
-              <Table>
+              <Table caption={t('portal.tables.recordHistory')}>
                 <TableHead>
                   <tr>
                     <TableHeaderCell>Status</TableHeaderCell>

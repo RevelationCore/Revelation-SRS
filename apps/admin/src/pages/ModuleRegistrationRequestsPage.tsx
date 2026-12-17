@@ -22,7 +22,7 @@ export function ModuleRegistrationRequestsPage() {
     try {
       setRequests(await listModuleRegistrationRequests());
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Failed to load requests');
+      setError(e instanceof ApiError ? (e.detail ?? e.message) : 'Failed to load requests');
     } finally { setLoading(false); }
   }, []);
 
@@ -47,7 +47,7 @@ export function ModuleRegistrationRequestsPage() {
         actions={<Button variant="secondary" onClick={() => void load()}>Refresh</Button>}
       />
 
-      {error && <p className="mb-4 text-sm text-danger-600">{error}</p>}
+      {error && <p className="mb-4 text-sm text-danger-600" role="alert">{error}</p>}
 
       {loading ? (
         <div className="flex justify-center py-16"><Spinner /></div>
@@ -59,8 +59,8 @@ export function ModuleRegistrationRequestsPage() {
             <TableHead>
               <tr>
                 <TableHeaderCell>Type</TableHeaderCell>
-                <TableHeaderCell>Enrolment</TableHeaderCell>
-                <TableHeaderCell>Reference</TableHeaderCell>
+                <TableHeaderCell>Student</TableHeaderCell>
+                <TableHeaderCell>Module</TableHeaderCell>
                 <TableHeaderCell>Submitted</TableHeaderCell>
                 <TableHeaderCell><span className="sr-only">Actions</span></TableHeaderCell>
               </tr>
@@ -68,30 +68,36 @@ export function ModuleRegistrationRequestsPage() {
             <TableBody>
               {requests.map(r => {
                 const actionType = String(r.context['actionType'] ?? '');
-                const enrolmentId = String(r.context['enrolmentId'] ?? '');
-                const reference = actionType === 'withdraw'
-                  ? String(r.context['moduleRegistrationId'] ?? '')
-                  : String(r.context['moduleOfferingId'] ?? '');
+                // BL-525: names, not ids. A record that cannot be found says so.
+                const subject = r.subject;
+                const student = subject?.studentName
+                  ? `${subject.studentName}${subject.studentNumber ? ` (${subject.studentNumber})` : ''}`
+                  : 'Student record not found';
+                const module = subject?.moduleCode
+                  ? `${subject.moduleCode} ${subject.moduleTitle ?? ''}`.trim()
+                  : 'Module not found';
                 return (
                   <TableRow key={r.workflowInstanceId}>
                     <TableCell>
                       <Badge value={actionType} label={actionType === 'withdraw' ? 'Withdrawal' : 'Registration'} />
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-neutral-600">{enrolmentId}</TableCell>
-                    <TableCell className="font-mono text-xs text-neutral-500">{reference}</TableCell>
+                    <TableCell>{student}</TableCell>
+                    <TableCell>{module}</TableCell>
                     <TableCell className="text-neutral-500">
                       {new Date(r.startedAt).toLocaleDateString('en-GB')}
                     </TableCell>
                     <TableCell className="text-right">
                       {deciding === r.workflowInstanceId ? (
                         <div className="inline-flex flex-col items-end gap-2">
-                          <input
-                            type="text"
-                            placeholder="Reason (optional)"
-                            className="rounded border border-neutral-300 px-2 py-1 text-xs w-56"
-                            value={reasonById[r.workflowInstanceId] ?? ''}
-                            onChange={(e) => setReasonById(v => ({ ...v, [r.workflowInstanceId]: e.target.value }))}
-                          />
+                          <label className="flex flex-col items-end gap-1 text-xs text-neutral-700">
+                            Reason (optional)
+                            <input
+                              type="text"
+                              className="rounded border border-neutral-300 px-2 py-1 text-xs w-56"
+                              value={reasonById[r.workflowInstanceId] ?? ''}
+                              onChange={(e) => setReasonById(v => ({ ...v, [r.workflowInstanceId]: e.target.value }))}
+                            />
+                          </label>
                           <div className="flex gap-2">
                             <Button
                               size="sm"

@@ -2,7 +2,7 @@
 
 > Status: Draft
 > Domain: 04 — Learning, engagement and support
-> Owner: TBC
+> Owner: Head of the Doctoral College (product default, [SME-81](../../decisions/sme-delegate-decisions-2026-12-16.md#sme-81-process-owners-boundaries-and-requirement-mapping-for-44-process-pages); the institution names the holder, adoption checklist A-108)
 > Version: 0.1
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
@@ -53,7 +53,7 @@ This process governs the formal review of a postgraduate research student's prog
 | Independent Reviewer/Panel | Provides evidence, decision, system processing or governed support |
 | PGR Administrator | Provides evidence, decision, system processing or governed support |
 
-**Accountable owner:** Enrolled Student service owner or delegated authority (TBC)
+**Accountable owner:** Head of the Doctoral College (product default, SME-81; the institution names the holder, A-108)
 
 **System of record:** SRS for the student-record outcome; specialist systems retain their governed source evidence.
 
@@ -116,6 +116,7 @@ A scheduled or exceptional PGR progress review is due.
 | BR-3 | REVELATION | Research milestones exist but no review case, panel, evidence or governed outcome workflow exists. | Revelation | SRC-015–SRC-019 |
 | BR-4 | PROPOSED | Proposed, approved, rejected and superseded states remain distinguishable | Revelation target | Process control |
 | BR-5 | PROPOSED | Corrections append provenance and trigger impact/reconciliation; they do not silently overwrite | Revelation target | Data governance |
+| BR-6 | REVELATION | The student's current supervisors cannot be added to the panel in any role (409), and no outcome is recorded until at least `pgr.progressReview.minIndependentReviewers` (default 1) independent reviewers who have not stood aside sit on it (409). Built 2026-12-12, BL-251. | Revelation | Pre-review BP-04-001–006 F4; SRC-056 |
 
 ## National and institutional variations
 
@@ -180,7 +181,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Open |
+| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Decided 2026-12-16 (SME-81): owner office as above; boundary and mapping as the 2026-11-21 pre-review proposes; the named holder is adoption checklist A-108 |
 | OQ-2 | Which national, provider-type and mode variants require configuration? | Four-nation SME | Open |
 | OQ-3 | Which evidence stays in a specialist system and what minimum outcome enters the SRS? | Data protection/data owner | Open |
 

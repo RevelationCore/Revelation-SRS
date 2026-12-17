@@ -4,6 +4,7 @@ import { hasPermission } from '@revelation-srs/domain';
 import type { FastifyInstance } from 'fastify';
 
 import { clockNow } from '../platform/clock.js';
+import { assertLoadableSid } from '../platform/regulatory/hesa-sid.js';
 import type {
   AddressInput,
   CreatePersonInput,
@@ -46,6 +47,12 @@ const ErrorSchema = Type.Object({
   title:  Type.String(),
   status: Type.Number(),
   detail: Type.Optional(Type.String()),
+});
+
+/** A 422 that names the fields at fault (ValidationError.fields). */
+const FieldErrorSchema = Type.Object({
+  ...ErrorSchema.properties,
+  errors: Type.Optional(Type.Array(Type.Object({ field: Type.String(), message: Type.String() }))),
 });
 
 const IdentityVerificationCheckSchema = Type.Object({
@@ -97,6 +104,8 @@ export function studentRoutes(fastify: FastifyInstance): void {
             studentNumber:  Type.String(),
             legalFirstName:  Type.String(),
             legalFamilyName: Type.String(),
+            // ADR-031 item 6: merged-away people the search matched.
+            mergedFrom:      Type.Optional(Type.Array(Type.String())),
           })),
         },
       },
@@ -163,11 +172,13 @@ export function studentRoutes(fastify: FastifyInstance): void {
       schema: {
         params: Type.Object({ personId: Type.String() }),
         body: Type.Object({
-          hesaId: Type.String({ minLength: 1 }),
+          hesaId: Type.String({ minLength: 1, description: 'A 17-digit HESA SID with a correct check digit, or a continuing student\'s 13-digit HUSID (BL-736)' }),
         }),
         response: {
           204: Type.Null(),
           404: ErrorSchema,
+          409: ErrorSchema,
+          422: ErrorSchema,
         },
       },
       preHandler: [requirePermission('student:write')],
@@ -175,8 +186,10 @@ export function studentRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
       const body = request.body as { hesaId: string };
+      // BL-736: a loaded identifier is a valid SID, or a continuing student's legacy HUSID.
+      assertLoadableSid(body.hesaId);
 
-      await fastify.studentService.updateHesaId(personId, request.tenantId, body.hesaId);
+      await fastify.studentService.updateHesaId(personId, request.tenantId, body.hesaId, { correlationId: request.id });
 
       await fastify.audit.record({
         tenantId:        request.tenantId,
@@ -191,21 +204,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId:   request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_IDENTITY_UPDATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          {
-            personId,
-            changedFields: ['hesaId'],
-            effectiveDate: clockNow().toISOString(),
-          },
-        );
-      }
 
       await reply.code(204).send();
     },
@@ -232,14 +230,14 @@ export function studentRoutes(fastify: FastifyInstance): void {
         }),
         response: {
           201: Type.Object({ personId: Type.String(), studentNumber: Type.String() }),
-          422: ErrorSchema,
+          422: FieldErrorSchema,
         },
       },
       preHandler: [requirePermission('student:write')],
     },
     async (request, reply) => {
       const body = request.body as CreatePersonInput;
-      const result = await fastify.studentService.createPerson(request.tenantId, body);
+      const result = await fastify.studentService.createPerson(request.tenantId, body, { correlationId: request.id });
 
       await fastify.audit.record({
         tenantId:        request.tenantId,
@@ -252,22 +250,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId:   request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_CREATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          {
-            personId:      result.personId,
-            studentNumber: result.studentNumber,
-            tenantId:      request.tenantId,
-            sourceSystem:  body.sourceSystem,
-          },
-        );
-      }
 
       await reply.code(201).send(result);
     },
@@ -343,6 +325,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         personId,
         request.tenantId,
         body,
+        { correlationId: request.id },
       );
 
       await fastify.audit.record({
@@ -355,17 +338,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.IDENTITY_VERIFICATION_REQUESTED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          { personId, verificationCheckId },
-        );
-      }
 
       await reply.code(201).send({ verificationCheckId });
     },
@@ -417,6 +389,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         request.tenantId,
         verificationCheckId,
         input,
+        { correlationId: request.id },
       );
 
       await fastify.audit.record({
@@ -431,22 +404,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.IDENTITY_VERIFICATION_COMPLETED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          body.statusCode === 'fraud-flagged' ? 'special-category' : 'personal',
-          {
-            personId,
-            verificationCheckId,
-            statusCode: body.statusCode,
-            fraudFlag: body.fraudFlag ?? body.statusCode === 'fraud-flagged',
-          },
-        );
-      }
 
       await reply.code(204).send();
     },
@@ -499,7 +456,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
           204: Type.Null(),
           403: ErrorSchema,
           404: ErrorSchema,
-          422: ErrorSchema,
+          422: FieldErrorSchema,
         },
       },
       preHandler: [requireSelfOrPermission('student:read:own', 'student:write')],
@@ -528,6 +485,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         request.tenantId,
         patch,
         vfStr ? new Date(vfStr) : undefined,
+        { correlationId: request.id, effectiveDate: vfStr ?? clockNow().toISOString() },
       );
 
       const changedFields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
@@ -543,21 +501,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         afterValue:      { changedFields },
       });
 
-      if (fastify.eventBus.isConnected()) {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_IDENTITY_UPDATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'personal',
-          {
-            personId,
-            changedFields,
-            effectiveDate: (vfStr ?? clockNow().toISOString()),
-          },
-        );
-      }
 
       await reply.code(204).send();
     },
@@ -876,7 +819,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         }),
         response: { 201: Type.Object({ declarationId: Type.String() }) },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:write')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:write')],
     },
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
@@ -886,6 +829,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         personId,
         request.tenantId,
         body,
+        { correlationId: request.id },
       );
 
       await fastify.audit.record({
@@ -898,22 +842,6 @@ export function studentRoutes(fastify: FastifyInstance): void {
         correlationId: request.id,
       });
 
-      if (fastify.eventBus.isConnected()) {
-        const { EVENT_TYPES } = await import('@revelation-srs/domain');
-        await fastify.eventBus.publish(
-          EVENT_TYPES.STUDENT_DISABILITY_DECLARATION_UPDATED,
-          '1.0.0',
-          request.tenantId,
-          request.id,
-          'special-category',
-          {
-            personId,
-            declarationId,
-            disabilityCategoryCode: body.disabilityCategoryCode,
-            declarationStatusCode:  body.declarationStatusCode ?? 'declared',
-          },
-        );
-      }
 
       await reply.code(201).send({ declarationId });
     },
@@ -935,7 +863,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
           })),
         },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:read')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:read')],
     },
     async (request, reply) => {
       const { personId } = request.params as { personId: string };
@@ -974,7 +902,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         body:     Type.Object({ notes: Type.Union([Type.String(), Type.Null()]) }),
         response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:write')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:write')],
     },
     async (request, reply) => {
       const { personId, declarationId } = request.params as { personId: string; declarationId: string };
@@ -1002,7 +930,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
         params:   Type.Object({ personId: Type.String(), declarationId: Type.String() }),
         response: { 204: Type.Null(), 404: ErrorSchema, 422: ErrorSchema },
       },
-      preHandler: [requireSelfOrPermission('disability:read:own', 'disability:write')],
+      preHandler: [requireSelfOrPermission('disability:read:own', 'disability-status:write')],
     },
     async (request, reply) => {
       const { personId, declarationId } = request.params as { personId: string; declarationId: string };
@@ -1038,6 +966,7 @@ export function studentRoutes(fastify: FastifyInstance): void {
     startDate:           Type.Union([Type.String(), Type.Null()]),
     expectedEndDate:     Type.Union([Type.String(), Type.Null()]),
     actualEndDate:       Type.Union([Type.String(), Type.Null()]),
+    lastAttendanceDate:  Type.Optional(Type.Union([Type.String(), Type.Null()], { description: 'BL-215: the last date of attendance of the latest withdrawal, interruption or suspension' })),
     feeBandCode:         Type.Union([Type.String(), Type.Null()]),
     fundingSourceCode:   Type.Union([Type.String(), Type.Null()]),
     slcReference:        Type.Union([Type.String(), Type.Null()]),

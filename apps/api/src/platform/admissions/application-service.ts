@@ -5,6 +5,7 @@ import {
   applicationAssessments,
   applicationReceivedPayloads,
   conditionEvidence,
+  enrolmentCurrentSql,
   offerConditions,
   offerConfirmationDecisions,
   personIdentities,
@@ -20,7 +21,7 @@ import {
   type StudentApplication,
   withTenantContext,
 } from '@revelation-srs/db';
-import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, ForbiddenError, NotFoundError, SAFEGUARDING_OUTCOMES, ValidationError, isRestrictedAssessmentType } from '@revelation-srs/domain';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
@@ -52,6 +53,13 @@ export interface OfferTerms {
   expiresOn?: string;
   conditions?: Array<{ conditionTypeCode: string; description: string; requiredValue?: string; matchCriteria?: ConditionMatchCriteria }>;
 }
+
+/**
+ * BL-195 (BP-01 pre-review F5, delegate review C5; CMA182): the terms and
+ * conditions version an offer is made under and the offer letter sent, so
+ * the pre-contract information given is on record for each offer version.
+ */
+export interface OfferDocuments { termsVersion: string; offerLetterRef: string }
 
 /** Structured criteria a UCAS result is matched against (D-15). Without them a result is only suggested for review. */
 export interface ConditionMatchCriteria { qualificationTypeCode: string; subject?: string; minimumGrade: string; gradeScale: string }
@@ -189,12 +197,32 @@ export class ApplicationService {
 
   // ── Assess and recommend (BP-01-002) ───────────────────────────────────────
 
-  async assess(tenantId: string, applicationId: string, input: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }, actorId: string): Promise<ApplicationDto> {
+  /**
+   * Records an assessment. SME-75 (BL-200): a restricted (suitability) type
+   * needs application:suitability (`suitability`), except a bare referral: a
+   * safeguarding concern with no note or evidence, which only adds a block.
+   * A safeguarding assessment is clear or concern, nothing else.
+   */
+  async assess(tenantId: string, applicationId: string, input: { assessmentTypeCode: string; outcomeCode: string; evidenceRef?: string; evidenceVersion?: string; note?: string }, actorId: string, caller: { suitability: boolean; assess: boolean } = { suitability: false, assess: true }): Promise<ApplicationDto> {
+    const { suitability } = caller;
     const app = await this.#app(tenantId, applicationId);
     if (!app.personId) throw new ConflictError('Confirm the applicant identity before assessing the application');
     if (!['received', 'under-assessment'].includes(app.statusCode)) throw new ConflictError(`An application that is ${app.statusCode} cannot be assessed`);
     await this.#code(tenantId, 'application_assessment', 'assessment_type_code', input.assessmentTypeCode);
     await this.#code(tenantId, 'application_assessment', 'outcome_code', input.outcomeCode);
+    if (input.assessmentTypeCode === 'safeguarding' && !SAFEGUARDING_OUTCOMES.includes(input.outcomeCode)) {
+      throw new ValidationError('A safeguarding and suitability assessment is either clear or a concern', [{ field: 'outcomeCode', message: 'clear or concern' }]);
+    }
+    if (!isRestrictedAssessmentType(input.assessmentTypeCode) && !caller.assess) {
+      throw new ForbiddenError('An admissions suitability officer records suitability assessments only');
+    }
+    if (isRestrictedAssessmentType(input.assessmentTypeCode) && !suitability) {
+      const referral = input.assessmentTypeCode === 'safeguarding' && input.outcomeCode === 'concern';
+      if (!referral) throw new ForbiddenError('Only an admissions suitability officer may record this assessment; you may refer a safeguarding concern');
+      if (input.note || input.evidenceRef || input.evidenceVersion) {
+        throw new ValidationError('A referral carries no detail: an admissions suitability officer records it', [{ field: 'note', message: 'Not accepted on a referral' }]);
+      }
+    }
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(applicationAssessments).values({
         tenantId: tenantId as Uuid, applicationId: app.id, assessmentTypeCode: input.assessmentTypeCode, outcomeCode: input.outcomeCode,
@@ -209,7 +237,10 @@ export class ApplicationService {
     const app = await this.#app(tenantId, applicationId);
     if (app.statusCode !== 'under-assessment') throw new ConflictError('An application is recommended after it has been assessed');
     const assessments = await this.#assessments(tenantId, app.id);
-    if (input.recommendationCode === 'offer' && assessments.some((a) => a.assessmentTypeCode === 'safeguarding' && a.outcomeCode === 'concern')) {
+    // SME-75: the latest safeguarding assessment governs, so a suitability officer can clear a concern.
+    const latestSafeguarding = assessments.filter((a) => a.assessmentTypeCode === 'safeguarding')
+      .sort((a, b) => b.assessedAt.getTime() - a.assessedAt.getTime())[0];
+    if (input.recommendationCode === 'offer' && latestSafeguarding?.outcomeCode === 'concern') {
       throw new ConflictError('An outstanding safeguarding or compliance concern must be resolved before an offer is recommended (BP-01-002 step 5)');
     }
     await withTenantContext(this.db, tenantId, (tx) => tx.update(studentApplications).set({
@@ -221,7 +252,7 @@ export class ApplicationService {
 
   // ── Decide and manage the offer (BP-01-003) ────────────────────────────────
 
-  async decide(tenantId: string, applicationId: string, input: { decisionCode: 'offer' | 'reject'; reason?: string; offer?: OfferTerms }, actorId: string): Promise<ApplicationDto> {
+  async decide(tenantId: string, applicationId: string, input: { decisionCode: 'offer' | 'reject'; reason?: string; offer?: OfferTerms & OfferDocuments }, actorId: string): Promise<ApplicationDto> {
     const app = await this.#app(tenantId, applicationId);
     if (app.statusCode !== 'recommended') throw new ConflictError('An application is decided after a recommendation');
     if (app.recommendedBy === actorId) throw new ConflictError('The person who recommended an application cannot decide it');
@@ -243,6 +274,7 @@ export class ApplicationService {
         tenantId: tenantId as Uuid, applicationId: app.id, version: 1, programmeId: route.programmeId, intakeCode: route.intakeCode,
         modeOfStudyCode: route.modeOfStudyCode, feeStatusBasisCode: input.offer!.feeStatusBasisCode ?? null,
         offerTypeCode: input.offer!.offerTypeCode, expiresOn: input.offer!.expiresOn ?? null, decidedBy: actorId,
+        termsVersion: input.offer!.termsVersion, offerLetterRef: input.offer!.offerLetterRef,
       }).returning();
       await this.#insertConditions(tx, tenantId, offer!.id, input.offer!.conditions ?? []);
       await tx.update(studentApplications).set({ statusCode: 'offered', updatedAt: clockNow() }).where(eq(studentApplications.id, app.id));
@@ -259,7 +291,7 @@ export class ApplicationService {
    * a later review by someone else stands in for the separation of duties.
    */
   async clearingFastPath(tenantId: string, applicationId: string, input: {
-    callReference: string; reason: string; offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; expiresOn?: string; feeStatusBasisCode?: string; conditions?: OfferTerms['conditions'] };
+    callReference: string; reason: string; offer: { offerTypeCode: 'clearing-verbal' | 'conditional' | 'unconditional'; expiresOn?: string; feeStatusBasisCode?: string; conditions?: OfferTerms['conditions']; termsVersion: string; offerLetterRef?: string };
   }, actorId: string): Promise<{ application: ApplicationDto; offerId: string }> {
     const app = await this.#app(tenantId, applicationId);
     if (!app.personId) throw new ConflictError('Confirm the applicant identity before deciding');
@@ -282,6 +314,8 @@ export class ApplicationService {
         tenantId: tenantId as Uuid, applicationId: app.id, version: 1, programmeId: app.programmeId!, intakeCode: app.intakeCode!,
         modeOfStudyCode: app.modeOfStudyCode!, feeStatusBasisCode: input.offer.feeStatusBasisCode ?? null,
         offerTypeCode: input.offer.offerTypeCode, expiresOn: input.offer.expiresOn ?? null, decidedBy: actorId,
+        // BL-195: a verbal Clearing offer's record is the call until the letter follows.
+        termsVersion: input.offer.termsVersion, offerLetterRef: input.offer.offerLetterRef ?? `clearing-call:${input.callReference}`,
       }).returning();
       await this.#insertConditions(tx, tenantId, offer!.id, input.offer.conditions ?? []);
       await tx.update(studentApplications).set({
@@ -312,12 +346,14 @@ export class ApplicationService {
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(admissionsOffers).set({
       statusCode: input.responseCode === 'accept' ? 'accepted' : 'declined', responseCode: input.responseCode,
       responseSourceAt: sourceAt, respondedAt: clockNow(), respondedBy: by.respondedBy, responseChannelCode: by.channelCode,
+      // BL-195: what the applicant accepted.
+      ...(input.responseCode === 'accept' ? { acceptedTermsVersion: offer.termsVersion, acceptedOfferLetterRef: offer.offerLetterRef } : {}),
     }).where(eq(admissionsOffers.id, offer.id)).returning());
     return row!;
   }
 
   /** An authorised change: a new offer version supersedes the old one; conditions carry over unless replaced. */
-  async changeOffer(tenantId: string, offerId: string, input: Partial<OfferTerms> & { reason: string; programmeId?: string; modeOfStudyCode?: string }, actorId: string): Promise<AdmissionsOffer> {
+  async changeOffer(tenantId: string, offerId: string, input: Partial<OfferTerms> & { reason: string; programmeId?: string; modeOfStudyCode?: string; offerLetterRef: string; termsVersion?: string }, actorId: string): Promise<AdmissionsOffer> {
     const offer = await this.#offer(tenantId, offerId);
     if (!['made', 'accepted'].includes(offer.statusCode)) throw new ConflictError(`An offer that is ${offer.statusCode} cannot be changed`);
     if (input.programmeId) await this.#requireProgramme(tenantId, input.programmeId);
@@ -341,6 +377,9 @@ export class ApplicationService {
         // An accepted offer stays accepted through an authorised change.
         statusCode: offer.statusCode, responseCode: offer.responseCode, responseSourceAt: offer.responseSourceAt, respondedAt: offer.respondedAt,
         decidedBy: actorId, changeReason: input.reason,
+        // BL-195: the new version has its own letter; the terms carry over unless changed. What was accepted stays what was accepted.
+        termsVersion: input.termsVersion ?? offer.termsVersion, offerLetterRef: input.offerLetterRef,
+        acceptedTermsVersion: offer.acceptedTermsVersion, acceptedOfferLetterRef: offer.acceptedOfferLetterRef,
       }).returning();
       await this.#insertConditions(tx, tenantId, created!.id, conditions);
       await this.#queueForUcas(tx, tenantId, changeRegistration, changeApp, terms.offerTypeCode === 'conditional' ? 'offer-conditional' : 'offer-unconditional',
@@ -350,29 +389,95 @@ export class ApplicationService {
     return this.#offer(tenantId, newId);
   }
 
-  async withdrawOffer(tenantId: string, offerId: string): Promise<AdmissionsOffer> {
+  /**
+   * Withdraws an offer (BP-01-003). BL-193 (BP-01 pre-review F3, delegate
+   * review C4): the actor, a reason code and a note are recorded. A made offer
+   * is withdrawn at once. An accepted offer is a contract with the applicant,
+   * so this only proposes the withdrawal; someone else approves it
+   * (approveOfferWithdrawal) and until then the offer stays accepted.
+   */
+  async withdrawOffer(tenantId: string, offerId: string, input: { reasonCode: string; note: string }, actorId: string): Promise<AdmissionsOffer> {
     const offer = await this.#offer(tenantId, offerId);
     if (!['made', 'accepted'].includes(offer.statusCode)) throw new ConflictError(`An offer that is ${offer.statusCode} cannot be withdrawn`);
+    await this.#code(tenantId, 'admissions_offer', 'withdrawal_reason_code', input.reasonCode);
+    if (!input.note.trim()) throw new ValidationError('Withdrawing an offer needs a note of the reason');
+    const now = clockNow();
+    if (offer.statusCode === 'accepted') {
+      if (offer.withdrawalProposedBy) throw new ConflictError('A withdrawal of this offer is already proposed and waiting for approval');
+      const [proposed] = await withTenantContext(this.db, tenantId, (tx) => tx.update(admissionsOffers).set({
+        withdrawalReasonCode: input.reasonCode, withdrawalNote: input.note.trim(), withdrawalProposedBy: actorId, withdrawalProposedAt: now,
+      }).where(and(eq(admissionsOffers.id, offer.id), eq(admissionsOffers.statusCode, 'accepted'))).returning());
+      if (!proposed) throw new ConflictError('The offer changed while the withdrawal was being proposed');
+      return proposed;
+    }
+    return this.#withdraw(tenantId, offer, { withdrawalReasonCode: input.reasonCode, withdrawalNote: input.note.trim(), withdrawnBy: actorId, withdrawnAt: now });
+  }
+
+  /** BL-193: approve a proposed withdrawal of an accepted offer; never by its proposer. */
+  async approveOfferWithdrawal(tenantId: string, offerId: string, actorId: string): Promise<AdmissionsOffer> {
+    const offer = await this.#offer(tenantId, offerId);
+    if (offer.statusCode !== 'accepted' || !offer.withdrawalProposedBy) throw new ConflictError('There is no proposed withdrawal of this offer to approve');
+    if (offer.withdrawalProposedBy === actorId) throw new ConflictError('You proposed this withdrawal, so someone else must approve it');
+    return this.#withdraw(tenantId, offer, { withdrawnBy: actorId, withdrawnAt: clockNow() });
+  }
+
+  /**
+   * The applicant's own withdrawal of their application closes its open
+   * offers at once, accepted or not: it is their choice, so no second person
+   * approves it (BL-193). Recorded as at the applicant's request.
+   */
+  async withdrawOfferForApplicant(tenantId: string, offerId: string, actorId: string): Promise<AdmissionsOffer> {
+    const offer = await this.#offer(tenantId, offerId);
+    if (!['made', 'accepted'].includes(offer.statusCode)) throw new ConflictError(`An offer that is ${offer.statusCode} cannot be withdrawn`);
+    return this.#withdraw(tenantId, offer, {
+      withdrawalReasonCode: 'applicant-request', withdrawalNote: 'The applicant withdrew their application', withdrawnBy: actorId, withdrawnAt: clockNow(),
+    });
+  }
+
+  async #withdraw(tenantId: string, offer: AdmissionsOffer, record: Partial<typeof admissionsOffers.$inferInsert>): Promise<AdmissionsOffer> {
     const app = await this.#app(tenantId, offer.applicationId);
     const registration = await this.#ucasRegistration(tenantId, app, 'system');
     const row = await withTenantContext(this.db, tenantId, async (tx) => {
-      const [updated] = await tx.update(admissionsOffers).set({ statusCode: 'withdrawn' }).where(eq(admissionsOffers.id, offer.id)).returning();
+      const [updated] = await tx.update(admissionsOffers).set({ ...record, statusCode: 'withdrawn' })
+        .where(and(eq(admissionsOffers.id, offer.id), eq(admissionsOffers.statusCode, offer.statusCode))).returning();
+      if (!updated) throw new ConflictError('The offer changed while it was being withdrawn');
       await this.#queueForUcas(tx, tenantId, registration, app, 'withdraw', `ucas-withdraw:${offer.id}`, { offerId: offer.id });
       return updated;
     });
-    return row!;
+    return row;
   }
 
   // ── Conditions and confirmation (BP-01-004) ────────────────────────────────
 
-  async recordEvidence(tenantId: string, conditionId: string, input: { provenanceCode: string; evidenceRef: string; reportedValue?: string; verified?: boolean }, actorId: string): Promise<ConditionEvidence> {
+  /**
+   * Records evidence against a condition. BL-191 (BP-01 pre-review F1): staff
+   * evidence is always recorded unverified; it is verified by a separate
+   * action (verifyEvidence). Only a trusted feed (UCAS results) records
+   * evidence as verified, naming itself as the verifier.
+   */
+  async recordEvidence(tenantId: string, conditionId: string, input: { provenanceCode: string; evidenceRef: string; reportedValue?: string }, actorId: string): Promise<ConditionEvidence> {
     const condition = await this.#condition(tenantId, conditionId);
     await this.#code(tenantId, 'condition_evidence', 'provenance_code', input.provenanceCode);
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.insert(conditionEvidence).values({
       tenantId: tenantId as Uuid, conditionId: condition.id, provenanceCode: input.provenanceCode, evidenceRef: input.evidenceRef,
-      reportedValue: input.reportedValue ?? null, verified: input.verified ?? false, receivedBy: actorId,
+      reportedValue: input.reportedValue ?? null, verified: false, receivedBy: actorId,
     }).returning());
     return row!;
+  }
+
+  /** BL-191: verify recorded evidence, as its own action, recording who verified it. */
+  async verifyEvidence(tenantId: string, evidenceId: string, actorId: string): Promise<ConditionEvidence> {
+    const [evidence] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(conditionEvidence)
+      .where(and(eq(conditionEvidence.tenantId, tenantId as Uuid), eq(conditionEvidence.id, evidenceId as Uuid))).limit(1));
+    if (!evidence) throw new NotFoundError('ConditionEvidence', evidenceId);
+    if (evidence.verified) throw new ConflictError('This evidence is already verified');
+    const condition = await this.#condition(tenantId, evidence.conditionId);
+    if (condition.statusCode !== 'pending') throw new ConflictError(`The condition is already ${condition.statusCode}`);
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(conditionEvidence)
+      .set({ verified: true, verifiedBy: actorId, verifiedAt: clockNow() })
+      .where(and(eq(conditionEvidence.id, evidence.id), eq(conditionEvidence.verified, false))).returning());
+    if (!row) throw new ConflictError('This evidence is already verified');
+    return row;
   }
 
   async decideCondition(tenantId: string, conditionId: string, input: { statusCode: 'met' | 'waived' | 'unmet'; note?: string }, actorId: string): Promise<OfferCondition> {
@@ -383,6 +488,10 @@ export class ApplicationService {
     if (input.statusCode === 'met') {
       const evidence = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(conditionEvidence).where(eq(conditionEvidence.conditionId, condition.id)));
       if (!evidence.some((e) => e.verified)) throw new ConflictError('A condition is met only on verified evidence (BP-01-004 step 3)');
+      // BL-191: verification and decision are separate; the decider's own verification does not count.
+      if (!evidence.some((e) => e.verified && e.verifiedBy !== actorId)) {
+        throw new ConflictError('You verified the evidence for this condition, so someone else must decide it met');
+      }
     }
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(offerConditions).set({
       statusCode: input.statusCode, decidedBy: actorId, decidedAt: clockNow(), decisionNote: input.note ?? null,
@@ -469,22 +578,51 @@ export class ApplicationService {
 
   // ── internals ──────────────────────────────────────────────────────────────
 
-  /** Certain evidence only: an explicit person, or an exact student-number match. Name matches are flagged, never merged. */
+  /**
+   * Corroborated evidence only (ADR-025 risk 6; BL-196). A supplied person or
+   * student number binds the application only when the person's current
+   * family name and date of birth agree with the applicant's; a UCAS Personal
+   * ID from the UCAS channel binds when an enrolment already holds it. Anything
+   * else that looks like an existing person (the same normalised name, or the
+   * same date of birth with either name) is routed for review, never merged,
+   * and gets no applicant account until someone confirms it.
+   */
   async #matchApplicant(tenantId: string, input: ReceiveApplicationInput): Promise<{ personId?: string; matchCode: 'matched' | 'created' | 'needs-review' }> {
     const a = input.applicant;
+    // Case, spaces, hyphens and apostrophes do not distinguish names ("O'Brien-Smith" is "obriensmith").
+    const norm = (value: unknown) => sql`regexp_replace(lower((${value})::text), '[^[:alnum:]]', '', 'g')`;
     return withTenantContext(this.db, tenantId, async (tx) => {
-      if (a.personId) {
-        const [p] = await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.id, a.personId as Uuid), eq(persons.tenantId, tenantId as Uuid))).limit(1);
-        if (p) return { personId: p.id, matchCode: 'matched' as const };
+      const claimed = a.personId
+        ? await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.id, a.personId as Uuid), eq(persons.tenantId, tenantId as Uuid))).limit(1)
+        : a.studentNumber
+          ? await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.studentNumber, a.studentNumber), eq(persons.tenantId, tenantId as Uuid))).limit(1)
+          : [];
+      if (claimed[0]) {
+        const corroborated = a.dateOfBirth ? await tx.select({ id: personIdentities.personId }).from(personIdentities).where(and(
+          eq(personIdentities.tenantId, tenantId as Uuid), eq(personIdentities.personId, claimed[0].id), isNull(personIdentities.recordedUntil),
+          sql`${personIdentities.dateOfBirth} = ${a.dateOfBirth}::date`,
+          sql`${norm(personIdentities.legalFamilyName)} = ${norm(a.legalFamilyName)}`,
+        )).limit(1) : [];
+        return corroborated[0] ? { personId: claimed[0].id, matchCode: 'matched' as const } : { matchCode: 'needs-review' as const };
       }
-      if (a.studentNumber) {
-        const [p] = await tx.select({ id: persons.id }).from(persons).where(and(eq(persons.studentNumber, a.studentNumber), eq(persons.tenantId, tenantId as Uuid))).limit(1);
-        if (p) return { personId: p.id, matchCode: 'matched' as const };
+
+      const ucasPersonalId = input.channelCode === 'ucas' ? /^[^:]+:(\d{10})$/.exec(input.sourceReference)?.[1] : undefined;
+      if (ucasPersonalId) {
+        const holders = await tx.execute(sql`
+          SELECT DISTINCT e.person_id FROM enrolment e
+          WHERE e.tenant_id = ${tenantId}::uuid AND e.ucas_personal_id = ${ucasPersonalId} AND ${enrolmentCurrentSql('e')}`) as unknown as Array<{ person_id: string }>;
+        if (holders.length === 1) return { personId: holders[0]!.person_id, matchCode: 'matched' as const };
+        if (holders.length > 1) return { matchCode: 'needs-review' as const };
       }
+
+      const first = norm(a.legalFirstName);
+      const family = norm(a.legalFamilyName);
       const similar = await tx.select({ id: personIdentities.personId }).from(personIdentities).where(and(
         eq(personIdentities.tenantId, tenantId as Uuid), isNull(personIdentities.recordedUntil),
-        sql`lower(${personIdentities.legalFirstName}) = lower(${a.legalFirstName})`,
-        sql`lower(${personIdentities.legalFamilyName}) = lower(${a.legalFamilyName})`,
+        a.dateOfBirth
+          ? sql`((${norm(personIdentities.legalFirstName)} = ${first} AND ${norm(personIdentities.legalFamilyName)} = ${family})
+              OR (${personIdentities.dateOfBirth} = ${a.dateOfBirth}::date AND (${norm(personIdentities.legalFirstName)} = ${first} OR ${norm(personIdentities.legalFamilyName)} = ${family})))`
+          : sql`${norm(personIdentities.legalFirstName)} = ${first} AND ${norm(personIdentities.legalFamilyName)} = ${family}`,
       )).limit(1);
       if (similar[0]) return { matchCode: 'needs-review' as const };
       return null;

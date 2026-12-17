@@ -101,6 +101,7 @@ import { provisionPersonas } from '../generators/keycloak.js';
 import { STORY_MARKERS } from '../story-markers.js';
 import type { ScenarioManifest } from '../types.js';
 import { batchInsert } from '../utils/batch.js';
+import { publishRatifiedBoards } from '../utils/publish-results.js';
 import { deterministicId } from '../generators/ids.js';
 
 export const manifest: ScenarioManifest = {
@@ -439,13 +440,13 @@ async function loadWellbeing(db: Db, tenantId: string): Promise<void> {
         scopeCode:          'exam',
         amountValue:        '25.00',
         amountUnitCode:     'percent-of-duration',
-        notes:              'DEMO - additional time on timed written exams. Synthetic record.',
         actorId:            ACTOR,
         validFrom:          VALID_FROM,
         recordedAt:         VALID_FROM,
         // Genuine cross-service link back to the wellbeing case that
         // approved it — previously these were fabricated independently.
         sourceCaseId:       adjustmentCaseId(tenantId, seq),
+        provenanceCode:       'wellbeing-case', // ADR-033
       });
     }
     if (isBob || hasEcClaim(seq)) {
@@ -649,6 +650,8 @@ async function loadBoards(db: Db, tenantId: string): Promise<void> {
     );
   }
   await batchInsert(db, externalExaminerSignoffs, signoffs);
+  // Students see ratified results once the registry publishes them (BL-470).
+  await publishRatifiedBoards(db, tenantId);
 }
 
 // ─── Phase: progression ───────────────────────────────────────────────────────

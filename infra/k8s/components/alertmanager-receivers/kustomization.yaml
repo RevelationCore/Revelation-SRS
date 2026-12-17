@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Alertmanager receivers for a real deployment (ADR-035 item 8). Requires
+# Secret srs-alertmanager-receivers with keys platform-oncall-url,
+# srs-security-url and watchdog-url; without it the pod does not start,
+# so a deployment cannot run with alerts going nowhere.
+configMapGenerator:
+  - name: srs-alertmanager-config
+    behavior: replace
+    files:
+      - alertmanager.yml
+
+patches:
+  - target: { kind: Deployment, name: srs-alertmanager }
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: srs-alertmanager
+      spec:
+        template:
+          spec:
+            containers:
+              - name: alertmanager
+                volumeMounts:
+                  - name: receivers
+                    mountPath: /etc/alertmanager/receivers
+                    readOnly: true
+            volumes:
+              - name: receivers
+                secret:
+                  secretName: srs-alertmanager-receivers
+                  optional: false

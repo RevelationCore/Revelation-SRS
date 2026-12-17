@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Checkbox, LabelledField, Spinner, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeSelect, useCodes,
 } from '@revelation-srs/ui';
@@ -6,7 +7,7 @@ import {
 import { ApiError } from '../api/client.js';
 import { type ProgrammeSummary, listProgrammes } from '../api/applications.js';
 import { type ModuleSummary, listModules } from '../api/academicExceptions.js';
-import { type DietGroup, type RuleSet, addDietGroupMember, createDietGroup, createRuleSet, listDietGroups, listRuleSets } from '../api/programmeRules.js';
+import { type BindingException, type DietGroup, type RuleSet, addDietGroupMember, createDietGroup, createRuleSet, listBindingExceptions, listDietGroups, listRuleSets } from '../api/programmeRules.js';
 import { type SubjectShare, getModuleSubjects, putModuleSubjects } from '../api/moduleSelection.js';
 import { getFieldValueSet } from '../api/valueSets.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -25,6 +26,7 @@ function message(err: unknown, fallback: string): string {
 export function ProgrammeRulesPage() {
   const { roles } = useAuth();
   const canConfigure = userHasAnyPermission(roles, ['module-selection:configure']);
+  const canReadBindings = userHasAnyPermission(roles, ['curriculum-binding:read']);
   const [programmes, setProgrammes] = useState<ProgrammeSummary[]>([]);
   const [programmeId, setProgrammeId] = useState('');
   const [ruleSets, setRuleSets] = useState<RuleSet[] | null>(null);
@@ -63,6 +65,7 @@ export function ProgrammeRulesPage() {
       />
       <div className="mt-6 flex flex-col gap-6">
         {error && <p className="text-sm text-danger-600" role="alert">{error}</p>}
+        {canReadBindings && <BindingExceptions />}
         {!ruleSets ? (programmeId && <div className="flex justify-center py-8"><Spinner /></div>) : (
           <Card>
             <CardHeader title="Rule sets" />
@@ -85,6 +88,61 @@ export function ProgrammeRulesPage() {
         <ModuleSubjects modules={modules} canConfigure={canConfigure} />
       </div>
     </div>
+  );
+}
+
+const STOP_REASON: Record<BindingException['reasonCode'], string> = {
+  'no-rule-set': 'No rule set for this entry year',
+  'route-needed': 'Route needed',
+  ambiguous: 'More than one rule set matches',
+};
+
+/**
+ * Students the system would not bind automatically (BP-03-002 E3.1, BL-264):
+ * it stops rather than guess a rule set, and the registry binds each student
+ * from their record. The list empties as they are bound or the rules fixed.
+ */
+function BindingExceptions() {
+  const [data, setData] = useState<{ total: number; items: BindingException[] } | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    listBindingExceptions().then(setData).catch((err: unknown) => setError(message(err, 'Failed to load students needing a binding')));
+  }, []);
+  if (error) return <p className="text-sm text-danger-600" role="alert">{error}</p>;
+  if (!data || data.total === 0) return null;
+  return (
+    <Card>
+      <CardHeader title={`Students needing a rule set (${data.total})`} />
+      <CardBody>
+        <p className="mb-3 text-sm text-neutral-600">
+          These students have no curriculum binding, and the system will not choose one for them. Bind each student from their record before they choose modules.
+        </p>
+        <Table>
+          <caption className="sr-only">Students needing a rule set</caption>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Programme</TableHeaderCell>
+              <TableHeaderCell>Entry year</TableHeaderCell>
+              <TableHeaderCell>Why</TableHeaderCell>
+              <TableHeaderCell>Rule sets</TableHeaderCell>
+              <TableHeaderCell><span className="sr-only">Student</span></TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {data.items.map((e) => (
+              <TableRow key={e.enrolmentId}>
+                <TableCell>{e.programmeCode ?? e.programmeId}</TableCell>
+                <TableCell>{e.academicYearOfEntry}</TableCell>
+                <TableCell>{STOP_REASON[e.reasonCode]}</TableCell>
+                <TableCell>{e.ruleSetCodes.join(', ') || '—'}</TableCell>
+                <TableCell><Link to={`/students/${e.personId}`} className="text-sm text-primary-600 hover:underline">Open student record</Link></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {data.items.length < data.total && <p className="mt-2 text-sm text-neutral-600">Showing the first {data.items.length}.</p>}
+      </CardBody>
+    </Card>
   );
 }
 

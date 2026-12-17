@@ -5,6 +5,7 @@ import type { IntegrationBusPublisher } from '../src/platform/integration-bus/pu
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 import { conferViaBoard } from './helpers/award.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 // Minimal spy bus — HEAR generates no domain events itself
 function makeSpyBus(): IntegrationBusPublisher {
@@ -271,12 +272,7 @@ async function createHearFixture(code: string): Promise<HearFixture> {
     payload: { boardTypeCode: 'award', academicYear: '2025-26' },
   });
   const examBoardId = board.json<{ examBoardId: string }>().examBoardId;
-  await ctx.app.inject({
-    method: 'POST',
-    url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chairJwt}` },
-    payload: { commentary: 'Ready for HEAR fixture' },
-  });
+  await signOffAsExternalExaminer(ctx, examBoardId);
   const ratification = await ratifyThroughDecision(ctx, chairJwt, examBoardId);
   expect(ratification.statusCode).toBe(204);
 

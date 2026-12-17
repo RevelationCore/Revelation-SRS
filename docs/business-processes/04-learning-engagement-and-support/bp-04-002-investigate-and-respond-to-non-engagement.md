@@ -2,7 +2,7 @@
 
 > Status: Draft
 > Domain: 04 — Learning, engagement and support
-> Owner: TBC
+> Owner: Academic Registrar (product default, [SME-81](../../decisions/sme-delegate-decisions-2026-12-16.md#sme-81-process-owners-boundaries-and-requirement-mapping-for-44-process-pages); the institution names the holder, adoption checklist A-108)
 > Version: 0.1
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
@@ -53,14 +53,14 @@ This process turns a non-engagement signal into a governed case: an engagement o
 | Personal Tutor | Provides evidence, decision, system processing or governed support |
 | Wellbeing/Compliance Teams | Provides evidence, decision, system processing or governed support |
 
-**Accountable owner:** Engagement Officer service owner or delegated authority (TBC)
+**Accountable owner:** Academic Registrar (product default, SME-81; the institution names the holder, A-108)
 
 **System of record:** SRS for the student-record outcome; specialist systems retain their governed source evidence.
 
 ## Preconditions
 
 1. Canonical person, programme/period and source identifiers are available where applicable.
-2. The current policy/rule version and decision authority are configured.
+2. The current policy/rule version and decision authority are configured. An engagement policy version is drafted by a registry or tenant administrator and is used only once a `regulatory-officer` who did not draft it has approved it (BL-468, SME-70; adoption checklist A-102).
 3. Required interfaces use stable identifiers, provenance and reconciliation controls.
 
 ## Trigger
@@ -116,6 +116,7 @@ Configured evidence indicates possible non-engagement.
 | BR-3 | REVELATION | W009 conflates alert, support intervention, academic status and sponsor reporting decisions. | Revelation | SRC-015–SRC-019 |
 | BR-4 | PROPOSED | Proposed, approved, rejected and superseded states remain distinguishable | Revelation target | Process control |
 | BR-5 | PROPOSED | Corrections append provenance and trigger impact/reconciliation; they do not silently overwrite | Revelation target | Data governance |
+| BR-6 | REVELATION | A policy covering Student-route students cannot allow more than 60 days (30 for remote, mixed or undeclared delivery) from the start of non-engagement to intervention: evidence window plus review deadline, checked at creation and approval and recorded on the version; research-only policies are exempt (`studentRoute`, `deliveryMode`, `studyType` in applicability). Built 2026-12-12, BL-250 (SME-71). | Revelation | Sponsorship duties 10/2026 s.7.27; pre-review BP-04-001–006 F3 |
 
 ## National and institutional variations
 
@@ -180,7 +181,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Open |
+| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Decided 2026-12-16 (SME-81): owner office as above; boundary and mapping as the 2026-11-21 pre-review proposes; the named holder is adoption checklist A-108 |
 | OQ-2 | Which national, provider-type and mode variants require configuration? | Four-nation SME | Open |
 | OQ-3 | Which evidence stays in a specialist system and what minimum outcome enters the SRS? | Data protection/data owner | Open |
 

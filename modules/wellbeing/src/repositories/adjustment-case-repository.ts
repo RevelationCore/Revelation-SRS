@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lte } from 'drizzle-orm';
 
 import type { WellbeingTx } from '../db/client.js';
 import {
@@ -45,6 +45,8 @@ export interface StatusTransitionUpdates {
   recommendedAdjustment?: string;
   rationale?:             string;
   srsApplicationRef?:     string;
+  /** BL-240: the review date an approval sets; null clears it. */
+  reviewDate?:            string | null;
 }
 
 // ── State machine ─────────────────────────────────────────────────────────────
@@ -193,6 +195,29 @@ export async function listAllAdjustmentCases(
 }
 
 /**
+ * BL-240: approved cases whose review date falls on or before `by`
+ * (yyyy-mm-dd), soonest first: the adviser's review list.
+ */
+export async function listAdjustmentCasesDueForReview(
+  tx:       WellbeingTx,
+  tenantId: string,
+  by:       string,
+): Promise<AdjustmentCase[]> {
+  return tx
+    .select()
+    .from(adjustmentCases)
+    .where(
+      and(
+        eq(adjustmentCases.tenantId, tenantId),
+        isNull(adjustmentCases.recordedUntil),
+        eq(adjustmentCases.statusCode, 'approved'),
+        lte(adjustmentCases.reviewDate, by),
+      ),
+    )
+    .orderBy(asc(adjustmentCases.reviewDate));
+}
+
+/**
  * Transition an adjustment case to a new status (bitemporal close + reopen).
  * Optional updates to non-status fields are carried into the new version.
  *
@@ -254,6 +279,7 @@ export async function transitionAdjustmentStatus(
     rationale:               updates?.rationale              ?? current.rationale              ?? null,
     dsaEntitlementId:        current.dsaEntitlementId        ?? null,
     srsApplicationRef:       updates?.srsApplicationRef      ?? current.srsApplicationRef      ?? null,
+    reviewDate:              updates?.reviewDate !== undefined ? updates.reviewDate : current.reviewDate ?? null,
     actorId,
     validFrom:               now,
     validTo:                 null,
@@ -374,24 +400,54 @@ export async function getCurrentPanelDecision(
 /**
  * Approval precondition: a case may only be approved on the strength of
  * either a recommending needs assessment or an upheld/modified panel
- * decision — never on referral information alone. Checks the most recent
- * record of each kind.
+ * decision, never on referral information alone.
+ *
+ * The most recently recorded determination of either kind governs, ordered
+ * by when it was recorded, not by a date the client supplies (BL-235): a
+ * panel that rejects a case after a recommending assessment stops its
+ * approval, and a new recommending assessment after a panel decision is
+ * what a reconsideration looks like.
  */
 export async function hasApprovableDetermination(
   tx:       WellbeingTx,
   tenantId: string,
   caseId:   string,
 ): Promise<boolean> {
-  const [latestAssessment] = await tx
-    .select({ outcomeCode: adjustmentAssessments.outcomeCode })
-    .from(adjustmentAssessments)
-    .where(and(eq(adjustmentAssessments.tenantId, tenantId), eq(adjustmentAssessments.adjustmentCaseId, caseId)))
-    .orderBy(desc(adjustmentAssessments.assessedAt))
-    .limit(1);
-  if (latestAssessment?.outcomeCode === 'recommended') return true;
+  const [[assessment], [panel]] = await Promise.all([
+    tx.select({ code: adjustmentAssessments.outcomeCode, at: adjustmentAssessments.createdAt })
+      .from(adjustmentAssessments)
+      .where(and(eq(adjustmentAssessments.tenantId, tenantId), eq(adjustmentAssessments.adjustmentCaseId, caseId)))
+      .orderBy(desc(adjustmentAssessments.createdAt))
+      .limit(1),
+    tx.select({ code: adjustmentPanelDecisions.decisionCode, at: adjustmentPanelDecisions.createdAt })
+      .from(adjustmentPanelDecisions)
+      .where(and(eq(adjustmentPanelDecisions.tenantId, tenantId), eq(adjustmentPanelDecisions.adjustmentCaseId, caseId)))
+      .orderBy(desc(adjustmentPanelDecisions.createdAt))
+      .limit(1),
+  ]);
+  if (panel && (!assessment || panel.at >= assessment.at)) return ['upheld', 'modified'].includes(panel.code);
+  return assessment?.code === 'recommended';
+}
 
-  const panelDecision = await getCurrentPanelDecision(tx, tenantId, caseId);
-  return panelDecision !== null && ['upheld', 'modified'].includes(panelDecision.decisionCode);
+/**
+ * Who recorded the determination approval rests on (BL-237, BL-492): the
+ * assessor of a deciding assessment, or the chair who recorded a governing
+ * panel decision. That person may not also approve, so one panel-chair
+ * holder cannot record a panel decision and grant the adjustment alone.
+ */
+export async function determinationRecorderId(tx: WellbeingTx, tenantId: string, caseId: string): Promise<{ recorderId: string; kind: 'assessment' | 'panel' } | null> {
+  const [[assessment], [panel]] = await Promise.all([
+    tx.select({ assessorId: adjustmentAssessments.assessorId, at: adjustmentAssessments.createdAt })
+      .from(adjustmentAssessments)
+      .where(and(eq(adjustmentAssessments.tenantId, tenantId), eq(adjustmentAssessments.adjustmentCaseId, caseId)))
+      .orderBy(desc(adjustmentAssessments.createdAt)).limit(1),
+    tx.select({ chairId: adjustmentPanelDecisions.panelChairId, at: adjustmentPanelDecisions.createdAt })
+      .from(adjustmentPanelDecisions)
+      .where(and(eq(adjustmentPanelDecisions.tenantId, tenantId), eq(adjustmentPanelDecisions.adjustmentCaseId, caseId)))
+      .orderBy(desc(adjustmentPanelDecisions.createdAt)).limit(1),
+  ]);
+  if (panel && (!assessment || panel.at >= assessment.at)) return { recorderId: panel.chairId, kind: 'panel' };
+  return assessment ? { recorderId: assessment.assessorId, kind: 'assessment' } : null;
 }
 
 export async function markPanelDecisionDistributed(

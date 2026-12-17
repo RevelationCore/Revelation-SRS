@@ -188,6 +188,7 @@ export function generateProgressionDecision(
     academicYear,
     yearOfStudy,
     decisionCode,
+    calculatedDecisionCode: decisionCode,
     examBoardId,
     locked:       true,
     actorId:      ACTOR,
@@ -245,6 +246,13 @@ export function generatePostRatificationCase(
     statusCode,
     reference:    `DEMO-PRC-${String(seq).padStart(5, '0')}`,
     actorId:      ACTOR,
+    // BL-270: an upheld correction names its error category, who upheld it
+    // (not whoever opened it) and the authority that category needs.
+    ...(statusCode === 'upheld' ? {
+      errorCategoryCode:     'data-entry',
+      decidedBy:             'demo-data:registry-officer',
+      decisionAuthorityCode: 'delegated-officer',
+    } : {}),
   };
 }
 

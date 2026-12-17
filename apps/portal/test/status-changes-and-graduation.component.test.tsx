@@ -9,11 +9,12 @@ import { StatusChangesSection } from '../src/pages/StatusChangesSection.js';
 import { DocumentsPage } from '../src/pages/DocumentsPage.js';
 import { GraduationPage } from '../src/pages/GraduationPage.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 const ME = 'test-student-001';
 
-function common(options: Record<string, unknown>, cases: unknown[] = []) {
+function common(options: Record<string, unknown>, cases: unknown[] = [], pending: unknown[] = []) {
   return [
+    http.get(`${API}/api/v1/enrolments/enr-1/pending-changes`, () => HttpResponse.json(pending)),
     http.get(`${API}/api/v1/enrolments/enr-1/status-case-options`, () => HttpResponse.json({
       enrolmentStatusCode: 'enrolled', requestableTypes: ['interruption', 'withdrawal', 'transfer'], openCaseId: null, returnFrom: null, sponsored: false, ...options,
     })),
@@ -36,6 +37,13 @@ function common(options: Record<string, unknown>, cases: unknown[] = []) {
 const render = () => renderWithProviders(<StatusChangesSection enrolmentId="enr-1" modeOfStudyCode="full-time" />, { srsPersonId: ME });
 
 describe('requesting a change to my studies', () => {
+  it('tells the student about an approved change that has not yet taken effect (ADR-037)', async () => {
+    server.use(...common({}, [], [{ effectiveFrom: '2027-01-15T00:00:00.000Z', statusCode: 'intermitting', changes: { statusCode: { from: 'enrolled', to: 'intermitting' } } }]));
+    render();
+    expect(await screen.findByText(/From .*2027: your status will be/)).toBeInTheDocument();
+    expect(screen.getByText(/Until then your record stays as it is now/)).toBeInTheDocument();
+  });
+
   it('offers only what the enrolment allows and shows a funding notice before a withdrawal is sent', async () => {
     let body: unknown;
     server.use(...common({}), http.post(`${API}/api/v1/enrolments/enr-1/status-cases`, async ({ request }) => {
@@ -70,13 +78,20 @@ describe('requesting a change to my studies', () => {
 
   it('shows an open request and lets the student withdraw it', async () => {
     let withdrawn = false;
-    const open = { statusCaseId: 'c-9', caseTypeCode: 'interruption', statusCode: 'requested', initiatedByCode: 'student', reasonCategoryCode: null, requestedEffectiveDate: '2027-01-10', expectedReturnDate: '2027-09-20', decisionReason: null, approvedEffectiveDate: null, approvedReturnDate: null, createdBy: 'x', createdAt: '2026-11-01T00:00:00Z', conditions: [] };
+    const open = { statusCaseId: 'c-9', caseTypeCode: 'interruption', statusCode: 'requested', initiatedByCode: 'student', reasonCategoryCode: null, requestedEffectiveDate: '2027-01-10', expectedReturnDate: '2027-09-20', studentReason: null, approvedEffectiveDate: null, approvedReturnDate: null, createdBy: 'x', createdAt: '2026-11-01T00:00:00Z', conditions: [] };
     server.use(...common({ requestableTypes: [], openCaseId: 'c-9' }, [open]), http.post(`${API}/api/v1/status-cases/c-9/withdrawal`, () => { withdrawn = true; return HttpResponse.json({ ...open, statusCode: 'withdrawn' }); }));
     render();
     expect(await screen.findByText(/waiting for a decision/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Withdraw my request' }));
     await screen.findByText(/waiting for a decision/);
     expect(withdrawn).toBe(true);
+  });
+
+  it('shows the reason written for the student on a decided case (BL-221)', async () => {
+    const decided = { statusCaseId: 'c-10', caseTypeCode: 'interruption', statusCode: 'approved', initiatedByCode: 'student', reasonCategoryCode: null, requestedEffectiveDate: '2027-01-10', expectedReturnDate: '2027-09-20', studentReason: 'Your interruption is approved from 10 January.', approvedEffectiveDate: '2027-01-10', approvedReturnDate: '2027-09-20', createdBy: 'x', createdAt: '2026-11-01T00:00:00Z', conditions: [] };
+    server.use(...common({ requestableTypes: [] }, [decided]));
+    render();
+    expect(await screen.findByText('Your interruption is approved from 10 January.')).toBeVisible();
   });
 });
 

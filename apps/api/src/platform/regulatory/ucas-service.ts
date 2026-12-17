@@ -11,7 +11,9 @@ import {
   workflowInstances,
   workflowTasks,
   type Db,
+  type TenantScopedDb,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -20,9 +22,10 @@ import {
   type RegulatoryUcasApplicationReceivedV1Payload,
   type RegulatoryUcasConfirmationSentV1Payload,
 } from '@revelation-srs/domain';
+import type { EvaluatedFlagKey } from '@revelation-srs/domain';
 
 import type { EnrolmentService } from '../enrolment/service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { AdmissionsService } from '../admissions/admissions-service.js';
 import type { ApplicationService, ReceiveApplicationInput } from '../admissions/application-service.js';
 import type { FeatureFlagService } from '../platform-controls/feature-flag-service.js';
@@ -32,12 +35,14 @@ import type { ReviewActivitiesService } from '../platform-controls/review-activi
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
+import { REGULATOR_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
+import { flagEnabled } from '../platform-controls/flag-evaluation.js';
 
 import { RegulatoryExchangeService } from './exchange-service.js';
 import type { UcasDecisionOutbox } from './ucas-decision-outbox.js';
 
-export const ADMISSIONS_ENABLED_FLAG_KEY = 'admissions.enabled';
-export const ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY = 'admissions.ucas-adapter.enabled';
+export const ADMISSIONS_ENABLED_FLAG_KEY: EvaluatedFlagKey = 'admissions.enabled';
+export const ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY: EvaluatedFlagKey = 'admissions.ucas-adapter.enabled';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -116,10 +121,18 @@ export interface UcasConfirmationPayload {
     confirmationType: 'enrolled' | 'withdrawn' | 'deferred';
     confirmedAt:      string;
   }>;
+  /** Lines held because the person's processing is restricted (ADR-040 2.1): left out of the file. */
+  held: Array<{ triggerId: string; enrolmentId: string }>;
 }
 
 export class UcasService {
   #outbox: UcasDecisionOutbox | null = null;
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused person's confirmation line (ADR-040 2.1, BL-599). */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
 
   /** Inbound statuses reconcile outbound decisions (D-15). */
   useDecisionOutbox(outbox: UcasDecisionOutbox): void {
@@ -131,7 +144,8 @@ export class UcasService {
   constructor(
     private readonly db: Db,
     private readonly valueSets: ValueSetService,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly enrolmentsService: EnrolmentService,
     exchanges?: RegulatoryExchangeService,
     private readonly admissionsService?: AdmissionsService,
@@ -188,7 +202,8 @@ export class UcasService {
     const applicationId = existing?.id ?? randomUUID();
     let linkedEnrolmentId = existing?.linkedEnrolmentId ?? null;
 
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the application's new version (ADR-038, BL-608).
+    const receivedEvent = await withTenantContext(this.db, tenantId, async (tx) => {
       if (existing) {
         await tx
           .update(ucasApplications)
@@ -217,7 +232,15 @@ export class UcasService {
         recordedAt:         now,
         recordedUntil:      null,
       });
+      return this.#publishApplicationReceived(tx, tenantId, actorId, {
+        applicationId,
+        ucasPersonalId: payload.ucasPersonalId,
+        cycle: payload.cycle,
+        statusCode: payload.statusCode,
+        tenantId,
+      });
     });
+    await this.events.publishNow(tenantId, [receivedEvent]);
 
     await this.exchanges.recordExchange(
       tenantId,
@@ -241,13 +264,6 @@ export class UcasService {
     // UCAS's status for the applicant reconciles (or contradicts) the decisions sent for them (D-15).
     if (studentApplicationId) await this.#outbox?.reconcile(tenantId, studentApplicationId, payload.statusCode);
 
-    await this.#publishApplicationReceived(tenantId, actorId, {
-      applicationId,
-      ucasPersonalId: payload.ucasPersonalId,
-      cycle: payload.cycle,
-      statusCode: payload.statusCode,
-      tenantId,
-    });
 
     if (
       payload.statusCode === 'confirmed'
@@ -337,6 +353,7 @@ export class UcasService {
   ): Promise<{ processedCount: number; payload: UcasConfirmationPayload }> {
     const now = clockNow();
     const confirmations: UcasConfirmationPayload['confirmations'] = [];
+    const held: UcasConfirmationPayload['held'] = [];
 
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx
@@ -347,7 +364,7 @@ export class UcasService {
           and(
             eq(enrolments.id, enrolmentDownstreamTriggers.enrolmentId),
             eq(enrolments.tenantId, tenantId),
-            isNull(enrolments.recordedUntil),
+            enrolmentCurrent(),
           ),
         )
         .where(
@@ -371,6 +388,25 @@ export class UcasService {
         confirmationType: mapConfirmationType(row.enrolment.statusCode),
         confirmedAt: now.toISOString(),
       };
+      const line = {
+        directionCode: 'outbound' as const,
+        exchangeTypeCode: 'ucas-confirmation',
+        idempotencyKey: `ucas-confirmation:${row.trigger.id}`,
+        personId: row.enrolment.personId,
+        payloadHash: hashPayload(confirmation),
+        payloadSummary: confirmation,
+      };
+
+      // A restricted person's line is stored, held and left out; the trigger stays pending for the next batch.
+      const personId = row.enrolment.personId;
+      const blocker = await this.#holds?.blocking(tenantId, personId, REGULATOR_FLOWS.ucas) ?? null;
+      if (blocker) {
+        held.push({ triggerId: row.trigger.id, enrolmentId: row.enrolment.id });
+        if (opts.dryRun) continue;
+        await this.exchanges.recordExchange(tenantId, 'ucas-admissions-exchange.{cycle}', { ...line, statusCode: 'held' }, actorId,
+          (tx, ex) => this.#holds!.hold(tx, { tenantId, exchangeId: ex.id, personId, flowCode: REGULATOR_FLOWS.ucas, restrictionId: blocker, actorId }));
+        continue;
+      }
       confirmations.push(confirmation);
 
       if (opts.dryRun) continue;
@@ -378,18 +414,14 @@ export class UcasService {
       const exchange = await this.exchanges.recordExchange(
         tenantId,
         'ucas-admissions-exchange.{cycle}',
-        {
-          directionCode: 'outbound',
-          exchangeTypeCode: 'ucas-confirmation',
-          idempotencyKey: `ucas-confirmation:${row.trigger.id}`,
-          payloadHash: hashPayload(confirmation),
-          payloadSummary: confirmation,
-          sentAt: now,
-        },
+        { ...line, sentAt: now },
         actorId,
+        // A line held before goes now, as it is today.
+        async (tx, ex) => { await this.#holds?.sent(tx, tenantId, ex, actorId, { payloadSummary: line.payloadSummary, payloadHash: line.payloadHash }); },
       );
 
-      await withTenantContext(this.db, tenantId, async (tx) => {
+      // The event commits with the trigger's processing (ADR-038, BL-608).
+      const sentEvent = await withTenantContext(this.db, tenantId, async (tx) => {
         await tx
           .update(enrolmentDownstreamTriggers)
           .set({ statusCode: 'processed', sentAt: now })
@@ -400,20 +432,20 @@ export class UcasService {
               eq(enrolmentDownstreamTriggers.statusCode, 'pending'),
             ),
           );
+        return this.#publishConfirmationSent(tx, tenantId, actorId, {
+          enrolmentId: row.enrolment.id,
+          ucasPersonalId,
+          cycle,
+          confirmationType: confirmation.confirmationType,
+          exchangeId: exchange.id,
+        });
       });
-
-      await this.#publishConfirmationSent(tenantId, actorId, {
-        enrolmentId: row.enrolment.id,
-        ucasPersonalId,
-        cycle,
-        confirmationType: confirmation.confirmationType,
-        exchangeId: exchange.id,
-      });
+      await this.events.publishNow(tenantId, [sentEvent]);
     }
 
     return {
       processedCount: confirmations.length,
-      payload: { cycle, confirmations },
+      payload: { cycle, confirmations, held },
     };
   }
 
@@ -595,20 +627,9 @@ export class UcasService {
   async #admissionsUcasWorkflowEnabled(tenantId: string): Promise<boolean> {
     if (!this.admissionsService) return false;
     if (!this.featureFlags) return true;
-    const admissionsEnabled = await this.#evaluateBooleanFlag(tenantId, ADMISSIONS_ENABLED_FLAG_KEY, true);
-    const ucasAdapterEnabled = await this.#evaluateBooleanFlag(tenantId, ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY, true);
+    const admissionsEnabled = await flagEnabled(this.featureFlags, tenantId, ADMISSIONS_ENABLED_FLAG_KEY);
+    const ucasAdapterEnabled = await flagEnabled(this.featureFlags, tenantId, ADMISSIONS_UCAS_ADAPTER_ENABLED_FLAG_KEY);
     return shouldStartUcasAdmissionsWorkflow({ admissionsEnabled, ucasAdapterEnabled });
-  }
-
-  async #evaluateBooleanFlag(tenantId: string, flagKey: string, fallback: boolean): Promise<boolean> {
-    if (!this.featureFlags) return fallback;
-    try {
-      const flag = await this.featureFlags.getFlagByKey(flagKey);
-      const result = await this.featureFlags.evaluatePreview(flag.featureFlagId, { tenantId });
-      return result.value === true || result.variantKey === 'on';
-    } catch {
-      return fallback;
-    }
   }
 
   async #findCurrentByApplicantCycle(tenantId: string, ucasPersonalId: string, cycle: string) {
@@ -683,36 +704,22 @@ export class UcasService {
     });
   }
 
-  async #publishApplicationReceived(
+  #publishApplicationReceived(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUcasApplicationReceivedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(
-      EVENT_TYPES.REGULATORY_UCAS_APPLICATION_RECEIVED,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'personal',
-      payload,
-    );
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_APPLICATION_RECEIVED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
   }
 
-  async #publishConfirmationSent(
+  #publishConfirmationSent(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryUcasConfirmationSentV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(
-      EVENT_TYPES.REGULATORY_UCAS_CONFIRMATION_SENT,
-      '1.0.0',
-      tenantId,
-      actorId,
-      'personal',
-      payload,
-    );
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_UCAS_CONFIRMATION_SENT, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

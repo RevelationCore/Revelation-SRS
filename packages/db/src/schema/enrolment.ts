@@ -31,6 +31,8 @@ export const enrolments = pgTable('enrolment', {
   startDate:            date('start_date').notNull(),
   expectedEndDate:      date('expected_end_date'),
   actualEndDate:        date('actual_end_date'),
+  /** BL-215: the last date the student attended, from a withdrawal, interruption or suspension decision; cleared on return. */
+  lastAttendanceDate:   date('last_attendance_date'),
   feeBandCode:          text('fee_band_code'),
   fundingSourceCode:    text('funding_source_code'),
   slcReference:         text('slc_reference'),
@@ -59,6 +61,8 @@ export const enrolmentStatusTransitions = pgTable('enrolment_status_transition',
   reasonCode:     text('reason_code'),
   reasonText:     text('reason_text'),
   effectiveAt:    timestamp('effective_at', { withTimezone: true }).notNull(),
+  /** BL-215: the last date of attendance the change records, sent to SLC. */
+  lastAttendanceDate: date('last_attendance_date'),
   actorId:        text('actor_id').notNull(),
   createdAt:      timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -77,6 +81,8 @@ export const feeLiabilities = pgTable('fee_liability', {
   academicYear:      text('academic_year').notNull(),
   feeBandCode:       text('fee_band_code'),
   fundingSourceCode: text('funding_source_code'),
+  /** BL-296: the student-finance scheme funding this year (student-finance-scheme-code: sfe, sfw, sfni, saas). */
+  studentFinanceSchemeCode: text('student_finance_scheme_code'),
   // Currency-aware monetary fields (Stage 1, Clean SRS Convergence).
   currencyCode:       text('currency_code').notNull().default('GBP'),
   amountMinorUnits:   bigint('amount_minor_units', { mode: 'bigint' }),

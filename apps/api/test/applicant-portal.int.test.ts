@@ -40,7 +40,7 @@ async function offered(channelCode: 'direct' | 'ucas', opts: { expiresOn?: strin
   await call('POST', `/applications/${app.id}/assessments`, selector, { assessmentTypeCode: 'academic', outcomeCode: 'meets', evidenceRef: 'quals', evidenceVersion: '1', note: 'Strong personal statement' });
   await call('POST', `/applications/${app.id}/recommendation`, officer, { recommendationCode: 'offer', reason: 'Meets published criteria' });
   const decided = await call('POST', `/applications/${app.id}/decision`, selector, {
-    decisionCode: 'offer', offer: { offerTypeCode: 'conditional', ...(opts.expiresOn ? { expiresOn: opts.expiresOn } : {}), conditions: [{ conditionTypeCode: 'academic', description: 'AAB at A level', requiredValue: 'AAB' }] },
+    decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'conditional', ...(opts.expiresOn ? { expiresOn: opts.expiresOn } : {}), conditions: [{ conditionTypeCode: 'academic', description: 'AAB at A level', requiredValue: 'AAB' }] },
   });
   expect(decided.statusCode, decided.body).toBe(200);
   const sub = `applicant-${seq}`;

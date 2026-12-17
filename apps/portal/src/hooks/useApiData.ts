@@ -18,27 +18,25 @@ interface ApiDataState<T> {
 export function useApiData<T>(
   fetch: (() => Promise<T>) | null,
 ): ApiDataState<T> {
-  const [data,    setData]    = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error,   setError]   = useState<string | null>(null);
+  // State records which fetch it settled for, so the render in which `fetch`
+  // changes is already "loading" (no flash of stale data or an empty state).
+  const [state, setState] = useState<{ for: (() => Promise<T>) | null; data: T | null; error: string | null }>(
+    { for: null, data: null, error: null },
+  );
 
   useEffect(() => {
     if (!fetch) return;
     let cancelled = false;
-
-    setLoading(true);
-    setError(null);
-
     fetch()
-      .then((result) => { if (!cancelled) { setData(result); setLoading(false); } })
+      .then((result) => { if (!cancelled) setState({ for: fetch, data: result, error: null }); })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setError(e instanceof ApiError ? (e.detail ?? e.message) : 'Failed to load data.');
-        setLoading(false);
+        setState({ for: fetch, data: null, error: e instanceof ApiError ? (e.detail ?? e.message) : 'Failed to load data.' });
       });
-
     return () => { cancelled = true; };
   }, [fetch]);
 
-  return { data, loading, error };
+  if (!fetch) return { data: null, loading: false, error: null };
+  if (state.for !== fetch) return { data: null, loading: true, error: null };
+  return { data: state.data, loading: false, error: state.error };
 }

@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -9,7 +9,7 @@ import { renderWithProviders } from './render.js';
 import { AdjustmentCasesPage } from '../src/pages/AdjustmentCasesPage.js';
 import { AdjustmentCaseDetailPage } from '../src/pages/AdjustmentCaseDetailPage.js';
 
-const WELLBEING_API = 'http://localhost:3002';
+const WELLBEING_API = 'http://localhost:3000/bff/wellbeing';
 const CASE_ID = 'case-001';
 
 const queuedCase = {

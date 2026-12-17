@@ -1,11 +1,11 @@
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from './AuthContext.js';
 import { Spinner } from '@revelation-srs/ui';
 import type { ReactNode } from 'react';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { token, isReady, sessionExpired } = useAuth();
+  const { authenticated, isReady, sessionExpired } = useAuth();
   const location = useLocation();
   const { t }    = useTranslation();
 
@@ -25,7 +25,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         <p className="mt-2 text-sm text-neutral-500">{t('auth.sessionExpiredDetail')}</p>
         <a
           href="/login"
-          className="mt-6 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-500"
+          className="mt-6 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
         >
           {t('auth.signInWithKeycloak')}
         </a>
@@ -33,7 +33,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!token) {
+  if (!authenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 

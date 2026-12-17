@@ -1,20 +1,28 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or } from 'drizzle-orm';
 import {
+  awardConferments,
+  caseDecisions,
+  enrolmentCurrent,
+  enrolments,
+  programmes,
   finalThesisDeposits,
   pgrCompletionCases,
   type Db,
   withTenantContext,
 } from '@revelation-srs/db';
-import { NotFoundError, ValidationError } from '@revelation-srs/domain';
+import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import type { AwardService } from '../progression/award-service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
+import { PARTNER_FLOWS, type RegulatoryLineHolds } from '../privacy/regulatory-holds.js';
 import type { RegulatoryExchangeService } from '../regulatory/exchange-service.js';
+import type { ValueSetService } from '../value-sets/service.js';
 
 import type { ExaminationService } from './examination-service.js';
+import { ResearchAwardRefusedError, resolveResearchAward } from './research-award.js';
 import type { SupervisionService } from './supervision-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -32,8 +40,11 @@ export interface RecordFinalDepositInput {
 }
 
 export interface ConferResearchAwardInput {
-  qualificationCode: string;
+  /** Optional (SME-69): the programme's research award is conferred; if given it must match. */
+  qualificationCode?: string;
   awardDate:         string;
+  /** The delegated authority the award is conferred under, e.g. a Senate minute (BL-436). */
+  authorityRef:      string;
 }
 
 export interface CompletionCaseDto {
@@ -68,6 +79,36 @@ export interface FinalThesisDepositDto {
  * conferred.
  */
 export class CompletionService {
+  #holds: RegulatoryLineHolds | null = null;
+
+  /** Holds a processing-paused person's CRIS line (ADR-040, BL-607); a released one is sent as stored. */
+  useRestrictionHolds(holds: RegulatoryLineHolds): void {
+    this.#holds = holds;
+  }
+
+  #valueSets: ValueSetService | null = null;
+
+  /** SME-69 (BL-684): the award-qualification-code value set decides what a research award may be. */
+  useValueSets(valueSets: ValueSetService): void {
+    this.#valueSets = valueSets;
+  }
+
+  /** The programme version in effect now for the enrolment, or null if the enrolment has no programme. */
+  async #programmeInEffect(tenantId: string, enrolmentId: string): Promise<{ researchAwardQualificationCode: string | null; fheqLevel: number | null } | null> {
+    const now = clockNow();
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const [enrolment] = await tx.select({ programmeId: enrolments.programmeId }).from(enrolments)
+        .where(and(eq(enrolments.tenantId, tenantId as Uuid), eq(enrolments.id, enrolmentId as Uuid), enrolmentCurrent())).limit(1);
+      if (!enrolment?.programmeId) return null;
+      const [programme] = await tx.select({ researchAwardQualificationCode: programmes.researchAwardQualificationCode, fheqLevel: programmes.fheqLevel })
+        .from(programmes).where(and(
+          eq(programmes.tenantId, tenantId as Uuid), eq(programmes.id, enrolment.programmeId),
+          isNull(programmes.recordedUntil), lte(programmes.validFrom, now), or(isNull(programmes.validTo), gt(programmes.validTo, now)),
+        )).limit(1);
+      return programme ?? null;
+    });
+  }
+
   constructor(
     private readonly db: Db,
     private readonly businessCases: BusinessCaseService,
@@ -169,18 +210,50 @@ export class CompletionService {
     if (completionCase.statusCode !== 'completed') {
       throw new ValidationError('An award can only be conferred once completion has been recorded');
     }
+    if (!input.authorityRef?.trim()) throw new ValidationError('A conferment cites the delegated authority it is made under', [{ field: 'authorityRef', message: 'Required' }]);
+    // Separation of duties (BP-06-006, G7, BL-281): as the recommender cannot
+    // confer a taught award, whoever recorded completion or ratified the
+    // examination outcome cannot confer the research award.
+    const [completed] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ by: caseDecisions.authorityActorId }).from(caseDecisions).where(and(
+      eq(caseDecisions.tenantId, tenantId as Uuid), eq(caseDecisions.businessCaseId, completionCase.businessCaseId as Uuid), eq(caseDecisions.decisionTypeCode, 'completed'),
+    )).limit(1));
+    if (completed?.by === actorId) throw new ConflictError('The person who recorded completion cannot confer the award');
+    const outcome = await this.examinationService.getLatestOutcome(tenantId, completionCase.examinationCaseId);
+    if (outcome?.decidedBy === actorId) throw new ConflictError('The person who ratified the examination outcome cannot confer the award');
+    // SME-69 (BL-684): a later outcome can be recorded after the case opened, so the outcome is checked again.
+    if (!outcome || !COMPLETABLE_OUTCOMES.has(outcome.outcomeCode)) {
+      throw new ResearchAwardRefusedError('research-award-outcome-not-completable', `The examination's latest outcome (${outcome?.outcomeCode ?? 'none'}) is not a pass, so no research award can be conferred`);
+    }
+    if (!this.#valueSets) throw new Error('CompletionService needs the value sets to confer a research award');
+    const qualificationCode = await resolveResearchAward(this.#valueSets, tenantId,
+      await this.#programmeInEffect(tenantId, completionCase.enrolmentId), input.qualificationCode);
 
     const awardId = await this.awardService.conferResearchAward(completionCase.enrolmentId, tenantId, {
-      qualificationCode: input.qualificationCode,
+      qualificationCode,
       awardDate:         input.awardDate,
       sourceCaseId:      completionCaseId,
     }, actorId);
 
+    // The conferment register, as for a taught award: who conferred, under what authority (BL-436).
+    await withTenantContext(this.db, tenantId, (tx) => tx.insert(awardConferments).values({
+      tenantId: tenantId as Uuid, completionCaseId: completionCaseId as Uuid, awardId: awardId as Uuid,
+      confermentDate: input.awardDate, authorityRef: input.authorityRef, conferredBy: actorId, conferredAt: clockNow(),
+    }));
     await this.businessCases.advanceCaseStatus(completionCase.businessCaseId, tenantId, 'award-conferred', actorId);
 
     await this.supervisionService.closeCurrentAssignments(tenantId, completionCase.enrolmentId);
 
-    await this.exchanges.recordExchange(
+    // A restricted person's line is held, with the DPO's deadline, and sent as stored when released (ADR-040, BL-607).
+    if (this.#holds) await this.#holds.recordOrHold(this.exchanges, {
+      tenantId, contractId: 'cris-pgr-profile.v1', flowCode: PARTNER_FLOWS.cris, personId: await this.#holds.personOfEnrolment(tenantId, completionCase.enrolmentId), actorId,
+      line: {
+        directionCode:    'outbound',
+        exchangeTypeCode: 'pgr-candidature-closed',
+        idempotencyKey:   `pgr-candidature-closed:${completionCaseId}`,
+        payloadSummary:   { enrolmentId: completionCase.enrolmentId, statusCode: 'closed' },
+      },
+    });
+    else await this.exchanges.recordExchange(
       tenantId,
       'cris-pgr-profile.v1',
       {

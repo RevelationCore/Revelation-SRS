@@ -1,0 +1,15 @@
+{
+  "name": "@revelation-srs/egress-proxy",
+  "version": "0.0.1",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "The egress proxy image (ADR-036) and the test of its configuration as deployed.",
+  "type": "module",
+  "scripts": {
+    "test:int": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "vitest": "^4.1.12"
+  }
+}

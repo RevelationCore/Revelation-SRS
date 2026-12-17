@@ -21,7 +21,6 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { pino } from 'pino';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import type { DomainEventEnvelope } from '@revelation-srs/domain';
 import type { AssessmentModuleResultRatifiedV1Payload } from '@revelation-srs/domain';
 
 import { getMarkReceipt } from '../src/consumers/f-vle-sis-01/mark-receipt-repository.js';
@@ -32,45 +31,34 @@ import { HttpSrsMarkClient } from '../src/srs-client/mark-client.js';
 import { MarkSubmissionService } from '../src/services/mark-submission-service.js';
 import { HttpVleClient } from '../src/vle-client/client.js';
 
-import { startTestApp, type TestVleApp } from './helpers/test-app.js';
+import { registrationSnapshot, vleDeliveryItem } from './helpers/vle-delivery-items.js';
+import { startTestApp, type TestVleApp, staticTokens } from './helpers/test-app.js';
 
 const log = pino({ level: 'silent' });
 const TENANT = '00000000-0000-0000-0000-000000000001';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/**
+ * A ratified result as the VLE now receives it: an F-SIS-VLE-01 snapshot of
+ * the completed registration carrying the result (ADR-040, BL-595).
+ */
 function makeRatifiedEnvelope(
   overrides: Partial<AssessmentModuleResultRatifiedV1Payload> = {},
-  envelopeOverrides: Partial<DomainEventEnvelope<AssessmentModuleResultRatifiedV1Payload>> = {},
-): DomainEventEnvelope<AssessmentModuleResultRatifiedV1Payload> {
-  const payload: AssessmentModuleResultRatifiedV1Payload = {
-    moduleResultId:       overrides.moduleResultId       ?? randomUUID(),
+) {
+  return vleDeliveryItem(TENANT, registrationSnapshot({
     moduleRegistrationId: overrides.moduleRegistrationId ?? randomUUID(),
-    aggregateMark:        overrides.aggregateMark        ?? 72,
-    resultCode:           overrides.resultCode           ?? 'PASS',
-    examBoardId:          overrides.examBoardId          ?? randomUUID(),
-    ratifiedAt:           overrides.ratifiedAt           ?? new Date().toISOString(),
-  };
-  return {
-    id:                 randomUUID(),
-    type:               'srs.assessment.module-result-ratified',
-    version:            '1.0.0',
-    schemaRef:          'https://srs.example.com/schemas/srs.assessment.module-result-ratified.json',
-    tenantId:           TENANT,
-    occurredAt:         new Date().toISOString(),
-    publishedAt:        new Date().toISOString(),
-    validAt:            new Date().toISOString(),
-    correlationId:      randomUUID(),
-    causationId:        randomUUID(),
-    source:             'srs-core',
-    dataClassification: 'internal',
-    payload,
-    ...envelopeOverrides,
-  };
+    registrationStatusCode: 'completed',
+    result: {
+      aggregateMark: overrides.aggregateMark ?? 72,
+      resultCode:    overrides.resultCode    ?? 'PASS',
+      ratifiedAt:    overrides.ratifiedAt    ?? new Date().toISOString(),
+    },
+  }));
 }
 
 function makeMarkService(ctx: TestVleApp): MarkSubmissionService {
-  const srsMarkClient = new HttpSrsMarkClient(ctx.stubSrsMarksBaseUrl, 'test-token');
+  const srsMarkClient = new HttpSrsMarkClient(ctx.stubSrsMarksBaseUrl, staticTokens, ctx.tenantId);
   return new MarkSubmissionService(ctx.db, TENANT, srsMarkClient);
 }
 
@@ -238,7 +226,7 @@ describe('Stage 6 — mark submission idempotency', () => {
     await service1.submitMark({ moduleRegistrationId, assessmentComponentId, sourceReference, rawMark: 70 });
 
     // Second service: a different tenantId pointing at the same DB
-    const srsMarkClient2 = new HttpSrsMarkClient(ctx.stubSrsMarksBaseUrl, 'test-token');
+    const srsMarkClient2 = new HttpSrsMarkClient(ctx.stubSrsMarksBaseUrl, staticTokens, ctx.tenantId);
     const service2 = new MarkSubmissionService(ctx.db, '00000000-0000-0000-0000-000000000002', srsMarkClient2);
     await service2.submitMark({ moduleRegistrationId, assessmentComponentId, sourceReference, rawMark: 70 });
 
@@ -261,7 +249,7 @@ describe('Stage 6 — mark submission error handling', () => {
 
   it('3.1 SRS 422 error propagates and no receipt is written', async () => {
     // Use a non-existent URL to simulate SRS failure.
-    const badMarkClient = new HttpSrsMarkClient('http://127.0.0.1:1', 'test-token');
+    const badMarkClient = new HttpSrsMarkClient('http://127.0.0.1:1', staticTokens, ctx.tenantId);
     const service       = new MarkSubmissionService(ctx.db, TENANT, badMarkClient);
 
     const moduleRegistrationId  = randomUUID();
@@ -308,7 +296,7 @@ describe('Stage 6 — ratified result handler', () => {
   afterAll(() => ctx.teardown());
   beforeEach(() => clearTables(ctx));
 
-  it('4.1 srs.assessment.module-result-ratified updates stub VLE result display', async () => {
+  it('4.1 a ratified result in an F-SIS-VLE-01 snapshot updates the stub VLE result display', async () => {
     const moduleRegistrationId = randomUUID();
 
     // Seed the enrolment so the stub VLE can store the result

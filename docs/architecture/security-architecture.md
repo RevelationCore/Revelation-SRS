@@ -163,7 +163,7 @@ fastify.get('/students/:id', {
 | `support:approve` (approve awards and instalments, which instructs payroll; finance administrators and PGR directors only, never the recorder) | | | | | | |
 | `employment-link:read` (university employment and work-limit warnings; also PGR administrators, directors and research supervisors) | | ✓ | | | | |
 | `employment-link:write` (record an employment link; also PGR administrators; HR connectors use `integration:manage`) | | ✓ | | | | |
-| `status-case:read` (student status cases; also programme approvers, finance, regulatory officers, PGR administrators, personal tutors) | | ✓ | | | | |
+| `status-case:read` (student status cases; also programme approvers, finance, regulatory officers and PGR administrators, each seeing only the reason category and notes SME-31 allows; not personal tutors until tutees are recorded, BL-718; every read audited) | | ✓ | | | | |
 | `status-case:request:own` (request one's own interruption, return, withdrawal or transfer) | ✓ | | | | | |
 | `status-case:write` (open institutional cases, set and resolve conditions; also PGR administrators) | | ✓ | | | | |
 | `status-case:assess` (record reviewer advice; also programme approvers, finance, regulatory officers) | | ✓ | | | | |
@@ -259,6 +259,8 @@ In practice, special category fields are also **column-level filtered** at the r
 ---
 
 ## Audit of Security Events
+
+Audit rows are tamper-evident: the database chains each tenant's rows (a gap-free sequence, the previous row's hash and a hash of the full row) under a lock, the worker verifies every chain and seal daily and alerts the security team on any problem, and each chain head is anchored in the log stack, outside the database (BL-286). Audit rows are immutable, so they never hold free text a person typed: an audit row carries a reason code and, where the reason lives elsewhere, a reference to that row (BL-489; see the `audit_record` notes in [data-model.md](data-model.md)).
 
 The following security events are written to the audit trail in addition to data-change audit records:
 

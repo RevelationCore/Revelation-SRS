@@ -55,7 +55,7 @@ Approval is recorded in the [SME review register](sme-review-register.md), not h
 
 | Decision | Question for the institution | Software default until answered | Configuration | Reviewer response |
 |---|---|---|---|---|
-| D-8 | Whether a financial hold blocks academic registration (the CMA's 2015 guidance warns against academic sanctions for non-tuition debts); the wording of the terms. | As the decision describes | — |  |
+| D-8 | Whether a financial hold blocks academic registration (the CMA's consumer law advice for higher education providers (CMA182, updated 31 May 2023, which replaced the withdrawn 2015 advice), read with the unfair commercial practices provisions of the Digital Markets, Competition and Consumers Act 2024 in force from 6 April 2025; the CMA's advice warns against academic sanctions for non-tuition debts); the wording of the terms. | As the decision describes | — |  |
 | D-9 | The contact period and channels, the review or appeal route, and what its regulations call the outcome. | As the decision describes | — |  |
 | D-10 | The declarations required at registration, and anything that must be completed in person. | As the decision describes | — |  |
 | D-11 | Who approves pathway changes. | As the decision describes | — |  |

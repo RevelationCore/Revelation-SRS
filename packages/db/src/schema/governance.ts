@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, jsonb, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { pgTable } from 'drizzle-orm/pg-core';
 
 import { tenants } from './tenant.js';
@@ -53,7 +53,7 @@ export const examBoardDataPacks = pgTable('exam_board_data_pack', {
   candidateCount:        integer('candidate_count').notNull().default(0),
   generatedAt:           timestamp('generated_at', { withTimezone: true }).notNull().defaultNow(),
   generatedBy:           text('generated_by').notNull(),
-  // BPR-D11 (Stage 4, migration 0004_business_process_foundations): additive columns proving exactly which
+  // BPR-D11 (Stage 4, migration 0000_baseline (section 0004_business_process_foundations)): additive columns proving exactly which
   // pack content and rule set a board decision was based on.
   packHash:              text('pack_hash'),
   ruleManifestRef:       text('rule_manifest_ref'),
@@ -113,13 +113,65 @@ export const externalExaminerSignoffs = pgTable('external_examiner_signoff', {
   actorId:     text('actor_id').notNull(),
   commentary:  text('commentary'),
   signedOffAt: timestamp('signed_off_at', { withTimezone: true }).notNull().defaultNow(),
+  /** BL-266: signed-off | qualified | withheld; only signed-off counts towards ratification. */
+  statusCode:       text('status_code').notNull().default('signed-off'),
+  /** Why a sign-off is qualified or withheld. */
+  reason:           text('reason'),
+  /** The appointment the examiner signed under (null for sign-offs before BL-266). */
+  appointmentId:    uuid('appointment_id'),
+  examinerPersonId: uuid('examiner_person_id'),
+  /** Set when staff recorded the sign-off on the examiner's behalf (D-40). */
+  onBehalfReason:   text('on_behalf_reason'),
 });
+
+/**
+ * BL-266, BL-267: an external examiner's appointment: the boards it covers
+ * and its term. It is what lets the examiner sign off and what scopes their
+ * reads (SME-47).
+ */
+export const externalExaminerAppointments = pgTable('external_examiner_appointment', {
+  id:                uuid('id').primaryKey().defaultRandom(),
+  tenantId:          uuid('tenant_id').notNull().references(() => tenants.id),
+  examinerPersonId:  uuid('examiner_person_id').notNull(),
+  homeInstitution:   text('home_institution').notNull(),
+  termStart:         date('term_start', { mode: 'string' }).notNull(),
+  termEnd:           date('term_end', { mode: 'string' }).notNull(),
+  conflictsDeclared: text('conflicts_declared'),
+  appointedBy:       text('appointed_by').notNull(),
+  appointedAt:       timestamp('appointed_at', { withTimezone: true }).notNull().defaultNow(),
+  endedAt:           timestamp('ended_at', { withTimezone: true }),
+  endedBy:           text('ended_by'),
+  endReason:         text('end_reason'),
+});
+
+export const externalExaminerAppointmentBoards = pgTable('external_examiner_appointment_board', {
+  appointmentId: uuid('appointment_id').notNull(),
+  tenantId:      uuid('tenant_id').notNull().references(() => tenants.id),
+  examBoardId:   uuid('exam_board_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.appointmentId, t.examBoardId] })]);
+
+/** BL-266: a query an external examiner raises on a board, and its answer. */
+export const externalExaminerQueries = pgTable('external_examiner_query', {
+  id:            uuid('id').primaryKey().defaultRandom(),
+  tenantId:      uuid('tenant_id').notNull().references(() => tenants.id),
+  examBoardId:   uuid('exam_board_id').notNull(),
+  appointmentId: uuid('appointment_id').notNull(),
+  queryText:     text('query_text').notNull(),
+  raisedBy:      text('raised_by').notNull(),
+  raisedAt:      timestamp('raised_at', { withTimezone: true }).notNull().defaultNow(),
+  responseText:  text('response_text'),
+  respondedBy:   text('responded_by'),
+  respondedAt:   timestamp('responded_at', { withTimezone: true }),
+});
+
+export type ExternalExaminerAppointment = typeof externalExaminerAppointments.$inferSelect;
+export type ExternalExaminerQuery       = typeof externalExaminerQueries.$inferSelect;
 
 export type ExternalExaminerSignoff    = typeof externalExaminerSignoffs.$inferSelect;
 export type NewExternalExaminerSignoff = typeof externalExaminerSignoffs.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BPR-D11 — board authority & ratification (Stage 4, migration 0004_business_process_foundations).
+// BPR-D11 — board authority & ratification (Stage 4, migration 0000_baseline (section 0004_business_process_foundations)).
 //
 // exam_board keeps its raw quorum_count/quorum_recorded_at pair for compat;
 // board_quorum_decision is the real decision row. exam_board_decision and

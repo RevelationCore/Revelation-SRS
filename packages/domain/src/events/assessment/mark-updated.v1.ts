@@ -4,6 +4,7 @@ export interface AssessmentMarkUpdatedV1Payload {
   moduleRegistrationId: string;
   previousMark:         number;
   newMark:              number;
-  reason?:              string;
+  /** A mark-change-reason code. The correction's note is never published (BL-489). */
+  reasonCode:           string;
   actorId:              string;
 }

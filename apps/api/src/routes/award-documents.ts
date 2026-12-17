@@ -1,3 +1,4 @@
+import { attachmentDisposition } from '@revelation-srs/documents';
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
 import type { CeremonyAllocation, GraduationInvitation } from '@revelation-srs/db';
@@ -136,7 +137,7 @@ export function awardDocumentRoutes(fastify: FastifyInstance): void {
     const { documentIssueId } = request.params as { documentIssueId: string };
     assertOwn(request, await fastify.awardDocumentService.personForIssue(request.tenantId, documentIssueId), 'document:read');
     const file = await fastify.awardDocumentService.pdf(request.tenantId, documentIssueId, request.user.sub);
-    await reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="${file.filename}"`).send(file.content);
+    await reply.header('content-type', 'application/pdf').header('content-disposition', attachmentDisposition(file.filename)).send(file.content);
   });
 
   // The institution's signing keys (D-20): tenant administrators retire or withdraw them.

@@ -1,9 +1,39 @@
-import type { HTMLAttributes, ReactNode, TableHTMLAttributes } from 'react';
+import { type HTMLAttributes, type ReactNode, type TableHTMLAttributes, useEffect, useRef, useState } from 'react';
 
-export function Table({ className = '', children, ...rest }: TableHTMLAttributes<HTMLTableElement>) {
+interface TableProps extends TableHTMLAttributes<HTMLTableElement> {
+  /** What the table lists (WCAG 1.3.1): its accessible name, and the name of its scroll area. */
+  caption?: string;
+  /** Show the caption; by default it is read by screen readers only, as the page heading usually says the same. */
+  captionVisible?: boolean;
+}
+
+/**
+ * A data table in a horizontal scroll area. When the table is wider than the
+ * area, the area becomes a focusable, named region so a keyboard user can
+ * scroll it (WCAG 2.1.1); otherwise it stays out of the tab order.
+ */
+export function Table({ className = '', caption, captionVisible = false, children, ...rest }: TableProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => setOverflows(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div className="overflow-x-auto">
+    <div
+      ref={scroller}
+      className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600"
+      {...(overflows ? { tabIndex: 0, role: 'region', 'aria-label': caption ? `${caption} (scrolls sideways)` : 'Table (scrolls sideways)' } : {})}
+    >
       <table className={`min-w-full divide-y divide-neutral-200 ${className}`} {...rest}>
+        {caption && <caption className={captionVisible ? 'mb-2 text-left text-sm font-medium text-neutral-700' : 'sr-only'}>{caption}</caption>}
         {children}
       </table>
     </div>

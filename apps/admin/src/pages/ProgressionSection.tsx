@@ -1,11 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { RuleVersionsPanel } from '../components/RuleVersionsPanel.js';
 import {
-  Card, CardHeader, CardBody, Button, Input, LabelledField, Badge, Spinner, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeLabel, useCodes,
+  Card, CardHeader, CardBody, Button, Input, Select, LabelledField, Badge, Spinner, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeLabel, useCodes,
 } from '@revelation-srs/ui';
 
 import { ApiError } from '../api/client.js';
-import { type ProgressionDecision, type ProgressionEvidence, evaluateProgression, getProgressionEvidence, listProgressionHistory } from '../api/awards.js';
+import { type ProgressionDecision, type ProgressionEvidence, evaluateProgression, getProgressionEvidence, listProgressionHistory, recordProgressionDiscretion } from '../api/awards.js';
 import { ENROLMENT_RULES } from '../api/academicExceptions.js';
 
 function message(err: unknown, fallback: string): string {
@@ -19,7 +19,7 @@ const ruleLabel = (code: string) => ENROLMENT_RULES.find((r) => r.code === code)
  * it was reached, and the history. The registry runs an evaluation on the
  * board's behalf; the board ratifies, which locks the decision.
  */
-export function ProgressionSection({ enrolmentId, canRun }: { enrolmentId: string; canRun: boolean }) {
+export function ProgressionSection({ enrolmentId, canRun, canDecide = false }: { enrolmentId: string; canRun: boolean; canDecide?: boolean }) {
   const exceptionTypes = useCodes('rule_exception', 'exception_type_code');
   const [decisions, setDecisions] = useState<ProgressionDecision[] | null>(null);
   const [evidence, setEvidence] = useState<Record<string, ProgressionEvidence | null>>({});
@@ -64,6 +64,14 @@ export function ProgressionSection({ enrolmentId, canRun }: { enrolmentId: strin
                   <Badge value={d.decisionCode === 'progress' ? 'approved' : 'pending'} label={d.decisionCode} />
                   {d.locked && <Badge value="ratified" label="Ratified, locked" />}
                 </div>
+                {d.discretion && (
+                  <p className="mt-2 text-sm text-neutral-700">
+                    The board decided this instead of the calculated <CodeLabel entity="progression_decision" field="decision_code" code={d.calculatedDecisionCode} />{' '}
+                    (<CodeLabel entity="progression_decision" field="discretion_type_code" code={d.discretion.typeCode} />): {d.discretion.reason}
+                    <span className="text-xs text-neutral-500"> Recorded by {d.discretion.decidedBy}, {new Date(d.discretion.decidedAt).toLocaleString('en-GB')}.</span>
+                  </p>
+                )}
+                {canDecide && !d.locked && <DiscretionForm decision={d} onDone={load} />}
                 {ev && (
                   <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-sm md:grid-cols-4">
                     <div><dt className="text-xs text-neutral-500">Credits earned</dt><dd>{ev.earnedCredits} of {ev.requiredCredits} required</dd></div>
@@ -116,5 +124,78 @@ export function ProgressionSection({ enrolmentId, canRun }: { enrolmentId: strin
         </div>
       </CardBody>
     </Card>
+  );
+}
+
+/**
+ * BP-06 pre-review G2 (BL-278): the board decides an outcome other than the
+ * calculated one, with the kind of discretion and its reason, before it
+ * ratifies. Choosing the calculated outcome removes the discretion.
+ */
+function DiscretionForm({ decision, onDone }: { decision: ProgressionDecision; onDone: () => Promise<void> }) {
+  const outcomes = useCodes('progression_decision', 'decision_code');
+  const types = useCodes('progression_decision', 'discretion_type_code');
+  const [open, setOpen] = useState(false);
+  const [outcome, setOutcome] = useState(decision.decisionCode);
+  const [typeCode, setTypeCode] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const id = `discretion-${decision.progressionDecisionId}`;
+  const differs = outcome !== decision.calculatedDecisionCode;
+  // The kind recorded for a change made by a post-ratification case is not the board's to choose.
+  const boardTypes = types.options.filter((t) => t.code !== 'post-ratification-correction');
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      await recordProgressionDiscretion(decision.progressionDecisionId, differs
+        ? { decisionCode: outcome, discretionTypeCode: typeCode, reason: reason.trim() }
+        : { decisionCode: outcome });
+      setOpen(false);
+      await onDone();
+    } catch (err) {
+      setError(message(err, 'The decision was not recorded'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return <Button className="mt-2" size="sm" variant="ghost" onClick={() => setOpen(true)}>Record the board’s decision</Button>;
+  }
+  return (
+    <form className="mt-3 flex flex-col gap-3 rounded bg-neutral-50 p-3" onSubmit={(e) => void submit(e)} aria-label={`The board’s decision for ${decision.academicYear}`}>
+      <p className="text-sm text-neutral-700">
+        Calculated: <CodeLabel entity="progression_decision" field="decision_code" code={decision.calculatedDecisionCode} />.
+        A different decision needs the kind of discretion and the board’s reason. Do not include medical or other sensitive detail.
+      </p>
+      <LabelledField label="Decision" htmlFor={`${id}-outcome`} required>
+        <Select id={`${id}-outcome`} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+          {outcomes.options.map((o) => <option key={o.code} value={o.code}>{o.displayLabel}</option>)}
+        </Select>
+      </LabelledField>
+      {differs && (
+        <>
+          <LabelledField label="Kind of discretion" htmlFor={`${id}-type`} required>
+            <Select id={`${id}-type`} value={typeCode} onChange={(e) => setTypeCode(e.target.value)}>
+              <option value="">Choose…</option>
+              {boardTypes.map((t) => <option key={t.code} value={t.code}>{t.displayLabel}</option>)}
+            </Select>
+          </LabelledField>
+          <LabelledField label="The board’s reason" htmlFor={`${id}-reason`} required>
+            <textarea id={`${id}-reason`} className="w-full rounded border border-neutral-300 p-2 text-sm" rows={3} maxLength={2000}
+              value={reason} onChange={(e) => setReason(e.target.value)} />
+          </LabelledField>
+        </>
+      )}
+      {error && <p className="text-sm text-danger-600" role="alert">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={saving || (differs && (!typeCode || !reason.trim()))}>{saving ? 'Saving…' : 'Record decision'}</Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </form>
   );
 }

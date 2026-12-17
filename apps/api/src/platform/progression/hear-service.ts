@@ -13,6 +13,7 @@ import {
   persons,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 
@@ -261,7 +262,7 @@ export class HearService {
       tx.select({ id: enrolments.id }).from(enrolments).where(and(
         eq(enrolments.id,       enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId    as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);

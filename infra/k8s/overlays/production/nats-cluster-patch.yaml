@@ -1,0 +1,23 @@
+# BL-617: the three srs-nats replicas form one cluster, so JetStream can place
+# SRS_EVENTS and VLE_EVENTS with three replicas and every client sees every
+# message. Each node names itself after its pod (POD_NAME, set in the base
+# StatefulSet) and routes to all three over the headless service; a node's
+# route to itself is ignored. Change the routes with the replica count;
+# check:k8s refuses a multi-replica NATS without a route to each replica.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: srs-nats-config
+  namespace: revelation-srs
+data:
+  cluster.conf: |
+    server_name: $POD_NAME
+    cluster {
+      name: srs-nats
+      port: 6222
+      routes: [
+        nats-route://srs-nats-0.srs-nats-headless.revelation-srs.svc.cluster.local:6222
+        nats-route://srs-nats-1.srs-nats-headless.revelation-srs.svc.cluster.local:6222
+        nats-route://srs-nats-2.srs-nats-headless.revelation-srs.svc.cluster.local:6222
+      ]
+    }

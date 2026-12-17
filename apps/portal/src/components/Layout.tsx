@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   LayoutDashboard, UserCircle, GraduationCap, BookOpen, FileText, Calendar,
@@ -8,7 +8,9 @@ import {
 import type { ComponentType } from 'react';
 import { useAuth } from '../auth/AuthContext.js';
 import { type Audience, audiencesFor } from '../auth/audiences.js';
-import { getDisplayName, SkipLink } from '@revelation-srs/ui';
+import {
+  DialogClose, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger, getDisplayName, SheetContent, SkipLink,
+} from '@revelation-srs/ui';
 import { DemoBanner } from './DemoBanner.js';
 
 /** Each item says which audience it is for (D-38); 'all' items show to everyone signed in. */
@@ -45,6 +47,15 @@ export function Layout() {
   const navigate         = useNavigate();
   const { t }            = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The phone menu is a modal side sheet (BL-321); if the window widens to the desktop layout it closes.
+  useEffect(() => {
+    if (!mobileOpen || typeof window.matchMedia !== 'function') return;
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const close = () => { if (desktop.matches) setMobileOpen(false); };
+    close();
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, [mobileOpen]);
 
   const displayName = user ? getDisplayName(user) : null;
 
@@ -70,6 +81,7 @@ export function Layout() {
   );
 
   return (
+    <DialogRoot open={mobileOpen} onOpenChange={setMobileOpen}>
     <div className="flex min-h-screen bg-neutral-50">
       <SkipLink />
 
@@ -106,74 +118,62 @@ export function Layout() {
         </div>
       </aside>
 
-      {/* ── Mobile overlay sidebar ───────────────────────────── */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-30 md:hidden">
-          {/* Backdrop — a real "Close menu" button below provides the
-              keyboard-operable equivalent, so this is a mouse-only
-              convenience and correctly hidden from assistive tech rather
-              than made into a pointless full-screen tab stop. */}
-          <div className="absolute inset-0 bg-black/30" aria-hidden="true" onClick={() => setMobileOpen(false)} />
+      {/* ── Mobile menu: a modal side sheet (WCAG 2.1.2, 2.4.3, 4.1.2) ── */}
+      <DialogPortal>
+        <DialogOverlay className="md:hidden" />
+        <SheetContent className="md:hidden" aria-describedby={undefined}>
+          <div className="flex h-14 items-center justify-between px-4 border-b border-neutral-100">
+            <DialogTitle className="text-sm font-bold text-primary-700">Revelation SRS</DialogTitle>
+            <DialogClose
+              aria-label="Close menu"
+              className="rounded p-1 text-neutral-500 hover:bg-neutral-100"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </DialogClose>
+          </div>
 
-          {/* Drawer */}
-          <aside className="absolute inset-y-0 left-0 w-64 bg-white flex flex-col shadow-popover">
-            <div className="flex h-14 items-center justify-between px-4 border-b border-neutral-100">
-              <span className="text-sm font-bold text-primary-700">Revelation SRS</span>
-              <button
-                type="button"
-                aria-label="Close menu"
-                onClick={() => setMobileOpen(false)}
-                className="rounded p-1 text-neutral-500 hover:bg-neutral-100"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
+          <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-2 py-4 space-y-0.5">
+            {navItems}
+          </nav>
 
-            <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-2 py-4 space-y-0.5">
-              {navItems}
-            </nav>
-
-            <div className="border-t border-neutral-100 px-4 py-4">
-              {displayName && (
-                <p className="text-xs font-medium text-neutral-700 truncate mb-1">{displayName}</p>
-              )}
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-900"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                {t('nav.signOut')}
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
+          <div className="border-t border-neutral-100 px-4 py-4">
+            {displayName && (
+              <p className="text-xs font-medium text-neutral-700 truncate mb-1">{displayName}</p>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-900"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              {t('nav.signOut')}
+            </button>
+          </div>
+        </SheetContent>
+      </DialogPortal>
 
       {/* ── Content area ─────────────────────────────────────── */}
       <div className="flex flex-1 flex-col md:ml-52 min-w-0">
 
         {/* Mobile top bar */}
         <header className="md:hidden flex h-12 items-center justify-between border-b border-neutral-200 bg-white px-4 flex-shrink-0">
-          <button
-            type="button"
+          <DialogTrigger
             aria-label="Open menu"
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen(true)}
             className="rounded p-1.5 text-neutral-500 hover:bg-neutral-100"
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
+          </DialogTrigger>
           <span className="text-sm font-bold text-primary-700">Revelation SRS</span>
           <div className="w-8" /> {/* spacer to centre brand */}
         </header>
 
         <DemoBanner />
 
-        <main id="main-content" className="flex-1 px-6 py-8 max-w-4xl w-full">
+        <main id="main-content" tabIndex={-1} className="flex-1 px-6 py-8 max-w-4xl w-full">
           <Outlet />
         </main>
       </div>
     </div>
+    </DialogRoot>
   );
 }

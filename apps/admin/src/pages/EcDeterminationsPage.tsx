@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Badge, Button, Card, CardBody, CardHeader, Input, PageHeader, StatusNotice,
+  Badge, Button, Card, CardBody, CardHeader, CodeLabel, Input, PageHeader, StatusNotice,
   Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow,
 } from '@revelation-srs/ui';
 
@@ -44,14 +44,23 @@ export function EcDeterminationsPage() {
         <CardBody>
           {!rows ? <div className="flex justify-center py-8"><Spinner /></div> : rows.length === 0 ? <p className="text-sm text-neutral-600">Nothing awaits a decision.</p> : (
             <Table>
-              <TableHead><tr><TableHeaderCell>Proposed outcome</TableHeaderCell><TableHeaderCell>Reason</TableHeaderCell><TableHeaderCell>Proposed</TableHeaderCell><TableHeaderCell>Decision</TableHeaderCell></tr></TableHead>
+              <TableHead><tr><TableHeaderCell>Proposed outcome</TableHeaderCell><TableHeaderCell>Reason (staff only)</TableHeaderCell><TableHeaderCell>Reason for the student</TableHeaderCell><TableHeaderCell>Proposed</TableHeaderCell><TableHeaderCell>Decision</TableHeaderCell></tr></TableHead>
               <TableBody>
                 {rows.map((d) => {
                   const own = d.proposedBy === user?.sub || d.recordedBy === user?.sub;
                   return (
                     <TableRow key={d.id}>
                       <TableCell><Badge value={d.proposedOutcomeCode} label={label(d.proposedOutcomeCode)} /></TableCell>
-                      <TableCell className="text-sm">{d.reason}</TableCell>
+                      <TableCell className="text-sm">
+                        <CodeLabel entity="ec_determination" field="reason_code" code={d.reasonCode} />
+                        {d.reasonNote && (
+                          <div className="text-xs text-neutral-600">
+                            {d.reasonNote}
+                            {d.reasonNoteClassificationCode && <> (<CodeLabel entity="ec_determination" field="reason_note_classification_code" code={d.reasonNoteClassificationCode} />)</>}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm">{d.studentReason ?? '—'}</TableCell>
                       <TableCell className="text-xs">{d.proposedBy}<div>{new Date(d.proposedAt).toLocaleDateString('en-GB')}</div></TableCell>
                       <TableCell>
                         {own ? <StatusNotice>You proposed or recorded this, so someone else must decide it.</StatusNotice> : (

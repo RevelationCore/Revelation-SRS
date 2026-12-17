@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useState } from 'react';
+import { type FormEvent, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext.js';
 import { useApiData } from '../hooks/useApiData.js';
@@ -6,10 +6,11 @@ import {
   getEnrolments,
   getModuleRegistrations,
   getExceptionalCircumstances,
-  submitExceptionalCircumstances,
 } from '../api/me.js';
+import { getOwnEcClaims, submitOwnEcClaim } from '../api/ecClaims.js';
+import { ApiError } from '../api/client.js';
 import {
-  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge, Card, CardBody, LabelledField, Select, Textarea, CodeBadge,
+  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge, Card, CardBody, LabelledField, Select, Textarea, CodeBadge, useFocusAfterChange,
 } from '@revelation-srs/ui';
 
 export function CircumstancesPage() {
@@ -42,8 +43,13 @@ export function CircumstancesPage() {
     error: cError,
   } = useApiData(personId ? fetchCircumstances : null);
 
-  const loading = eLoading || cLoading;
-  const error   = eError ?? cError;
+  // BL-253: the student's claims and their account of them live in the EC case
+  // system (the wellbeing module); core SRS shows only the decisions above.
+  const fetchClaims = useCallback(() => getOwnEcClaims(), [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: ownClaims, loading: oLoading, error: oError } = useApiData(personId ? fetchClaims : null);
+
+  const loading = eLoading || cLoading || oLoading;
+  const error   = eError ?? cError ?? oError;
 
   const [showForm,           setShowForm]           = useState(false);
   const [description,        setDescription]        = useState('');
@@ -51,6 +57,12 @@ export function CircumstancesPage() {
   const [submitting,         setSubmitting]         = useState(false);
   const [submitError,        setSubmitError]        = useState('');
   const [successMsg,         setSuccessMsg]         = useState('');
+  // BL-514 (F-06, F-17): opening the form moves focus to its heading;
+  // submitting it to the confirmation; cancelling back to the toggle.
+  const toggleRef  = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const successRef = useRef<HTMLParagraphElement>(null);
+  useFocusAfterChange(showForm, () => showForm ? headingRef.current : successMsg ? successRef.current : toggleRef.current);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -59,10 +71,14 @@ export function CircumstancesPage() {
     setSubmitError('');
     setSuccessMsg('');
     try {
-      await submitExceptionalCircumstances({
-        enrolmentId:      currentEnrolment.enrolmentId,
-        description:      description.trim(),
-        moduleOfferingId: moduleOfferingId || undefined,
+      const registered = (registrations ?? []).filter(r => r.statusCode === 'registered');
+      const module = registered.find(r => r.moduleOfferingId === moduleOfferingId);
+      await submitOwnEcClaim({
+        enrolmentId:            currentEnrolment.enrolmentId,
+        // The assessment period the claim is about: the chosen module's, else the student's current one.
+        assessmentPeriodRef:    module?.periodCode ?? registered[0]?.periodCode ?? currentEnrolment.academicYearOfEntry,
+        affectedModuleCodes:    module ? [module.moduleCode] : [],
+        circumstancesNarrative: description.trim(),
       });
       setDescription('');
       setModuleOfferingId('');
@@ -70,13 +86,15 @@ export function CircumstancesPage() {
       setSuccessMsg(t('portal.circumstances.submitSuccess'));
       setRefreshKey(k => k + 1);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Submission failed');
+      setSubmitError(err instanceof ApiError ? (err.detail ?? err.message) : 'Your submission could not be sent. Try again.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (loading) {
+  // A refresh after a submission keeps the page, and the confirmation that
+  // has focus, in place: only the first load shows the spinner (BL-514).
+  if (loading && refreshKey === 0) {
     return <div className="flex justify-center py-16"><Spinner size="lg" label={t('status.loading')} /></div>;
   }
 
@@ -87,8 +105,9 @@ export function CircumstancesPage() {
         description="Exceptional circumstances submissions and outcomes"
         actions={currentEnrolment && (
           <Button
+            ref={toggleRef}
             variant={showForm ? 'secondary' : 'primary'}
-            onClick={() => { setShowForm(s => { if (s) { setModuleOfferingId(''); setDescription(''); } return !s; }); }}
+            onClick={() => { setSuccessMsg(''); setShowForm(s => { if (s) { setModuleOfferingId(''); setDescription(''); } return !s; }); }}
           >
             {showForm ? t('actions.cancel') : t('portal.circumstances.submitButton')}
           </Button>
@@ -106,10 +125,11 @@ export function CircumstancesPage() {
           <CardBody>
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-primary-900">
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-primary-900 focus:outline-none">
                 {t('portal.circumstances.submitHeading')}
               </h2>
               <p className="text-sm text-primary-700">{t('portal.circumstances.submitSubheading')}</p>
+              <p className="mt-1 text-xs text-primary-700">{t('portal.circumstances.privacyNote')}</p>
             </div>
 
             {submitError && <p className="text-sm text-danger-700" role="alert">{submitError}</p>}
@@ -155,14 +175,54 @@ export function CircumstancesPage() {
       )}
 
       {successMsg && (
-        <p className="text-sm text-success-700 bg-success-50 rounded-lg border border-success-200 px-4 py-3 mb-6" role="status">
+        <p ref={successRef} tabIndex={-1} className="text-sm text-success-700 bg-success-50 rounded-lg border border-success-200 px-4 py-3 mb-6" role="status">
           {successMsg}
         </p>
       )}
 
       {error && <Problem title={t('status.error')} detail={error} />}
 
-      {!error && circumstances?.length === 0 && !showForm && (
+      {ownClaims && ownClaims.items.length > 0 && (
+        <section aria-labelledby="ec-submitted" className="mb-8">
+          <h2 id="ec-submitted" className="mb-3 text-base font-semibold text-neutral-900">{t('portal.circumstances.submittedHeading')}</h2>
+          <div className="space-y-4">
+            {ownClaims.items.map(claim => (
+              <Card key={claim.id}>
+                <CardBody>
+                  <dl className="grid gap-3 sm:grid-cols-3 text-sm">
+                    <div>
+                      <dt className="text-xs font-medium text-neutral-500">Submitted</dt>
+                      <dd className="mt-0.5 text-neutral-900">{formatDate(claim.submittedAt)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium text-neutral-500">{t('portal.circumstances.claimStatus')}</dt>
+                      <dd className="mt-0.5"><CodeBadge entity="wellbeing.ec_claim" field="status_code" code={claim.statusCode} /></dd>
+                    </div>
+                    {claim.affectedModuleCodes.length > 0 && (
+                      <div>
+                        <dt className="text-xs font-medium text-neutral-500">Module</dt>
+                        <dd className="mt-0.5 font-mono text-xs text-neutral-800">{claim.affectedModuleCodes.join(', ')}</dd>
+                      </div>
+                    )}
+                    {claim.circumstancesNarrative && (
+                      <div className="sm:col-span-3">
+                        <dt className="text-xs font-medium text-neutral-500">Your description</dt>
+                        <dd className="mt-0.5 text-neutral-900 whitespace-pre-line">{claim.circumstancesNarrative}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </CardBody>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {circumstances && circumstances.length > 0 && (
+        <h2 className="mb-3 text-base font-semibold text-neutral-900">{t('portal.circumstances.outcomesHeading')}</h2>
+      )}
+
+      {!error && circumstances?.length === 0 && (ownClaims?.items.length ?? 0) === 0 && !showForm && (
         <EmptyState title="No exceptional circumstances are recorded against your account." />
       )}
 
@@ -197,12 +257,6 @@ export function CircumstancesPage() {
                         : <span className="font-mono text-xs">{ec.moduleOfferingId}</span>
                       }
                     </dd>
-                  </div>
-                )}
-                {ec.notes && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-neutral-500">Notes</dt>
-                    <dd className="mt-0.5 text-neutral-900 whitespace-pre-line">{ec.notes}</dd>
                   </div>
                 )}
               </dl>

@@ -27,7 +27,7 @@ export interface KeycloakConfig {
 export const DEMO_PERSONAS: readonly PersonaSpec[] = [
   { email: 'registry@demo.srs',   username: 'registry',   firstName: 'DEMO Registry',  lastName: 'Administrator', roles: ['registry-administrator'],                         personaId: PERSONA_IDS.STAFF_REGISTRY       },
   { email: 'sysadmin@demo.srs',   username: 'sysadmin',   firstName: 'DEMO System',    lastName: 'Administrator', roles: ['system-administrator', 'tenant-administrator'],   personaId: PERSONA_IDS.ADMIN_SRS            },
-  { email: 'chair@demo.srs',      username: 'chair',      firstName: 'DEMO Board',     lastName: 'Chair',         roles: ['exam-board-chair', 'registry-administrator'],     personaId: PERSONA_IDS.STAFF_EXAMBOARD      },
+  { email: 'chair@demo.srs',      username: 'chair',      firstName: 'DEMO Board',     lastName: 'Chair',         roles: ['exam-board-chair', 'registry-administrator', 'ec-decision-maker', 'conferment-authority'], personaId: PERSONA_IDS.STAFF_EXAMBOARD      },
   { email: 'wellbeing@demo.srs',  username: 'wellbeing',  firstName: 'DEMO Wellbeing', lastName: 'Advisor',       roles: ['wellbeing-advisor'],                              personaId: PERSONA_IDS.STAFF_WELLBEING      },
   { email: 'dpo@demo.srs',        username: 'dpo',        firstName: 'DEMO DPO',       lastName: 'Auditor',       roles: ['dpo', 'wellbeing-auditor'],                       personaId: PERSONA_IDS.STAFF_DPO            },
   { email: 'alice.demo@demo.srs', username: 'alice.demo', firstName: 'DEMO Alice',     lastName: 'Demo',          roles: ['student'],                                        personaId: PERSONA_IDS.STUDENT_STANDARD,     srsPersonId: 'd4450eea-cee5-5bd3-a0ec-7024d0eb06da' },
@@ -40,6 +40,8 @@ export const DEMO_PERSONAS: readonly PersonaSpec[] = [
   // Phase 5 D-40: a PGR supervisor and an external examiner (pgr-lifecycle seqs 101 and 104, default demo tenant).
   { email: 'helena.cross@demo.srs',  username: 'helena.cross',  firstName: 'DEMO Helena', lastName: 'Cross',   roles: ['research-supervisor'], personaId: PERSONA_IDS.STAFF_SUPERVISOR,      srsPersonId: 'ae233dfb-cf7f-5c3b-bcc3-9a59d9b92538' },
   { email: 'david.okonkwo@demo.srs', username: 'david.okonkwo', firstName: 'DEMO David',  lastName: 'Okonkwo', roles: ['pgr-examiner'],        personaId: PERSONA_IDS.EXTERNAL_PGR_EXAMINER, srsPersonId: '34a4d051-6b8b-5cd7-a332-de0565b9ed1a' },
+  // BL-466: PGR decisions (supervision approval, review outcomes, examiner panels, examination outcomes, completion) are the PGR Director's alone.
+  { email: 'pgrdirector@demo.srs', username: 'pgrdirector', firstName: 'DEMO PGR', lastName: 'Director', roles: ['pgr-director'], personaId: PERSONA_IDS.STAFF_PGR_DIRECTOR },
   { email: 'ops@demo.srs',        username: 'ops',        firstName: 'DEMO Ops',       lastName: 'Operator',      roles: ['registry-administrator', 'tenant-administrator'], personaId: PERSONA_IDS.STAFF_OPS            },
 ];
 

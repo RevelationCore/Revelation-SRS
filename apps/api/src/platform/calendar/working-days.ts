@@ -1,44 +1,96 @@
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
-import { nonWorkingDays, tenants, type Db, type NonWorkingDay, withTenantContext } from '@revelation-srs/db';
+import { nonWorkingDays, type Db, type NonWorkingDay, withTenantContext } from '@revelation-srs/db';
 import { ValidationError } from '@revelation-srs/domain';
+
+import { readTenantSettings } from '../settings/tenant-settings.js';
+
+import { atTimeOfDayInZone, dateInZone, tenantTimeZone, timeOfDayInZone } from './day-boundary.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
 export const CALENDAR_DIVISIONS = ['england-and-wales', 'scotland', 'northern-ireland'] as const;
 export type CalendarDivision = typeof CALENDAR_DIVISIONS[number];
 
-const DAY_MS = 86_400_000;
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+/** A calendar date (YYYY-MM-DD) moved by whole days, with its day of the week (0 Sunday). */
+function shiftDate(date: string, by: number): { date: string; weekday: number } {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + by);
+  return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay() };
+}
 
-/** The tenant's division for bank holidays (calendar.division, default England and Wales). */
-async function divisionFor(db: Db, tenantId: string): Promise<CalendarDivision> {
-  const [row] = await db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-  const d = ((row?.configuration?.['calendar'] ?? {}) as Record<string, unknown>)['division'];
-  return CALENDAR_DIVISIONS.includes(d as CalendarDivision) ? d as CalendarDivision : 'england-and-wales';
+/** Steps `days` working days from a calendar date (YYYY-MM-DD), forwards or back, on the tenant's calendar. */
+async function stepDate(db: Db, tenantId: string, start: string, days: number, direction: 1 | -1, kind: DeadlineKind): Promise<string> {
+  const division = await divisionFor(db, tenantId);
+  // Enough calendar days to cover the span with any plausible run of holidays.
+  const far = shiftDate(start, direction * (days * 2 + 21)).date;
+  const [lo, hi] = direction === 1 ? [start, far] : [far, start];
+  const rows = await withTenantContext(db, tenantId, (tx) => tx.select({ date: nonWorkingDays.date }).from(nonWorkingDays).where(and(
+    eq(nonWorkingDays.tenantId, tenantId as Uuid), inArray(nonWorkingDays.divisionCode, kind === 'statutory' ? [division] : [division, 'tenant']),
+    gte(nonWorkingDays.date, lo), lte(nonWorkingDays.date, hi),
+  )));
+  const closed = new Set(rows.map((r) => r.date));
+  let date = start;
+  let left = days;
+  while (left > 0) {
+    const next = shiftDate(date, direction);
+    date = next.date;
+    if (next.weekday !== 0 && next.weekday !== 6 && !closed.has(date)) left -= 1;
+  }
+  return date;
 }
 
 /**
- * Adds working days to a date (Phase 5 D-42): Monday to Friday, less the
- * tenant's bank holidays for its division and its own closure days. Every
- * statutory deadline uses this, so a holiday inside the period moves it.
+ * Steps working days from an instant on the institution's own calendar
+ * (BL-737, ADR-044): the day an event falls on is its date in the
+ * institution's time zone, not in UTC, so an event at 00:30 BST counts from
+ * that day. The result keeps the local time of day across a clock change.
  */
-export async function addWorkingDaysFor(db: Db, tenantId: string, from: Date, days: number): Promise<Date> {
-  const division = await divisionFor(db, tenantId);
-  // Enough calendar days to cover the span with any plausible run of holidays.
-  const until = new Date(from.getTime() + (days * 2 + 21) * DAY_MS);
-  const rows = await withTenantContext(db, tenantId, (tx) => tx.select({ date: nonWorkingDays.date }).from(nonWorkingDays).where(and(
-    eq(nonWorkingDays.tenantId, tenantId as Uuid), inArray(nonWorkingDays.divisionCode, [division, 'tenant']),
-    gte(nonWorkingDays.date, isoDay(from)), lte(nonWorkingDays.date, isoDay(until)),
-  )));
-  const closed = new Set(rows.map((r) => r.date));
-  const d = new Date(from);
-  let left = days;
-  while (left > 0) {
-    d.setUTCDate(d.getUTCDate() + 1);
-    const day = d.getUTCDay();
-    if (day !== 0 && day !== 6 && !closed.has(isoDay(d))) left -= 1;
-  }
-  return d;
+async function stepInstant(db: Db, tenantId: string, at: Date, days: number, direction: 1 | -1, kind: DeadlineKind): Promise<Date> {
+  const zone = await tenantTimeZone(db, tenantId);
+  const date = await stepDate(db, tenantId, dateInZone(at, zone), days, direction, kind);
+  return atTimeOfDayInZone(date, timeOfDayInZone(at, zone), zone);
+}
+
+/** The tenant's division for bank holidays (calendar.division, default England and Wales). */
+async function divisionFor(db: Db, tenantId: string): Promise<CalendarDivision> {
+  return (await readTenantSettings(db, tenantId)).value<CalendarDivision>('calendar.division');
+}
+
+/**
+ * What a deadline counts as non-working (institution-confirmations pre-review
+ * F-1, BL-178). A statutory deadline (UKVI reporting, FOI) excludes only
+ * weekends and bank holidays: neither the law nor UKVI counts an institution's
+ * closure as non-working. An institutional one (a Clearing review, UCAS
+ * reconciliation) also skips the institution's closure days.
+ */
+export type DeadlineKind = 'statutory' | 'institutional';
+
+/**
+ * Adds working days to a date (Phase 5 D-42): Monday to Friday, less the
+ * tenant's bank holidays for its division and, for an institutional deadline
+ * only, its own closure days. The kind is required, so no caller can forget it.
+ */
+export async function addWorkingDaysFor(db: Db, tenantId: string, from: Date, days: number, kind: DeadlineKind): Promise<Date> {
+  return stepInstant(db, tenantId, from, days, 1, kind);
+}
+
+/**
+ * The working day `days` working days before `to` (a deadline's warning
+ * date, ADR-039), counted as addWorkingDaysFor counts forwards. 0 is `to`.
+ */
+export async function workingDaysBeforeFor(db: Db, tenantId: string, to: Date, days: number, kind: DeadlineKind): Promise<Date> {
+  if (days <= 0) return new Date(to);
+  return stepInstant(db, tenantId, to, days, -1, kind);
+}
+
+/**
+ * Adds working days to a calendar date (YYYY-MM-DD) and returns a calendar
+ * date, for deadlines the law states as dates (FOIA s.10, UK GDPR Art. 12)
+ * where no time of day or time zone is involved.
+ */
+export async function addWorkingDaysToDate(db: Db, tenantId: string, date: string, days: number, kind: DeadlineKind): Promise<string> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ValidationError(`Not a calendar date: ${date}`);
+  return stepDate(db, tenantId, date, days, 1, kind);
 }
 
 /** The GOV.UK bank holidays JSON (https://www.gov.uk/bank-holidays.json). */

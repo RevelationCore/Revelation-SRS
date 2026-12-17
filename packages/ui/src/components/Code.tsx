@@ -125,7 +125,7 @@ export function CodeLabel({ entity, field, code, empty = '—', show }: CodeProp
   if (!code) return <>{empty}</>;
   const m = codes.find(code);
   if (m) return <span title={show === 'description' ? undefined : m.description ?? undefined}>{textOf(m, show)}</span>;
-  if (codes.loading) return <span className="text-neutral-400">{code}</span>;
+  if (codes.loading) return <span className="text-neutral-500">{code}</span>;
   return (
     <span className="font-mono text-xs" title={codes.missing ? 'No value set is registered for this field' : 'Not in the value set for this field'}>
       {code}

@@ -4,7 +4,6 @@ import {
   academicPeriods,
   moduleOfferings,
   modules,
-  tenants,
   timetableActivities,
   timetablePublications,
   timetableSlots,
@@ -17,6 +16,7 @@ import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { clockNow } from '../clock.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -211,9 +211,7 @@ export class TimetableService {
 
   /** When the period's timetable was last applied, and whether that is older than timetabling.staleAfterHours (default 168). */
   async freshness(tenantId: string, academicPeriodId: string): Promise<{ lastAppliedAt: Date | null; stale: boolean; staleAfterHours: number }> {
-    const [cfg] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const tt = (cfg?.configuration?.['timetabling'] ?? {}) as Record<string, unknown>;
-    const staleAfterHours = typeof tt['staleAfterHours'] === 'number' && tt['staleAfterHours'] > 0 ? tt['staleAfterHours'] : 168;
+    const staleAfterHours = (await readTenantSettings(this.db, tenantId)).value<number>('timetabling.staleAfterHours');
     const [last] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ appliedAt: timetablePublications.appliedAt }).from(timetablePublications).where(and(
       eq(timetablePublications.tenantId, tenantId as Uuid), eq(timetablePublications.academicPeriodId, academicPeriodId as Uuid), eq(timetablePublications.statusCode, 'applied'),
     )).orderBy(desc(timetablePublications.appliedAt)).limit(1));

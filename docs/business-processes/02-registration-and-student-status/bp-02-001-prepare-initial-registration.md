@@ -174,7 +174,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Explicit registration-case/worklist entity required? | Data/product owner | Open |
+| OQ-1 | Explicit registration-case/worklist entity required? | Data/product owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — no new entity: the `pre-registration` enrolment, its `reenrolment_confirmation` in an `initial` period and the computed blockers are the worklist, and lapses go to BP-02-011; a read-only pre-arrival view of the blockers for registry staff is BL-456; see [delegate review of BP-02-001 to 005](../delegate-reviews/review-bp-02-001-005.md) (Q1) |
 
 ## Sources
 

@@ -31,7 +31,8 @@ test.describe('Admin — student management (GP-A01)', () => {
 
     // Student list renders — 'Student' alone matches the nav link, page
     // heading and "New student" button too, so check the full name instead.
-    await expect(page.getByRole('cell', { name: 'Test Student' })).toBeVisible();
+    // exact: the row's "View Test Student" link cell also contains the name (BL-518).
+    await expect(page.getByRole('cell', { name: 'Test Student', exact: true })).toBeVisible();
     await expect(page.getByText('S000001')).toBeVisible();
 
     // Navigate to student detail — scoped to the table row, not the first
@@ -131,8 +132,9 @@ test.describe('Admin — exam boards (GP-A03)', () => {
 
     await page.goto(`${ADMIN}/exam-boards`);
     await expect(page.getByRole('heading', { name: 'Exam boards' })).toBeVisible();
-    await expect(page.getByText('undergraduate')).toBeVisible();
-    await expect(page.getByText('2025')).toBeVisible();
+    // Cell, not text: the row's "Open undergraduate board" link repeats the board type (BL-518).
+    await expect(page.getByRole('cell', { name: 'undergraduate', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '2025', exact: true })).toBeVisible();
   });
 });
 
@@ -179,11 +181,10 @@ test.describe('Admin — tenant configuration (GP-A05)', () => {
     await mockApiRoutes(page);
 
     await page.goto(`${ADMIN}/tenant-admin/config`);
-    await expect(page.getByRole('heading', { name: /tenant configuration/i })).toBeVisible();
-    // Institution name from MOCK.tenantConfig — getByDisplayValue is a
-    // Testing Library API, not part of Playwright's Page/Locator; the field
-    // is checked directly by its current value instead.
-    await expect(page.getByLabel('Institution name')).toHaveValue('Test University');
+    await expect(page.getByRole('heading', { name: 'Institution settings', level: 1 })).toBeVisible();
+    // Institution name from MOCK.settingsCatalogue. A textbox, because the
+    // "More about this setting" disclosure is labelled by the setting name too.
+    await expect(page.getByRole('textbox', { name: 'Institution name' })).toHaveValue('Test University');
   });
 });
 

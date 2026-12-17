@@ -1,15 +1,15 @@
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { expectNoA11yViolations } from '../../../test/axe.mjs';
 import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
 import { AdjustmentRequestPage } from '../src/pages/AdjustmentRequestPage.js';
 import { AdjustmentCaseDetailPage } from '../src/pages/AdjustmentCaseDetailPage.js';
 
-const WELLBEING_API = 'http://localhost:3002';
+const WELLBEING_API = 'http://localhost:3000/bff/wellbeing';
 const PERSON_ID = 'test-student-001';
 const NEW_CASE_ID = 'new-case-001';
 
@@ -39,7 +39,7 @@ describe('adjustment request workflow — student portal', () => {
         recommendedAdjustment: null,
         rationale: 'I need extra time due to my condition.',
         validFrom: '2026-06-01T00:00:00Z',
-        evidence: [],
+        evidence: [{ id: 'e1', evidenceTypeCode: 'medical-letter', uploadedAt: '2026-12-05T00:00:00Z', documentStatusCode: 'clean' }],
       })),
     );
 
@@ -49,6 +49,8 @@ describe('adjustment request workflow — student portal', () => {
     await userEvent.click(screen.getByRole('button', { name: /submit request/i }));
 
     await screen.findByRole('heading', { name: /your adjustment request/i });
+    expect(await screen.findByRole('button', { name: /Download .+/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Remove .+/ })).toBeVisible();
     expect(screen.getByText(/being reviewed/i)).toBeInTheDocument();
     expect(screen.getByText('I need extra time due to my condition.')).toBeInTheDocument();
 
@@ -68,5 +70,43 @@ describe('adjustment request workflow — student portal', () => {
     await userEvent.click(screen.getByRole('button', { name: /submit request/i }));
 
     await screen.findByRole('alert');
+  });
+
+  it('accepting an exam arrangement needs agreement to share; a review can be asked for with a reason (BL-241)', async () => {
+    const posts: Array<{ url: string; body: unknown }> = [];
+    let answered = false;
+    server.use(
+      http.get(`${WELLBEING_API}/api/v1/adjustment-cases/case-241`, () => HttpResponse.json({
+        id: 'case-241', personId: PERSON_ID, adjustmentTypeCode: 'exam-time', statusCode: 'approved', recommendedAdjustment: '25% extra time',
+        rationale: null, validFrom: '2026-09-01', evidence: [],
+        offer: { offerId: 'o-1', adjustmentTypeCode: 'extra-time', assessmentAffecting: true, offeredAt: '2026-12-17T10:00:00Z', respondBy: null,
+          responseCode: answered ? 'accepted' : null, shareAgreed: answered ? true : null, respondedAt: null },
+      })),
+      http.post(`${WELLBEING_API}/api/v1/adjustment-cases/case-241/offer-response`, async ({ request }) => {
+        posts.push({ url: 'offer', body: await request.json() }); answered = true;
+        return HttpResponse.json({ status: 'accepted', delivery: 'delivered' });
+      }),
+      http.post(`${WELLBEING_API}/api/v1/adjustment-cases/case-241/request-review`, async ({ request }) => {
+        posts.push({ url: 'review', body: await request.json() });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { container } = renderWithProviders(
+      <Routes><Route path="/adjustments/requests/:caseId" element={<AdjustmentCaseDetailPage />} /></Routes>,
+      { route: '/adjustments/requests/case-241' },
+    );
+
+    expect(await screen.findByText(/put in place only once you accept it/)).toBeVisible();
+    const accept = screen.getByRole('button', { name: 'Accept' });
+    expect(accept).toBeDisabled();
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByLabelText(/I agree that the type and scope/));
+    await userEvent.click(accept);
+    expect(await screen.findByText('You accepted this adjustment.')).toBeVisible();
+    expect(posts[0]).toEqual({ url: 'offer', body: { response: 'accept', shareAgreed: true } });
+
+    await userEvent.type(screen.getByLabelText('What would you like reviewed?'), 'My exams are now online');
+    await userEvent.click(screen.getByRole('button', { name: 'Ask for a review' }));
+    await vi.waitFor(() => expect(posts[1]).toEqual({ url: 'review', body: { reason: 'My exams are now online' } }));
   });
 });

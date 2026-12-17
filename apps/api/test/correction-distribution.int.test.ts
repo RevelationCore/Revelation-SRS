@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 let ctx: TestApp;
 let jwt: string;
@@ -91,12 +92,7 @@ async function createCorrectionFixture(code: string): Promise<CorrectionFixture>
 }
 
 async function ratifyBoard(examBoardId: string): Promise<void> {
-  await ctx.app.inject({
-    method: 'POST',
-    url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chairJwt}` },
-    payload: { commentary: 'Approved' },
-  });
+  await signOffAsExternalExaminer(ctx, examBoardId);
   const res = await ratifyThroughDecision(ctx, chairJwt, examBoardId);
   expect(res.statusCode).toBe(204);
 }
@@ -127,7 +123,7 @@ describe('Post-ratification correction distribution (BPR-D13)', () => {
 
     const toUpheld = await ctx.app.inject({
       method: 'PATCH', url: `/api/v1/correction-cases/${caseId}/status`,
-      headers: { authorization: `Bearer ${chairJwt}` }, payload: { statusCode: 'upheld' },
+      headers: { authorization: `Bearer ${ctx.asDecider(chairJwt)}` }, payload: { statusCode: 'upheld', errorCategoryCode: 'data-entry' },
     });
     expect(toUpheld.statusCode).toBe(204);
 

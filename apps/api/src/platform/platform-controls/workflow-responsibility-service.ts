@@ -5,6 +5,7 @@ import {
   workflowAssignmentRules,
   workflowDefinitionVersions,
   workflowDefinitions,
+  workflowInstances,
   workflowTasks,
   type Db,
   withTenantContext,
@@ -171,13 +172,15 @@ export class WorkflowResponsibilityService {
     actor: WorkflowTaskCompletionActor,
   ): Promise<void> {
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx.select().from(workflowTasks).where(and(
-        eq(workflowTasks.id, workflowTaskId as `${string}-${string}-${string}-${string}-${string}`),
-        eq(workflowTasks.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-      )).limit(1),
+      tx.select({ task: workflowTasks, startedBy: workflowInstances.startedBy }).from(workflowTasks)
+        .innerJoin(workflowInstances, eq(workflowInstances.id, workflowTasks.workflowInstanceId))
+        .where(and(
+          eq(workflowTasks.id, workflowTaskId as `${string}-${string}-${string}-${string}-${string}`),
+          eq(workflowTasks.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+        )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('WorkflowTask', workflowTaskId);
-    assertActorCanCompleteWorkflowTask(rows[0], actor);
+    assertActorCanCompleteWorkflowTask(rows[0].task, actor, rows[0].startedBy);
   }
 }
 
@@ -197,10 +200,16 @@ export function selectWorkflowAssignmentRule(
   return matches.sort(compareAssignmentRules)[0] ?? null;
 }
 
+export const STARTER_CANNOT_DECIDE = 'You started this review, so someone else must decide it';
+
 export function assertActorCanCompleteWorkflowTask(
   task: Pick<TaskRow, 'assigneeActorId' | 'assigneeRoleCode'>,
   actor: WorkflowTaskCompletionActor,
+  startedBy?: string | null,
 ): void {
+  // BL-654 (ADR-043 floor F1): whoever started a review does not decide it,
+  // whatever roles they hold.
+  if (startedBy && startedBy === actor.actorId) throw new ForbiddenError(STARTER_CANNOT_DECIDE);
   if (task.assigneeActorId && task.assigneeActorId !== actor.actorId) {
     throw new ForbiddenError('Workflow task is assigned to a different actor');
   }

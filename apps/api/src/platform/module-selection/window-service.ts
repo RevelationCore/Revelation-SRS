@@ -4,7 +4,6 @@ import { and, asc, eq } from 'drizzle-orm';
 import {
   academicPeriods,
   moduleSelectionWindows,
-  tenants,
   type Db,
   type ModuleSelectionWindow,
   withTenantContext,
@@ -12,6 +11,7 @@ import {
 import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
@@ -125,9 +125,7 @@ export class SelectionWindowService {
   }
 
   async enforcement(tenantId: string): Promise<WindowEnforcement> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const ms = (row?.configuration?.['moduleSelection'] ?? {}) as Record<string, unknown>;
-    return ms['windowEnforcement'] === 'required' ? 'required' : 'when-configured';
+    return (await readTenantSettings(this.db, tenantId)).value<'required' | 'when-configured'>('moduleSelection.windowEnforcement');
   }
 
   /**

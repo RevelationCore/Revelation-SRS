@@ -191,7 +191,7 @@ sequenceDiagram
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
 | OQ-1 | Generalise `adjustment_distribution` pattern for registration provisioning? | Data/integration architect | **Resolved** (2026-11-17) — no: the platform delivery ledger already is the generalisation; timetabling is flow F-SIS-TTB-01 with roster snapshots and count reconciliation; attendance reads registrations directly ([D-26](../../decisions/phase-4-gap-closure-decisions.md)) |
-| OQ-2 | Does the VLE adapter persist complete add/remove reconciliation for every target? | Integration owner | Open |
+| OQ-2 | Does the VLE adapter persist complete add/remove reconciliation for every target? | Integration owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the integration owner) — no: `reconcileRoster` in `adapters/vle/src/reliability/reconciliation-service.ts` only re-sends ledger rows not yet synced and never compares SRS registrations with VLE membership, so changes made in the VLE itself go undetected (BL-262); see [delegate review of BP-03](../delegate-reviews/review-bp-03-001-007.md) |
 
 ## Sources
 

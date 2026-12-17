@@ -1,16 +1,19 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ELIGIBLE_CHECK } from './helpers/pgr-eligibility.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 /** Supervisor, review panel and examiner self-service (Phase 5 D-40, ADR-025). */
 let ctx: TestApp;
 let staff: string;
+let director: string;  // pgr-case:decide is the PGR Director's alone (BL-466)
 let seq = 0;
 
 beforeAll(async () => {
   ctx = await startTestApp();
   staff = await ctx.makeJwt();
+  director = await ctx.makeJwt({ sub: 'pgr-director-01', roles: ['pgr-director'] });
 }, 120_000);
 
 afterAll(async () => { await ctx?.teardown(); });
@@ -36,8 +39,8 @@ async function pgrStudent(): Promise<{ enrolmentId: string }> {
 async function supervise(enrolmentId: string, supervisorId: string): Promise<void> {
   const { supervisionCaseId } = await ok<{ supervisionCaseId: string }>('POST', '/pgr/supervision-cases', staff, { enrolmentId, ownerId: 'pgr-admin', researchArea: 'Cryptography' });
   const { nominationId } = await ok<{ nominationId: string }>('POST', `/pgr/supervision-cases/${supervisionCaseId}/nominations`, staff, { personId: supervisorId, roleDetailCode: 'principal' });
-  await ok('POST', `/pgr/supervision-cases/${supervisionCaseId}/nominations/${nominationId}/eligibility-check`, staff);
-  await ok('POST', `/pgr/supervision-cases/${supervisionCaseId}/decision`, staff, { decisionTypeCode: 'approve' });
+  await ok('POST', `/pgr/supervision-cases/${supervisionCaseId}/nominations/${nominationId}/eligibility-check`, staff, { ...ELIGIBLE_CHECK });
+  await ok('POST', `/pgr/supervision-cases/${supervisionCaseId}/decision`, director, { decisionTypeCode: 'approve' });
 }
 
 /** An examination with two confirmed, independence-checked examiners. */
@@ -51,7 +54,7 @@ async function examination(enrolmentId: string, internalId: string, externalId: 
 }
 const confirm = async (examinationCaseId: string, ...appointmentIds: string[]) => {
   for (const a of appointmentIds) await ok('POST', `/pgr/examinations/examiners/${a}/independence-check`, staff);
-  await ok('POST', `/pgr/examinations/${examinationCaseId}/examiners/approve`, staff);
+  await ok('POST', `/pgr/examinations/${examinationCaseId}/examiners/approve`, director);
 };
 
 const multipart = (fields: Record<string, string>, filename = 'report.pdf') => {

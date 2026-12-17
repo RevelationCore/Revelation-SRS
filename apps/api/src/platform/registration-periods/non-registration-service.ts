@@ -6,7 +6,6 @@ import {
   reenrolmentConfirmations,
   reenrolmentPeriods,
   studentStatusCases,
-  tenants,
   ukviComplianceAlerts,
   type Db,
   type ReenrolmentConfirmation,
@@ -19,10 +18,13 @@ import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { addWorkingDaysFor } from '../calendar/working-days.js';
 import { clockNow } from '../clock.js';
+import { dateInZone, tenantTimeZone } from '../calendar/day-boundary.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import type { NotificationService } from '../notifications/notification-service.js';
 import { type StatusCaseService, isSponsoredEnrolment } from '../status-cases/status-case-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import type { NonRegistrationNoticeFacts } from '../status-cases/status-case-notice.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import type { RegistrationLapseHandler } from './service.js';
 
@@ -214,16 +216,38 @@ export class NonRegistrationService implements RegistrationLapseHandler {
     await this.statusCases.openCase(tenantId, dto.enrolmentId, {
       caseTypeCode: 'withdrawal', initiatedByCode: 'institution', reasonCategoryCode: 'non-registration',
       requestedEffectiveDate: effectiveDate, institutionalOutcomeRef: `case-decision:${decisionId}`,
+      // BL-215: the last engagement is the last date of attendance the withdrawal records (no longer discarded).
+      ...(input.lastEngagementDate ? { lastAttendanceDate: input.lastEngagementDate } : {}),
     }, actorId);
     await this.businessCases.advanceCaseStatus(caseId, tenantId, 'decided', actorId);
     return this.getCase(tenantId, caseId);
   }
 
   async policy(tenantId: string): Promise<NonRegistrationPolicy> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const c = row?.configuration ?? {};
-    const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : d);
-    return { minContactAttempts: num(c['nonRegistrationMinContactAttempts'], 2), noticeDays: num(c['nonRegistrationNoticeDays'], 14) };
+    // SME-32 / BL-650 C5: the catalogue's floor of 1 applies to whatever is stored.
+    const settings = await readTenantSettings(this.db, tenantId);
+    return { minContactAttempts: settings.value<number>('nonRegistrationMinContactAttempts'), noticeDays: settings.value<number>('nonRegistrationNoticeDays') };
+  }
+
+  /**
+   * BL-223 (SME-72 (b)): what the student's notice says when the withdrawal a
+   * non-registration decision opened is approved: the year, when the period
+   * closed, and the dates the student was contacted (or told us in writing).
+   * Null when the case decision is not a non-registration decision.
+   */
+  async noticeFacts(tenantId: string, caseDecisionId: string): Promise<NonRegistrationNoticeFacts | null> {
+    const [decision] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ businessCaseId: caseDecisions.businessCaseId })
+      .from(caseDecisions).where(and(eq(caseDecisions.tenantId, tenantId as Uuid), eq(caseDecisions.id, caseDecisionId as Uuid),
+        eq(caseDecisions.decisionTypeCode, 'non-registration'))).limit(1));
+    if (!decision) return null;
+    const dto = await this.getCase(tenantId, decision.businessCaseId);
+    const zone = await tenantTimeZone(this.db, tenantId);
+    return {
+      academicYear: dto.academicYear,
+      periodClosesAt: dateInZone(dto.periodClosesAt, zone),
+      contactDates: [...new Set(dto.contactAttempts.map((a) => dateInZone(a.contactedAt, zone)))],
+      writtenStatementDate: dto.writtenNonContinuation ? dateInZone(dto.writtenNonContinuation.receivedAt, zone) : null,
+    };
   }
 
   /** The person a case is about, for ownership checks. */
@@ -325,7 +349,7 @@ export class NonRegistrationService implements RegistrationLapseHandler {
           statusCaseId: await this.#withdrawalFor(tenantId, c.subjectId, decision.id),
         } : null,
         decisionAllowedFrom: first ? new Date(first.contactedAt.getTime() + policy.noticeDays * DAY_MS) : null,
-        ukviReportDueBy: flags.includes('sponsored') || (await this.#hasUkviAlert(tenantId, c.subjectId)) ? await addWorkingDaysFor(this.db, tenantId, period.closesAt, 10) : null,
+        ukviReportDueBy: flags.includes('sponsored') || (await this.#hasUkviAlert(tenantId, c.subjectId)) ? await addWorkingDaysFor(this.db, tenantId, period.closesAt, 10, 'statutory') : null,
         subject: data.subjects.get(c.subjectId),
       });
     }

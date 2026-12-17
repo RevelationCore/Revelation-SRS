@@ -212,7 +212,8 @@ function periodRowToWire(p: ReenrolmentPeriod) {
   return { periodId: id, ...rest, opensAt: p.opensAt.toISOString(), closesAt: p.closesAt.toISOString(), reminderAt: p.reminderAt?.toISOString() ?? null, closedAt: p.closedAt?.toISOString() ?? null };
 }
 function periodToWire(p: PeriodDto) {
-  return { ...periodRowToWire(p), counts: p.counts };
+  const { counts, overdue, ukviReportDueBy, ...row } = p;
+  return { ...periodRowToWire(row), counts, overdue, ukviReportDueBy: ukviReportDueBy.toISOString() };
 }
 function confirmationRowToWire(c: ReenrolmentConfirmation) {
   const { id, tenantId: _t, versionId: _v, recordedAt: _ra, recordedUntil: _ru, validFrom: _vf, validTo: _vt, ...rest } = c;

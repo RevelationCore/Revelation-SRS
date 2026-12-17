@@ -1,4 +1,6 @@
-import { api, ApiError } from './client.js';
+import { bffFetch } from '@revelation-srs/ui';
+
+import { api, ApiError, SRS_BASE } from './client.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -233,10 +235,9 @@ export function getAdjustments(personId: string, enrolmentId?: string): Promise<
 // seating/equipment/software specification) that a disability adviser
 // attached to this record.
 export async function downloadAdjustmentOutcomeDocument(personId: string, adjustmentId: string): Promise<Blob> {
-  const token = localStorage.getItem('srs_portal_token');
-  const baseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000';
-  const res = await fetch(`${baseUrl}/api/v1/students/${personId}/adjustments/${adjustmentId}/outcome-document`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  const baseUrl = SRS_BASE;
+  const res = await bffFetch(`${baseUrl}/api/v1/students/${personId}/adjustments/${adjustmentId}/outcome-document`, {
+    headers: {},
   });
   if (!res.ok) throw new ApiError(res.status, `Download failed (${res.status})`);
   return res.blob();
@@ -407,14 +408,6 @@ export function getModuleResult(moduleRegistrationId: string): Promise<ModuleRes
   return api.get(`/api/v1/module-registrations/${moduleRegistrationId}/result`);
 }
 
-export function submitExceptionalCircumstances(body: {
-  enrolmentId:      string;
-  description:      string;
-  moduleOfferingId?: string;
-}): Promise<{ exceptionalCircumstancesId: string }> {
-  return api.post('/api/v1/exceptional-circumstances/submissions', body);
-}
-
 export interface ValueSetMember {
   code:         string;
   displayLabel: string;
@@ -554,7 +547,9 @@ export function getProposalAllocation(proposalId: string): Promise<{ allocationR
 export interface StatusCaseCondition { conditionId: string; description: string; statusCode: string; dueDate: string | null }
 export interface MyStatusCase {
   statusCaseId: string; caseTypeCode: string; statusCode: string; initiatedByCode: string; reasonCategoryCode: string | null;
-  requestedEffectiveDate: string; expectedReturnDate: string | null; decisionReason: string | null;
+  requestedEffectiveDate: string; expectedReturnDate: string | null;
+  /** The reason written for the student (BL-223); staff reasons are never sent to the student (BL-221). */
+  studentReason: string | null;
   approvedEffectiveDate: string | null; approvedReturnDate: string | null; createdBy: string; createdAt: string;
   conditions: StatusCaseCondition[];
 }
@@ -565,6 +560,14 @@ export interface StatusCaseOptions {
   returnFrom: { statusCaseId: string; caseTypeCode: string; approvedEffectiveDate: string | null; approvedReturnDate: string | null; outstandingConditions: StatusCaseCondition[] } | null;
   sponsored: boolean;
 }
+
+/** A change to your enrolment that is recorded but has not yet taken effect (ADR-037). */
+export interface MyPendingChange {
+  effectiveFrom: string;
+  statusCode: string;
+  changes: Record<string, { from: unknown; to: unknown }>;
+}
+export const listMyPendingChanges = (enrolmentId: string) => api.get<MyPendingChange[]>(`/api/v1/enrolments/${enrolmentId}/pending-changes`);
 
 export function getStatusCaseOptions(enrolmentId: string): Promise<StatusCaseOptions> {
   return api.get(`/api/v1/enrolments/${enrolmentId}/status-case-options`);
@@ -629,8 +632,7 @@ export function submitRightToStudyShareCode(personId: string, shareCode: string)
 
 /** Downloads one of my issued documents as its signed PDF (D-20). */
 export async function downloadMyDocument(documentIssueId: string, filename: string): Promise<void> {
-  const token = localStorage.getItem('srs_portal_token');
-  const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000'}/api/v1/document-issues/${documentIssueId}/pdf`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await bffFetch(`${SRS_BASE}/api/v1/document-issues/${documentIssueId}/pdf`, { headers: {} });
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');

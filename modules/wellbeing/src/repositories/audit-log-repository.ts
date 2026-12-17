@@ -14,7 +14,11 @@ export interface AuditEntry {
     | 'mental-health-case'
     | 'mh-session-note'
     | 'intervention-plan'
-    | 'early-warning-alert';
+    | 'early-warning-alert'
+    // ADR-031 item 7: a core identity merge applied to this schema.
+    | 'identity-merge'
+    // BL-291: what srs.privacy.person-anonymised disposed of.
+    | 'person-disposal';
   resourceId:   string;
   personId:     string;
   context?:     Record<string, unknown>;

@@ -6,6 +6,7 @@ import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 import { transitionEnrolment } from './helpers/transition.js';
 import { conferViaBoard } from './helpers/award.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 interface CapturedEvent {
   type: string;
@@ -363,13 +364,7 @@ async function createUnratifiedExamBoard(): Promise<string> {
 }
 
 async function signoffBoard(examBoardId: string): Promise<void> {
-  const res = await ctx.app.inject({
-    method: 'POST',
-    url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chairJwt}` },
-    payload: { commentary: 'Ready for award conferral' },
-  });
-  expect(res.statusCode).toBe(201);
+  await signOffAsExternalExaminer(ctx, examBoardId);
 }
 
 async function ratifyBoard(examBoardId: string): Promise<void> {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type ModuleSelectionProposal,
   listModuleSelectionProposals,
@@ -7,7 +7,7 @@ import {
 import { ApiError } from '../api/client.js';
 import { Spinner } from '../components/Spinner.js';
 import {
-  PageHeader, Card, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Button, Select, CodeLabel, useCodes,
+  PageHeader, Card, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Button, Select, CodeLabel, useCodes, useFocusAfterChange,
 } from '@revelation-srs/ui';
 
 
@@ -20,6 +20,15 @@ export function ModuleSelectionProposalsPage() {
   const [deciding,   setDeciding]   = useState<string | null>(null);
   const [reasonById, setReasonById] = useState<Record<string, string>>({});
   const [busyId,     setBusyId]     = useState<string | null>(null);
+  // BL-514: Decide moves focus to the reason; Cancel back to that row's
+  // Decide; a recorded decision (the row leaves the list) to its result.
+  const [decided,    setDecided]    = useState('');
+  const lastDeciding = useRef<string | null>(null);
+  const decidedRef   = useRef<HTMLParagraphElement>(null);
+  useFocusAfterChange(deciding, () => {
+    if (deciding) { lastDeciding.current = deciding; return document.getElementById(`decision-reason-${deciding}`); }
+    return decided ? decidedRef.current : document.getElementById(`decide-${lastDeciding.current ?? ''}`);
+  });
 
   const load = useCallback(async (status: string) => {
     setLoading(true);
@@ -46,6 +55,7 @@ export function ModuleSelectionProposalsPage() {
     setError('');
     try {
       await decideModuleSelectionProposal(proposalId, decisionCode, reason);
+      setDecided({ approved: 'Proposal approved.', returned: 'Proposal returned to the student.', rejected: 'Proposal rejected.' }[decisionCode]);
       setDeciding(null);
       void load(statusFilter);
     } catch (e) {
@@ -78,6 +88,7 @@ export function ModuleSelectionProposalsPage() {
       />
 
       {error && <p className="mb-4 text-sm text-danger-600">{error}</p>}
+      {decided && <p ref={decidedRef} tabIndex={-1} role="status" className="mb-4 text-sm text-success-700">{decided}</p>}
 
       {loading ? (
         <div className="flex justify-center py-16"><Spinner /></div>
@@ -103,10 +114,12 @@ export function ModuleSelectionProposalsPage() {
                     <ul className="space-y-0.5">
                       {proposal.items.map(item => (
                         <li key={item.proposalItemId} className="text-xs">
-                          <span className="font-mono text-neutral-500 mr-1">{item.moduleCode}</span>
+                          <span className="font-mono text-neutral-500 mr-1">{item.moduleCode}</span>{' '}
                           {item.moduleTitle}
                           {item.validationMessages.some(m => m.severity === 'warning') && (
-                            <span className="ml-1 text-warning-600">⚠</span>
+                            <span className="ml-1 text-warning-700">
+                              Has warnings: {item.validationMessages.filter(m => m.severity === 'warning').map(m => m.message).join(' ')}
+                            </span>
                           )}
                         </li>
                       ))}
@@ -124,7 +137,10 @@ export function ModuleSelectionProposalsPage() {
                     {proposal.statusCode === 'waitlisted' || proposal.statusCode === 'submitted' ? (
                       deciding === proposal.moduleSelectionProposalId ? (
                         <div className="inline-flex flex-col items-end gap-2">
+                          <label htmlFor={`decision-reason-${proposal.moduleSelectionProposalId}`} className="text-xs font-medium text-neutral-700">Decision reason</label>
                           <input
+                            id={`decision-reason-${proposal.moduleSelectionProposalId}`}
+                            required
                             type="text"
                             placeholder="Decision reason"
                             className="rounded border border-neutral-300 px-2 py-1 text-xs w-56"
@@ -167,7 +183,8 @@ export function ModuleSelectionProposalsPage() {
                           type="button"
                           variant="secondary"
                           size="sm"
-                          onClick={() => setDeciding(proposal.moduleSelectionProposalId)}
+                          id={`decide-${proposal.moduleSelectionProposalId}`}
+                          onClick={() => { setDecided(''); setDeciding(proposal.moduleSelectionProposalId); }}
                         >
                           Decide
                         </Button>

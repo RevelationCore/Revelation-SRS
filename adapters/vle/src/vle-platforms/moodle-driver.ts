@@ -1,3 +1,5 @@
+import { externalFetch } from '@revelation-srs/service-client';
+
 import { extraMinutesFor, formatPercent } from './time-accommodation.js';
 import {
   VlePlatformError,
@@ -8,11 +10,23 @@ import {
 } from './driver.js';
 
 export const SRS_TIME_GROUP_PREFIX = 'srs-extra-time-';
+/**
+ * BL-244: membership of an extra-time group reveals an adjustment and implies
+ * a disability, so the groups are hidden from participants (Moodle 4.2+
+ * GROUPS_VISIBILITY_NONE: only staff who can see all groups see the group or
+ * its members), take no part in group activities, and carry a neutral name.
+ * Moodle before 4.2 refuses the visibility parameter, so the driver fails
+ * rather than create a group students could see.
+ */
+export const MOODLE_GROUP_VISIBILITY_NONE = 3;
+export function srsTimeGroupName(percent: string): string {
+  return `SRS timing group ${percent}`;
+}
 /** The reason on every quiz override the SRS creates; it owns only those. */
 export const SRS_OVERRIDE_REASON = 'SRS reasonable adjustment (managed automatically; do not edit)';
 
 /**
- * groups         — SRS-managed "Extra time +N%" groups; staff add a group
+ * groups         — SRS-managed hidden timing groups; staff add a group
  *                  override to each timed quiz. Works on any Moodle with the
  *                  core_group web services.
  * quiz-overrides — the SRS writes a user override on every timed quiz
@@ -61,7 +75,8 @@ export class MoodleDriver implements VlePlatformDriver {
   constructor(
     private readonly baseUrl: string,
     private readonly token: string,
-    private readonly fetchImpl: FetchLike = fetch,
+    // The VLE is outside the cluster: through the egress proxy (ADR-036).
+    private readonly fetchImpl: FetchLike = externalFetch,
     readonly strategy: MoodleStrategy = 'groups',
   ) {}
 
@@ -133,14 +148,34 @@ export class MoodleDriver implements VlePlatformDriver {
     const groups = await this.#call<MoodleGroup[]>('core_group_get_course_groups', { courseid: courseId });
     const srsGroups = groups.filter((g) => g.idnumber?.startsWith(SRS_TIME_GROUP_PREFIX));
 
+    // Groups made before BL-244 were visible and named "Extra time +N% (SRS)": hide and rename them.
+    // The driver sets the name and the visibility together, so where Moodle does
+    // not report visibility or participation the neutral name stands for both.
+    for (const g of srsGroups) {
+      const name = srsTimeGroupName(g.idnumber!.slice(SRS_TIME_GROUP_PREFIX.length));
+      const shown = (g.visibility !== undefined && g.visibility !== MOODLE_GROUP_VISIBILITY_NONE)
+        || (g.participation !== undefined && g.participation !== false);
+      if (g.name !== name || shown) {
+        await this.#call('core_group_update_groups', {
+          'groups[0][id]':            g.id,
+          'groups[0][name]':          name,
+          'groups[0][visibility]':    MOODLE_GROUP_VISIBILITY_NONE,
+          'groups[0][participation]': 0,
+        });
+        changes += 1;
+      }
+    }
+
     let wanted = wantedIdNumber ? srsGroups.find((g) => g.idnumber === wantedIdNumber) : undefined;
     if (wantedIdNumber && !wanted) {
       const pct = formatPercent(extraTimePercent);
       const [created] = await this.#call<MoodleGroup[]>('core_group_create_groups', {
         'groups[0][courseid]':    courseId,
-        'groups[0][name]':        `Extra time +${pct}% (SRS)`,
-        'groups[0][description]': `Managed by the SRS. Give this group a quiz override of the time limit plus ${pct}% on each timed quiz. Membership is set from approved reasonable adjustments; do not edit it by hand.`,
-        'groups[0][idnumber]':    wantedIdNumber,
+        'groups[0][name]':          srsTimeGroupName(pct),
+        'groups[0][description]':   `Managed by the SRS. Give this group a quiz override of the time limit plus ${pct}% on each timed quiz. Membership is set from approved reasonable adjustments; do not edit it by hand, and keep the group hidden from participants.`,
+        'groups[0][idnumber]':      wantedIdNumber,
+        'groups[0][visibility]':    MOODLE_GROUP_VISIBILITY_NONE,
+        'groups[0][participation]': 0,
       });
       if (!created) throw new VlePlatformError('Moodle did not return the created group', 'moodle');
       wanted = created;
@@ -203,5 +238,5 @@ export class MoodleDriver implements VlePlatformDriver {
   }
 }
 
-interface MoodleGroup { id: number; courseid: number; name: string; idnumber?: string }
+interface MoodleGroup { id: number; courseid: number; name: string; idnumber?: string; visibility?: number; participation?: boolean }
 interface MoodleQuizOverride { id: number; quiz: number; userid: number | null; groupid: number | null; timelimit: number | null; reason: string | null }

@@ -15,7 +15,7 @@ const HASH = `sha256:${'a'.repeat(64)}`;
 
 async function axe(page: Page) {
   await page.waitForLoadState('networkidle');
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(results.violations).toEqual([]);
 }
 
@@ -46,7 +46,8 @@ test('a board decides on the pack it is shown, after verifying it (D-36)', async
 });
 
 test('an EC outcome is decided by someone other than its proposer (D-41)', async ({ page }) => {
-  await injectAdminAuth(page, ['exam-board-chair']);
+  // ADR-028 (BL-169): deciding EC claims is the ec-decision-maker's alone.
+  await injectAdminAuth(page, ['ec-decision-maker']);
   await mockApiRoutes(page);
   let decided = false;
   await page.route('**/api/v1/ec-determinations?statusCode=proposed', (r) => r.fulfill({ json: decided ? [] : [{

@@ -10,6 +10,7 @@ import {
 } from '../db/schema/index.js';
 import type { SrsEngagementOutcomeClient } from '../srs/srs-engagement-outcome-client.js';
 
+import { AT_RISK_REFERRED } from './engagement-policy-service.js';
 import { ConflictError, NotFoundError, ValidationError } from './engagement-service.js';
 import type { LocalEventSink } from './engagement-service.js';
 
@@ -111,6 +112,14 @@ export class EngagementInterventionService {
       occurredAt: now.toISOString(),
       payload: { interventionCaseId: caseId, alertId, personId: alert.personId, assignedRoleCode: input.assignedRoleCode },
     });
+    // The at-risk outcome a restriction kept from being recorded automatically
+    // (ADR-040 4, BL-625): opening an intervention is the person deciding it.
+    if (alert.explanation['atRiskOutcome'] === AT_RISK_REFERRED) {
+      await this.srsOutcomeClient.submitOutcome({
+        idempotencyKey: alertId, personId: alert.personId, enrolmentId: alert.enrolmentId, outcomeCode: 'at-risk',
+        severityCode: alert.severityCode, effectiveFrom: now.toISOString(), sourceAlertId: alertId,
+      });
+    }
     return { interventionCaseId: caseId, created: true, alertStatusCode: 'intervention-opened' };
   }
 

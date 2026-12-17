@@ -34,12 +34,20 @@ beforeAll(async () => {
 
 afterAll(async () => { await ctx?.teardown(); });
 
-/** A pre-registration enrolment (as applicant conversion leaves one), entering in the given year. */
-async function preRegistered(name: string, entryYear: string): Promise<{ personId: string; enrolmentId: string; jwt: string }> {
+/** A completed identity check (BL-206): initial registration needs one. */
+async function verifyIdentity(personId: string, statusCode: 'verified' | 'failed' = 'verified'): Promise<string> {
+  const checkId = (await call('POST', `/students/${personId}/identity-verifications`, registryJwt, {})).json<{ verificationCheckId: string }>().verificationCheckId;
+  expect((await call('POST', `/students/${personId}/identity-verifications/${checkId}/completion`, registryJwt, { statusCode })).statusCode).toBe(204);
+  return checkId;
+}
+
+/** A pre-registration enrolment (as applicant conversion leaves one), entering in the given year; identity verified unless told not to. */
+async function preRegistered(name: string, entryYear: string, identity = true): Promise<{ personId: string; enrolmentId: string; jwt: string }> {
   const personId = (await call('POST', '/students', registryJwt, { legalFirstName: name, legalFamilyName: 'Check' })).json<{ personId: string }>().personId;
   const enrolmentId = (await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: entryYear, startDate: `${entryYear.slice(0, 4)}-09-20`, feeStatusCode: 'home' }))
     .json<{ enrolmentId: string }>().enrolmentId;
-  await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'pre-registration' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+  await ctx.fixture(sql`UPDATE enrolment SET status_code = 'pre-registration' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+  if (identity) await verifyIdentity(personId);
   return { personId, enrolmentId, jwt: await ctx.makeJwt({ sub: `rts-student-${name}`, roles: ['student'], srsPersonId: personId }) };
 }
 
@@ -88,7 +96,7 @@ describe('right to study (D-17)', () => {
 
     // The permission lapses: a warning, a UKVI alert, and a blocked re-registration; the enrolment is untouched.
     await ctx.db.execute(sql`UPDATE right_to_study_check SET permission_expires_on = '2026-01-01' WHERE person_id = ${s.personId} AND recorded_until IS NULL`);
-    await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
     const scan = await ctx.app.rightToStudyService.scanExpiry(ctx.tenantId);
     expect(scan.alerts).toBeGreaterThanOrEqual(1);
     expect((await ctx.app.rightToStudyService.scanExpiry(ctx.tenantId)).alerts).toBe(0); // idempotent
@@ -100,10 +108,48 @@ describe('right to study (D-17)', () => {
   });
 });
 
+describe('right-to-study scope (institution-confirmations pre-review F-5, BL-182)', () => {
+  const setConfig = (patch: Record<string, unknown>) => call('PATCH', '/tenant/configuration', adminJwt, patch);
+  const nationality = (personId: string, code: string | null) => ctx.db.execute(sql`UPDATE person_identity SET nationality_code = ${code} WHERE person_id = ${personId}::uuid AND recorded_until IS NULL`);
+
+  it("refuses scope 'none' unless the institution records it holds no sponsor licence", async () => {
+    const refused = await setConfig({ rightToStudy: { scope: 'none' } });
+    expect(refused.statusCode).toBe(422);
+    expect(refused.body).toContain('holdsSponsorLicence');
+    expect((await setConfig({ ukvi: { holdsSponsorLicence: false }, rightToStudy: { scope: 'none' } })).statusCode).toBe(200);
+    expect((await setConfig({ ukvi: { holdsSponsorLicence: true }, rightToStudy: { scope: 'all' } })).statusCode).toBe(200);
+  });
+
+  it("a stored 'none' without that record still checks; 'sponsored' still checks non-UK, non-Irish and unknown nationalities", async () => {
+    const year = '2042-43';
+    const french = await preRegistered('Francoise', year);
+    const british = await preRegistered('Britta', year);
+    const unknown = await preRegistered('Unknown', year);
+    expect((await call('POST', '/registration-periods', registryJwt, { academicYear: year, opensAt: '2026-01-01T00:00:00Z', closesAt: '2099-01-01T00:00:00Z', periodTypeCode: 'initial' })).statusCode).toBe(201);
+    await nationality(french.personId, 'FRA');
+    await nationality(british.personId, 'GBR');
+    await nationality(unknown.personId, null);
+    const blockers = async (s: { personId: string; jwt: string }) => (await registrations(s))[0]!.blockers.map((b) => b.code);
+    const setStored = (configuration: Record<string, unknown>) => ctx.db.execute(sql`UPDATE tenant SET configuration = configuration || ${JSON.stringify(configuration)}::jsonb WHERE id = ${ctx.tenantId}::uuid`);
+    try {
+      // Written around the route, with no record that the tenant holds no licence.
+      await setStored({ rightToStudy: { scope: 'none' }, ukvi: {} });
+      expect(await blockers(french)).toEqual(['right-to-study']);
+
+      await setStored({ rightToStudy: { scope: 'sponsored' } });
+      expect(await blockers(french)).toEqual(['right-to-study']);
+      expect(await blockers(unknown)).toEqual(['right-to-study']);
+      expect(await blockers(british)).toEqual([]);
+    } finally {
+      await setStored({ rightToStudy: { scope: 'all' } });
+    }
+  });
+});
+
 describe('financial registration (D-18)', () => {
   it('is a separate state per year: set by finance or SLC, sent to Finance, and never blocks by default', async () => {
     const s = await preRegistered('Fay', '2043-44');
-    await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${s.enrolmentId} AND recorded_until IS NULL`);
     const [liability] = (await call('GET', `/enrolments/${s.enrolmentId}/financial-registration`, financeJwt)).json<Liability[]>();
     expect(liability).toMatchObject({ academicYear: '2043-44', financialStatusCode: 'pending', financiallyRegistered: false, feeStatusCode: 'home' });
 
@@ -149,5 +195,67 @@ describe('financial registration (D-18)', () => {
     expect((await call('GET', `/enrolments/${s.enrolmentId}`, registryJwt)).json<{ feeStatusCode: string }>().feeStatusCode).toBe('overseas');
     const own = await call('POST', `/enrolments/${s.enrolmentId}/fee-status-reassessments`, financeJwt, { feeStatusCode: 'home', reason: 'Appeal upheld' });
     expect((await call('POST', `/fee-status-reassessments/${own.json<{ caseId: string }>().caseId}/decision`, financeJwt, { outcome: 'approved' })).statusCode).toBe(409);
+  });
+});
+
+describe('identity verification before initial registration (SME-27, BL-206)', () => {
+  const rightToStudy = (personId: string, methodCode: string) =>
+    call('POST', `/students/${personId}/right-to-study`, registryJwt, { basisCode: 'british-irish', methodCode, outcomeCode: 'eligible' });
+  const confirm = (s: { jwt: string }, confirmationId: string) =>
+    call('POST', `/registration-confirmations/${confirmationId}/confirmation`, s.jwt, { acceptedTermsVersion: '2040.1' });
+
+  it('blocks every new entrant until a verified identity check, which a failed or fraud-flagged check does not give', async () => {
+    const s = await preRegistered('Ida', '2045-46', false);
+    await call('POST', '/registration-periods', registryJwt, { academicYear: '2045-46', opensAt: '2026-01-01T00:00:00Z', closesAt: '2099-01-01T00:00:00Z', periodTypeCode: 'initial' });
+    expect((await rightToStudy(s.personId, 'view-and-prove')).statusCode).toBe(201);
+    const [mine] = await registrations(s);
+    expect(mine!.blockers.map((b) => b.code)).toEqual(['identity-verification']);
+    expect((await confirm(s, mine!.confirmation.confirmationId)).statusCode).toBe(409);
+
+    await verifyIdentity(s.personId, 'failed');
+    expect((await registrations(s))[0]!.blockers.map((b) => b.code)).toEqual(['identity-verification']);
+    const verified = await verifyIdentity(s.personId);
+    expect((await registrations(s))[0]!.blockers).toEqual([]);
+
+    await ctx.fixture(sql`UPDATE identity_verification_check SET fraud_flag = true WHERE id = ${verified}::uuid AND recorded_until IS NULL`);
+    expect((await registrations(s))[0]!.blockers.map((b) => b.code)).toEqual(['identity-verification']);
+    await ctx.fixture(sql`UPDATE identity_verification_check SET fraud_flag = false WHERE id = ${verified}::uuid AND recorded_until IS NULL`);
+    expect((await confirm(s, mine!.confirmation.confirmationId)).statusCode).toBe(200);
+  });
+
+  it('accepts a right-to-study check made from the passport, and does not block annual re-registration', async () => {
+    const s = await preRegistered('Pia', '2046-47', false);
+    await call('POST', '/registration-periods', registryJwt, { academicYear: '2046-47', opensAt: '2026-01-01T00:00:00Z', closesAt: '2099-01-01T00:00:00Z', periodTypeCode: 'initial' });
+    expect((await rightToStudy(s.personId, 'identity-passport')).statusCode).toBe(201);
+    expect((await registrations(s))[0]!.blockers).toEqual([]);
+
+    const annual = await preRegistered('Ann', '2047-48', false);
+    await ctx.fixture(sql`UPDATE enrolment SET status_code = 'enrolled' WHERE id = ${annual.enrolmentId} AND recorded_until IS NULL`);
+    await rightToStudy(annual.personId, 'view-and-prove');
+    await call('POST', '/registration-periods', registryJwt, { academicYear: '2047-48', opensAt: '2026-01-01T00:00:00Z', closesAt: '2099-01-01T00:00:00Z', periodTypeCode: 'annual' });
+    const [reg] = await registrations(annual);
+    expect(reg?.blockers ?? []).not.toContainEqual(expect.objectContaining({ code: 'identity-verification' }));
+  });
+
+  it('limits the check to sponsored students only with a recorded reason, and refuses switching it off outside a demonstration site', async () => {
+    const patch = (body: Record<string, unknown>) => call('PATCH', '/tenant/configuration', adminJwt, body);
+    expect((await patch({ registration: { identityVerification: { scope: 'sponsored-only' } } })).statusCode).toBe(422);
+    const demo = (await ctx.db.execute(sql`SELECT demo_mode FROM tenant WHERE id = ${ctx.tenantId}::uuid`) as unknown as Array<{ demo_mode: boolean }>)[0]!.demo_mode;
+    await ctx.fixture(sql`UPDATE tenant SET demo_mode = false WHERE id = ${ctx.tenantId}::uuid`);
+    try {
+      expect((await patch({ registration: { identityVerification: { scope: 'none' } } })).statusCode).toBe(422);
+      // A stored 'none' outside a demonstration site still checks.
+      await ctx.fixture(sql`UPDATE tenant SET configuration = configuration || '{"registration":{"identityVerification":{"scope":"none"}}}'::jsonb WHERE id = ${ctx.tenantId}::uuid`);
+      const s = await preRegistered('Nell', '2048-49', false);
+      await call('POST', '/registration-periods', registryJwt, { academicYear: '2048-49', opensAt: '2026-01-01T00:00:00Z', closesAt: '2099-01-01T00:00:00Z', periodTypeCode: 'initial' });
+      await rightToStudy(s.personId, 'view-and-prove');
+      expect((await registrations(s))[0]!.blockers.map((b) => b.code)).toEqual(['identity-verification']);
+
+      const ok = await patch({ registration: { identityVerification: { scope: 'sponsored-only', sponsoredOnlyReason: 'Home students are identified by the partner college at enrolment' } } });
+      expect(ok.statusCode).toBe(200);
+      expect((await registrations(s))[0]!.blockers).toEqual([]); // not sponsored
+    } finally {
+      await ctx.fixture(sql`UPDATE tenant SET demo_mode = ${demo}, configuration = configuration - 'registration' WHERE id = ${ctx.tenantId}::uuid`);
+    }
   });
 });

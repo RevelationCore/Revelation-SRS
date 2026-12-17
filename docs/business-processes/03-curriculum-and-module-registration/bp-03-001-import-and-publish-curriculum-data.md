@@ -185,8 +185,8 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Are route/rule/assessment/offering imports complete in the current F-CM-SIS-01 implementation? | Integration/product owner | Open |
-| OQ-2 | Add publication/version entity and atomic reconciliation report? | Data architect | Open |
+| OQ-1 | Are route/rule/assessment/offering imports complete in the current F-CM-SIS-01 implementation? | Integration/product owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the Academic Registrar) — not complete: publications carry programmes, modules, routes, rule sets, module groups and members, learning outcomes and offerings (`OBJECT_TYPES` in `apps/api/src/platform/curriculum/publication-service.ts`), but not assessment patterns, academic rules or module relationships (BL-052); see [delegate review of BP-03](../delegate-reviews/review-bp-03-001-007.md) |
+| OQ-2 | Add publication/version entity and atomic reconciliation report? | Data architect | **Resolved** (2026-11-29, AI delegate architecture decision; ratifiable by the data architect) — built: `curriculum_publication` is versioned and idempotent per source reference, classifies every item with counts and students affected as its reconciliation report, is rejected whole on any invalid item, and is applied in one transaction by a second person; rules and assessment patterns remain BL-052; see [D-22](../../decisions/phase-3-gap-closure-decisions.md#d-22-curriculum-publication-beyond-programmes-and-modules-bp-03-001) |
 
 ## Sources
 

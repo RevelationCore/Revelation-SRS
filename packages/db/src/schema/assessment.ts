@@ -98,6 +98,10 @@ export const marks = pgTable('mark', {
   actorId:               text('actor_id').notNull(),
   /** The rules this mark's penalty and cap used (Phase 5 D-35). */
   ruleVersions:          jsonb('rule_versions').notNull().default([]).$type<RuleVersionRecord[]>(),
+  /** Why this version corrected the mark (value set mark-change-reason); null on a first mark (BL-489). */
+  changeReasonCode:      text('change_reason_code'),
+  /** An optional note on the correction, at most 500 characters; kept here, never in the audit trail (BL-489). */
+  changeNote:            text('change_note'),
 });
 
 export type Mark    = typeof marks.$inferSelect;
@@ -127,7 +131,7 @@ export type ModuleResult    = typeof moduleResults.$inferSelect;
 export type NewModuleResult = typeof moduleResults.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BPR-D10 — assessment candidate attempt & moderation (Stage 3, migration 0004_business_process_foundations).
+// BPR-D10 — assessment candidate attempt & moderation (Stage 3, migration 0000_baseline (section 0004_business_process_foundations)).
 //
 // mark.attempt_number stays as the legacy source column. A candidate attempt
 // row is created from it (createdFromMarkId bridges to the mark that

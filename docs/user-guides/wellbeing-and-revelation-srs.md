@@ -233,6 +233,15 @@ require. Two domain events — `exceptional-circumstances-flagged.v1` and
 (a flag exists, its status changed) outward to core SRS and any exam-board
 tooling, never the underlying narrative the student submitted.
 
+Every determination is told to the student, with a reason written for them
+and never the rationale. An upheld claim's outcome goes to core SRS, mapped to
+one of core's EC outcomes, and core tells the student when it is decided. A
+claim not upheld goes no further than a notice: core sends the student the
+outcome, the reason and their review route, and keeps only that notice, not
+the claim (SME-73). Withdrawing a claim tells the student nothing, so a claim
+the institution will not consider is determined not upheld, with a reason,
+rather than withdrawn.
+
 ### Mental health and early intervention
 
 `mental_health_case` is explicitly documented in code as "highly sensitive
@@ -289,10 +298,11 @@ independently of core SRS's own hash-chained audit trail, readable via the
 
 ### What isn't built yet
 
-In the interest of not overstating the capability: real virus/malware
-scanning for uploaded evidence is a documented placeholder
-(`packages/documents`' `NoopScanner` always returns "clean" — a real
-ClamAV-style integration is a deployment-time seam, not yet wired in). The
+**Update, 2026-11-22 — evidence is now scanned.** Every upload is scanned by
+ClamAV before it is stored, and evidence that has not passed is never served
+(ADR-030; operators see `docs/runbooks/10-document-scanning.md`). An infected
+file is refused with a message telling the uploader to remove any password or
+macros. If the scanner is down, uploads are refused until it is back. The
 older `evidence_reference`/EDRMS-reference pattern used by disability support
 and the newer in-house `packages/documents` pattern used by reasonable
 adjustments coexist deliberately rather than having been consolidated onto
@@ -318,7 +328,7 @@ the reasonable-adjustments table on the same page — genuinely confusing in
 practice, not just in the schema.
 
 `support_outcome`, its standalone routes, and that admin UI section have
-been retired (migration `0006_adjustments_integration_and_support` (section `0022_retire_support_outcome`)) rather than finished
+been retired (migration `0000_baseline` (section `0006_adjustments_integration_and_support` / `0022_retire_support_outcome`)) rather than finished
 and migrated onto — reasonable adjustments now has exactly one distribution
 mechanism, the one that was already live and tested. The underlying shared
 primitives (`business_case`, `case_decision`, `distribution_item` and

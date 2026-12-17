@@ -12,6 +12,7 @@ export const PERSONA_IDS = {
   STAFF_DPO:            'persona-02-0000-4000-8000-000000000004', // dpo@demo.srs
   STAFF_EXAMINER:       'persona-02-0000-4000-8000-000000000005', // examiner@demo.srs
   STAFF_OPS:            'persona-02-0000-4000-8000-000000000006', // ops@demo.srs
+  STAFF_PGR_DIRECTOR:   'persona-02-0000-4000-8000-000000000007', // pgrdirector@demo.srs
   // Applicants and research staff (self-service portal, Phase 5 D-38 to D-40)
   APPLICANT_DIRECT:     'persona-04-0000-4000-8000-000000000001', // dee.applicant@demo.srs
   APPLICANT_UCAS:       'persona-04-0000-4000-8000-000000000002', // uma.applicant@demo.srs

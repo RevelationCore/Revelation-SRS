@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 
 import type { WorkflowInstance } from '@revelation-srs/db';
-import { ConflictError } from '@revelation-srs/domain';
+import { ConflictError, ForbiddenError } from '@revelation-srs/domain';
 
 import { clockNow } from '../clock.js';
 
 import type { ReviewActivitiesService } from './review-activities.js';
 import type { ReviewExecutionService } from './review-execution-service.js';
 import type { WorkflowBridgeService } from './workflow-bridge-service.js';
+import { STARTER_CANNOT_DECIDE } from './workflow-responsibility-service.js';
 
 /** A UUID-shaped value derived from a stable key (same key, same UUID). */
 export function deterministicUuid(key: string): string {
@@ -137,6 +138,10 @@ export class GovernedReview {
     metadata?: Record<string, unknown>;
   }): Promise<ReviewDecisionResult> {
     const { instance, decisionCode, actorId, reason } = input;
+    // BL-654 (ADR-043 floor F1): whoever started a review does not decide
+    // it, on either backend (the Temporal path is also checked when the
+    // command is saved, and again by the worker).
+    if (instance.startedBy === actorId) throw new ForbiddenError(STARTER_CANNOT_DECIDE);
 
     if (instance.executionBackend === 'temporal') {
       if (!this.reviewExecution) throw new Error('Temporal execution is not configured');

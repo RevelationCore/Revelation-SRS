@@ -96,10 +96,11 @@ describe('GET /api/v1/reporting/enrolment-volumes', () => {
     await createEnrolment({ mode: 'part-time', year: '2025-26' });
 
     const t = Date.now();
-    await transitionEnrolment(ctx, a2, 'intermitting', { validFrom: new Date(t + 1000) });
-    await transitionEnrolment(ctx, a2, 'enrolled', { validFrom: new Date(t + 2000) });
-    await transitionEnrolment(ctx, a2, 'withdrawn', { reasonCode: 'personal', validFrom: new Date(t + 3000) });
-    await transitionEnrolment(ctx, a3, 'intermitting', { validFrom: new Date(t + 1000) });
+    // Just past, in order, so each is in effect now (ADR-037: a future-dated change stays pending).
+    await transitionEnrolment(ctx, a2, 'intermitting', { validFrom: new Date(t - 3000) });
+    await transitionEnrolment(ctx, a2, 'enrolled', { validFrom: new Date(t - 2000) });
+    await transitionEnrolment(ctx, a2, 'withdrawn', { reasonCode: 'personal', validFrom: new Date(t - 1000) });
+    await transitionEnrolment(ctx, a3, 'intermitting', { validFrom: new Date(t - 3000) });
 
     const v = await getVolumes(staffJwt);
 

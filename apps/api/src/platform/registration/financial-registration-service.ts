@@ -1,12 +1,12 @@
 import {
   enrolments,
   feeLiabilities,
-  tenants,
   valueSetMembers,
   valueSets as valueSetTable,
   type Db,
   type FeeLiability,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
@@ -14,15 +14,20 @@ import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
 import { clockNow } from '../clock.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
+import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js';
 import type { EnrolmentService } from '../enrolment/service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import type { RegistrationBlocker, RegistrationBlockerProvider } from '../registration-periods/service.js';
+import { requestFinanceSnapshot } from '../delivery/producers/finance.js';
 import type { ValueSetService } from '../value-sets/service.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
-export const FINANCE_LIABILITY_FLOW = 'F-SIS-FIN-01';
+export { FINANCE_LIABILITY_FLOW } from '../delivery/producers/finance.js';
 export const FEE_STATUS_PROCESS_ID = 'BP-02-004';
+/** ADR-040 4 (BL-625): an SLC confirmation arranging the year's financial registration, by the tenant's rule. */
+export const SLC_ARRANGED_SITE = 'registration.slc-tuition-loan';
 export type FinancialStatus = 'pending' | 'arranged' | 'hold' | 'not-required';
 export type StatusSource = 'finance' | 'slc' | 'manual';
 
@@ -37,6 +42,8 @@ export interface FinancialRegistrationDto {
   payerArrangementCode: string | null;
   financeReference: string | null;
   holdReasonCode: string | null;
+  /** BL-296: the student-finance scheme funding this year (SFE, SFW, SFNI or SAAS), if any. */
+  studentFinanceSchemeCode: string | null;
   statusSourceCode: string | null;
   statusUpdatedBy: string | null;
   statusUpdatedAt: Date | null;
@@ -118,6 +125,19 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
     return dto;
   }
 
+  /**
+   * BL-296: records which student-finance scheme funds the student this year,
+   * which decides the channel its changes go to (SLC or SAAS). Null clears it.
+   */
+  async setStudentFinanceScheme(tenantId: string, liabilityId: string, schemeCode: string | null, actorId: string): Promise<FinancialRegistrationDto> {
+    const current = await this.#liability(tenantId, liabilityId);
+    if (schemeCode) await this.#code(tenantId, 'student_finance_scheme_code', schemeCode);
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.update(feeLiabilities)
+      .set({ studentFinanceSchemeCode: schemeCode, statusUpdatedBy: actorId, statusUpdatedAt: clockNow() })
+      .where(eq(feeLiabilities.id, current.liabilityId as Uuid)).returning());
+    return toDto(row!);
+  }
+
   /** F-FIN-SIS-01: Finance reports a year's arrangement or hold. Identified by enrolment and year. */
   async applyFinanceUpdate(tenantId: string, input: FinancialStatusUpdate & { enrolmentId: string; academicYear: string }, actorId: string): Promise<FinancialRegistrationDto> {
     const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select().from(feeLiabilities).where(and(
@@ -135,7 +155,34 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
       eq(feeLiabilities.tenantId, tenantId as Uuid), eq(feeLiabilities.enrolmentId, enrolmentId as Uuid), eq(feeLiabilities.academicYear, academicYear),
     )).limit(1));
     if (!row || row.financialStatusCode === 'arranged') return row ? toDto(row) : null;
+    // Arranged by the tenant's rule, with no one deciding: a restriction on the
+    // student leaves it to a finance administrator (ADR-040 4, BL-625).
+    if (this.#gate) {
+      const gate = this.#gate;
+      const decision = await withTenantContext(this.db, tenantId, (tx) => gate.decide(tx, {
+        tenantId, personId: row.personId, siteCode: SLC_ARRANGED_SITE, family: 'regulatory', decisionRoleCode: 'finance-administrator',
+        subject: { type: 'fee_liability', id: row.id },
+        proposed: { liabilityId: row.id, financialStatusCode: 'arranged', payerArrangementCode: 'slc-tuition-loan', rule: 'D-18: an SLC tuition-fee-loan confirmation counts as arranged (slcCountsAsArranged)' },
+      }));
+      if (decision.kind !== 'apply') {
+        await gate.startReviews(tenantId);
+        return toDto(row);
+      }
+    }
     return this.updateStatus(tenantId, row.id, { financialStatusCode: 'arranged', payerArrangementCode: 'slc-tuition-loan' }, actorId, 'slc');
+  }
+
+  #gate: AutomatedOutcomeGate | null = null;
+
+  /** ADR-040 4 (BL-625): the SLC arrangement passes the automated-outcome gate; a reviewer's approval arranges it, as the reviewer. */
+  useAutomatedOutcomeGate(gate: AutomatedOutcomeGate): void {
+    this.#gate = gate;
+    gate.registerSite(SLC_ARRANGED_SITE, async ({ tenantId, outcome, actorId }) => {
+      const liabilityId = String(outcome.proposed['liabilityId']);
+      const current = await this.#liability(tenantId, liabilityId);
+      if (current.financialStatusCode === 'arranged') return;
+      await this.updateStatus(tenantId, liabilityId, { financialStatusCode: 'arranged', payerArrangementCode: 'slc-tuition-loan' }, actorId, 'manual');
+    });
   }
 
   // ── Fee-status reassessment (a governed change of the SRS's own determination) ──
@@ -187,7 +234,7 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
       const proposals = records.filter((r) => r.decisionTypeCode === 'proposed');
       const decisions = records.filter((r) => r.decisionTypeCode !== 'proposed');
       const current = await tx.select({ id: enrolments.id, feeStatusCode: enrolments.feeStatusCode }).from(enrolments)
-        .where(and(inArray(enrolments.id, cases.map((c) => c.subjectId)), isNull(enrolments.recordedUntil)));
+        .where(and(inArray(enrolments.id, cases.map((c) => c.subjectId)), enrolmentCurrent()));
       const subjects = await subjectsForEnrolments(tx, tenantId, [...new Set(cases.map((c) => c.subjectId))]);
       return cases.flatMap((c) => {
         const p = proposals.find((x) => x.businessCaseId === c.id);
@@ -225,32 +272,28 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
     return toDto(row);
   }
 
+  /** BL-217: the whole snapshot, the enrolment with the liability, as every F-SIS-FIN-01 item carries. */
   async #sendSnapshot(tenantId: string, dto: FinancialRegistrationDto, key: string): Promise<void> {
-    await this.delivery?.request(tenantId, {
-      flowCode: FINANCE_LIABILITY_FLOW, subjectType: 'fee_liability', subjectId: dto.liabilityId, personId: dto.personId, idempotencyKey: key,
-      summary: `${dto.academicYear} liability: financial status ${dto.financialStatusCode}${dto.feeStatusCode ? `, fee status ${dto.feeStatusCode}` : ''}`,
-      payload: {
-        liabilityId: dto.liabilityId, enrolmentId: dto.enrolmentId, personId: dto.personId, academicYear: dto.academicYear,
-        feeBandCode: dto.feeBandCode, feeStatusCode: dto.feeStatusCode, financialStatusCode: dto.financialStatusCode,
-        payerArrangementCode: dto.payerArrangementCode, financeReference: dto.financeReference,
-      },
+    if (!this.delivery) return;
+    await requestFinanceSnapshot(this.delivery, this.db, tenantId, {
+      enrolmentId: dto.enrolmentId, liabilityId: dto.liabilityId, changeKey: key, changeKindCode: 'financial-status', effectiveAt: clockNow(),
     });
   }
 
   async #isTuitionHold(tenantId: string, code: string): Promise<boolean> {
-    const [row] = await this.db.select({ meta: valueSetMembers.sourceMetadata }).from(valueSetMembers)
+    // In tenant context, so an institution's own hold reasons are found too.
+    const [row] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ meta: valueSetMembers.sourceMetadata }).from(valueSetMembers)
       .innerJoin(valueSetTable, eq(valueSetTable.id, valueSetMembers.valueSetId))
-      .where(and(eq(valueSetTable.setCode, 'financial-hold-reason-code'), eq(valueSetMembers.code, code))).limit(1);
-    void tenantId;
+      .where(and(eq(valueSetTable.setCode, 'financial-hold-reason-code'), eq(valueSetMembers.code, code))).limit(1));
     return (row?.meta as { tuition?: boolean } | null)?.tuition === true;
   }
 
   async #settings(tenantId: string): Promise<{ holdBlocks: 'none' | 'tuition-hold'; slcCountsAsArranged: boolean }> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const c = row?.configuration ?? {};
-    const reg = (c['registration'] ?? {}) as Record<string, unknown>;
-    const fin = (c['financialRegistration'] ?? {}) as Record<string, unknown>;
-    return { holdBlocks: reg['financialHoldBlocks'] === 'tuition-hold' ? 'tuition-hold' : 'none', slcCountsAsArranged: fin['slcCountsAsArranged'] !== false };
+    const settings = await readTenantSettings(this.db, tenantId);
+    return {
+      holdBlocks: settings.value<'none' | 'tuition-hold'>('registration.financialHoldBlocks'),
+      slcCountsAsArranged: settings.value<boolean>('financialRegistration.slcCountsAsArranged'),
+    };
   }
 
   async #code(tenantId: string, field: string, value: string): Promise<void> {
@@ -263,7 +306,7 @@ function toDto(r: FeeLiability): FinancialRegistrationDto {
   return {
     liabilityId: r.id, enrolmentId: r.enrolmentId, personId: r.personId, academicYear: r.academicYear, feeBandCode: r.feeBandCode,
     feeStatusCode: r.feeStatusCode, financialStatusCode: status, payerArrangementCode: r.payerArrangementCode, financeReference: r.financeReference,
-    holdReasonCode: r.holdReasonCode, statusSourceCode: r.statusSourceCode, statusUpdatedBy: r.statusUpdatedBy, statusUpdatedAt: r.statusUpdatedAt,
+    holdReasonCode: r.holdReasonCode, studentFinanceSchemeCode: r.studentFinanceSchemeCode, statusSourceCode: r.statusSourceCode, statusUpdatedBy: r.statusUpdatedBy, statusUpdatedAt: r.statusUpdatedAt,
     financiallyRegistered: status === 'arranged' || status === 'not-required',
   };
 }

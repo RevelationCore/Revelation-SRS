@@ -10,6 +10,9 @@ export interface CorrectionCase {
   errorCategoryCode: string | null;
   evidenceRef:       string | null;
   authorisedBy:      string | null;
+  /** BL-270: who upheld it, and under which authority. */
+  decidedBy:             string | null;
+  decisionAuthorityCode: string | null;
   validFrom:    string;
   validTo:      string | null;
   recordedAt:   string;
@@ -40,11 +43,13 @@ export function createCorrectionCase(
   return api.post(`/api/v1/enrolments/${enrolmentId}/correction-cases`, body);
 }
 
+/** Upholding needs the error category, which decides who may uphold (BL-270). */
 export function updateCaseStatus(
   caseId:     string,
   statusCode: string,
+  errorCategoryCode?: string,
 ): Promise<void> {
-  return api.patch(`/api/v1/correction-cases/${caseId}/status`, { statusCode });
+  return api.patch(`/api/v1/correction-cases/${caseId}/status`, { statusCode, ...(errorCategoryCode ? { errorCategoryCode } : {}) });
 }
 
 export type AmendableEntityType = 'mark' | 'module_result' | 'progression_decision';

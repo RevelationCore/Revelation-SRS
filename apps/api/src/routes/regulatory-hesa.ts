@@ -3,6 +3,7 @@ import { requirePermission } from '@revelation-srs/auth';
 import type { FastifyInstance } from 'fastify';
 
 import type { HesaReturnDto, HesaSubmissionRequestDto, HesaValidationReportPayload } from '../platform/regulatory/hesa-service.js';
+import { HesaSidService } from '../platform/regulatory/hesa-sid.js';
 
 import { PendingDecisionSchema, pendingDecision } from './workflow-decision-response.js';
 
@@ -45,6 +46,58 @@ const ValidationResultSchema = Type.Object({
 });
 
 export function regulatoryHesaRoutes(fastify: FastifyInstance): void {
+  const sids = new HesaSidService(fastify.db);
+
+  // BL-736: allocate a student's HESA SID now (the return also allocates any missing). Needs the UKPRN.
+  fastify.post(
+    '/students/:personId/hesa-sid',
+    {
+      schema: {
+        params: Type.Object({ personId: Type.String({ format: 'uuid' }) }),
+        response: { 200: Type.Object({ sid: Type.String(), allocated: Type.Boolean() }), 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      },
+      preHandler: [requirePermission('regulatory:write')],
+    },
+    async (request, reply) => {
+      const { personId } = request.params as { personId: string };
+      const result = await sids.allocate(request.tenantId, personId, request.user.sub);
+      if (result.allocated) {
+        await fastify.audit.record({
+          tenantId: request.tenantId, entityType: 'person', entityId: personId, fieldName: 'hesa_id', afterValue: { hesaId: result.sid },
+          actionType: 'update', actorType: 'user', actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+        });
+      }
+      await reply.send(result);
+    },
+  );
+
+  // BL-736: the SID reference sequence per year of entry; set the last reference a previous system used.
+  const SequenceSchema = Type.Object({ entryYear: Type.String(), lastReference: Type.Integer(), updatedAt: Type.String(), updatedBy: Type.String() });
+  fastify.get('/regulatory/hesa/sid-sequences', {
+    schema: { response: { 200: Type.Array(SequenceSchema) } },
+    preHandler: [requirePermission('regulatory:read')],
+  }, async (request, reply) => {
+    const rows = await sids.listSequences(request.tenantId);
+    await reply.send(rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() })));
+  });
+  fastify.put('/regulatory/hesa/sid-sequences/:entryYear', {
+    schema: {
+      params: Type.Object({ entryYear: Type.String({ pattern: '^\\d{2}$', description: 'The last two digits of the year of entry, for example 26 for 2026/27' }) }),
+      body: Type.Object({ lastReference: Type.Integer({ minimum: 0, maximum: 999999, description: 'The highest 6-digit reference already used for this year; the next SID takes the one after. Only moves forward' }) }),
+      response: { 200: Type.Object({ entryYear: Type.String(), lastReference: Type.Integer() }), 409: ErrorSchema, 422: ErrorSchema },
+    },
+    preHandler: [requirePermission('regulatory:write')],
+  }, async (request, reply) => {
+    const { entryYear } = request.params as { entryYear: string };
+    const { lastReference } = request.body as { lastReference: number };
+    const result = await sids.setSequence(request.tenantId, entryYear, lastReference, request.user.sub);
+    await fastify.audit.record({
+      tenantId: request.tenantId, entityType: 'hesa_sid_sequence', entityId: request.tenantId, fieldName: `entry_year:${entryYear}`, afterValue: result,
+      actionType: 'update', actorType: 'user', actorId: request.user.sub, actorDisplayName: request.user.displayName, correlationId: request.id,
+    });
+    await reply.send(result);
+  });
+
   fastify.post(
     '/regulatory/hesa/returns',
     {
@@ -100,6 +153,22 @@ export function regulatoryHesaRoutes(fastify: FastifyInstance): void {
       const { returnId } = request.params as { returnId: string };
       const hesaReturn = await fastify.hesaService.getReturn(returnId, request.tenantId);
       await reply.send(hesaReturnToWire(hesaReturn));
+    },
+  );
+
+  // ADR-040 2.2 (BL-600): the records held back from submission by a processing restriction, with no detail of it.
+  fastify.get(
+    '/regulatory/hesa/returns/:returnId/restriction-held',
+    {
+      schema: {
+        params: Type.Object({ returnId: Type.String() }),
+        response: { 200: Type.Array(Type.Object({ recordId: Type.String(), enrolmentId: Type.String(), personId: Type.String() })), 404: ErrorSchema },
+      },
+      preHandler: [requirePermission('regulatory:read')],
+    },
+    async (request, reply) => {
+      const { returnId } = request.params as { returnId: string };
+      await reply.send(await fastify.hesaService.restrictionHeldRecords(returnId, request.tenantId));
     },
   );
 

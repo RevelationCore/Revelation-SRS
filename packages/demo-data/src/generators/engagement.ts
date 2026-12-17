@@ -151,6 +151,8 @@ export async function attendanceSchemaExists(db: Db): Promise<boolean> {
 // ─── Demo data ──────────────────────────────────────────────────────────────────
 
 const ACTOR = 'demo-data:engagement';
+/** BL-468: a policy is approved by someone other than its author. */
+const APPROVER = 'demo-data:engagement-policy-approver';
 const AT = new Date('2025-10-06T09:00:00Z');
 
 /**
@@ -182,7 +184,7 @@ export async function loadEngagementDemo(db: Db, tenantId: string): Promise<void
     statusCode: 'approved', applicability: { scope: 'demo-cohort', ukWide: true },
     evidenceWindow: { durationDays: 14 },
     alertRules: { minimumExpectedEvents: 1, minimumAbsenceCount: 1, minimumAbsenceRate: 1, severityCode: 'medium' },
-    reviewDeadline: { durationDays: 5 }, approvedBy: ACTOR, approvedAt: AT, actorId: ACTOR,
+    reviewDeadline: { durationDays: 5 }, approvedBy: APPROVER, approvedAt: AT, actorId: ACTOR,
     validFrom: new Date('2025-09-01T00:00:00Z'), recordedAt: AT,
   }).onConflictDoNothing();
   for (const [personId, enrolmentId, outcomeCode, dataQualityCode] of people) {

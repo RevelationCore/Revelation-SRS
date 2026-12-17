@@ -19,6 +19,7 @@ import { AttendanceEventConsumer } from '../src/consumers/consumer.js';
 import type { LocalEngagementEvent } from '../src/services/engagement-service.js';
 import type { ValueSetClient } from '../src/srs/srs-value-set-client.js';
 
+import { approvePolicy, POLICY_APPROVER_ROLE, POLICY_APPROVER_SUB } from './helpers/policy.js';
 import { startTestApp, type TestAttendanceApp } from './helpers/test-db.js';
 
 /** Rejects only the one known-bad code the original core value-set config disallowed. */
@@ -336,7 +337,7 @@ describe('Attendance and engagement Increment D', () => {
     expect(rejected.statusCode).toBe(404);
     const forbiddenPolicy = await ctx.app.inject({
       method: 'POST', url: '/api/v1/engagement/policies',
-      headers: { authorization: `Bearer ${registryJwt}` }, payload: policyPayload('FORBIDDEN', 1, 'approved'),
+      headers: { authorization: `Bearer ${engagementOfficerJwt}` }, payload: policyPayload('FORBIDDEN', 1),
     });
     expect(forbiddenPolicy.statusCode).toBe(403);
     const forbiddenAlerts = await ctx.app.inject({
@@ -344,6 +345,125 @@ describe('Attendance and engagement Increment D', () => {
       headers: { authorization: `Bearer ${studentJwt}` },
     });
     expect(forbiddenAlerts.statusCode).toBe(403);
+  });
+
+  // BL-468 (BP-04 delegate review N1, C2): a policy is created as a draft and
+  // approved by someone other than its author, through its own permission.
+  describe('policy approval', () => {
+    const approveAs = (jwt: string, policyVersionId: string) => ctx.app.inject({
+      method: 'POST', url: `/api/v1/engagement/policies/${policyVersionId}/approve`,
+      headers: { authorization: `Bearer ${jwt}` },
+    });
+
+    it('refuses to create a policy already approved', async () => {
+      const res = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${tenantAdminJwt}` },
+        payload: { ...policyPayload('SELF-APPROVED', 1), statusCode: 'approved' },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('creates a draft with no approver, whoever creates it', async () => {
+      const res = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${tenantAdminJwt}` }, payload: policyPayload('DRAFT-ONLY', 1),
+      });
+      expect(res.statusCode).toBe(201);
+      expect(res.json()).toMatchObject({ statusCode: 'draft', approvedBy: null, approvedAt: null });
+    });
+
+    it('refuses the author, even holding the approve permission', async () => {
+      const author = ctx.makeJwt({ sub: 'policy-author-468', roles: ['tenant-administrator', POLICY_APPROVER_ROLE] });
+      const created = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${author}` }, payload: policyPayload('AUTHOR-APPROVES', 1),
+      });
+      expect(created.statusCode).toBe(201);
+      const res = await approveAs(author, created.json<{ policyVersionId: string }>().policyVersionId);
+      expect(res.statusCode).toBe(403);
+      expect(res.json<{ type: string }>().type).toContain('separation-of-duties');
+    });
+
+    it('SME-70: only regulatory-officer approves; registry may now draft', async () => {
+      const created = await ctx.app.inject({
+        method: 'POST', url: '/api/v1/engagement/policies',
+        headers: { authorization: `Bearer ${registryJwt}` }, payload: policyPayload('REGISTRY-DRAFT', 1),
+      });
+      expect(created.statusCode).toBe(201);
+      const draft = created.json<{ policyVersionId: string }>().policyVersionId;
+      for (const jwt of [engagementOfficerJwt, tenantAdminJwt, ctx.makeJwt({ sub: 'other-registry-468', roles: ['registry-administrator'] })]) {
+        expect((await approveAs(jwt, draft)).statusCode).toBe(403);
+      }
+    });
+
+    it('approves as a second person, replacing the draft, and only once', async () => {
+      const draft = await createPolicy('SECOND-PERSON', 1, 'draft');
+      const approvedId = await approvePolicy(ctx, draft);
+      expect(approvedId).not.toBe(draft);
+      const listed = await ctx.app.inject({
+        method: 'GET', url: '/api/v1/engagement/policies?policyCode=SECOND-PERSON',
+        headers: { authorization: `Bearer ${tenantAdminJwt}` },
+      });
+      expect(listed.json()).toEqual([expect.objectContaining({
+        policyVersionId: approvedId, statusCode: 'approved', approvedBy: POLICY_APPROVER_SUB,
+      })]);
+      const approver = ctx.makeJwt({ sub: POLICY_APPROVER_SUB, roles: [POLICY_APPROVER_ROLE] });
+      expect((await approveAs(approver, approvedId)).statusCode).toBe(422);
+      expect((await approveAs(approver, draft)).statusCode).toBe(404);
+    });
+  });
+
+  // BL-250 (SME-71): the intervention period (evidence window + review
+  // deadline) is capped at 60 days, 30 for remote, mixed or undeclared delivery,
+  // for policies covering Student-route students; research-only is exempt.
+  describe('Student-route intervention limit', () => {
+    const create = (policyCode: string, extra: Record<string, unknown>) => ctx.app.inject({
+      method: 'POST', url: '/api/v1/engagement/policies',
+      headers: { authorization: `Bearer ${tenantAdminJwt}` }, payload: { ...policyPayload(policyCode, 1), ...extra },
+    });
+    const check = (res: { json: () => unknown }) => (res.json() as { applicability: { sponsorGuidanceCheck: Record<string, unknown> } }).applicability.sponsorGuidanceCheck;
+
+    it('refuses 31 days with delivery undeclared, accepts it in person, and refuses 61 in person', async () => {
+      const undeclared = await create('UKVI-31-UNDECLARED', { evidenceWindowDays: 26, reviewDeadlineDays: 5 });
+      expect(undeclared.statusCode).toBe(422);
+      expect(undeclared.json<{ detail: string }>().detail).toContain('30-day maximum');
+      const inPerson = await create('UKVI-31-IN-PERSON', { evidenceWindowDays: 26, reviewDeadlineDays: 5, applicability: { deliveryMode: 'in-person' } });
+      expect(inPerson.statusCode).toBe(201);
+      expect(check(inPerson)).toMatchObject({ guidanceVersion: 'Student sponsor guidance 10/2026', result: 'within-limit', limitDays: 60, interventionPeriodDays: 31 });
+      expect((await create('UKVI-61-IN-PERSON', { evidenceWindowDays: 56, reviewDeadlineDays: 5, applicability: { deliveryMode: 'in-person' } })).statusCode).toBe(422);
+    });
+
+    it('exempts a research-only or non-Student-route policy, recording why', async () => {
+      const research = await create('UKVI-61-RESEARCH', { evidenceWindowDays: 56, reviewDeadlineDays: 5, applicability: { studyType: 'research' } });
+      expect(research.statusCode).toBe(201);
+      expect(check(research)).toMatchObject({ result: 'exempt-research', limitDays: null, interventionPeriodDays: 61 });
+      const excluded = await create('UKVI-61-EXCLUDED', { evidenceWindowDays: 56, reviewDeadlineDays: 5, applicability: { studentRoute: 'excluded' } });
+      expect(check(excluded)).toMatchObject({ result: 'not-student-route' });
+    });
+
+    it('refuses an unknown applicability value or a supplied check', async () => {
+      expect((await create('UKVI-BAD-MODE', { applicability: { deliveryMode: 'hybrid' } })).statusCode).toBe(422);
+      expect((await create('UKVI-FORGED', { applicability: { sponsorGuidanceCheck: { result: 'within-limit' } } })).statusCode).toBe(422);
+    });
+
+    it('checks again at approval, so a draft over the limit is not approved, and stamps the approved version', async () => {
+      const ok = await create('UKVI-APPROVE', { applicability: { deliveryMode: 'remote', scope: 'kept' } });
+      const approvedId = await approvePolicy(ctx, ok.json<{ policyVersionId: string }>().policyVersionId);
+      const listed = (await ctx.app.inject({ method: 'GET', url: '/api/v1/engagement/policies?policyCode=UKVI-APPROVE', headers: { authorization: `Bearer ${tenantAdminJwt}` } }))
+        .json<Array<{ policyVersionId: string; applicability: Record<string, unknown> }>>();
+      expect(listed[0]).toMatchObject({ policyVersionId: approvedId, applicability: { scope: 'kept', sponsorGuidanceCheck: { result: 'within-limit', limitDays: 30, interventionPeriodDays: 19 } } });
+
+      // A draft stored over the limit (made before this check, or edited in place) is refused at approval.
+      const old = await create('UKVI-OLD-DRAFT', {});
+      const draftId = old.json<{ policyVersionId: string }>().policyVersionId;
+      await ctx.db.execute(sql`UPDATE attendance.engagement_policy_version SET evidence_window = '{"durationDays": 40}'::jsonb WHERE version_id = ${draftId}::uuid`);
+      const res = await ctx.app.inject({
+        method: 'POST', url: `/api/v1/engagement/policies/${draftId}/approve`,
+        headers: { authorization: `Bearer ${ctx.makeJwt({ sub: POLICY_APPROVER_SUB, roles: [POLICY_APPROVER_ROLE] })}` },
+      });
+      expect(res.statusCode).toBe(422);
+    });
   });
 });
 
@@ -544,9 +664,9 @@ async function createObservation(expectedEventId: string, sourceEventId: string)
   return response.json<{ observationId: string }>().observationId;
 }
 
-function policyPayload(policyCode: string, versionNumber: number, statusCode: 'draft' | 'approved') {
+function policyPayload(policyCode: string, versionNumber: number) {
   return {
-    policyCode, versionNumber, displayName: `${policyCode} v${versionNumber}`, statusCode,
+    policyCode, versionNumber, displayName: `${policyCode} v${versionNumber}`,
     validFrom: '2027-09-01T00:00:00.000Z', evidenceWindowDays: 14,
     minimumExpectedEvents: 1, minimumAbsenceCount: 1, minimumAbsenceRate: 1,
     severityCode: 'medium', reviewDeadlineDays: 5,
@@ -559,10 +679,11 @@ async function createPolicy(
   const response = await ctx.app.inject({
     method: 'POST', url: '/api/v1/engagement/policies',
     headers: { authorization: `Bearer ${tenantAdminJwt}` },
-    payload: policyPayload(policyCode, versionNumber, statusCode),
+    payload: policyPayload(policyCode, versionNumber),
   });
   expect(response.statusCode).toBe(201);
-  return response.json<{ policyVersionId: string }>().policyVersionId;
+  const draftVersionId = response.json<{ policyVersionId: string }>().policyVersionId;
+  return statusCode === 'approved' ? approvePolicy(ctx, draftVersionId) : draftVersionId;
 }
 
 function evaluationPayload(fixture: Fixture, policyVersionId: string) {
@@ -600,3 +721,62 @@ async function createIntervention(code: string): Promise<string> {
   expect(response.statusCode).toBe(201);
   return response.json<{ interventionCaseId: string }>().interventionCaseId;
 }
+
+describe('srs.person.merged (ADR-031 item 7, BL-358)', () => {
+  it('re-keys the merged person\'s records to the survivor once, recording each move', async () => {
+    const merged = await createFixture('MRG01');
+    const survivorPersonId = randomUUID();
+    const expectedEventId = await createEvent(merged, 'TT-MRG01');
+    const mergeId = randomUUID();
+    const event = () => makeEnvelope(EVENT_TYPES.PERSON_MERGED,
+      { mergeId, survivorPersonId, mergedPersonId: merged.personId, effectiveAt: new Date().toISOString() }, ctx.tenantId);
+
+    await consumer.dispatch(event());
+
+    const versions = await ctx.db.execute(sql`SELECT person_id::text, recorded_until FROM attendance.expected_engagement_event WHERE id = ${expectedEventId}::uuid`) as unknown as Array<{ person_id: string; recorded_until: Date | null }>;
+    expect(versions.filter((v) => v.recorded_until === null).map((v) => v.person_id)).toEqual([survivorPersonId]);
+    expect(versions.some((v) => v.person_id === merged.personId && v.recorded_until !== null)).toBe(true);
+    const map = await ctx.db.execute(sql`SELECT person_id::text FROM attendance.enrolment_person_map WHERE enrolment_id = ${merged.enrolmentId}::uuid`) as unknown as Array<{ person_id: string }>;
+    expect(map.map((m) => m.person_id)).toEqual([survivorPersonId]);
+    const moves = await ctx.db.execute(sql`SELECT table_name, mode FROM attendance.person_merge_move WHERE merge_id = ${mergeId}::uuid ORDER BY 1`) as unknown as Array<{ table_name: string; mode: string }>;
+    expect(moves).toEqual(expect.arrayContaining([
+      { table_name: 'enrolment_person_map', mode: 'ledgered-move' },
+      { table_name: 'expected_engagement_event', mode: 'versioned-move' },
+    ]));
+
+    // Redelivered under a new event id: the merge is not applied twice.
+    await consumer.dispatch(event());
+    const again = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM attendance.person_merge_move WHERE merge_id = ${mergeId}::uuid`) as unknown as Array<{ n: number }>;
+    expect(again[0]!.n).toBe(moves.length);
+  });
+});
+
+describe('srs.person.unmerged (ADR-031 item 10, BL-359)', () => {
+  it('reverses the moves, gives the restored person reallocated enrolments\' rows, and applies once', async () => {
+    const merged = await createFixture('UNM01');
+    const survivor = await createFixture('UNM02');
+    const mergedEvent = await createEvent(merged, 'TT-UNM01');
+    const survivorEvent = await createEvent(survivor, 'TT-UNM02');
+    const mergeId = randomUUID();
+    await consumer.dispatch(makeEnvelope(EVENT_TYPES.PERSON_MERGED,
+      { mergeId, survivorPersonId: survivor.personId, mergedPersonId: merged.personId, effectiveAt: new Date().toISOString() }, ctx.tenantId));
+
+    const unmerge = () => makeEnvelope(EVENT_TYPES.PERSON_UNMERGED, {
+      mergeId, survivorPersonId: survivor.personId, restoredPersonId: merged.personId, effectiveAt: new Date().toISOString(),
+      reallocatedToRestored: { enrolment: [survivor.enrolmentId] },
+    }, ctx.tenantId);
+    await consumer.dispatch(unmerge());
+
+    const ownerOf = async (id: string) => ((await ctx.db.execute(sql`SELECT person_id::text FROM attendance.expected_engagement_event WHERE id = ${id}::uuid AND recorded_until IS NULL`)) as unknown as Array<{ person_id: string }>)[0]!.person_id;
+    expect(await ownerOf(mergedEvent)).toBe(merged.personId);
+    // The decision gave the survivor's enrolment to the restored person, so its rows follow.
+    expect(await ownerOf(survivorEvent)).toBe(merged.personId);
+    const map = await ctx.db.execute(sql`SELECT person_id::text FROM attendance.enrolment_person_map WHERE enrolment_id = ${merged.enrolmentId}::uuid`) as unknown as Array<{ person_id: string }>;
+    expect(map.map((m) => m.person_id)).toEqual([merged.personId]);
+
+    const versions = async () => ((await ctx.db.execute(sql`SELECT count(*)::int AS n FROM attendance.expected_engagement_event WHERE id = ${mergedEvent}::uuid`)) as unknown as Array<{ n: number }>)[0]!.n;
+    const before = await versions();
+    await consumer.dispatch(unmerge());
+    expect(await versions()).toBe(before);
+  });
+});

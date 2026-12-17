@@ -1,8 +1,13 @@
+import { randomUUID } from 'node:crypto';
+
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IntegrationBusPublisher } from '../src/platform/integration-bus/publisher.js';
 
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
+import { wellbeingServiceJwt } from './helpers/adjustments.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 interface CapturedEvent {
@@ -146,14 +151,18 @@ describe('Exam boards and data packs', () => {
     expect(attendance.statusCode).toBe(201);
     expect(attendance.json<{ attendanceId: string }>().attendanceId).toEqual(expect.any(String));
 
-    const signoff = await ctx.app.inject({
+    // BL-266: the chair cannot sign off as the examiner without naming an
+    // appointed examiner and saying why.
+    const asChair = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/exam-boards/${boardId}/external-examiner-signoff`,
       headers: { authorization: `Bearer ${chairJwt}` },
       payload: { commentary: 'Ready for ratification' },
     });
-    expect(signoff.statusCode).toBe(201);
-    expect(signoff.json<{ signoffId: string }>().signoffId).toEqual(expect.any(String));
+    expect(asChair.statusCode).toBe(422);
+    const { examinerPersonId } = await signOffAsExternalExaminer(ctx, boardId);
+    const history = await ctx.app.inject({ method: 'GET', url: `/api/v1/exam-boards/${boardId}/external-examiner-signoffs`, headers: { authorization: `Bearer ${chairJwt}` } });
+    expect(history.json()).toEqual([expect.objectContaining({ statusCode: 'signed-off', examinerPersonId, onBehalfReason: null })]);
   });
 
   it('requires external examiner signoff before ratification', async () => {
@@ -227,7 +236,7 @@ describe('Exam boards and data packs', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${coveredMarkId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 72 },
+      payload: { rawMark: 72, reasonCode: 'board-decision' },
     });
     expect(lockedPatch.statusCode).toBe(403);
 
@@ -235,7 +244,7 @@ describe('Exam boards and data packs', () => {
       method: 'PATCH',
       url: `/api/v1/marks/${outsideMarkId}`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { rawMark: 66 },
+      payload: { rawMark: 66, reasonCode: 'board-decision' },
     });
     expect(outsidePatch.statusCode).toBe(204);
 
@@ -261,6 +270,10 @@ describe('Exam boards and data packs', () => {
       moduleRegistrationId: covered.moduleRegistrationId,
       aggregateMark: 71,
     });
+
+    // The VLE learns of the result from its own ledger flow, not the event (ADR-040, BL-595).
+    const vle = await ctx.app.deliveryService.listItems(ctx.tenantId, { flowCode: 'F-SIS-VLE-01', subjectId: covered.moduleRegistrationId });
+    expect(vle.at(-1)?.payload).toMatchObject({ kind: 'registration', moduleRegistrationId: covered.moduleRegistrationId, result: { aggregateMark: 71 } });
   });
 
   it('rejects duplicate ratification with 422', async () => {
@@ -432,14 +445,8 @@ async function getCandidateProfile(boardId: string, enrolmentId: string, token: 
   });
 }
 
-async function signoffBoard(boardId: string, token: string): Promise<void> {
-  const signoff = await ctx.app.inject({
-    method: 'POST',
-    url: `/api/v1/exam-boards/${boardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { commentary: 'Ready for ratification' },
-  });
-  expect(signoff.statusCode).toBe(201);
+async function signoffBoard(boardId: string, _token: string): Promise<void> {
+  await signOffAsExternalExaminer(ctx, boardId);
 }
 
 async function ratifyBoard(boardId: string, token: string) {
@@ -461,17 +468,20 @@ async function createAdjustment(fixture: BoardFixture): Promise<void> {
   const adjustment = await ctx.app.inject({
     method: 'POST',
     url: `/api/v1/students/${fixture.personId}/adjustments`,
-    headers: { authorization: `Bearer ${jwt}` },
-    payload: {
+    headers: { authorization: `Bearer ${await wellbeingServiceJwt(ctx)}` },
+    payload: { sourceCaseId: randomUUID(), 
       enrolmentId: fixture.enrolmentId,
       adjustmentTypeCode: 'extra-time',
       scopeCode: 'exam',
       validFrom: '2027-09-01T00:00:00.000Z',
       amount: { value: 25, unitCode: 'percent-of-duration' },
-      notes: 'BOARD-PRIVATE-NOTE: must never reach a board pack',
     },
   });
   expect(adjustment.statusCode).toBe(201);
+  // Core refuses notes (BL-243), but a row recorded before that, or migrated,
+  // may hold them: a board pack must still never show them.
+  const { adjustmentId } = adjustment.json<{ adjustmentId: string }>();
+  await ctx.db.execute(sql`UPDATE reasonable_adjustment SET notes = 'BOARD-PRIVATE-NOTE: must never reach a board pack' WHERE id = ${adjustmentId}`);
 }
 
 async function createExceptionalCircumstances(fixture: BoardFixture): Promise<void> {
@@ -483,12 +493,13 @@ async function createExceptionalCircumstances(fixture: BoardFixture): Promise<vo
       enrolmentId: fixture.enrolmentId,
       moduleOfferingId: fixture.moduleOfferingId,
       outcomeCode: 'defer',
+      studentReason: 'Your circumstances affected your assessment.',
       determinationDate: '2027-11-10',
     },
   });
   expect(ec.statusCode).toBe(201);
   // The proposed outcome is decided by someone else (D-41) before the board sees it.
-  const decider = await ctx.makeJwt({ sub: 'ec-decider', roles: ['exam-board-chair'] });
+  const decider = await ctx.makeJwt({ sub: 'ec-decider', roles: ['ec-decision-maker'] });
   const decided = await ctx.app.inject({
     method: 'POST', url: `/api/v1/ec-determinations/${ec.json<{ determinationId: string }>().determinationId}/decision`,
     headers: { authorization: `Bearer ${decider}` }, payload: { decisionCode: 'upheld' },

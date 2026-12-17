@@ -19,6 +19,8 @@ export interface Mark {
   validTo:               string | null;
   recordedAt:            string;
   recordedUntil:         string | null;
+  changeReasonCode:      string | null;
+  changeNote:            string | null;
 }
 
 export interface AssessmentComponent {
@@ -67,7 +69,7 @@ export function submitMark(
 
 export function correctMark(
   markId: string,
-  body: { rawMark?: number; reason?: string },
+  body: { rawMark?: number; reasonCode: string; note?: string },
 ): Promise<void> {
   return api.patch(`/api/v1/marks/${markId}`, body);
 }

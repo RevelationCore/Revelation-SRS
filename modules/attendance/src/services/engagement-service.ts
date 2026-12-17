@@ -24,6 +24,26 @@ export class ValidationError extends Error {
 export class ConflictError extends Error {
   readonly statusCode = 409;
 }
+/** A person barred from an action by separation of duties (403). */
+export class SeparationOfDutiesError extends Error {
+  readonly statusCode = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = 'separation-of-duties';
+  }
+}
+/**
+ * A rule run about a student whose processing is paused is held (ADR-040
+ * 4.4): nothing is calculated until the restriction is lifted or its family
+ * released, and it runs again at its next run.
+ */
+export class CalculationHeldError extends Error {
+  readonly statusCode = 409;
+  constructor(what: string) {
+    super(`${what} is held: processing of this student's data is restricted`);
+    this.name = 'calculation-held';
+  }
+}
 
 export interface CreateExpectedEventInput {
   personId: string;

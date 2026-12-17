@@ -8,8 +8,10 @@ import {
   workflowInstances,
   workflowTasks,
   type Db,
+  type TenantScopedDb,
   type OfsExtract,
   withTenantContext,
+  enrolmentCurrentSql,
 } from '@revelation-srs/db';
 import {
   EVENT_TYPES,
@@ -22,8 +24,9 @@ import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge
 import { GovernedReview, deterministicUuid, type ReviewEffectInput } from '../platform-controls/governed-review.js';
 import type { ReviewActivitiesService } from '../platform-controls/review-activities.js';
 import type { ReviewExecutionService } from '../platform-controls/review-execution-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import { clockNow } from '../clock.js';
+import { minimumCellSize, suppressCount, suppressRate } from '../privacy/aggregates.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 type OfsExtractTypeCode = 'b3-student-outcomes' | 'access-participation-progress';
@@ -71,7 +74,8 @@ export interface OfsExtractDto {
 export class OfsService {
   constructor(
     private readonly db: Db,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events, through the outbox after the change commits (ADR-038; moving them into the change's transaction is BL-608). */
+    private readonly events: EventOutbox,
     private readonly workflowBridge?: WorkflowBridgeService,
     private readonly reviewExecution?: ReviewExecutionService,
   ) {}
@@ -118,27 +122,23 @@ export class OfsService {
     const now = clockNow();
     const metrics = await this.#loadB3Metrics(tenantId, academicYear);
     const total = toNumber(metrics.total_enrolments);
+    // Small cells are suppressed, so no figure singles a person out (ADR-040 2.3, BL-601).
+    const minimum = await minimumCellSize(this.db, tenantId);
+    const measure = (count: number) => ({
+      denominator: suppressCount(total, minimum),
+      numerator: total < minimum ? null : suppressCount(count, minimum),
+      rate: suppressRate(rate(count, total), total, minimum),
+    });
     const payload = {
       extractTypeCode: 'b3-student-outcomes',
       academicYear,
       generatedAt: now.toISOString(),
       metrics: {
-        continuation: {
-          denominator: total,
-          numerator: toNumber(metrics.continuation_count),
-          rate: rate(toNumber(metrics.continuation_count), total),
-        },
-        completion: {
-          denominator: total,
-          numerator: toNumber(metrics.completion_count),
-          rate: rate(toNumber(metrics.completion_count), total),
-        },
-        progression: {
-          denominator: total,
-          numerator: toNumber(metrics.progression_count),
-          rate: rate(toNumber(metrics.progression_count), total),
-        },
+        continuation: measure(toNumber(metrics.continuation_count)),
+        completion: measure(toNumber(metrics.completion_count)),
+        progression: measure(toNumber(metrics.progression_count)),
       },
+      suppressedBelow: minimum,
       dataQualityNotes: [
         'Progression metric uses current awards and progression decisions available in SRS.',
         'Employment and further-study destinations require downstream graduate-outcomes integration.',
@@ -155,13 +155,6 @@ export class OfsService {
       now,
       requestedExtractId,
     );
-    await this.#publishExtractGenerated(tenantId, actorId, {
-      extractId,
-      extractTypeCode: 'b3-student-outcomes',
-      academicYear,
-      recordCount: total,
-      generatedAt: now.toISOString(),
-    });
 
     return { extractId, recordCount: total, payload };
   }
@@ -174,6 +167,8 @@ export class OfsService {
   ): Promise<{ extractId: string; recordCount: number; payload: Record<string, unknown> }> {
     const now = clockNow();
     const rows = await this.#loadParticipationRows(tenantId, academicYear);
+    const minimum = await minimumCellSize(this.db, tenantId);
+    const recordCount = rows.reduce((sum, row) => sum + toNumber(row.student_count), 0);
     const segments = rows.map((row) => {
       const total = toNumber(row.student_count);
       return {
@@ -181,17 +176,17 @@ export class OfsService {
         imdDecile: row.imd_decile ?? 'unknown',
         careExperienced: row.care_experienced ?? 'unknown',
         declaredDisability: row.declared_disability ?? 'unknown',
-        studentCount: total,
-        continuationRate: rate(toNumber(row.continuation_count), total),
-        completionRate: rate(toNumber(row.completion_count), total),
+        studentCount: suppressCount(total, minimum),
+        continuationRate: suppressRate(rate(toNumber(row.continuation_count), total), total, minimum),
+        completionRate: suppressRate(rate(toNumber(row.completion_count), total), total, minimum),
       };
     });
-    const recordCount = segments.reduce((sum, segment) => sum + segment.studentCount, 0);
     const payload = {
       extractTypeCode: 'access-participation-progress',
       academicYear,
       generatedAt: now.toISOString(),
       segments,
+      suppressedBelow: minimum,
       dataQualityNotes: [
         'Missing POLAR4, IMD, care-experienced, and disability values are emitted as unknown.',
         'Participation segmentation is sourced only from student_regulatory_profile and disability declarations.',
@@ -208,13 +203,6 @@ export class OfsService {
       now,
       requestedExtractId,
     );
-    await this.#publishExtractGenerated(tenantId, actorId, {
-      extractId,
-      extractTypeCode: 'access-participation-progress',
-      academicYear,
-      recordCount,
-      generatedAt: now.toISOString(),
-    });
 
     return { extractId, recordCount, payload };
   }
@@ -353,7 +341,8 @@ export class OfsService {
     generatedAt: Date,
     extractId: string = randomUUID(),
   ): Promise<string> {
-    await withTenantContext(this.db, tenantId, async (tx) => {
+    // The event commits with the extract (ADR-038, BL-608).
+    const event = await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(ofsExtracts).values({
         id: extractId,
         tenantId,
@@ -365,7 +354,15 @@ export class OfsService {
         extractPayload: payload,
         statusCode: 'generated',
       });
+      return this.#publishExtractGenerated(tx, tenantId, actorId, {
+        extractId,
+        extractTypeCode,
+        academicYear,
+        recordCount,
+        generatedAt: generatedAt.toISOString(),
+      });
     });
+    await this.events.publishNow(tenantId, [event]);
     return extractId;
   }
 
@@ -377,7 +374,7 @@ export class OfsService {
           FROM enrolment e
           WHERE e.tenant_id = ${tenantId}
             AND e.academic_year_of_entry = ${academicYear}
-            AND e.recorded_until IS NULL
+            AND ${enrolmentCurrentSql('e')}
             AND e.status_code <> 'pre-registration'
         ),
         awarded AS (
@@ -422,7 +419,7 @@ export class OfsService {
           FROM enrolment e
           WHERE e.tenant_id = ${tenantId}
             AND e.academic_year_of_entry = ${academicYear}
-            AND e.recorded_until IS NULL
+            AND ${enrolmentCurrentSql('e')}
             AND e.status_code <> 'pre-registration'
         ),
         profiles AS (
@@ -472,13 +469,13 @@ export class OfsService {
     )) as unknown as ParticipationRow[];
   }
 
-  async #publishExtractGenerated(
+  #publishExtractGenerated(
+    tx: TenantScopedDb,
     tenantId: string,
     actorId: string,
     payload: RegulatoryOfsExtractGeneratedV1Payload,
-  ): Promise<void> {
-    if (!this.eventBus.isConnected()) return;
-    await this.eventBus.publish(EVENT_TYPES.REGULATORY_OFS_EXTRACT_GENERATED, '1.0.0', tenantId, actorId, 'regulatory', payload);
+  ): Promise<string> {
+    return this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.REGULATORY_OFS_EXTRACT_GENERATED, correlationId: actorId, dataClassification: 'regulatory', payload: payload as unknown as Record<string, unknown> });
   }
 }
 

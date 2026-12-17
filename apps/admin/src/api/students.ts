@@ -1,4 +1,6 @@
-import { api, ApiError, getStoredToken } from './client.js';
+import { bffFetch } from '@revelation-srs/ui';
+
+import { api, ApiError, SRS_BASE } from './client.js';
 
 export interface StudentSummary {
   personId:        string;
@@ -149,11 +151,9 @@ export async function uploadOutcomeDocument(
 ): Promise<{ documentId: string; checksumSha256: string }> {
   const form = new FormData();
   form.append('file', file);
-
-  const token = getStoredToken();
-  const res = await fetch(
-    `${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000'}/api/v1/students/${personId}/adjustments/${adjustmentId}/outcome-document`,
-    { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form },
+  const res = await bffFetch(
+    `${SRS_BASE}/api/v1/students/${personId}/adjustments/${adjustmentId}/outcome-document`,
+    { method: 'POST', headers: {}, body: form },
   );
   if (!res.ok) {
     let message = `Upload failed (${res.status})`;
@@ -169,10 +169,9 @@ export async function uploadOutcomeDocument(
 }
 
 export async function downloadOutcomeDocument(personId: string, adjustmentId: string): Promise<Blob> {
-  const token = getStoredToken();
-  const res = await fetch(
-    `${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000'}/api/v1/students/${personId}/adjustments/${adjustmentId}/outcome-document`,
-    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  const res = await bffFetch(
+    `${SRS_BASE}/api/v1/students/${personId}/adjustments/${adjustmentId}/outcome-document`,
+    { headers: {} },
   );
   if (!res.ok) throw new ApiError(res.status, `Download failed (${res.status})`);
   return res.blob();
@@ -202,7 +201,11 @@ export function listExceptionalCircumstances(personId: string): Promise<Exceptio
 // ── EC determinations (Phase 5 D-41) ─────────────────────────────────────────
 
 export interface EcDetermination {
-  id: string; exceptionalCircumstancesId: string; proposedOutcomeCode: string; reason: string; statusCode: string;
+  id: string; exceptionalCircumstancesId: string; proposedOutcomeCode: string;
+  /** BL-742: why, as a code; the rationale stays in the EC case system. Internal. */
+  reasonCode: string; reasonNote: string | null; reasonNoteClassificationCode: string | null;
+  /** SME-72: what the student is told if the outcome is upheld. */
+  studentReason: string | null; statusCode: string;
   proposedBy: string; proposedAt: string; recordedBy: string; decidedBy: string | null; decidedAt: string | null; decisionReason: string | null;
 }
 
@@ -211,7 +214,7 @@ export const listEcDeterminations = (params: { statusCode?: string; ecId?: strin
   const qs = new URLSearchParams(entries).toString();
   return api.get<EcDetermination[]>(`/api/v1/ec-determinations${qs ? `?${qs}` : ''}`);
 };
-export const proposeEcDetermination = (ecId: string, body: { outcomeCode: string; reason: string }) =>
+export const proposeEcDetermination = (ecId: string, body: { outcomeCode: string; reasonCode: string; reasonNote?: string; reasonNoteClassificationCode?: string; studentReason: string }) =>
   api.post<EcDetermination>(`/api/v1/exceptional-circumstances/${ecId}/determination-proposals`, body);
 export const decideEcDetermination = (id: string, body: { decisionCode: 'upheld' | 'not-upheld'; reason?: string }) =>
   api.post<EcDetermination>(`/api/v1/ec-determinations/${id}/decision`, body);

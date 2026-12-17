@@ -27,6 +27,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 import { transitionEnrolment } from './helpers/transition.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 describe('Stage 8 — Clean Architecture Acceptance Review', () => {
   let ctx: TestApp;
@@ -329,9 +330,13 @@ describe('Stage 8 — Clean Architecture Acceptance Review', () => {
       const superseded = rows.filter((r) => r.recorded_until !== null);
       expect(superseded.length).toBeGreaterThanOrEqual(1);
 
-      // The current version has recorded_until NULL (open)
-      const current = rows.filter((r) => r.recorded_until === null);
-      expect(current).toHaveLength(1);
+      // ADR-037: the current versions (recorded_until NULL) are the periods
+      // before and from the change, one open-ended and none overlapping.
+      const ms = (d: Date | string) => new Date(d).getTime();
+      const current = rows.filter((r) => r.recorded_until === null).sort((a, b) => ms(a.valid_from) - ms(b.valid_from));
+      expect(current).toHaveLength(2);
+      expect(ms(current[0]!.valid_to!)).toBe(ms(current[1]!.valid_from));
+      expect(current[1]!.valid_to).toBeNull();
     });
   });
 
@@ -371,11 +376,7 @@ describe('Stage 8 — Clean Architecture Acceptance Review', () => {
       const { examBoardId } = boardRes.json<{ examBoardId: string }>();
 
       // Record external examiner sign-off (required by default flag)
-      await ctx.app.inject({
-        method: 'POST', url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-        headers: { authorization: `Bearer ${chair}` },
-        payload: { commentary: 'Approved' },
-      });
+      await signOffAsExternalExaminer(ctx, examBoardId);
 
       // First ratification succeeds
       const first = await ratifyThroughDecision(ctx, chair, examBoardId);

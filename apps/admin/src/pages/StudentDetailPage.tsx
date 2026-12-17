@@ -1,6 +1,6 @@
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { RuleVersionsPanel } from '../components/RuleVersionsPanel.js';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
   type Adjustment,
@@ -83,7 +83,7 @@ import { FinancialRegistrationSection } from './FinancialRegistrationSection.js'
 import { RightToStudySection } from './RightToStudySection.js';
 import { EntitlementsSection } from './EntitlementsSection.js';
 import {
-  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, LabelledField, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Dialog, DialogClose, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, useCodes,
+  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, LabelledField, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Dialog, DialogClose, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, useCodes, formatDate, useFocusAfterChange,
 } from '@revelation-srs/ui';
 
 type Tab = 'identity' | 'enrolments' | 'status' | 'misconduct' | 'credit' | 'awards' | 'registrations' | 'assessment' | 'history' | 'wellbeing' | 'corrections' | 'cas' | 'communications' | 'other-systems' | 'support';
@@ -103,7 +103,10 @@ export function StudentDetailPage() {
     try {
       setStudent(await getStudent(personId));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Failed to load student');
+      // BL-519: say what happened, not "Person '<uuid>' not found".
+      setError(e instanceof ApiError && e.status === 404
+        ? 'This student record could not be found. It may have been merged into another record, or the link may be wrong. Search for the student again.'
+        : e instanceof ApiError ? (e.detail ?? e.message) : 'The student record could not be loaded. Try again.');
     } finally {
       setLoading(false);
     }
@@ -111,8 +114,10 @@ export function StudentDetailPage() {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  if (loading) return <div className="flex justify-center py-16"><Spinner /></div>;
-  if (error)   return <p className="text-danger-600">{error}</p>;
+  // BL-514: a refresh after a save keeps the page (and focus) in place; only
+  // the first load shows the spinner.
+  if (loading && !student) return <div className="flex justify-center py-16"><Spinner /></div>;
+  if (error)   return <p className="text-danger-600" role="alert">{error}</p>;
   if (!student) return null;
 
   const displayName = student.identity
@@ -126,7 +131,7 @@ export function StudentDetailPage() {
   const canRatify = userHasAnyPermission(roles, ['exam-board:ratify']);
   const canReadCas = userHasAnyPermission(roles, ['cas:read']);
   const canWriteCas = userHasAnyPermission(roles, ['cas:prepare']);
-  const canReadDisability = userHasAnyPermission(roles, ['disability:read']);
+  const canReadDisability = userHasAnyPermission(roles, ['disability-status:read']);  // the HESA declaration; support cases need disability:read (BL-493)
   const canReadAdjustments = userHasAnyPermission(roles, ['adjustment:read:all']);
   const canWriteAdjustments = userHasAnyPermission(roles, ['adjustment:write']);
   const canReadCircumstances = userHasAnyPermission(roles, ['circumstances:read']);
@@ -180,6 +185,7 @@ export function StudentDetailPage() {
                 canWritePlans: userHasAnyPermission(roles, ['reassessment:write']),
                 canReadBoards: userHasAnyPermission(roles, ['exam-board:read']),
                 canRunProgression: userHasAnyPermission(roles, ['progression:write']),
+                canDecideProgression: userHasAnyPermission(roles, ['exam-board:ratify']),
                 canReadDocuments: userHasAnyPermission(roles, ['document:read']),
                 canIssueDocuments: userHasAnyPermission(roles, ['document:issue']),
                 canRevokeDocuments: userHasAnyPermission(roles, ['document:revoke']),
@@ -268,6 +274,13 @@ function IdentityTab({
   const [error, setError]         = useState('');
   const { members: nationalities } = useValueSet('person_identity', 'nationality_code');
   const id = student.identity;
+  // BL-514: Edit moves focus into the form; Save or Cancel back to the button.
+  const identityFormRef = useRef<HTMLFormElement>(null);
+  const identityEditRef = useRef<HTMLButtonElement>(null);
+  const hesaInputRef    = useRef<HTMLInputElement>(null);
+  const hesaEditRef     = useRef<HTMLButtonElement>(null);
+  useFocusAfterChange(editing, () => editing ? identityFormRef.current?.querySelector('input') : identityEditRef.current);
+  useFocusAfterChange(editHesa, () => editHesa ? hesaInputRef.current : hesaEditRef.current);
 
   async function handleIdentitySave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -323,14 +336,14 @@ function IdentityTab({
         <CardHeader
           title="Personal identity"
           actions={canWrite && !editing && (
-            <button onClick={() => setEditing(true)} className="text-xs text-primary-600 hover:underline">
+            <button ref={identityEditRef} onClick={() => setEditing(true)} className="text-xs text-primary-600 hover:underline">
               Edit
             </button>
           )}
         />
         <CardBody>
         {editing ? (
-          <form onSubmit={(e) => void handleIdentitySave(e)} className="space-y-3">
+          <form ref={identityFormRef} aria-label="Edit personal identity" onSubmit={(e) => void handleIdentitySave(e)} className="space-y-3">
             <IdentityField name="legalFirstName"    label="Legal first name"     defaultValue={id?.legalFirstName} />
             <IdentityField name="legalFamilyName"   label="Legal family name"    defaultValue={id?.legalFamilyName} />
             <IdentityField name="preferredName"     label="Preferred name"       defaultValue={id?.preferredName ?? ''} />
@@ -364,7 +377,7 @@ function IdentityTab({
         )}
         {!editing && id && (
           <p className="text-xs text-neutral-600 pt-1">
-            Updated {new Date(id.recordedAt).toLocaleDateString()}
+            Updated {formatDate(id.recordedAt)}
           </p>
         )}
         </CardBody>
@@ -377,7 +390,7 @@ function IdentityTab({
           <CardHeader
             title="HESA identifier"
             actions={canWrite && !editHesa && (
-              <button onClick={() => setEditHesa(true)} className="text-xs text-primary-600 hover:underline">
+              <button ref={hesaEditRef} onClick={() => setEditHesa(true)} className="text-xs text-primary-600 hover:underline">
                 {student.hesaId ? 'Update' : 'Add'}
               </button>
             )}
@@ -386,7 +399,9 @@ function IdentityTab({
           {editHesa ? (
             <form onSubmit={(e) => void handleHesaSave(e)} className="flex gap-2">
               <Input
+                ref={hesaInputRef}
                 name="hesaId"
+                aria-label="HESA identifier"
                 defaultValue={student.hesaId ?? ''}
                 className="flex-1 font-mono"
               />
@@ -1101,6 +1116,9 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
   const { members: caseTypes }   = useValueSet('post_ratification_case', 'case_type_code');
   const { members: caseStatuses } = useValueSet('post_ratification_case', 'status_code');
   const { members: errorCategories } = useValueSet('post_ratification_case', 'error_category_code');
+  const { members: decisionAuthorities } = useValueSet('post_ratification_case', 'decision_authority_code');
+  /** The error category chosen to uphold a case that was opened without one. */
+  const [upholdCategory, setUpholdCategory] = useState<Record<string, string>>({});
   const [enrolments,   setEnrolments]   = useState<Enrolment[]>([]);
   const [cases,        setCases]        = useState<CorrectionCase[]>([]);
   const [selectedEnrolId, setSelectedEnrolId] = useState('');
@@ -1169,10 +1187,13 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
   async function handleStatusChange(caseId: string, statusCode: string) {
     setUpdatingId(caseId); setError('');
     try {
-      await updateCaseStatus(caseId, statusCode);
+      await updateCaseStatus(caseId, statusCode, statusCode === 'upheld' ? upholdCategory[caseId] : undefined);
       await loadCases(selectedEnrolId);
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 422 || err.status === 400)) {
+      // Upholding is refused for who may decide it, or an academic judgement (BL-270): say why.
+      if (err instanceof ApiError && (err.status === 403 || err.status === 422) && err.detail) {
+        setError(err.detail);
+      } else if (err instanceof ApiError && (err.status === 422 || err.status === 400)) {
         setError('This status transition is not permitted.');
       } else {
         setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Update failed');
@@ -1270,6 +1291,12 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
                   {c.authorisedBy && (
                     <p className="text-xs text-neutral-500 mt-0.5">Authorised by: {c.authorisedBy}</p>
                   )}
+                  {c.decidedBy && (
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Upheld by {c.decidedBy}
+                      {c.decisionAuthorityCode && ` (${decisionAuthorities.find(s => s.code === c.decisionAuthorityCode)?.displayLabel ?? c.decisionAuthorityCode})`}
+                    </p>
+                  )}
                 </div>
                 <Badge value={c.statusCode} label={caseStatuses.find(s => s.code === c.statusCode)?.displayLabel} />
               </div>
@@ -1279,6 +1306,18 @@ function CorrectionsTab({ personId, canRatify }: { personId: string; canRatify: 
                 if (targetButtons.length === 0) return null;
                 return (
                   <div className="mt-3 flex items-center gap-2 flex-wrap">
+                    {validTargets.includes('upheld') && !c.errorCategoryCode && (
+                      <LabelledField label="Error category (needed to uphold)" htmlFor={`uphold-cat-${c.caseId}`}>
+                        <Select
+                          id={`uphold-cat-${c.caseId}`}
+                          value={upholdCategory[c.caseId] ?? ''}
+                          onChange={(e) => setUpholdCategory((m) => ({ ...m, [c.caseId]: e.target.value }))}
+                        >
+                          <option value="">— Select —</option>
+                          {errorCategories.map(({ code, displayLabel }) => <option key={code} value={code}>{displayLabel}</option>)}
+                        </Select>
+                      </LabelledField>
+                    )}
                     <span className="text-xs text-neutral-500">Move to:</span>
                     {targetButtons.map(({ code, displayLabel }) => (
                       <Button
@@ -1805,23 +1844,32 @@ function WellbeingTab({
 function ProposeEcOutcome({ ecId, current, outcomes }: { ecId: string; current: string; outcomes: Array<{ code: string; displayLabel: string }> }) {
   const [pending, setPending] = useState<EcDetermination | null | undefined>(undefined);
   const [outcome, setOutcome] = useState('');
-  const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState('');
+  const [reasonNote, setReasonNote] = useState('');
+  const [studentReason, setStudentReason] = useState('');
   const [error, setError] = useState('');
+  // BL-742: a coded reason; the rationale stays in the EC case system (ADR-028).
+  const { members: reasons } = useValueSet('ec_determination', 'reason_code');
   useEffect(() => { void listEcDeterminations({ ecId, statusCode: 'proposed' }).then((r) => setPending(r[0] ?? null)).catch(() => setPending(null)); }, [ecId]);
   if (pending === undefined) return null;
   if (pending) return <span className="text-xs text-neutral-600">Proposed: <CodeLabel entity="ec_determination" field="proposed_outcome_code" code={pending.proposedOutcomeCode} />, awaiting a decision</span>;
   return (
     <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => {
       e.preventDefault(); setError('');
-      void proposeEcDetermination(ecId, { outcomeCode: outcome, reason: reason.trim() }).then(setPending)
+      void proposeEcDetermination(ecId, { outcomeCode: outcome, reasonCode, ...(reasonNote.trim() ? { reasonNote: reasonNote.trim() } : {}), studentReason: studentReason.trim() }).then(setPending)
         .catch((err: unknown) => setError(err instanceof ApiError ? (err.detail ?? err.message) : 'The proposal failed'));
     }}>
       <Select aria-label="Proposed outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)} className="w-auto">
         <option value="">Propose an outcome…</option>
         {outcomes.filter((o) => o.code !== current && o.code !== 'pending').map((o) => <option key={o.code} value={o.code}>{o.displayLabel}</option>)}
       </Select>
-      <Input aria-label="Reason for the proposal" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-      <Button size="sm" type="submit" disabled={!outcome || !reason.trim()}>Propose</Button>
+      <Select aria-label="Reason for the proposal (staff only)" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)} className="w-auto">
+        <option value="">Reason (staff only)…</option>
+        {reasons.filter((r) => r.code !== 'determined-in-wellbeing' && r.code !== 'recorded-with-claim').map((r) => <option key={r.code} value={r.code}>{r.displayLabel}</option>)}
+      </Select>
+      <Input aria-label="Note (staff only, restricted): no diagnosis, allegation or third-party detail" placeholder="Note (optional, staff only)" maxLength={1000} value={reasonNote} onChange={(e) => setReasonNote(e.target.value)} />
+      <Input aria-label="Reason for the student (the student sees this if upheld)" placeholder="Reason for the student" maxLength={2000} value={studentReason} onChange={(e) => setStudentReason(e.target.value)} />
+      <Button size="sm" type="submit" disabled={!outcome || !reasonCode || (reasonCode === 'other' && !reasonNote.trim()) || !studentReason.trim()}>Propose</Button>
       {error && <span className="text-xs text-danger-600" role="alert">{error}</span>}
     </form>
   );

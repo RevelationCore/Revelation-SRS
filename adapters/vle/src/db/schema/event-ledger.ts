@@ -22,6 +22,8 @@ export const eventLedger = v.table('vle_event_ledger', {
   statusCode:   text('status_code').notNull().default('processed'),
   errorDetail:  text('error_detail'),
   streamSeq:    bigint('stream_seq', { mode: 'bigint' }),
+  /** The stream streamSeq belongs to (ADR-042); null for rows before it. */
+  streamName:   text('stream_name'),
   eventHash:    text('event_hash'),
   attemptCount: integer('attempt_count').notNull().default(1),
   processedAt:  timestamp('processed_at', { withTimezone: true }).notNull().defaultNow(),

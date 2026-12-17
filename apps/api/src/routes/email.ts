@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { Type } from '@sinclair/typebox';
-import { requirePermission } from '@revelation-srs/auth';
+import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
 import type { EmailMessage } from '@revelation-srs/db';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ValidationError } from '@revelation-srs/domain';
+import { ForbiddenError, hasPermission, ValidationError } from '@revelation-srs/domain';
 
 import { isEmailAddress } from '../platform/email/email-service.js';
 import {
@@ -128,12 +128,22 @@ export function emailRoutes(fastify: FastifyInstance): void {
         bodyText:    Type.String({ minLength: 1, maxLength: 50_000 }),
         personId:    Type.Optional(Type.String()),
         inReplyToId: Type.Optional(Type.String()),
+        // About the person's own rights request: sent even while their
+        // processing is restricted; the data protection team only (BL-285).
+        purpose:     Type.Optional(Type.Literal('rights-request')),
       }),
-      response: { 201: MessageSchema, 404: ErrorSchema, 422: ErrorSchema },
+      response: { 201: MessageSchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
     },
-    preHandler: [requirePermission('email:send')],
+    // The data protection team may send messages about a rights request only.
+    preHandler: [requireAnyPermission('email:send', 'rights-restriction:manage')],
   }, async (request, reply) => {
-    const body = request.body as { to: string; subject: string; bodyText: string; personId?: string; inReplyToId?: string };
+    const body = request.body as { to: string; subject: string; bodyText: string; personId?: string; inReplyToId?: string; purpose?: 'rights-request' };
+    if (body.purpose === 'rights-request' && !hasPermission(request.user.roles, 'rights-restriction:manage')) {
+      throw new ForbiddenError('Only the data protection team sends messages about a rights request to a restricted person');
+    }
+    if (body.purpose !== 'rights-request' && !hasPermission(request.user.roles, 'email:send')) {
+      throw new ForbiddenError("Without email:send, only messages about a rights request (purpose 'rights-request') may be sent");
+    }
     const sent = await fastify.emailService.send(request.tenantId, body, request.user.sub);
     await audit(fastify, request, sent, `Email to ${sent.toAddress} (${sent.statusCode})`);
     await reply.code(201).send(wire(sent));

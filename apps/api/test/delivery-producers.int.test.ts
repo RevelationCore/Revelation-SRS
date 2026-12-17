@@ -87,32 +87,68 @@ describe('F-SIS-RP-01 research portal', () => {
 
 describe('Per-period extracts', () => {
   it('estates, surveys and curriculum each get one item per offering; an unchanged rerun sends nothing', async () => {
-    const f = await offeringWithStudents('EXT101', 2, 10);
+    // Six students: above the default minimum cell size of 5 (BL-601), so the figures are shown.
+    const f = await offeringWithStudents('EXT101', 6, 10);
 
     const est = await run('F-SIS-EST-01', f.academicPeriodId);
     expect(est).toMatchObject({ offerings: 1, created: 1, unchanged: 0 });
     expect((await items('F-SIS-EST-01', f.moduleOfferingId))[0]).toMatchObject({
-      summary: 'EXT101 2026-27 EXT101-SEM1: 2 registered of 10 (20%)',
-      payload: expect.objectContaining({ registered: 2, capacity: 10, occupancy: 20 }) as Record<string, unknown>,
+      summary: 'EXT101 2026-27 EXT101-SEM1: 6 registered of 10 (60%)',
+      payload: expect.objectContaining({ registered: 6, capacity: 10, occupancy: 60, suppressedBelow: 5 }) as Record<string, unknown>,
     });
 
     await run('F-SIS-SETS-01', f.academicPeriodId);
-    expect((await items('F-SIS-SETS-01', f.moduleOfferingId))[0]!.payload['studentNumbers']).toHaveLength(2);
+    expect((await items('F-SIS-SETS-01', f.moduleOfferingId))[0]!.payload).toMatchObject({ studentNumbers: expect.any(Array) as unknown, omittedForRestriction: 0 });
+    expect((await items('F-SIS-SETS-01', f.moduleOfferingId))[0]!.payload['studentNumbers']).toHaveLength(6);
 
     await run('F-SIS-CM-01', f.academicPeriodId);
-    expect((await items('F-SIS-CM-01', f.moduleOfferingId))[0]!.payload).toMatchObject({ registrationsByStatus: { registered: 2 } });
+    expect((await items('F-SIS-CM-01', f.moduleOfferingId))[0]!.payload).toMatchObject({ registrationsByStatus: { registered: 6 } });
 
     expect(await run('F-SIS-EST-01', f.academicPeriodId)).toMatchObject({ created: 0, unchanged: 1 });
   });
 
   it('a changed figure supersedes the undelivered earlier item', async () => {
-    const f = await offeringWithStudents('EXT102', 2, 10);
+    const f = await offeringWithStudents('EXT102', 6, 10);
     await run('F-SIS-EST-01', f.academicPeriodId);
     const withdraw = await post(`/api/v1/module-registrations/${f.registrationIds[0]}/withdrawal`, { validFrom: '2026-10-15T00:00:00.000Z' });
     expect(withdraw.statusCode, withdraw.body).toBe(204);
 
     expect(await run('F-SIS-EST-01', f.academicPeriodId)).toMatchObject({ created: 1 });
-    expect((await items('F-SIS-EST-01', f.moduleOfferingId)).map((i) => [i.statusCode, i.payload['registered']])).toEqual([['superseded', 2], ['pending', 1]]);
+    expect((await items('F-SIS-EST-01', f.moduleOfferingId)).map((i) => [i.statusCode, i.payload['registered']])).toEqual([['superseded', 6], ['pending', 5]]);
+  });
+
+  it('counts below the minimum cell size are suppressed, so no aggregate singles a person out (ADR-040 2.3, BL-601)', async () => {
+    const f = await offeringWithStudents('EXT104', 2, 10);
+    await run('F-SIS-EST-01', f.academicPeriodId);
+    expect((await items('F-SIS-EST-01', f.moduleOfferingId))[0]).toMatchObject({
+      summary: 'EXT104 2026-27 EXT104-SEM1: fewer than 5 registered',
+      payload: expect.objectContaining({ registered: null, capacity: 10, occupancy: null }) as Record<string, unknown>,
+    });
+    await run('F-SIS-CM-01', f.academicPeriodId);
+    expect((await items('F-SIS-CM-01', f.moduleOfferingId))[0]!.payload).toMatchObject({ registrationsByStatus: { registered: null } });
+    // The threshold is the tenant's; 1 shows every figure.
+    const admin = await ctx.makeJwt({ sub: 'cell-admin', roles: ['tenant-administrator'] });
+    const set = (minimumCellSize: unknown) => ctx.app.inject({ method: 'PATCH', url: '/api/v1/tenant/configuration', headers: { authorization: `Bearer ${admin}` }, payload: { privacy: { aggregate: { minimumCellSize } } } });
+    expect((await set(0)).statusCode).toBe(422);
+    expect((await set(1)).statusCode).toBe(200);
+    try {
+      await run('F-SIS-EST-01', f.academicPeriodId);
+      expect((await items('F-SIS-EST-01', f.moduleOfferingId)).at(-1)!.payload).toMatchObject({ registered: 2, occupancy: 20 });
+    } finally {
+      expect((await set(5)).statusCode).toBe(200);
+    }
+  });
+
+  it('the survey roster leaves out a person whose processing is restricted, and records how many (ADR-040 2.4, BL-601)', async () => {
+    const f = await offeringWithStudents('EXT105', 3, 10);
+    const dpo = await ctx.makeJwt({ sub: 'roster-dpo', roles: ['dpo'] });
+    const restricted = await ctx.app.inject({ method: 'POST', url: '/api/v1/rights-restrictions', headers: { authorization: `Bearer ${dpo}` }, payload: { personId: f.personIds[0], restrictionTypeCode: 'processing-paused' } });
+    expect(restricted.statusCode).toBe(201);
+    await run('F-SIS-SETS-01', f.academicPeriodId);
+    const item = (await items('F-SIS-SETS-01', f.moduleOfferingId))[0]!;
+    expect(item.payload).toMatchObject({ omittedForRestriction: 1 });
+    expect(item.payload['studentNumbers']).toHaveLength(2);
+    expect(item.summary).toMatch(/1 left out \(processing restricted\)/);
   });
 
   it('rejects a flow that is not an extract', async () => {
@@ -139,8 +175,10 @@ async function offeringWithStudents(code: string, students: number, capacity: nu
   const moduleOfferingId = (await post('/api/v1/module-offerings', { moduleId, academicPeriodId, deliveryModeCode: 'in-person', capacity }))
     .json<{ moduleOfferingId: string }>().moduleOfferingId;
   const registrationIds: string[] = [];
+  const personIds: string[] = [];
   for (let i = 0; i < students; i += 1) {
     const personId = await student(`${code}-${i}`);
+    personIds.push(personId);
     const enrolmentId = (await post('/api/v1/enrolments', {
       personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21',
     })).json<{ enrolmentId: string }>().enrolmentId;
@@ -148,7 +186,7 @@ async function offeringWithStudents(code: string, students: number, capacity: nu
       enrolmentId, moduleOfferingId, registrationDate: '2026-10-01', validFrom: '2026-10-01T00:00:00.000Z',
     })).json<{ moduleRegistrationId: string }>().moduleRegistrationId);
   }
-  return { academicPeriodId, moduleOfferingId, registrationIds };
+  return { academicPeriodId, moduleOfferingId, registrationIds, personIds };
 }
 
 async function run(flowCode: string, academicPeriodId: string) {

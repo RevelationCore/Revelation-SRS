@@ -39,11 +39,12 @@ All demo accounts use the password **`Demo-2026!`**.
 | `bob.demo` | Portal | Student with wellbeing case and EC claim |
 | `carol.demo` | Portal | Student with adjustments |
 | `registry` | Admin (http://localhost:5173) | Registry Administrator |
-| `chair` | Admin | Exam Board Chair |
+| `chair` | Admin | Exam Board Chair; also the conferment authority, who confers taught and research awards (SME-23, BL-545) |
 | `wellbeing` | Admin | Wellbeing Advisor |
 | `dpo` | Admin | Data Protection Officer |
 | `examiner` | Admin | External Examiner (read-only) |
 | `ops` | Admin | Platform Operator |
+| `pgrdirector` | Admin | PGR Director: approves supervisory teams and decides PGR reviews, examiner panels, examination outcomes and completion (BL-466) |
 | `sysadmin` | Admin | System and Tenant Administrator |
 | `dee.applicant` | Portal | Applicant, direct channel (see [self-service portal personas](#self-service-portal-personas)) |
 | `uma.applicant` | Portal | Applicant, UCAS channel |

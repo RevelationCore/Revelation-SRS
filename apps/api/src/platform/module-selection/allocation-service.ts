@@ -8,7 +8,6 @@ import {
   moduleRegistrations,
   moduleSelectionProposals,
   modules,
-  tenants,
   type Db,
   type ModuleAllocationRun,
   withTenantContext,
@@ -16,6 +15,7 @@ import {
   workflowDefinitions,
   workflowInstances,
   workflowTasks,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
@@ -27,6 +27,7 @@ import type { ReviewExecutionService } from '../platform-controls/review-executi
 import type { WorkflowBridgeService } from '../platform-controls/workflow-bridge-service.js';
 import type { TimetableService } from '../timetabling/timetable-service.js';
 import { type ClashPolicy, clashBetween } from '../timetabling/clash-detector.js';
+import { readTenantSettings } from '../settings/tenant-settings.js';
 
 import type { ModuleSelectionService, ProposalItemDto } from './service.js';
 import type { SelectionWindowService } from './window-service.js';
@@ -404,10 +405,7 @@ export class AllocationService {
   }
 
   async #priority(tenantId: string): Promise<string[]> {
-    const [row] = await this.db.select({ configuration: tenants.configuration }).from(tenants).where(eq(tenants.id, tenantId as Uuid)).limit(1);
-    const alloc = ((row?.configuration?.['moduleSelection'] ?? {}) as Record<string, unknown>)['allocation'] as Record<string, unknown> | undefined;
-    const p = alloc?.['priority'];
-    return Array.isArray(p) && p.every((x) => typeof x === 'string') ? [...(p), 'random'] : ['stage-descending', 'random'];
+    return [...(await readTenantSettings(this.db, tenantId)).value<string[]>('moduleSelection.allocation.priority'), 'random'];
   }
 
   /**
@@ -417,7 +415,7 @@ export class AllocationService {
   async #candidates(tenantId: string, window: { id: string; academicPeriodId: string; programmeId: string | null; fheqLevel: number | null }, kind: 'main' | 'top-up'): Promise<Candidate[]> {
     const rows = await withTenantContext(this.db, tenantId, (tx) => tx.select({ p: moduleSelectionProposals, programmeId: enrolments.programmeId })
       .from(moduleSelectionProposals)
-      .innerJoin(enrolments, and(eq(enrolments.id, moduleSelectionProposals.enrolmentId), isNull(enrolments.recordedUntil)))
+      .innerJoin(enrolments, and(eq(enrolments.id, moduleSelectionProposals.enrolmentId), enrolmentCurrent()))
       .where(and(
         eq(moduleSelectionProposals.tenantId, tenantId as Uuid), isNull(moduleSelectionProposals.recordedUntil),
         eq(moduleSelectionProposals.academicPeriodId, window.academicPeriodId as Uuid),

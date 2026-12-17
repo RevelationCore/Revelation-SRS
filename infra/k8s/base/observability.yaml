@@ -3,9 +3,10 @@
 #
 # This manifest deploys the Revelation SRS observability stack:
 #   Prometheus — metrics collection
-#   Grafana     — dashboards and alerting
+#   Grafana     — dashboards, and a view of the alerts (it evaluates none)
+#   Alertmanager — routes the alerts Prometheus and the Loki ruler raise
 #   Loki        — log aggregation
-#   Promtail    — log shipping (DaemonSet)
+#   Alloy       — log collection (DaemonSet; replaced Promtail, BL-425)
 #   Tempo       — distributed traces (OTel OTLP receiver)
 #
 # For production, the Grafana community Kubernetes monitoring stack (kube-prom-stack)
@@ -34,13 +35,18 @@ data:
     rule_files:
       - /etc/prometheus/rules/*.yml
 
+    # Rules: observability/rules/prometheus/ (configMapGenerator srs-prometheus-rules).
     alerting:
       alertmanagers:
         - static_configs:
-            - targets: []   # configure alertmanager endpoint in overlay
+            - targets: [srs-alertmanager:9093]
 
     scrape_configs:
-      - job_name: srs-api
+      # Every SRS pod annotated prometheus.io/scrape, on each container port
+      # named metrics or sdk-metrics (ADR-035 item 5): one target per port, so
+      # the worker's SRS and Temporal SDK metrics are separate targets, and
+      # the NATS exporter sidecar is scraped as service=srs-nats.
+      - job_name: srs-services
         kubernetes_sd_configs:
           - role: pod
             namespaces:
@@ -49,113 +55,25 @@ data:
           - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
             action: keep
             regex: "true"
-          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
-            action: replace
-            target_label: __metrics_path__
-            regex: (.+)
-          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
-            action: replace
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: metrics|sdk-metrics
           - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
             target_label: service
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
           - source_labels: [__meta_kubernetes_namespace]
             target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            target_label: port_name
 
-      - job_name: nats-monitoring
-        static_configs:
-          - targets: [srs-nats:8222]
-
-      - job_name: temporal-metrics
+      - job_name: temporal-server
         static_configs:
           - targets: [srs-temporal:9090]
 
----
-# ── Prometheus — Alert Rules ──────────────────────────────────────────────────
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: prometheus-rules
-  namespace: revelation-srs
-data:
-  srs-alerts.yml: |
-    groups:
-      - name: srs-api
-        rules:
-          - alert: ApiHighErrorRate
-            expr: |
-              sum(rate(http_request_duration_seconds_count{job="srs-api",status=~"5.."}[5m]))
-              / sum(rate(http_request_duration_seconds_count{job="srs-api"}[5m])) > 0.01
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "API error rate > 1% for 5 minutes"
-              description: "{{ $value | humanizePercentage }} of requests are errors"
-
-          - alert: ApiHighLatency
-            expr: |
-              histogram_quantile(0.95,
-                sum(rate(http_request_duration_seconds_bucket{job="srs-api"}[5m])) by (le)
-              ) > 0.5
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "API p95 latency > 500ms"
-              description: "p95 latency is {{ $value | humanizeDuration }}"
-
-          - alert: DatabaseConnectionPoolSaturation
-            expr: |
-              db_connection_pool_in_use{job="srs-api"}
-              / db_connection_pool_max{job="srs-api"} > 0.8
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "DB connection pool > 80% utilised"
-
-          - alert: NatsConsumerLag
-            expr: nats_consumer_num_pending > 1000
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "NATS consumer lag > 1000 messages"
-
-          - alert: TemporalWorkflowFailureRate
-            expr: |
-              increase(temporal_workflow_failed_total[10m]) > 5
-            for: 0m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Temporal workflow failures in last 10 minutes"
-
-          - alert: IntegrationDeadLetterQueueNonEmpty
-            expr: nats_consumer_num_pending{consumer=~".*dead.*"} > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Integration dead-letter queue has pending messages"
-
-          - alert: BackupStale
-            expr: time() - srs_last_backup_timestamp_seconds > 90000   # 25h
-            for: 0m
-            labels:
-              severity: critical
-            annotations:
-              summary: "Last successful backup older than 25 hours"
-
-          - alert: DemoRotationFailed
-            expr: srs_demo_rotation_last_success_timestamp_seconds < (time() - 86400 * 2)
-            for: 0m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Demo rotation has not succeeded in >2 days"
+      - job_name: prometheus
+        static_configs:
+          - targets: [localhost:9090]
 
 ---
 # ── Prometheus — Deployment ───────────────────────────────────────────────────
@@ -225,7 +143,7 @@ spec:
             name: prometheus-config
         - name: rules
           configMap:
-            name: prometheus-rules
+            name: srs-prometheus-rules
         - name: data
           persistentVolumeClaim:
             claimName: prometheus-data
@@ -424,6 +342,14 @@ data:
             datasourceUid: loki
           serviceMap:
             datasourceUid: prometheus
+      # Grafana shows the alerts Prometheus and the Loki ruler send here; it evaluates none itself (ADR-035).
+      - name: Alertmanager
+        type: alertmanager
+        uid: alertmanager
+        url: http://srs-alertmanager:9093
+        jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false
 
 ---
 # ── Loki — Deployment ─────────────────────────────────────────────────────────
@@ -476,6 +402,9 @@ spec:
             - name: config
               mountPath: /etc/loki
               readOnly: true
+            - name: rules
+              mountPath: /etc/loki-rules/fake
+              readOnly: true
             - name: data
               mountPath: /loki
             - name: tmp
@@ -484,6 +413,9 @@ spec:
         - name: config
           configMap:
             name: srs-loki-config
+        - name: rules
+          configMap:
+            name: srs-loki-rules
         - name: data
           persistentVolumeClaim:
             claimName: loki-data
@@ -506,7 +438,6 @@ data:
       storage:
         filesystem:
           chunks_directory: /loki/chunks
-          rules_directory: /loki/rules
       replication_factor: 1
       ring:
         instance_addr: 127.0.0.1
@@ -525,6 +456,21 @@ data:
       retention_period: 90d
     compactor:
       retention_enabled: true
+      delete_request_store: filesystem
+    # Log-based alerts (ADR-035 item 6): rules from observability/rules/loki/
+    # (configMapGenerator srs-loki-rules), mounted for the single tenant
+    # "fake" that Loki uses with auth disabled, and sent to Alertmanager.
+    ruler:
+      alertmanager_url: http://srs-alertmanager:9093
+      enable_api: true
+      rule_path: /tmp/loki-ruler
+      storage:
+        type: local
+        local:
+          directory: /etc/loki-rules
+      ring:
+        kvstore:
+          store: inmemory
 
 ---
 apiVersion: v1
@@ -554,74 +500,98 @@ spec:
       storage: 50Gi
 
 ---
-# ── Promtail — DaemonSet ──────────────────────────────────────────────────────
+# ── Grafana Alloy — log collector (DaemonSet) ─────────────────────────────────
+# Promtail reached end of life on 2 March 2026; Alloy replaces it (ADR-035
+# item 9, BL-425). Each node's Alloy tails the container logs of the pods on
+# that node from /var/log/pods, unwraps the CRI line so the Loki rules' `| json`
+# sees the service's own JSON, and pushes to Loki with the labels the rules
+# select on: namespace, pod, app, component, and level. traceId and tenantId
+# go as structured metadata, never labels (traceId is unbounded).
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: srs-promtail
+  name: srs-alloy
   namespace: revelation-srs
   labels:
-    app.kubernetes.io/name: srs-promtail
+    app.kubernetes.io/name: srs-alloy
     app.kubernetes.io/component: observability
 spec:
   selector:
     matchLabels:
-      app.kubernetes.io/name: srs-promtail
+      app.kubernetes.io/name: srs-alloy
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: srs-promtail
+        app.kubernetes.io/name: srs-alloy
         app.kubernetes.io/component: observability
     spec:
-      serviceAccountName: srs-promtail
+      serviceAccountName: srs-alloy
       securityContext:
+        # Root, to read the node's container logs (owned by root, mode 0640).
         runAsGroup: 0
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: promtail
-          image: grafana/promtail:3.0.0
+        - name: alloy
+          image: grafana/alloy:v1.22.1@sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9
           imagePullPolicy: IfNotPresent
-          args: [-config.file=/etc/promtail/config.yaml]
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --storage.path=/var/lib/alloy/data
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --stability.level=generally-available
+            - --disable-reporting
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
           ports:
             - name: http
-              containerPort: 9080
+              containerPort: 12345
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
           resources:
             requests:
               cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 200m
               memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           volumeMounts:
             - name: config
-              mountPath: /etc/promtail
-              readOnly: true
-            - name: varlog
-              mountPath: /var/log
+              mountPath: /etc/alloy
               readOnly: true
             - name: pods
               mountPath: /var/log/pods
               readOnly: true
+            - name: data
+              mountPath: /var/lib/alloy/data
             - name: tmp
               mountPath: /tmp
       volumes:
         - name: config
           configMap:
-            name: srs-promtail-config
-        - name: varlog
-          hostPath:
-            path: /var/log
+            name: srs-alloy-config
         - name: pods
           hostPath:
             path: /var/log/pods
+        # Read positions: kept across container restarts, lost when the pod is
+        # replaced (Loki then refuses lines it already holds as out of order).
+        - name: data
+          emptyDir: {}
         - name: tmp
           emptyDir: {}
       tolerations:
-        - key: node-role.kubernetes.io/master
+        - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
 
@@ -629,70 +599,112 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: srs-promtail
+  name: srs-alloy
   namespace: revelation-srs
 
 ---
+# Pod discovery only: Alloy reads the log files from the node, not the API.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: srs-promtail
+  name: srs-alloy
 rules:
   - apiGroups: [""]
-    resources: [nodes, nodes/proxy, services, endpoints, pods]
+    resources: [pods]
     verbs: [get, list, watch]
 
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: srs-promtail
+  name: srs-alloy
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: srs-promtail
+  name: srs-alloy
 subjects:
   - kind: ServiceAccount
-    name: srs-promtail
+    name: srs-alloy
     namespace: revelation-srs
 
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: srs-promtail-config
+  name: srs-alloy-config
   namespace: revelation-srs
 data:
-  config.yaml: |
-    server:
-      http_listen_port: 9080
-    positions:
-      filename: /tmp/positions.yaml
-    clients:
-      - url: http://srs-loki:3100/loki/api/v1/push
-    scrape_configs:
-      - job_name: kubernetes-pods
-        kubernetes_sd_configs:
-          - role: pod
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_namespace]
-            target_label: namespace
-          - source_labels: [__meta_kubernetes_pod_name]
-            target_label: pod
-          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
-            target_label: app
-          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
-            target_label: component
-        pipeline_stages:
-          - json:
-              expressions:
-                level: level
-                traceId: traceId
-                tenantId: tenantId
-          - labels:
-              level:
-              traceId:
-              tenantId:
+  config.alloy: |
+    // The pods on this node.
+    discovery.kubernetes "pods" {
+      role = "pod"
+      selectors {
+        role  = "pod"
+        field = "spec.nodeName=" + sys.env("NODE_NAME")
+      }
+    }
+
+    discovery.relabel "pods" {
+      targets = discovery.kubernetes.pods.targets
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "container"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+        target_label  = "app"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_component"]
+        target_label  = "component"
+      }
+      // The container's log files: /var/log/pods/<ns>_<pod>_<uid>/<container>/*.log
+      rule {
+        source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+        separator     = "/"
+        replacement   = "/var/log/pods/*$1/*.log"
+        target_label  = "__path__"
+      }
+    }
+
+    local.file_match "pods" {
+      path_targets = discovery.relabel.pods.output
+    }
+
+    loki.source.file "pods" {
+      targets    = local.file_match.pods.targets
+      forward_to = [loki.process.pods.receiver]
+    }
+
+    loki.process "pods" {
+      // Unwrap "<time> stdout F <line>" so the line is the service's own JSON.
+      stage.cri {}
+      stage.json {
+        expressions = { level = "level", traceId = "traceId", tenantId = "tenantId" }
+      }
+      stage.labels {
+        values = { level = "" }
+      }
+      // Unbounded or per-tenant values: searchable, but not index labels.
+      stage.structured_metadata {
+        values = { traceId = "", tenantId = "" }
+      }
+      forward_to = [loki.write.loki.receiver]
+    }
+
+    loki.write "loki" {
+      endpoint {
+        url = "http://srs-loki:3100/loki/api/v1/push"
+      }
+    }
 
 ---
 # ── Grafana Tempo — Deployment ────────────────────────────────────────────────
@@ -842,3 +854,111 @@ spec:
   resources:
     requests:
       storage: 50Gi
+
+---
+# ── Alertmanager (ADR-035 items 6 and 8) ──────────────────────────────────────
+# Routes alerts from Prometheus and the Loki ruler. The routing tree and
+# receivers are observability/alertmanager/alertmanager.yml; the base
+# receivers have no integrations (UI only), and the staging and production
+# overlays replace the file and mount Secret srs-alertmanager-receivers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: srs-alertmanager
+  namespace: revelation-srs
+  labels:
+    app.kubernetes.io/name: srs-alertmanager
+    app.kubernetes.io/component: observability
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # one writer for the silences and notification log
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: srs-alertmanager
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: srs-alertmanager
+        app.kubernetes.io/component: observability
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+            - --cluster.listen-address=   # one replica: no gossip port
+          ports:
+            - name: http
+              containerPort: 9093
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alertmanager
+              readOnly: true
+            - name: data
+              mountPath: /alertmanager
+      volumes:
+        - name: config
+          configMap:
+            name: srs-alertmanager-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: alertmanager-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: srs-alertmanager
+  namespace: revelation-srs
+  labels:
+    app.kubernetes.io/name: srs-alertmanager
+spec:
+  selector:
+    app.kubernetes.io/name: srs-alertmanager
+  ports:
+    - name: http
+      port: 9093
+      targetPort: http
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanager-data
+  namespace: revelation-srs
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

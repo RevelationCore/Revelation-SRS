@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { PageHeader } from '@revelation-srs/ui';
 
 const BODIES = [

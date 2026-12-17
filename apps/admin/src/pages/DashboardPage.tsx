@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,13 +10,14 @@ import { useAuth } from '../auth/AuthContext.js';
 import { userHasAnyPermission } from '../auth/RequirePermission.js';
 
 const quickSearchSchema = z.object({
-  query: z.string().min(1, 'Enter a search term.').max(200),
+  query: z.string().trim().min(1, 'Enter a search term.').max(200),
 });
 
 type QuickSearchForm = z.infer<typeof quickSearchSchema>;
 
 export function DashboardPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { roles } = useAuth();
   const canReadEnrolmentReporting = userHasAnyPermission(roles, ['enrolment:read:all']);
   const canSearchStudents = userHasAnyPermission(roles, ['student:read:all']);
@@ -28,8 +30,8 @@ export function DashboardPage() {
     resolver: zodResolver(quickSearchSchema),
   });
 
-  function onSubmit(_data: QuickSearchForm) {
-    // Stub — full search wired in Stage 5a
+  function onSubmit(data: QuickSearchForm) {
+    navigate(`/students?search=${encodeURIComponent(data.query)}`);
   }
 
   const today = formatDate(new Date());
@@ -64,7 +66,7 @@ export function DashboardPage() {
                 registration={register('query')}
                 error={errors.query}
                 required
-                placeholder="e.g. STU-0001 or Smith"
+                placeholder="e.g. SN0000001 or Smith"
               />
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? t('status.loading') : t('actions.view')}

@@ -2,7 +2,7 @@
 
 > Status: Draft
 > Domain: 01 — Recruitment and admissions
-> Owner: TBC
+> Owner: Head of Admissions (product default, [SME-81](../../decisions/sme-delegate-decisions-2026-12-16.md#sme-81-process-owners-boundaries-and-requirement-mapping-for-44-process-pages); the institution names the holder, adoption checklist A-108)
 > Version: 0.1
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
@@ -53,7 +53,7 @@ Confirming offer conditions turns exam results or other required evidence into a
 | Qualification/Results Service | Provides evidence, decision, system processing or governed support |
 | Admissions System | Provides evidence, decision, system processing or governed support |
 
-**Accountable owner:** Prospective Student service owner or delegated authority (TBC)
+**Accountable owner:** Head of Admissions (product default, SME-81; the institution names the holder, A-108)
 
 **System of record:** SRS for the student-record outcome; specialist systems retain their governed source evidence.
 
@@ -71,7 +71,7 @@ Evidence or examination results become available for a conditional offer.
 
 1. **Admissions System** freeze the offer and condition versions being tested.
 2. **Admissions Officer** receive results or applicant evidence and record their provenance.
-3. **Qualification/Results Service** verify authenticity and map evidence to each condition.
+3. **Qualification/Results Service** verify authenticity and map evidence to each condition. Evidence staff record is unverified until someone verifies it as a separate action, which records who verified it; UCAS results arrive verified by the feed. A condition is decided met only on evidence verified by someone other than the decider (BL-191).
 4. **Admissions System** record met, waived, unmet or pending per condition with authority.
 5. **Admissions Officer** make the overall confirmation decision including authorised alternatives.
 6. **Admissions System** publish and reconcile the outcome with the applicant channel.
@@ -179,7 +179,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Open |
+| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Decided 2026-12-16 (SME-81): owner office as above; boundary and mapping as the 2026-11-21 pre-review proposes; the named holder is adoption checklist A-108 |
 | OQ-2 | Which national, provider-type and mode variants require configuration? | Four-nation SME | Open |
 | OQ-3 | Which evidence stays in a specialist system and what minimum outcome enters the SRS? | Data protection/data owner | Open |
 

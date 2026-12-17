@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import {
   PageHeader, Card, CardHeader, CardBody, Button, Input, Textarea, LabelledField, Badge, Spinner,
   Tabs, TabsList, TabsTrigger, TabsContent,

@@ -49,8 +49,9 @@ export function addValidationIssue(
   return api.post(`/api/v1/regulatory/collections/${collectionId}/validation-issues`, body);
 }
 
-export function signOffCollection(collectionId: string, commentary?: string): Promise<{ signoffId: string }> {
-  return api.post(`/api/v1/regulatory/collections/${collectionId}/signoff`, { commentary });
+/** BL-294: signs off one snapshot, which freezes it; the signer must not be the person who prepared it. */
+export function signOffCollection(collectionId: string, collectionSnapshotId: string, commentary?: string): Promise<{ signoffId: string }> {
+  return api.post(`/api/v1/regulatory/collections/${collectionId}/signoff`, { collectionSnapshotId, commentary });
 }
 
 export function submitCollection(

@@ -10,6 +10,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildSid } from '@revelation-srs/domain';
 
 import type { IntegrationBusPublisher } from '../../src/platform/integration-bus/publisher.js';
 import { startTestApp, type TestApp } from '../helpers/test-app.js';
@@ -120,7 +121,7 @@ describe('Student identity events', () => {
       method:  'PATCH',
       url:     `/api/v1/students/${personId}/hesa-id`,
       headers: { authorization: `Bearer ${jwt}` },
-      payload: { hesaId: 'HESA-EVT-001' },
+      payload: { hesaId: buildSid('25', '10007145', 4242) },
     });
     expect(res.statusCode).toBe(204);
 

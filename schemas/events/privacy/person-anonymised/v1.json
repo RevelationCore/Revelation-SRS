@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/PrivacyPersonAnonymisedV1Payload",
+  "definitions": {
+    "PrivacyPersonAnonymisedV1Payload": {
+      "type": "object",
+      "properties": {
+        "personId": {
+          "type": "string"
+        },
+        "certificateRef": {
+          "type": "string"
+        },
+        "planId": {
+          "type": "string"
+        },
+        "anonymisedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "personId",
+        "certificateRef",
+        "planId",
+        "anonymisedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$id": "https://schemas.revelation-srs.io/events/privacy/person-anonymised/v1.json",
+  "title": "PrivacyPersonAnonymisedV1Payload",
+  "description": "Payload schema for srs.privacy.person-anonymised v1.0.0"
+}

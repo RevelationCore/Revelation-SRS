@@ -1,0 +1,48 @@
+// Local development log collector (BL-425; Promtail reached end of life on
+// 2 March 2026). The same processing as the cluster's srs-alloy-config in
+// infra/k8s/base/observability.yaml, reading containers through Docker.
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+  stage.json {
+    expressions = { level = "level", traceId = "traceId", tenantId = "tenantId" }
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  // Unbounded or per-tenant values: searchable, but not index labels.
+  stage.structured_metadata {
+    values = { traceId = "", tenantId = "" }
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -53,11 +53,15 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
   let ctx:    TestWellbeingApp;
   let ecStub: SrsEcStubClient;
   let jwt:    string;
+  // ADR-028: a different person, holding ec-decision-maker, decides the claim.
+  let deciderJwt: string;
 
   beforeAll(async () => {
     ecStub = new SrsEcStubClient();
     ctx    = await startTestApp({ srsEcClient: ecStub });
-    jwt    = ctx.makeJwt();
+    // BL-469: EC claims are run by an EC case officer, not a wellbeing adviser.
+    jwt    = ctx.makeJwt({ roles: ['ec-case-officer'] });
+    deciderJwt = ctx.makeJwt({ sub: 'ec-decider-001', roles: ['ec-decision-maker'] });
   });
 
   afterAll(() => ctx.teardown());
@@ -190,7 +194,6 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
         url:     `/api/v1/ec-claims/${claimId}/evidence-reviews`,
         headers: { authorization: `Bearer ${jwt}` },
         payload: {
-          reviewerId:         'reviewer-001',
           reviewedAt:         '2025-10-15T14:00:00Z',
           evidenceStatusCode: 'pending',
           reviewNotes:        'Awaiting GP letter.',
@@ -219,7 +222,6 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
         url:     `/api/v1/ec-claims/${claimId}/evidence-reviews`,
         headers: { authorization: `Bearer ${jwt}` },
         payload: {
-          reviewerId:         'reviewer-001',
           reviewedAt:         '2025-10-20T09:00:00Z',
           evidenceStatusCode: 'sufficient',
         },
@@ -243,13 +245,24 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
         affectedModuleCodes: ['MOD601'],
       });
 
+      // SME-72: an outcome that goes to SRS needs a reason for the student, and the rationale is not one.
+      const noReason = await ctx.app.inject({
+        method:  'POST',
+        url:     `/api/v1/ec-claims/${claimId}/determine`,
+        headers: { authorization: `Bearer ${deciderJwt}` },
+        payload: { determinationCode: 'upheld', determinationRationale: 'Internal: GP letter seen', determinedAt: '2025-11-01T10:00:00Z', moduleOutcomes: [{ moduleCode: 'MOD601', outcome: 'defer_assessment' }] },
+      });
+      expect(noReason.statusCode).toBe(422);
+      expect(ecStub.submissions).toHaveLength(0);
+
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${claimId}/determine`,
-        headers: { authorization: `Bearer ${jwt}` },
+        headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
-          authorisedById:    'panel-chair-001',
           determinationCode: 'upheld',
+          determinationRationale: 'Internal: GP letter seen',
+          studentReason: 'Your circumstances were accepted.',
           determinedAt:      '2025-11-01T10:00:00Z',
           moduleOutcomes: [{ moduleCode: 'MOD601', outcome: 'defer_assessment' }],
         },
@@ -263,7 +276,13 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       // SRS stub called once with correct personId and outcomeCode
       expect(ecStub.submissions).toHaveLength(1);
       expect(ecStub.submissions[0]?.personId).toBe(PERSON_ID);
-      expect(ecStub.submissions[0]?.outcomeCode).toBe('upheld');
+      expect(ecStub.submissions[0]?.outcomeCode).toBe('defer');
+      expect(ecStub.submissions[0]?.studentReason).toBe('Your circumstances were accepted.');
+      // The rationale stays in the module: not in the hand-off, not in its outbox (BL-711).
+      expect(JSON.stringify(ecStub.submissions[0])).not.toContain('GP letter');
+      const outbox = await ctx.db.execute(sql`SELECT payload FROM wellbeing.srs_ec_handoff_outbox WHERE ec_claim_id = ${claimId}::uuid`) as unknown as Array<{ payload: unknown }>;
+      expect(outbox).toHaveLength(1);
+      expect(JSON.stringify(outbox[0]?.payload)).not.toContain('GP letter');
 
       // GET reflects final state
       const detail = await ctx.app.inject({
@@ -281,6 +300,31 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       expect(d.srsHandoffStatus).toBe('sent');
     });
 
+    it('hands off a core EC outcome mapped from the module outcomes, and refuses outcomes core cannot record as one (BL-708)', async () => {
+      const determine = async (ref: string, moduleOutcomes: Array<{ moduleCode: string; outcome: string }>) => {
+        const claimId = await createEcClaim(ctx.app, jwt, { assessmentPeriodRef: ref, affectedModuleCodes: moduleOutcomes.map((m) => m.moduleCode) });
+        return ctx.app.inject({
+          method: 'POST', url: `/api/v1/ec-claims/${claimId}/determine`, headers: { authorization: `Bearer ${deciderJwt}` },
+          payload: { determinationCode: 'partially_upheld', studentReason: 'Some of your circumstances were accepted.', determinedAt: '2025-11-03T10:00:00Z', moduleOutcomes },
+        });
+      };
+      ecStub.submissions.length = 0;
+
+      // Partially upheld: the module that is not no-action decides the outcome.
+      const partial = await determine('2024-25/partial', [{ moduleCode: 'MOD611', outcome: 'first_sit' }, { moduleCode: 'MOD612', outcome: 'no_action' }]);
+      expect(partial.statusCode, partial.body).toBe(202);
+      expect(ecStub.submissions.at(-1)?.outcomeCode).toBe('first-sit');
+
+      const mixed = await determine('2024-25/mixed', [{ moduleCode: 'MOD621', outcome: 'defer_assessment' }, { moduleCode: 'MOD622', outcome: 'extension' }]);
+      expect(mixed.statusCode).toBe(422);
+      expect(mixed.body).toContain('one outcome per claim');
+
+      const unknown = await determine('2024-25/unknown', [{ moduleCode: 'MOD631', outcome: 'resit_uncapped' }]);
+      expect(unknown.statusCode).toBe(422);
+      expect(unknown.body).toContain("Unknown outcome 'resit_uncapped'");
+      expect(ecStub.submissions).toHaveLength(1);
+    });
+
     it('re-determine is idempotent — SRS is not called again', async () => {
       const claimId = await createEcClaim(ctx.app, jwt, {
         assessmentPeriodRef: '2024-25/idempotent',
@@ -288,8 +332,8 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       });
 
       const payload = {
-        authorisedById:    'panel-chair-001',
         determinationCode: 'upheld',
+        studentReason: 'Your circumstances were accepted.',
         determinedAt:      '2025-11-05T10:00:00Z',
         moduleOutcomes: [{ moduleCode: 'MOD701', outcome: 'defer_assessment' }],
       };
@@ -297,7 +341,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       const first = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${claimId}/determine`,
-        headers: { authorization: `Bearer ${jwt}` },
+        headers: { authorization: `Bearer ${deciderJwt}` },
         payload,
       });
       expect(first.statusCode).toBe(202);
@@ -307,7 +351,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       const second = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${claimId}/determine`,
-        headers: { authorization: `Bearer ${jwt}` },
+        headers: { authorization: `Bearer ${deciderJwt}` },
         payload,
       });
       expect(second.statusCode).toBe(200);
@@ -328,17 +372,24 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       const res = await ctx.app.inject({
         method:  'POST',
         url:     `/api/v1/ec-claims/${claimId}/determine`,
-        headers: { authorization: `Bearer ${jwt}` },
+        headers: { authorization: `Bearer ${deciderJwt}` },
         payload: {
-          authorisedById:    'panel-chair-001',
           determinationCode: 'not_upheld',
+          determinationRationale: 'Internal: no evidence of impact',
+          studentReason: 'Your evidence did not show the circumstances affected the assessment.',
           determinedAt:      '2025-11-10T10:00:00Z',
           moduleOutcomes: [{ moduleCode: 'MOD801', outcome: 'no_action' }],
         },
       });
 
-      expect(res.statusCode).toBe(204);
+      // SME-73: no hand-off, only the student's notice, sent through core.
+      expect(res.statusCode, res.body).toBe(202);
+      expect(res.json()).toMatchObject({ status: 'notice-sent' });
       expect(ecStub.submissions).toHaveLength(0);
+      const notice = ecStub.notices.at(-1);
+      expect(Object.keys(notice ?? {}).sort()).toEqual(['idempotencyKey', 'moduleCodes', 'personId', 'sourceClaimId', 'studentReason', 'tenantId']);
+      expect(notice).toMatchObject({ sourceClaimId: claimId, idempotencyKey: `ec-not-upheld-notice:${claimId}`, moduleCodes: ['MOD801'] });
+      expect(JSON.stringify(notice)).not.toContain('no evidence of impact');
 
       const detail = await ctx.app.inject({
         method:  'GET',
@@ -353,6 +404,33 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
       expect(d.statusCode).toBe('not_upheld');
       expect(d.boardVisible).toBe(false);
       expect(d.srsHandoffStatus).toBeNull();
+    });
+
+    it('needs a reason for the student, and retries a failed notice without determining again (SME-73)', async () => {
+      const claimId = await createEcClaim(ctx.app, jwt, { assessmentPeriodRef: '2024-25/not-upheld-retry', affectedModuleCodes: ['MOD802'] });
+      const payload = { determinationCode: 'not_upheld', determinedAt: '2025-11-11T10:00:00Z', moduleOutcomes: [{ moduleCode: 'MOD802', outcome: 'no_action' }] };
+      const determine = (body: Record<string, unknown>) => ctx.app.inject({ method: 'POST', url: `/api/v1/ec-claims/${claimId}/determine`, headers: { authorization: `Bearer ${deciderJwt}` }, payload: body });
+
+      expect((await determine(payload)).statusCode).toBe(422);
+
+      const sent = ecStub.notices.length;
+      ecStub.failNextNotice = true;
+      const failed = await determine({ ...payload, studentReason: 'Your claim was not upheld.' });
+      expect(failed.statusCode).toBe(502);
+      expect(ecStub.notices).toHaveLength(sent);
+
+      const retried = await determine({ ...payload, studentReason: 'Your claim was not upheld.' });
+      expect(retried.statusCode, retried.body).toBe(202);
+      expect(ecStub.notices).toHaveLength(sent + 1);
+      expect(ecStub.notices.at(-1)?.idempotencyKey).toBe(`ec-not-upheld-notice:${claimId}`);
+      const determinations = await ctx.db.execute(sql`SELECT count(*)::int AS n FROM wellbeing.ec_determination WHERE ec_claim_id = ${claimId}::uuid`) as unknown as Array<{ n: number }>;
+      expect(determinations[0]?.n).toBe(1);
+
+      // Sent once: a repeat is answered from the outbox; and it is never swapped for an upheld hand-off.
+      expect((await determine({ ...payload, studentReason: 'Your claim was not upheld.' })).json()).toMatchObject({ status: 'already_sent' });
+      const swapped = await determine({ ...payload, determinationCode: 'upheld', studentReason: 'x', moduleOutcomes: [{ moduleCode: 'MOD802', outcome: 'defer' }] });
+      expect(swapped.statusCode).toBe(409);
+      expect(ecStub.submissions.filter((x) => x.idempotencyKey.includes(claimId))).toHaveLength(0);
     });
   });
 
@@ -393,7 +471,7 @@ describe('Stage 5 — Exceptional Circumstances Workflow', () => {
         affectedModuleCodes: ['MOD999'],
       });
 
-      const otherJwt = ctx.makeJwt({ tenantId: ctx.secondTenantId });
+      const otherJwt = ctx.makeJwt({ roles: ['ec-case-officer'], tenantId: ctx.secondTenantId });
       const res = await ctx.app.inject({
         method:  'GET',
         url:     `/api/v1/ec-claims/${claimId}`,

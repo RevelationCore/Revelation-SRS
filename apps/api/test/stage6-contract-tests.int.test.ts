@@ -648,9 +648,13 @@ describe('Stage 6 — deprecation policy artefacts', () => {
     expect(missing, 'published events missing version').toEqual([]);
   });
 
+  // Published so an alert or a later integration can act on it, with no SRS
+  // subscriber yet: staff see a missed deadline on its row (ADR-041).
+  const NO_CONSUMER_YET = new Set(['srs.case.deadline-missed']);
+
   it('all published events have at least one consumer listed', () => {
     const noConsumers = eventRegistry.events
-      .filter(e => e.status === 'published' && (!e.consumers || e.consumers.length === 0))
+      .filter(e => e.status === 'published' && (!e.consumers || e.consumers.length === 0) && !NO_CONSUMER_YET.has(e.subject))
       .map(e => e.subject);
     expect(noConsumers, 'published events with no declared consumers').toEqual([]);
   });

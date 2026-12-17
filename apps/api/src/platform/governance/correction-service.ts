@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import {
   marks,
   moduleRegistrations,
@@ -12,8 +12,10 @@ import {
   sourceVersionReferences,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import {
+  DomainError,
   EVENT_TYPES,
   NotFoundError,
   ValidationError,
@@ -23,8 +25,8 @@ import type { GovernanceRecordAmendedPostRatificationV1Payload } from '@revelati
 import type { MarkService } from '../assessment/mark-service.js';
 import type { ModuleResultService } from '../assessment/module-result-service.js';
 import type { BusinessCaseService } from '../cases/business-case-service.js';
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
-import type { ProgressionService } from '../progression/progression-service.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
+import { POST_RATIFICATION_DISCRETION, discretionColumns, type ProgressionService } from '../progression/progression-service.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { TransitionValidator, type TransitionValidationResult } from '../workflow/transition-service.js';
 import { clockNow } from '../clock.js';
@@ -71,6 +73,9 @@ export interface CorrectionCaseDto {
   errorCategoryCode: string | null;
   evidenceRef:       string | null;
   authorisedBy:      string | null;
+  /** BL-270: who upheld it, and under which authority. */
+  decidedBy:             string | null;
+  decisionAuthorityCode: string | null;
 }
 
 export interface AmendmentDto {
@@ -97,6 +102,32 @@ const ALLOWED_STATUS_TRANSITIONS: Record<CaseStatusCode, CaseStatusCode[]> = {
   'withdrawn':    [],
 };
 
+// ── Correction authority (BL-270) ────────────────────────────────────────────
+
+export type CorrectionAuthority = 'delegated-officer' | 'chairs-action';
+
+/**
+ * Who may uphold a correction, by its error category (pre-review BP-05 F8,
+ * BP-05-011 E1.1). A clerical or third-party data error is put right by a
+ * delegated officer; a calculation or procedural error needs chair's action;
+ * an academic judgement is never changed by correction. A category the
+ * institution adds to the value set needs chair's action until mapped.
+ */
+export const CORRECTION_AUTHORITY: Readonly<Record<string, CorrectionAuthority | 'refused'>> = {
+  'data-entry':         'delegated-officer',
+  'third-party':        'delegated-officer',
+  'calculation':        'chairs-action',
+  'procedural':         'chairs-action',
+  'academic-judgement': 'refused',
+};
+
+export interface UpholdContext {
+  /** Set or confirm the error category as the case is upheld. */
+  errorCategoryCode?: string;
+  /** The decider holds correction:decide:chairs-action. */
+  mayActAsChair: boolean;
+}
+
 // ── Service ───────────────────────────────────────────────────────────────────
 
 export class CorrectionService {
@@ -104,7 +135,8 @@ export class CorrectionService {
 
   constructor(
     private readonly db:          Db,
-    private readonly eventBus:    IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
     private readonly markService: MarkService,
     private readonly moduleResultService: ModuleResultService,
     private readonly progressionService:  ProgressionService,
@@ -112,6 +144,18 @@ export class CorrectionService {
     private readonly businessCases?: BusinessCaseService,
   ) {
     this.transitionValidator = new TransitionValidator(valueSets);
+  }
+
+  #appealListeners: Array<(tenantId: string, enrolmentId: string, changeKey: string) => Promise<void>> = [];
+
+  /** Told when an appeal opens or changes status (BL-186: a leaver's account is kept while one is open). */
+  onAppealChanged(listener: (tenantId: string, enrolmentId: string, changeKey: string) => Promise<void>): void {
+    this.#appealListeners.push(listener);
+  }
+
+  async #appealChanged(tenantId: string, caseTypeCode: string, enrolmentId: string, changeKey: string): Promise<void> {
+    if (caseTypeCode !== 'appeal') return;
+    for (const l of this.#appealListeners) await l(tenantId, enrolmentId, changeKey);
   }
 
   async openCase(tenantId: string, input: OpenCaseInput, actorId: string): Promise<string> {
@@ -141,6 +185,7 @@ export class CorrectionService {
       });
     });
 
+    await this.#appealChanged(tenantId, input.caseTypeCode, input.enrolmentId, `appeal-opened:${caseId}`);
     return caseId;
   }
 
@@ -170,9 +215,36 @@ export class CorrectionService {
     tenantId:   string,
     newStatus:  CaseStatusCode,
     actorId:    string,
+    uphold:     UpholdContext = { mayActAsChair: false },
   ): Promise<TransitionValidationResult<CaseStatusCode>> {
     const current = await this.#getCurrentCase(caseId, tenantId);
     if (!current) throw new NotFoundError('CorrectionCase', caseId);
+
+    // BL-270: upholding needs the error category, the authority it requires,
+    // and someone other than whoever opened the case.
+    let errorCategoryCode = current.errorCategoryCode;
+    let decision: { decidedBy: string; decisionAuthorityCode: CorrectionAuthority } | null = null;
+    if (newStatus === 'upheld') {
+      errorCategoryCode = uphold.errorCategoryCode ?? current.errorCategoryCode;
+      if (!errorCategoryCode) {
+        throw new ValidationError('Record the error category before upholding: it decides who may uphold the case', [
+          { field: 'errorCategoryCode', message: 'Required to uphold' },
+        ]);
+      }
+      const authority = CORRECTION_AUTHORITY[errorCategoryCode] ?? 'chairs-action';
+      if (authority === 'refused') {
+        throw new ValidationError('An academic judgement is not changed by correction: refer it to the board to reconsider, or the student may appeal', [
+          { field: 'errorCategoryCode', message: 'academic-judgement cannot be upheld as a correction' },
+        ]);
+      }
+      if (authority === 'chairs-action' && !uphold.mayActAsChair) {
+        throw new DomainError(`A ${errorCategoryCode} error is put right by chair's action: an exam board chair must uphold it`, 'insufficient-authority', 403);
+      }
+      if (await this.#openedBy(caseId, tenantId) === actorId) {
+        throw new DomainError('You opened this case, so someone else must uphold it', 'separation-of-duties', 403);
+      }
+      decision = { decidedBy: actorId, decisionAuthorityCode: authority };
+    }
 
     const now = clockNow();
     const transitionDecision = await this.transitionValidator.assertAllowed({
@@ -209,12 +281,15 @@ export class CorrectionService {
         recordedAt:   now,
         recordedUntil: null,
         supersededVersionId: null,
-        errorCategoryCode:   current.errorCategoryCode,
+        errorCategoryCode:   errorCategoryCode,
         evidenceRef:         current.evidenceRef ? (current.evidenceRef as `${string}-${string}-${string}-${string}-${string}`) : null,
         authorisedBy:        current.authorisedBy,
+        decidedBy:             decision?.decidedBy ?? current.decidedBy,
+        decisionAuthorityCode: decision?.decisionAuthorityCode ?? current.decisionAuthorityCode,
       });
     });
 
+    await this.#appealChanged(tenantId, current.caseTypeCode, current.enrolmentId, `appeal-${newStatus}:${caseId}:${now.toISOString()}`);
     return transitionDecision;
   }
 
@@ -236,8 +311,10 @@ export class CorrectionService {
     const amendmentId = randomUUID();
     const now         = clockNow();
 
+    const eventIds: string[] = [];
+
     await withTenantContext(this.db, tenantId, async (tx) => {
-      const { beforeValue, beforeVersionId, afterVersionId } = await this.#dispatchAmendment(tx, tenantId, currentCase.enrolmentId, input, actorId, now);
+      const { beforeValue, beforeVersionId, afterVersionId } = await this.#dispatchAmendment(tx, tenantId, currentCase.enrolmentId, input, actorId, now, caseId);
 
       // The exact versions before and after, so the correction can be reproduced (D-37, BPR-D13).
       const ref = async (versionId: string, purposeCode: 'amendment-before' | 'amendment-after') => {
@@ -265,9 +342,9 @@ export class CorrectionService {
         beforeVersionRef: beforeVersionRef,
         afterVersionRef:  afterVersionRef,
       });
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: GovernanceRecordAmendedPostRatificationV1Payload = {
         amendmentId,
         caseId,
@@ -277,15 +354,11 @@ export class CorrectionService {
         amendedAt:  now.toISOString(),
         ...(currentCase.reference ? { appealReference: currentCase.reference } : {}),
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.GOVERNANCE_RECORD_AMENDED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'personal',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.GOVERNANCE_RECORD_AMENDED, correlationId: actorId, dataClassification: 'personal', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return amendmentId;
   }
@@ -343,6 +416,7 @@ export class CorrectionService {
     input:    ApplyAmendmentInput,
     actorId:  string,
     now: Date,
+    caseId: string,
   ): Promise<{ beforeValue: unknown; beforeVersionId: string; afterVersionId: string }> {
     // ADR-013: a correction restates the same valid period. The superseded
     // version leaves the current record (recorded_until) but keeps its valid
@@ -365,6 +439,7 @@ export class CorrectionService {
           locked: marks.locked,
           sourceSystem: marks.sourceSystem,
           actorId: marks.actorId,
+          ruleVersions: marks.ruleVersions,
           validFrom: marks.validFrom,
           validTo: marks.validTo,
           recordedAt: marks.recordedAt,
@@ -415,6 +490,8 @@ export class CorrectionService {
           locked: true,
           sourceSystem: current.sourceSystem,
           actorId,
+          // BL-272 (BP-05 pre-review F10): the amended mark keeps the rule versions it was calculated under (D-35).
+          ruleVersions: current.ruleVersions,
           validFrom: current.validFrom,
           validTo: current.validTo,
           recordedAt: now,
@@ -435,6 +512,7 @@ export class CorrectionService {
           validFrom: moduleResults.validFrom,
           validTo: moduleResults.validTo,
           recordedAt: moduleResults.recordedAt,
+          ruleVersions: moduleResults.ruleVersions,
           recordedUntil: moduleResults.recordedUntil,
           enrolmentId: moduleRegistrations.enrolmentId,
         })
@@ -474,6 +552,8 @@ export class CorrectionService {
           resultCode,
           locked: true,
           calculatedAt: now,
+          // BL-272: the amended result keeps the rule versions it was calculated under (D-35).
+          ruleVersions: current.ruleVersions,
           validFrom: current.validFrom,
           validTo: current.validTo,
           recordedAt: now,
@@ -511,7 +591,10 @@ export class CorrectionService {
           enrolmentId: current.enrolmentId,
           academicYear: current.academicYear,
           yearOfStudy: current.yearOfStudy,
-          decisionCode,
+          // BL-278: a change made by the case is recorded as the case's, beside the calculation.
+          ...discretionColumns(decisionCode, current.calculatedDecisionCode, decisionCode === current.decisionCode && current.discretionTypeCode
+            ? { typeCode: current.discretionTypeCode, reason: current.discretionReason ?? '', by: current.discretionBy ?? actorId, at: current.discretionAt ?? now }
+            : { typeCode: POST_RATIFICATION_DISCRETION, reason: `Changed after ratification by post-ratification case ${caseId}`, by: actorId, at: now }),
           examBoardId: current.examBoardId,
           locked: true,
           actorId,
@@ -597,6 +680,17 @@ export class CorrectionService {
     };
   }
 
+  /** Whoever recorded the case's first version: the person who opened it. */
+  async #openedBy(caseId: string, tenantId: string): Promise<string | null> {
+    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx.select({ actorId: postRatificationCases.actorId }).from(postRatificationCases).where(and(
+        eq(postRatificationCases.id, caseId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(postRatificationCases.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+      )).orderBy(asc(postRatificationCases.recordedAt)).limit(1),
+    );
+    return rows[0]?.actorId ?? null;
+  }
+
   async #getCurrentCase(caseId: string, tenantId: string): Promise<CorrectionCaseDto | null> {
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
       tx.select().from(postRatificationCases).where(and(
@@ -613,7 +707,7 @@ export class CorrectionService {
       tx.select({ id: enrolments.id }).from(enrolments).where(and(
         eq(enrolments.id,       enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId    as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (!rows[0]) throw new NotFoundError('Enrolment', enrolmentId);
@@ -637,5 +731,7 @@ function caseToDto(row: typeof postRatificationCases.$inferSelect): CorrectionCa
     errorCategoryCode: row.errorCategoryCode,
     evidenceRef:       row.evidenceRef,
     authorisedBy:      row.authorisedBy,
+    decidedBy:             row.decidedBy,
+    decisionAuthorityCode: row.decisionAuthorityCode,
   };
 }

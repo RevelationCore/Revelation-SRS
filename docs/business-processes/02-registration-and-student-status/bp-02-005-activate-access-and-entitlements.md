@@ -184,7 +184,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Define canonical entitlement policy matrix and core-ready threshold? | Integration/product owner | Open |
+| OQ-1 | Define canonical entitlement policy matrix and core-ready threshold? | Integration/product owner | **Resolved** (2026-11-29, AI delegate decision; ratifiable by the IT services or integration owner) — the entitlement matrix is D-19 (built); core-ready means IAM `full`, portal, a base VLE presence and library borrower, each acknowledged by its target, with module rosters excluded (SME-28, BL-209, A-79); see [delegate review of BP-02-001 to 005](../delegate-reviews/review-bp-02-001-005.md) (Q6) and [SME delegate decisions, 2026-11-28](../../decisions/sme-delegate-decisions-2026-11-28.md) (SME-28) |
 
 ## Sources
 

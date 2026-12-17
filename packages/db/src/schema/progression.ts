@@ -17,7 +17,13 @@ export const progressionDecisions = pgTable('progression_decision', {
   enrolmentId:   uuid('enrolment_id').notNull(),
   academicYear:  text('academic_year').notNull(),   // e.g. '2025-26'
   yearOfStudy:   text('year_of_study').notNull(),   // e.g. '1' | '2' | '3'
-  decisionCode:  text('decision_code').notNull(),   // progress | resit | repeat-year | withdraw
+  decisionCode:  text('decision_code').notNull(),   // the decided outcome: progress | resit | repeat-year | withdraw
+  /** BL-278: what the rules produced; differs from decision_code only with a recorded discretion. */
+  calculatedDecisionCode: text('calculated_decision_code').notNull(),
+  discretionTypeCode:     text('discretion_type_code'),
+  discretionReason:       text('discretion_reason'),
+  discretionBy:           text('discretion_by'),
+  discretionAt:           timestamp('discretion_at', { withTimezone: true }),
   examBoardId:   uuid('exam_board_id'),             // set after ratification
   locked:        boolean('locked').notNull().default(false),
   actorId:       text('actor_id').notNull(),
@@ -64,24 +70,27 @@ export type NewAward = typeof awards.$inferInsert;
  * Post-ratification case — bitemporal; an appeal or administrative correction request.
  *
  * The only authorised path to amend a locked record is through a case in
- * 'upheld' status. Case status advances through: submitted → under-review →
- * upheld | dismissed | not-eligible.
+ * 'upheld' status. Case status advances through: open → under-review →
+ * upheld | not-upheld, or withdrawn.
  */
 export const postRatificationCases = pgTable('post_ratification_case', {
   ...bitemporalColumns,
   tenantId:       uuid('tenant_id').notNull().references(() => tenants.id),
   enrolmentId:    uuid('enrolment_id').notNull(),
   caseTypeCode:   text('case_type_code').notNull(),   // appeal | administrative-correction
-  statusCode:     text('status_code').notNull().default('submitted'), // submitted | under-review | upheld | dismissed | not-eligible
+  statusCode:     text('status_code').notNull().default('submitted'), // open | under-review | upheld | not-upheld | withdrawn (CorrectionService)
   reference:      text('reference'),                   // optional external reference
   actorId:        text('actor_id').notNull(),
-  // BPR-D13 (Stage 5, migration 0004_business_process_foundations): additive columns explaining why a
+  // BPR-D13 (Stage 5, migration 0000_baseline (section 0004_business_process_foundations)): additive columns explaining why a
   // correction was needed and under what authority, independent of the
   // generic case-status workflow above.
   supersededVersionId: uuid('superseded_version_id'), // the exact version this case is correcting, if known up front
-  errorCategoryCode:   text('error_category_code'),   // data-entry | calculation | procedural | third-party
+  errorCategoryCode:   text('error_category_code'),   // data-entry | calculation | procedural | third-party | academic-judgement
   evidenceRef:         uuid('evidence_ref'),           // FK -> case_evidence_reference.id, nullable
   authorisedBy:        text('authorised_by'),          // authority who approved raising the case, if distinct from actorId
+  /** BL-270: who upheld the case, and under which authority its error category requires. */
+  decidedBy:             text('decided_by'),
+  decisionAuthorityCode: text('decision_authority_code'),   // delegated-officer | chairs-action
 });
 
 export type PostRatificationCase    = typeof postRatificationCases.$inferSelect;

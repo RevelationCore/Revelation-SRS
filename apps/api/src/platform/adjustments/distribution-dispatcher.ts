@@ -41,7 +41,7 @@ const BATCH_SIZE = 100;
  *
  * Rows are claimed with FOR UPDATE SKIP LOCKED and stay locked until their
  * published_at is stamped. Concurrent dispatchers therefore never both publish
- * a row, and expireAdjustment, which locks the same rows first, waits and
+ * a row, and withdrawAuthorisedAdjustment, which locks the same rows first, waits and
  * then sees whether the request went out (withdraw it) or not (supersede it).
  * Each row's event id is fixed, so a republish after a crash between publish
  * and commit is absorbed by JetStream's duplicate window and by consumers'
@@ -95,6 +95,28 @@ export class AdjustmentDistributionDispatcher {
         .from(adjustmentDistributions)
         .where(eq(adjustmentDistributions.tenantId, tenantId as Uuid));
       return { requests: row?.requests ?? 0, withdrawals: row?.withdrawals ?? 0 };
+    });
+  }
+
+  /**
+   * Connected instructions not yet published (requests and withdrawals), and
+   * the age of the oldest in seconds (ADR-035 srs_outbox_* gauges).
+   */
+  async backlog(tenantId: string): Promise<{ pending: number; oldestAgeSeconds: number }> {
+    return withTenantContext(this.db, tenantId, async (tx) => {
+      const d = adjustmentDistributions;
+      const [row] = await tx
+        .select({
+          pending: sql<number>`count(*)::int`,
+          oldestAgeSeconds: sql<number>`coalesce(extract(epoch from now() - min(case when ${d.statusCode} = 'pending' then ${d.createdAt} else coalesce(${d.withdrawalRequestedAt}, ${d.updatedAt}) end)), 0)::float8`,
+        })
+        .from(d)
+        .where(and(
+          eq(d.tenantId, tenantId as Uuid),
+          eq(d.fulfilmentModeCode, 'connected'),
+          sql`((${d.statusCode} = 'pending' and ${d.requestPublishedAt} is null) or (${d.statusCode} = 'withdrawal-requested' and ${d.withdrawalPublishedAt} is null))`,
+        ));
+      return { pending: row?.pending ?? 0, oldestAgeSeconds: row?.oldestAgeSeconds ?? 0 };
     });
   }
 

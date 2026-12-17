@@ -11,9 +11,12 @@ import {
   enrolments,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { NotFoundError, ValidationError } from '@revelation-srs/domain';
 
+import { minimumCellSize, suppressCount, suppressCounts } from '../../privacy/aggregates.js';
+import type { RestrictionGuard } from '../../privacy/restriction-guard.js';
 import type { DeliveryService } from '../delivery-service.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
@@ -37,7 +40,7 @@ interface OfferingFacts {
   moduleCode:       string;
   moduleTitle:      string;
   capacity:         number | null;
-  registrations:    Array<{ statusCode: string; studentNumber: string | null; resultCode: string | null }>;
+  registrations:    Array<{ statusCode: string; studentNumber: string | null; personId: string | null; resultCode: string | null }>;
 }
 
 /**
@@ -53,6 +56,11 @@ interface OfferingFacts {
  * are unchanged since its last item is not re-sent. The roster is the only
  * payload with student identifiers (student numbers), as survey distribution
  * needs them; the other two carry counts only.
+ *
+ * ADR-040 2.3-2.4 (BL-601): the roster leaves out a person whose processing
+ * is paused on F-SIS-SETS-01 and records how many it left out; the next run
+ * after release includes them. The counts suppress small cells (below
+ * privacy.aggregate.minimumCellSize), so no aggregate singles a person out.
  */
 export async function runExtract(
   delivery: DeliveryService,
@@ -60,11 +68,13 @@ export async function runExtract(
   tenantId: string,
   flowCode: string,
   academicPeriodId: string,
+  guard?: RestrictionGuard,
 ): Promise<ExtractRunResult> {
   if (!(EXTRACT_FLOWS as readonly string[]).includes(flowCode)) {
     throw new ValidationError(`${flowCode} is not an extract flow`);
   }
   const { periodCode, offerings } = await loadOfferings(db, tenantId, academicPeriodId);
+  const minimum = await minimumCellSize(db, tenantId);
 
   let created = 0;
   let unchanged = 0;
@@ -77,20 +87,31 @@ export async function runExtract(
     }, {});
     const base = { moduleOfferingId: o.moduleOfferingId, moduleCode: o.moduleCode, moduleTitle: o.moduleTitle, academicPeriodCode: periodCode };
 
-    const { payload, summary } = flowCode === ESTATES_FLOW
-      ? {
-          payload: { ...base, registered: active.length, capacity: o.capacity, occupancy: o.capacity ? Math.round((active.length / o.capacity) * 1000) / 10 : null },
-          summary: `${o.moduleCode} ${periodCode}: ${active.length} registered${o.capacity ? ` of ${o.capacity} (${Math.round((active.length / o.capacity) * 100)}%)` : ''}`,
-        }
-      : flowCode === SURVEY_FLOW
-        ? {
-            payload: { ...base, studentNumbers: active.map((r) => r.studentNumber).filter((n): n is string => Boolean(n)).sort() },
-            summary: `${o.moduleCode} ${periodCode}: survey roster of ${active.length} student(s)`,
-          }
-        : {
-            payload: { ...base, registrationsByStatus: countBy('statusCode'), resultsByCode: countBy('resultCode') },
-            summary: `${o.moduleCode} ${periodCode}: ${o.registrations.length} registration(s), ${Object.values(countBy('resultCode')).reduce((a, b) => a + b, 0)} result(s)`,
-          };
+    let payload: Record<string, unknown>;
+    let summary: string;
+    if (flowCode === ESTATES_FLOW) {
+      const registered = suppressCount(active.length, minimum);
+      const occupancy = o.capacity && registered !== null ? Math.round((active.length / o.capacity) * 1000) / 10 : null;
+      payload = { ...base, registered, capacity: o.capacity, occupancy, suppressedBelow: minimum };
+      summary = registered === null
+        ? `${o.moduleCode} ${periodCode}: fewer than ${minimum} registered`
+        : `${o.moduleCode} ${periodCode}: ${registered} registered${o.capacity ? ` of ${o.capacity} (${Math.round((registered / o.capacity) * 100)}%)` : ''}`;
+    } else if (flowCode === SURVEY_FLOW) {
+      // Leave out anyone whose processing is paused on this flow; record how many.
+      const roster: string[] = [];
+      let omitted = 0;
+      for (const r of active) {
+        if (!r.studentNumber) continue;
+        if (guard && r.personId && await guard.blocking(tenantId, r.personId, SURVEY_FLOW)) { omitted += 1; continue; }
+        roster.push(r.studentNumber);
+      }
+      payload = { ...base, studentNumbers: roster.sort(), omittedForRestriction: omitted };
+      summary = `${o.moduleCode} ${periodCode}: survey roster of ${roster.length} student(s)${omitted ? `, ${omitted} left out (processing restricted)` : ''}`;
+    } else {
+      const results = countBy('resultCode');
+      payload = { ...base, registrationsByStatus: suppressCounts(countBy('statusCode'), minimum), resultsByCode: suppressCounts(results, minimum), suppressedBelow: minimum };
+      summary = `${o.moduleCode} ${periodCode}: registrations and results by code, cells under ${minimum} suppressed`;
+    }
 
     // Compare with the offering's latest item, not any earlier one, so a
     // change that later reverts is still sent.
@@ -144,9 +165,9 @@ async function loadOfferings(db: Db, tenantId: string, academicPeriodId: string)
     const offerings: OfferingFacts[] = [];
     for (const o of offeringRows) {
       const regs = await tx
-        .select({ statusCode: moduleRegistrations.statusCode, studentNumber: persons.studentNumber, resultCode: moduleResults.resultCode })
+        .select({ statusCode: moduleRegistrations.statusCode, studentNumber: persons.studentNumber, personId: persons.id, resultCode: moduleResults.resultCode })
         .from(moduleRegistrations)
-        .leftJoin(enrolments, and(eq(enrolments.id, moduleRegistrations.enrolmentId), eq(enrolments.tenantId, moduleRegistrations.tenantId), isNull(enrolments.recordedUntil)))
+        .leftJoin(enrolments, and(eq(enrolments.id, moduleRegistrations.enrolmentId), eq(enrolments.tenantId, moduleRegistrations.tenantId), enrolmentCurrent()))
         .leftJoin(persons, and(eq(persons.id, enrolments.personId), eq(persons.tenantId, moduleRegistrations.tenantId)))
         .leftJoin(moduleResults, and(eq(moduleResults.moduleRegistrationId, moduleRegistrations.id), eq(moduleResults.tenantId, moduleRegistrations.tenantId), isNull(moduleResults.recordedUntil)))
         .where(and(eq(moduleRegistrations.moduleOfferingId, o.id), eq(moduleRegistrations.tenantId, tenantId as Uuid), isNull(moduleRegistrations.recordedUntil)));

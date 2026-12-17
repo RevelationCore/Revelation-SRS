@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Button, Input, LabelledField, Select } from '@revelation-srs/ui';
 
 import { getStudent, listStudents, type StudentSummary } from '../api/students.js';

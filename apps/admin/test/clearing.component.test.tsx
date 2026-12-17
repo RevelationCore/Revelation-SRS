@@ -7,7 +7,7 @@ import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
 import { ClearingPage } from '../src/pages/ClearingPage.js';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:3000/bff/srs';
 const open = { open: true, opensAt: '2027-07-01T00:00:00Z', closesAt: '2099-09-30T00:00:00Z', programmeIds: ['prog-1'], verbalOfferHours: 48 };
 const review = {
   caseId: 'cr-1', statusCode: 'open', applicationId: 'app-1', sourceReference: '2027:1234567890', offerId: 'o-1', offerTypeCode: 'clearing-verbal',
@@ -36,13 +36,14 @@ describe('Clearing (BP-01-006)', () => {
     await userEvent.type(screen.getByLabelText(/Intake/), '2027-09');
     await userEvent.selectOptions(screen.getByLabelText(/Mode of study/), 'full-time');
     await userEvent.type(screen.getByLabelText(/^Reason/), 'Meets BBC');
+    await userEvent.type(screen.getByLabelText(/Terms and conditions version/), 'T&C-2027.1');
     await userEvent.click(screen.getByLabelText(/needs a Student visa/));
     expect(screen.getByText(/cannot be decided through the Clearing fast path/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Make the offer' })).toBeDisabled();
     await userEvent.click(screen.getByLabelText(/needs a Student visa/));
     await userEvent.click(screen.getByRole('button', { name: 'Make the offer' }));
     expect(await screen.findByText(/Offer recorded/)).toBeVisible();
-    expect(body).toMatchObject({ callReference: 'CALL-1', programmeId: 'prog-1', intakeCode: '2027-09', offer: { offerTypeCode: 'clearing-verbal' }, declarations: { studentVisaRequired: false } });
+    expect(body).toMatchObject({ callReference: 'CALL-1', programmeId: 'prog-1', intakeCode: '2027-09', offer: { offerTypeCode: 'clearing-verbal', termsVersion: 'T&C-2027.1' }, declarations: { studentVisaRequired: false } });
   });
 
   it('a programme approver upholds a decision awaiting review', async () => {

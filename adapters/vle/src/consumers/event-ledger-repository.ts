@@ -48,6 +48,7 @@ interface LedgerWriteOpts {
   payload?:      unknown;
   errorDetail?:  string;
   attemptCount?: number;
+  streamName?:  string;
 }
 
 /** Inserts a single row into the event ledger. */
@@ -65,6 +66,7 @@ export async function writeLedger(
     subject:      opts.subject,
     statusCode:   opts.statusCode,
     streamSeq:    opts.streamSeq ?? null,
+    streamName:   opts.streamName ?? null,
     eventHash:    eventHash,
     errorDetail:  opts.errorDetail ?? null,
     attemptCount: opts.attemptCount ?? 1,
@@ -77,8 +79,10 @@ export async function writeLedger(
  * Used as a replay/restart checkpoint.
  */
 export async function getLastStreamSeq(
-  db:       VleDb | VleTx,
-  tenantId: string,
+  db:         VleDb | VleTx,
+  tenantId:   string,
+  /** Sequence numbers mean nothing in another stream (ADR-042: SRS_EVENTS then VLE_EVENTS). */
+  streamName: string,
 ): Promise<bigint | null> {
   const rows = await db
     .select({ seq: eventLedger.streamSeq })
@@ -87,6 +91,7 @@ export async function getLastStreamSeq(
       and(
         eq(eventLedger.tenantId, tenantId),
         isNotNull(eventLedger.streamSeq),
+        eq(eventLedger.streamName, streamName),
         sql`${eventLedger.statusCode} = 'processed'`,
       ),
     )

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { waiveClosureItems } from './helpers/leaver-closure.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -20,6 +21,10 @@ interface Item { flowCode: string; subjectId: string; payload: Record<string, un
 
 beforeAll(async () => {
   ctx = await startTestApp();
+  // This file tests the status-case workflow with dates months back; the
+  // 30-day back-dating limit (BL-216) has its own tests, so it is set to the
+  // maximum here, as an institution would in its settings.
+  await ctx.db.execute(sql`UPDATE tenant SET configuration = configuration || '{"statusCase":{"retrospectiveLimitDays":3660}}'::jsonb WHERE id = ${ctx.tenantId}::uuid`);
   registryJwt = await ctx.makeJwt({ sub: 'acc-registry', roles: ['registry-administrator'] });
   secondRegistryJwt = await ctx.makeJwt({ sub: 'acc-registry-2', roles: ['registry-administrator'] });
   adminJwt = await ctx.makeJwt({ sub: 'acc-admin', roles: ['tenant-administrator'] });
@@ -35,20 +40,24 @@ describe('access and entitlements (D-19)', () => {
     const personId = (await call('POST', '/students', registryJwt, { legalFirstName: 'Ada', legalFamilyName: 'Access' })).json<{ personId: string }>().personId;
     const enrolmentId = (await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21' }))
       .json<{ enrolmentId: string }>().enrolmentId;
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = '2026-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = '2026-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
     expect((await iamItems(personId)).at(-1)?.payload).toMatchObject({
       accessLevel: 'full', contractVersion: 2, accountKind: 'student', roles: ['student'], stateHash: expect.stringMatching(/^sha256:/) as string,
     });
 
     // Withdrawal: study access is revoked (library), the account stays limited for results and appeals.
-    const withdrawal = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2027-01-10', institutionalOutcomeRef: 'board:1' })).json<{ statusCaseId: string }>();
-    expect((await call('POST', `/status-cases/${withdrawal.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Withdrawn' })).statusCode).toBe(200);
+    const withdrawal = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2026-06-01', institutionalOutcomeRef: 'board:1' })).json<{ statusCaseId: string }>();
+    expect((await call('POST', `/status-cases/${withdrawal.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', lastAttendanceDate: '2020-01-01', reason: 'Withdrawn', studentReason: 'The programme board decided you cannot continue.' })).statusCode).toBe(200);
     expect((await iamItems(personId)).at(-1)?.payload).toMatchObject({ accessLevel: 'limited', enrolmentStatuses: ['withdrawn'] });
 
     // Leaver closure ends the account 45 days on (the tenant's grace for a withdrawal).
     await call('PATCH', '/tenant/configuration', adminJwt, { access: { graceDays: { withdrawn: 45, graduated: 90 } } });
     const closure = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2027-02-01' })).json<{ statusCaseId: string }>();
+    await waiveClosureItems(ctx, closure.statusCaseId, registryJwt);
     expect((await call('POST', `/status-cases/${closure.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Closed' })).statusCode).toBe(200);
+    // BL-223 (SME-72): the withdrawal told the student; a leaver closure sends no notice.
+    const notices = await ctx.db.execute(sql`SELECT subject_entity_id::text AS id FROM student_decision_notice WHERE person_id = ${personId}::uuid`) as unknown as Array<{ id: string }>;
+    expect(notices.map((n) => n.id)).toEqual([withdrawal.statusCaseId]);
     const ended = (await iamItems(personId)).at(-1)!;
     const expected = new Date(Date.now() + 45 * 86_400_000).toISOString().slice(0, 10);
     expect(ended.payload).toMatchObject({ accessLevel: 'ended', effectiveFrom: `${expected}T00:00:00.000Z` });
@@ -66,8 +75,9 @@ describe('access and entitlements (D-19)', () => {
     const personId = (await call('POST', '/students', registryJwt, { legalFirstName: 'Bo', legalFamilyName: 'Twice' })).json<{ personId: string }>().personId;
     const first = (await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'full-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21' })).json<{ enrolmentId: string }>().enrolmentId;
     await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'part-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21' });
-    await ctx.db.execute(sql`UPDATE enrolment SET status_code = 'withdrawn' WHERE id = ${first} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET status_code = 'withdrawn' WHERE id = ${first} AND recorded_until IS NULL`);
     const closure = (await call('POST', `/enrolments/${first}/status-cases`, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2027-02-01' })).json<{ statusCaseId: string }>();
+    await waiveClosureItems(ctx, closure.statusCaseId, registryJwt);
     expect((await call('POST', `/status-cases/${closure.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Closed' })).statusCode).toBe(200);
     expect((await iamItems(personId)).every((i) => i.payload['accessLevel'] !== 'ended')).toBe(true);
   });

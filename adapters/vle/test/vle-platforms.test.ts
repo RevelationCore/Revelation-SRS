@@ -187,7 +187,7 @@ describe('CanvasDriver', () => {
 const MOODLE = 'https://moodle.test';
 
 describe('MoodleDriver', () => {
-  function moodle(state: { groups: Array<{ id: number; courseid: number; name: string; idnumber: string }>; members: Record<number, number[]> }) {
+  function moodle(state: { groups: Array<{ id: number; courseid: number; name: string; idnumber: string; visibility?: number; participation?: boolean }>; members: Record<number, number[]> }) {
     let nextId = 900;
     return fakeFetch((c) => {
       const p = c.body as Record<string, string>;
@@ -198,9 +198,17 @@ describe('MoodleDriver', () => {
         case 'core_group_get_course_groups':
           return { body: state.groups.filter((g) => String(g.courseid) === p['courseid']) };
         case 'core_group_create_groups': {
-          const g = { id: nextId++, courseid: Number(p['groups[0][courseid]']), name: p['groups[0][name]']!, idnumber: p['groups[0][idnumber]']! };
+          // Moodle before 4.2 has no visibility parameter and rejects it.
+          if (p['groups[0][visibility]'] === undefined) return { body: { exception: 'invalid_parameter_exception', errorcode: 'invalidparameter', message: 'visibility required by this fake' } };
+          const g = { id: nextId++, courseid: Number(p['groups[0][courseid]']), name: p['groups[0][name]']!, idnumber: p['groups[0][idnumber]']!, visibility: Number(p['groups[0][visibility]']), participation: p['groups[0][participation]'] === '1' };
           state.groups.push(g);
           return { body: [g] };
+        }
+        case 'core_group_update_groups': {
+          const g = state.groups.find((x) => x.id === Number(p['groups[0][id]']));
+          if (!g) return { body: { exception: 'dml_missing_record_exception', errorcode: 'invalidrecord', message: 'no group' } };
+          Object.assign(g, { name: p['groups[0][name]']!, visibility: Number(p['groups[0][visibility]']), participation: p['groups[0][participation]'] === '1' });
+          return { body: null };
         }
         case 'core_group_get_group_members': {
           const ids = Object.entries(p).filter(([k]) => k.startsWith('groupids[')).map(([, v]) => Number(v));
@@ -223,12 +231,13 @@ describe('MoodleDriver', () => {
   }
 
   it('creates the group for the entitlement and adds the student', async () => {
-    const state = { groups: [] as Array<{ id: number; courseid: number; name: string; idnumber: string }>, members: {} as Record<number, number[]> };
+    const state = { groups: [] as Array<{ id: number; courseid: number; name: string; idnumber: string; visibility?: number; participation?: boolean }>, members: {} as Record<number, number[]> };
     const { impl } = moodle(state);
 
     const result = await new MoodleDriver(MOODLE, 'wstok', impl).setTimeAccommodation({ vleCourseId: '12', personId: 'person-1' }, 25);
 
-    expect(state.groups).toEqual([{ id: 900, courseid: 12, name: 'Extra time +25% (SRS)', idnumber: 'srs-extra-time-25' }]);
+    // BL-244: hidden from participants (visibility none), no group activities, neutral name.
+    expect(state.groups).toEqual([{ id: 900, courseid: 12, name: 'SRS timing group 25', idnumber: 'srs-extra-time-25', visibility: 3, participation: false }]);
     expect(state.members[900]).toEqual([77]);
     expect(result.changes).toBe(1);
   });
@@ -249,6 +258,34 @@ describe('MoodleDriver', () => {
     expect(state.members).toEqual({ 1: [77], 2: [], 3: [77] });
   });
 
+  it('hides and renames SRS groups made before BL-244, leaving other groups alone', async () => {
+    const state = {
+      groups: [
+        { id: 1, courseid: 12, name: 'Seminar A', idnumber: 'seminar-a', visibility: 0, participation: true },
+        { id: 2, courseid: 12, name: 'Extra time +25% (SRS)', idnumber: 'srs-extra-time-25', visibility: 0, participation: true },
+      ] as Array<{ id: number; courseid: number; name: string; idnumber: string; visibility?: number; participation?: boolean }>,
+      members: { 2: [77] } as Record<number, number[]>,
+    };
+    const { impl } = moodle(state);
+    const driver = new MoodleDriver(MOODLE, 'wstok', impl);
+
+    expect((await driver.setTimeAccommodation({ vleCourseId: '12', personId: 'person-1' }, 25)).changes).toBe(1);
+    expect(state.groups).toEqual([
+      { id: 1, courseid: 12, name: 'Seminar A', idnumber: 'seminar-a', visibility: 0, participation: true },
+      { id: 2, courseid: 12, name: 'SRS timing group 25', idnumber: 'srs-extra-time-25', visibility: 3, participation: false },
+    ]);
+    expect((await driver.setTimeAccommodation({ vleCourseId: '12', personId: 'person-1' }, 25)).changes).toBe(0);
+  });
+
+  it('takes the neutral name as hidden when Moodle does not report visibility, so it does not update every time', async () => {
+    const state = {
+      groups: [{ id: 2, courseid: 12, name: 'SRS timing group 25', idnumber: 'srs-extra-time-25' }] as Array<{ id: number; courseid: number; name: string; idnumber: string; visibility?: number; participation?: boolean }>,
+      members: { 2: [77] } as Record<number, number[]>,
+    };
+    const { impl } = moodle(state);
+    expect((await new MoodleDriver(MOODLE, 'wstok', impl).setTimeAccommodation({ vleCourseId: '12', personId: 'person-1' }, 25)).changes).toBe(0);
+  });
+
   it('removes the student from SRS groups when the entitlement is 0, and is a no-op when repeated', async () => {
     const state = {
       groups: [{ id: 2, courseid: 12, name: 'Extra time +25% (SRS)', idnumber: 'srs-extra-time-25' }],
@@ -257,7 +294,8 @@ describe('MoodleDriver', () => {
     const { impl } = moodle(state);
     const driver = new MoodleDriver(MOODLE, 'wstok', impl);
 
-    expect((await driver.setTimeAccommodation({ vleCourseId: '12', personId: 'person-1' }, 0)).changes).toBe(1);
+    // Two changes: the old visible group is hidden and renamed (BL-244), and the student leaves it.
+    expect((await driver.setTimeAccommodation({ vleCourseId: '12', personId: 'person-1' }, 0)).changes).toBe(2);
     expect((await driver.setTimeAccommodation({ vleCourseId: '12', personId: 'person-1' }, 0)).changes).toBe(0);
     expect(state.members[2]).toEqual([88]);
   });

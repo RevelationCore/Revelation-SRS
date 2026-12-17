@@ -11,11 +11,12 @@ import {
   persons,
   type Db,
   withTenantContext,
+  enrolmentCurrent,
 } from '@revelation-srs/db';
 import { EVENT_TYPES, NotFoundError, ValidationError } from '@revelation-srs/domain';
 import type { CircumstancesMisconductOutcomeRecordedV1Payload } from '@revelation-srs/domain';
 
-import type { IntegrationBusPublisher } from '../integration-bus/publisher.js';
+import type { EventOutbox } from '../integration-bus/event-outbox.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { clockNow } from '../clock.js';
 
@@ -67,7 +68,8 @@ export class MisconductService {
   constructor(
     private readonly db: Db,
     private readonly valueSets: ValueSetService,
-    private readonly eventBus: IntegrationBusPublisher,
+    /** Domain events commit with the change (ADR-038). */
+    private readonly events: EventOutbox,
   ) {}
 
   async recordMisconductOutcome(
@@ -85,6 +87,8 @@ export class MisconductService {
     const misconductCaseId = randomUUID();
     const misconductOutcomeId = randomUUID();
     const now = clockNow();
+
+    const eventIds: string[] = [];
 
     await withTenantContext(this.db, tenantId, async (tx) => {
       await tx.insert(misconductCaseReferences).values({
@@ -132,9 +136,9 @@ export class MisconductService {
           recordedUntil: null,
         })));
       }
-    });
 
-    if (this.eventBus.isConnected()) {
+
+      // Events commit with the change (ADR-038).
       const payload: CircumstancesMisconductOutcomeRecordedV1Payload = {
         misconductCaseId,
         misconductOutcomeId,
@@ -145,15 +149,11 @@ export class MisconductService {
         penaltyCode: input.penaltyCode,
         effectiveDate: input.effectiveDate,
       };
-      await this.eventBus.publish(
-        EVENT_TYPES.CIRCUMSTANCES_MISCONDUCT_OUTCOME_RECORDED,
-        '1.0.0',
-        tenantId,
-        actorId,
-        'sensitive',
-        payload,
-      );
-    }
+      eventIds.push(await this.events.enqueue(tx, { tenantId: tenantId, type: EVENT_TYPES.CIRCUMSTANCES_MISCONDUCT_OUTCOME_RECORDED, correlationId: actorId, dataClassification: 'sensitive', payload: payload as unknown as Record<string, unknown> }));
+
+    });
+
+    await this.events.publishNow(tenantId, eventIds);
 
     return misconductOutcomeId;
   }
@@ -275,7 +275,7 @@ export class MisconductService {
         eq(enrolments.id, enrolmentId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.personId, personId as `${string}-${string}-${string}-${string}-${string}`),
         eq(enrolments.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-        isNull(enrolments.recordedUntil),
+        enrolmentCurrent(),
       )).limit(1),
     );
     if (rows.length === 0) throw new NotFoundError('Enrolment', enrolmentId);

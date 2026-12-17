@@ -95,7 +95,7 @@ export class UcasResultsService {
       await withTenantContext(this.db, tenantId, (tx) => tx.insert(conditionEvidence).values({
         tenantId: tenantId as Uuid, conditionId: c.id, provenanceCode: 'ucas-results', evidenceRef: `integration-exchange:${exchange.id}`,
         reportedValue: `${input.qualificationTypeCode} ${input.subject} ${input.grade} (${input.awardingBody}, ${input.series})`,
-        verified: true, receivedBy: actorId, matchOutcomeCode: outcome, embargoedUntil,
+        verified: true, verifiedBy: actorId, verifiedAt: clockNow(), receivedBy: actorId, matchOutcomeCode: outcome, embargoedUntil,
       }));
       evidence.push({ conditionId: c.id, description: c.description, matchOutcomeCode: outcome });
     }

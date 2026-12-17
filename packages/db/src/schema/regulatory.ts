@@ -1,5 +1,5 @@
 import { boolean, date, integer, jsonb, numeric, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { pgTable } from 'drizzle-orm/pg-core';
+import { pgTable, primaryKey } from 'drizzle-orm/pg-core';
 
 import { bitemporalColumns } from '../temporal.js';
 
@@ -35,7 +35,7 @@ export const hesaStudentReturns = pgTable('hesa_student_return', {
   amendmentOfId:       uuid('amendment_of_id'),
   generatedBy:         text('generated_by').notNull(),
   generatedAt:         timestamp('generated_at', { withTimezone: true }).notNull().defaultNow(),
-  // BPR-D16 (Stage 6, migration 0004_business_process_foundations): optional bridge into the generic
+  // BPR-D16 (Stage 6, migration 0000_baseline (section 0004_business_process_foundations)): optional bridge into the generic
   // regulatory_collection model; existing HESA-specific columns/routes are
   // unaffected.
   regulatoryCollectionId: uuid('regulatory_collection_id'),
@@ -52,6 +52,8 @@ export const hesaStudentReturnRecords = pgTable('hesa_student_return_record', {
   recordPayload:       jsonb('record_payload').notNull().$type<Record<string, unknown>>().default({}),
   amendmentDiff:       jsonb('amendment_diff').$type<Record<string, { previous: unknown; current: unknown }> | null>(),
   createdAt:           timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The processing restriction holding this record back from submission (ADR-040 2.2). */
+  restrictionHeldBy:   uuid('restriction_held_by'),
 });
 
 export const hesaSubmissions = pgTable('hesa_submission', {
@@ -89,6 +91,15 @@ export const hesaValidationIssues = pgTable('hesa_validation_issue', {
   externalReference:         text('external_reference'),
   createdAt:                 timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** BL-736: the last SID reference allocated per institution and year of entry; it only moves forward. */
+export const hesaSidSequences = pgTable('hesa_sid_sequence', {
+  tenantId:      uuid('tenant_id').notNull().references(() => tenants.id),
+  entryYear:     text('entry_year').notNull(),
+  lastReference: integer('last_reference').notNull(),
+  updatedAt:     timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy:     text('updated_by').notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.entryYear] })]);
 
 export const hesaIdentifierAssignments = pgTable('hesa_identifier_assignment', {
   id:                        uuid('id').primaryKey().defaultRandom(),
@@ -145,6 +156,12 @@ export const ukviComplianceAlerts = pgTable('ukvi_compliance_alert', {
   triggeredAt:   timestamp('triggered_at', { withTimezone: true }).notNull().defaultNow(),
   resolvedAt:    timestamp('resolved_at', { withTimezone: true }),
   resolvedBy:    text('resolved_by'),
+  /** What raised the alert, for example student-status-case:<id> (BL-213). */
+  sourceRef:     text('source_ref'),
+  /** ukvi-alert-resolution-code: reported, or not-required when no report was due. */
+  resolutionCode: text('resolution_code'),
+  /** The date the sponsor knew of, or agreed to, the change; the report clock runs from it (SME-80, BL-732). */
+  sponsorAwareOn: date('sponsor_aware_on'),
   /** The attendance threshold rule that raised the alert (Phase 5 D-35). */
   ruleVersions:  jsonb('rule_versions').notNull().default([]).$type<Array<Record<string, unknown>>>(),
 });
@@ -194,7 +211,7 @@ export const ofsExtracts = pgTable('ofs_extract', {
   recordCount:     integer('record_count').notNull().default(0),
   extractPayload:  jsonb('extract_payload').notNull().$type<Record<string, unknown>>().default({}),
   statusCode:      text('status_code').notNull().default('generated'),
-  // BPR-D16 (Stage 6, migration 0004_business_process_foundations): optional bridge into the generic
+  // BPR-D16 (Stage 6, migration 0000_baseline (section 0004_business_process_foundations)): optional bridge into the generic
   // regulatory_collection model.
   regulatoryCollectionId: uuid('regulatory_collection_id'),
 });
@@ -257,7 +274,7 @@ export type NewFoiRequest               = typeof foiRequests.$inferInsert;
 export type NewStudentRegulatoryProfile = typeof studentRegulatoryProfiles.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BPR-D03 — CAS governance (Stage 1, migration 0004_business_process_foundations).
+// BPR-D03 — CAS governance (Stage 1, migration 0000_baseline (section 0004_business_process_foundations)).
 //
 // Since Phase 3 (D-16) cas_case is the only CAS record: ukvi_cas_request was
 // dropped in migration 0009. A case belongs to an application (new entrant)
@@ -288,6 +305,8 @@ export const casEligibilityChecks = pgTable('cas_eligibility_check', {
   checkTypeCode:   text('check_type_code').notNull(),
   resultCode:      text('result_code').notNull(),
   evidenceRef:     uuid('evidence_ref'), // FK -> case_evidence_reference.id, nullable
+  /** Required when the result is 'exempt' (BL-198). */
+  exemptionReason: text('exemption_reason'),
   checkedBy:       text('checked_by').notNull(),
   checkedAt:       timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -325,7 +344,7 @@ export type SponsorReportVersion    = typeof sponsorReportVersions.$inferSelect;
 export type NewSponsorReportVersion = typeof sponsorReportVersions.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BPR-D16 — regulatory collection & lineage (Stage 6, migration 0004_business_process_foundations).
+// BPR-D16 — regulatory collection & lineage (Stage 6, migration 0000_baseline (section 0004_business_process_foundations)).
 //
 // hesa_student_return/ofs_extract keep their bespoke tables and routes;
 // regulatory_collection is a regulator-neutral parent every return can
@@ -341,6 +360,13 @@ export const regulatoryCollections = pgTable('regulatory_collection', {
   statusCode:      text('status_code').notNull().default('draft'),
   createdAt:       timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy:       text('created_by').notNull(),
+  /** ADR-018 (BL-294): the specification or coding-manual version the return is made to. */
+  specificationVersion: text('specification_version'),
+  referencePeriodStart: date('reference_period_start'),
+  referencePeriodEnd:   date('reference_period_end'),
+  /** The provider's UKPRN when the collection was made (ADR-044). */
+  providerUkprn:        text('provider_ukprn'),
+  submissionDeadline:   date('submission_deadline'),
 });
 
 export type RegulatoryCollection    = typeof regulatoryCollections.$inferSelect;
@@ -354,6 +380,9 @@ export const collectionSnapshots = pgTable('collection_snapshot', {
   sourceTransactionTime: timestamp('source_transaction_time', { withTimezone: true }).notNull(),
   generatedAt:          timestamp('generated_at', { withTimezone: true }).notNull().defaultNow(),
   generatedBy:          text('generated_by').notNull(),
+  /** BL-294: the hash of its records when signed off; set with frozenAt, after which records cannot change. */
+  contentHash:          text('content_hash'),
+  frozenAt:             timestamp('frozen_at', { withTimezone: true }),
 });
 
 export type CollectionSnapshot    = typeof collectionSnapshots.$inferSelect;
@@ -366,6 +395,8 @@ export const regulatoryRecords = pgTable('regulatory_record', {
   enrolmentId:        uuid('enrolment_id'),
   recordPayload:      jsonb('record_payload').notNull().$type<Record<string, unknown>>(),
   createdAt:          timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The processing restriction holding this record back from submission (ADR-040 2.2). */
+  restrictionHeldBy:  uuid('restriction_held_by'),
 });
 
 export type RegulatoryRecord    = typeof regulatoryRecords.$inferSelect;
@@ -394,6 +425,12 @@ export const regulatoryValidationIssues = pgTable('regulatory_validation_issue',
   fieldCode:             text('field_code'),
   message:               text('message').notNull(),
   createdAt:             timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** BP-07-008 (BL-294): regulatory-issue-disposition-code. Only valid-exception lets a blocking issue through. */
+  dispositionCode:       text('disposition_code'),
+  dispositionNote:       text('disposition_note'),
+  ownerRoleCode:         text('owner_role_code'),
+  disposedBy:            text('disposed_by'),
+  disposedAt:            timestamp('disposed_at', { withTimezone: true }),
 });
 
 export type RegulatoryValidationIssue    = typeof regulatoryValidationIssues.$inferSelect;
@@ -406,6 +443,10 @@ export const regulatorySignoffs = pgTable('regulatory_signoff', {
   signedOffBy:           text('signed_off_by').notNull(),
   signedOffAt:           timestamp('signed_off_at', { withTimezone: true }).notNull().defaultNow(),
   commentary:            text('commentary'),
+  /** BL-294: the snapshot signed and the hash of its records; the signer is never its preparer. */
+  collectionSnapshotId:  uuid('collection_snapshot_id'),
+  contentHash:           text('content_hash'),
+  preparedBy:            text('prepared_by'),
 });
 
 export type RegulatorySignoff    = typeof regulatorySignoffs.$inferSelect;
@@ -420,6 +461,13 @@ export const regulatorySubmissions = pgTable('regulatory_submission', {
   submittedAt:           timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
   submittedBy:           text('submitted_by').notNull(),
   submissionReference:   text('submission_reference'),
+  /** BL-294: the hash of what was sent (the signed snapshot's), how, the regulator's receipt and what it amends. */
+  payloadHash:           text('payload_hash'),
+  channelCode:           text('channel_code'),
+  receiptReference:      text('receipt_reference'),
+  receiptRecordedAt:     timestamp('receipt_recorded_at', { withTimezone: true }),
+  receiptRecordedBy:     text('receipt_recorded_by'),
+  amendsSubmissionId:    uuid('amends_submission_id'),
 });
 
 export type RegulatorySubmission    = typeof regulatorySubmissions.$inferSelect;

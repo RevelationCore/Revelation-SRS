@@ -5,10 +5,11 @@ import { w } from './wellbeing-case.js';
 /**
  * SRS EC handoff outbox — transactional outbox for upheld EC determinations.
  *
- * Written atomically with the 'upheld' status transition.  Only created for
- * claims whose determination_code is 'upheld' or 'partially_upheld'.
- * Claims that are 'not_upheld' or 'withdrawn' never produce an outbox record
- * and therefore never reach SRS board preparation data.
+ * Written atomically with the determination. An upheld or partially upheld
+ * claim gets its hand-off (key ec-handoff-<claimId>). A claim not upheld gets
+ * only the student's notice (key ec-not-upheld-notice:<claimId>, SME-73):
+ * core sends it and keeps no claim, so it never reaches SRS board
+ * preparation data. A withdrawn claim produces nothing.
  */
 export const srsEcHandoffOutbox = w.table('srs_ec_handoff_outbox', {
   id:               uuid('id').primaryKey().defaultRandom(),

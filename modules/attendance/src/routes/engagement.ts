@@ -297,7 +297,9 @@ export function engagementRoutes(fastify: FastifyInstance): void {
       schema: {
         body: Type.Object({
           policyCode: Type.String({ minLength: 1 }), versionNumber: Type.Integer({ minimum: 1 }),
-          displayName: Type.String({ minLength: 1 }), statusCode: Type.Union([Type.Literal('draft'), Type.Literal('approved')]),
+          displayName: Type.String({ minLength: 1 }),
+          // BL-468: always created as a draft; approval is POST .../approve.
+          statusCode: Type.Optional(Type.Literal('draft')),
           validFrom: Type.String({ format: 'date-time' }), validTo: Type.Optional(Type.String({ format: 'date-time' })),
           applicability: Type.Optional(JsonObjectSchema), evidenceWindowDays: Type.Integer({ minimum: 1 }),
           minimumExpectedEvents: Type.Integer({ minimum: 1 }), minimumAbsenceCount: Type.Integer({ minimum: 1 }),
@@ -314,6 +316,23 @@ export function engagementRoutes(fastify: FastifyInstance): void {
         request.tenantId, request.body as CreateEngagementPolicyInput, request.user.sub,
       );
       await reply.code(201).send(policyToWire(policy));
+    },
+  );
+
+  // BL-468: a draft is approved by someone other than its author.
+  fastify.post(
+    '/engagement/policies/:policyVersionId/approve',
+    {
+      schema: {
+        params: Type.Object({ policyVersionId: Type.String({ format: 'uuid' }) }),
+        response: { 200: PolicySchema, 403: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      },
+      preHandler: [requirePermission('engagement:policy:approve')],
+    },
+    async (request, reply) => {
+      const { policyVersionId } = request.params as { policyVersionId: string };
+      const policy = await fastify.engagementPolicyService.approvePolicy(request.tenantId, policyVersionId, request.user.sub);
+      await reply.send(policyToWire(policy));
     },
   );
 

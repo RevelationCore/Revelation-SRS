@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext.js';
 import { useApiData } from '../hooks/useApiData.js';
@@ -57,7 +57,7 @@ export function AdjustmentsPage() {
       <PageHeader
         title={t('portal.nav.adjustments')}
         description="Your learning support adjustments and reasonable adjustments"
-        actions={<Link to="/adjustments/request"><Button>Request an adjustment</Button></Link>}
+        actions={<Link to="/adjustments/request" className="inline-flex rounded-md bg-primary-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">Request an adjustment</Link>}
       />
 
       <section className="mb-8">

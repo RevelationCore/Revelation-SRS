@@ -40,12 +40,32 @@
     "signingIn": "Signing in…",
     "sessionExpired": "Your session has expired.",
     "sessionExpiredDetail": "Please sign in again to continue.",
+    "sessionEndingTitle": "Your session is about to end",
+    "sessionEndingDetail": "You will be signed out in about {{minutes}} minutes because you have not been active. Choose Stay signed in to carry on: anything you have typed stays on this page.",
+    "sessionLimitDetail": "Your session reaches its time limit in about {{minutes}} minutes and cannot be extended. Save your work now: you will need to sign in again.",
+    "staySignedIn": "Stay signed in",
+    "signOut": "Sign out",
+    "understood": "OK",
     "unauthorized": "You do not have permission to access this page.",
     "signInWithKeycloak": "Sign in with institutional account",
     "devTokenLabel": "Bearer token (development only)",
     "devTokenPlaceholder": "Paste your JWT here…"
   },
   "portal": {
+    "tables": {
+      "moduleChoices": "Your module choices",
+      "documents": "Your documents",
+      "results": "Your results",
+      "supervisors": "Supervisory team",
+      "milestones": "Milestones",
+      "statusHistory": "Status history",
+      "fees": "Fee liability",
+      "recordHistory": "Record history",
+      "registeredModules": "Your module registrations",
+      "availableModules": "Modules you can add",
+      "timetable": "Timetable for {{period}}",
+      "enrolments": "Your enrolments"
+    },
     "nav": {
       "dashboard":     "Dashboard",
       "profile":       "Profile",
@@ -276,7 +296,11 @@
       "moduleHint": "If these circumstances affected a specific module, select it here.",
       "submitButton": "Submit claim",
       "submitSuccess": "Your exceptional circumstances claim has been submitted.",
-      "noEnrolment": "You must have an active enrolment to submit exceptional circumstances."
+      "noEnrolment": "You must have an active enrolment to submit exceptional circumstances.",
+      "privacyNote": "Your account goes only to the team that handles exceptional circumstances. Your student record keeps just the decision.",
+      "submittedHeading": "Claims you have submitted",
+      "outcomesHeading": "Decisions",
+      "claimStatus": "Status"
     }
   },
   "errors": {

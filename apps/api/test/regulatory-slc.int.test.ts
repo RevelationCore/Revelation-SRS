@@ -108,6 +108,60 @@ describe('SLC exchange', () => {
     expect(missing.statusCode).toBe(422);
   });
 
+  it('reports the change\'s effective date, that year\'s fee and scheme, and keys each transition separately (BL-296)', async () => {
+    const fixture = await createSlcEnrolment('SLC-BL296-01');
+    // Recorded from the start of the year, so the changes below fall inside the record.
+    const from = new Date('2026-09-01T00:00:00Z');
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = ${from}, recorded_at = ${from} WHERE id = ${fixture.enrolmentId}::uuid`);
+    // Two years of fee liability with different fees and schemes: the report must take the year of the change.
+    await ctx.fixture(sql`UPDATE fee_liability SET amount_minor_units = 925000, student_finance_scheme_code = 'sfe'
+      WHERE enrolment_id = ${fixture.enrolmentId}::uuid AND academic_year = '2027-28'`);
+    await ctx.fixture(sql`INSERT INTO fee_liability (tenant_id, enrolment_id, person_id, academic_year, amount_minor_units, student_finance_scheme_code, status_code)
+      VALUES (${ctx.tenantId}::uuid, ${fixture.enrolmentId}::uuid, ${fixture.personId}::uuid, '2026-27', 953500, 'saas', 'generated')`);
+
+    const notify = async () => {
+      const res = await ctx.app.inject({ method: 'POST', url: `/api/v1/enrolments/${fixture.enrolmentId}/slc-status-notification`, headers: { authorization: `Bearer ${jwt}` } });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json<Record<string, unknown>>();
+    };
+
+    await transitionEnrolment(ctx, fixture.enrolmentId, 'suspended', { validFrom: new Date('2026-11-03T12:00:00Z') });
+    expect(await notify()).toMatchObject({
+      confirmationType: 'intermission', eventEffectiveDate: '2026-11-03', academicYear: '2026-27', feeAmount: '9535.00', schemeCode: 'saas', channelCode: 'saas',
+    });
+    await transitionEnrolment(ctx, fixture.enrolmentId, 'enrolled', { validFrom: new Date('2026-11-20T12:00:00Z') });
+    expect(await notify()).toMatchObject({ confirmationType: 'resumption', eventEffectiveDate: '2026-11-20' });
+    // A second, legitimate suspension is a second notification, not a duplicate of the first.
+    await transitionEnrolment(ctx, fixture.enrolmentId, 'suspended', { validFrom: new Date('2026-12-02T12:00:00Z') });
+    expect(await notify()).toMatchObject({ confirmationType: 'intermission', eventEffectiveDate: '2026-12-02' });
+
+    const lines = await ctx.db.execute(sql`SELECT idempotency_key FROM integration_exchange
+      WHERE tenant_id = ${ctx.tenantId}::uuid AND exchange_type_code = 'slc-status-change' AND idempotency_key LIKE ${`slc-status:${fixture.enrolmentId}:%`}`) as unknown as Array<{ idempotency_key: string }>;
+    expect(new Set(lines.map((l) => l.idempotency_key)).size).toBe(3);
+  });
+
+  it('confirms enrolment with the entry year\'s fee and scheme, and the scheme can be set for a year (BL-296)', async () => {
+    const fixture = await createSlcEnrolment('SLC-BL296-02');
+    await ctx.fixture(sql`UPDATE fee_liability SET amount_minor_units = 925000 WHERE enrolment_id = ${fixture.enrolmentId}::uuid`);
+    await ctx.fixture(sql`INSERT INTO fee_liability (tenant_id, enrolment_id, person_id, academic_year, amount_minor_units, status_code)
+      VALUES (${ctx.tenantId}::uuid, ${fixture.enrolmentId}::uuid, ${fixture.personId}::uuid, '2026-27', 100, 'generated')`);
+    const [entry] = await ctx.db.execute(sql`SELECT id FROM fee_liability WHERE enrolment_id = ${fixture.enrolmentId}::uuid AND academic_year = '2027-28'`) as unknown as Array<{ id: string }>;
+
+    const finance = await ctx.makeJwt({ roles: ['finance-administrator'] });
+    const put = (code: string | null, token = finance) => ctx.app.inject({ method: 'PUT', url: `/api/v1/fee-liabilities/${entry!.id}/student-finance-scheme`, headers: { authorization: `Bearer ${token}` }, payload: { studentFinanceSchemeCode: code } });
+    expect((await put('sfw', jwt)).statusCode).toBe(403);
+    expect((await put('student-finance-mars')).statusCode).toBe(422);
+    const set = await put('sfw');
+    expect(set.statusCode, set.body).toBe(200);
+    expect(set.json<{ studentFinanceSchemeCode: string }>().studentFinanceSchemeCode).toBe('sfw');
+
+    const res = await ctx.app.inject({ method: 'POST', url: '/api/v1/regulatory/slc/confirmations/generate', headers: { authorization: `Bearer ${jwt}` } });
+    const mine = res.json<{ payload: { confirmations: Array<Record<string, unknown>> } }>().payload.confirmations.find((c) => c['enrolmentId'] === fixture.enrolmentId);
+    expect(mine).toMatchObject({
+      confirmationType: 'enrolment', academicYear: '2027-28', eventEffectiveDate: '2027-09-20', feeAmount: '9250.00', schemeCode: 'sfw', channelCode: 'slc-student-information-service',
+    });
+  });
+
   it('records inbound notifications, including negative overpayment amounts', async () => {
     const fixture = await createSlcEnrolment('SLC-IN-001');
 
@@ -194,7 +248,7 @@ describe('SLC confirmation submission approval workflow', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/slc/confirmations/requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(200);
@@ -229,7 +283,7 @@ describe('SLC confirmation submission approval workflow', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/slc/confirmations/requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'rejected', reason: 'Awaiting revised data' },
     });
     expect(decide.statusCode).toBe(200);
@@ -238,7 +292,7 @@ describe('SLC confirmation submission approval workflow', () => {
     const secondDecide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/slc/confirmations/requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${jwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(jwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(secondDecide.statusCode).toBe(422);
@@ -258,7 +312,7 @@ describe('SLC confirmation submission approval workflow', () => {
     const decide = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/regulatory/slc/confirmations/requests/${workflowInstanceId}/decision`,
-      headers: { authorization: `Bearer ${moduleTutorJwt}` },
+      headers: { authorization: `Bearer ${ctx.asDecider(moduleTutorJwt)}` },
       payload: { decisionCode: 'approved' },
     });
     expect(decide.statusCode).toBe(403);

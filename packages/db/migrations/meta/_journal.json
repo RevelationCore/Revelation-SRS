@@ -5,71 +5,183 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1785000000000,
-      "tag": "0000_platform_foundations",
+      "when": 1785000048000,
+      "tag": "0000_baseline",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1785000001000,
-      "tag": "0001_platform_hardening_and_refinements",
+      "when": 1785000063000,
+      "tag": "0001_security_identity_and_adjustments",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1785000002000,
-      "tag": "0002_demo_performance_and_seed_data",
+      "when": 1785000079000,
+      "tag": "0002_regulatory_audit_and_restrictions",
       "breakpoints": true
     },
     {
       "idx": 3,
       "version": "7",
-      "when": 1785000003000,
-      "tag": "0003_engagement_and_attendance",
+      "when": 1785000092000,
+      "tag": "0003_rights_retention_and_progression",
       "breakpoints": true
     },
     {
       "idx": 4,
       "version": "7",
-      "when": 1785000004000,
-      "tag": "0004_business_process_foundations",
+      "when": 1785000098000,
+      "tag": "0004_admissions_and_pgr_controls",
       "breakpoints": true
     },
     {
       "idx": 5,
       "version": "7",
-      "when": 1785000018000,
-      "tag": "0005_curriculum_regulatory_and_pgr",
+      "when": 1785000103000,
+      "tag": "0005_unmerge_documents_and_decision_notices",
       "breakpoints": true
     },
     {
       "idx": 6,
       "version": "7",
-      "when": 1785000032000,
-      "tag": "0006_adjustments_integration_and_support",
+      "when": 1785000104000,
+      "tag": "0006_sponsor_status_reports",
       "breakpoints": true
     },
     {
       "idx": 7,
       "version": "7",
-      "when": 1785000037000,
-      "tag": "0007_business_process_completion",
+      "when": 1785000105000,
+      "tag": "0007_ukvi_awareness_and_release_escalation",
       "breakpoints": true
     },
     {
       "idx": 8,
       "version": "7",
-      "when": 1785000047000,
-      "tag": "0008_registration_integrations_and_rule_depth",
+      "when": 1785000106000,
+      "tag": "0008_hesa_sid_allocation",
       "breakpoints": true
     },
     {
       "idx": 9,
       "version": "7",
-      "when": 1785000048000,
-      "tag": "0009_audiences_and_evidence",
+      "when": 1785000107000,
+      "tag": "0009_regulatory_signoff_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1785000108000,
+      "tag": "0010_student_finance_scheme",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1785000109000,
+      "tag": "0011_research_award_qualification",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1785000110000,
+      "tag": "0012_wellbeing_ec_claim_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1785000111000,
+      "tag": "0013_admissions_suitability",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1785000112000,
+      "tag": "0014_ec_determination_reason_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1785000113000,
+      "tag": "0015_reassessment_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1785000114000,
+      "tag": "0016_attendance_and_end_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1785000115000,
+      "tag": "0017_academic_rule_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1785000116000,
+      "tag": "0018_tenant_jurisdiction_declaration",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1785000117000,
+      "tag": "0019_slc_re_registration_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1785000118000,
+      "tag": "0020_progression_board_discretion",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1785000119000,
+      "tag": "0021_reinstatement_case",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1785000120000,
+      "tag": "0022_external_examiner_appointment",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1785000121000,
+      "tag": "0023_correction_authority",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1785000122000,
+      "tag": "0024_leaver_closure_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1785000123000,
+      "tag": "0025_adjustment_type_assessment_affecting",
       "breakpoints": true
     }
   ]

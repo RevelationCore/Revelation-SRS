@@ -2,7 +2,7 @@
 
 > Status: Draft
 > Domain: 01 — Recruitment and admissions
-> Owner: TBC
+> Owner: Academic Registrar (product default, [SME-81](../../decisions/sme-delegate-decisions-2026-12-16.md#sme-81-process-owners-boundaries-and-requirement-mapping-for-44-process-pages); the institution names the holder, adoption checklist A-108)
 > Version: 0.1
 > Last reviewed: 2026-07-26
 > Review by: 2027-01-26
@@ -53,7 +53,7 @@ Converting an accepted applicant to a prospective student record turns admission
 | Identity and Access Management | Provides evidence, decision, system processing or governed support |
 | Prospective Student | Provides evidence, decision, system processing or governed support |
 
-**Accountable owner:** Admissions System service owner or delegated authority (TBC)
+**Accountable owner:** Academic Registrar (product default, SME-81; the institution names the holder, A-108)
 
 **System of record:** SRS for the student-record outcome; specialist systems retain their governed source evidence.
 
@@ -111,7 +111,7 @@ An accepted and sufficiently confirmed applicant becomes eligible for pre-regist
 
 | ID | Classification | Rule/control | Applicability | Source |
 |---|---|---|---|---|
-| BR-1 | SECTOR | Apply the current authoritative requirement and provider regulation for the person, level, mode and nation | UK/configured | SRC-015–SRC-019 |
+| BR-1 | SECTOR | Apply the current authoritative requirement and provider regulation for the person, level, mode and nation | UK/configured | SRC-002 (sponsored students), SRC-053; provider regulations |
 | BR-2 | INSTITUTION | Decision roles, deadlines, evidence and permitted discretion are policy-versioned | Provider | Provider regulations |
 | BR-3 | REVELATION | The conversion boundary and idempotent identity/identifier allocation need explicit controls. | Revelation | SRC-015–SRC-019 |
 | BR-4 | PROPOSED | Proposed, approved, rejected and superseded states remain distinguishable | Revelation target | Process control |
@@ -179,7 +179,7 @@ sequenceDiagram
 
 | ID | Question/decision | Owner | Status |
 |---|---|---|---|
-| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Open |
+| OQ-1 | Confirm the authoritative owner, workflow boundary and detailed requirement/contract mapping | Process owner/architect | Decided 2026-12-16 (SME-81): owner office as above; boundary and mapping as the 2026-11-21 pre-review proposes; the named holder is adoption checklist A-108 |
 | OQ-2 | Which national, provider-type and mode variants require configuration? | Four-nation SME | Open |
 | OQ-3 | Which evidence stays in a specialist system and what minimum outcome enters the SRS? | Data protection/data owner | Open |
 
@@ -187,7 +187,7 @@ sequenceDiagram
 
 | Source | Supported content |
 |---|---|
-| [SRC-015–SRC-019](../source-register.md) | External process, regulatory or sector evidence |
+| [SRC-002, SRC-053](../source-register.md) | External evidence: sponsorship duties that carry from the CAS to enrolment, and the QAA Quality Code 2024 principle on admitting students |
 | [SRC-015–SRC-019](../source-register.md) | Revelation workflows, actors, contracts, data and requirements |
 
 ## Related processes

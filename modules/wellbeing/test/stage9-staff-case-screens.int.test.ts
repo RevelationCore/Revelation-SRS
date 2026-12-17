@@ -80,10 +80,13 @@ describe('Stage 9 — staff case screens API', () => {
       }
     });
 
-    it('lets registry read disability cases but not mental-health cases or alerts', async () => {
+    it('keeps registry out of disability-support cases, mental-health cases and alerts (BL-493)', async () => {
       const dc = await newDisabilityCase(PERSON_A);
       const mh = await newMhCase(PERSON_A);
-      expect((await call(registry, 'GET', `/api/v1/disability-cases/${dc}`)).statusCode).toBe(200);
+      // The support file (notes, DSA entitlement, evidence) is the disability service's; registry keeps
+      // only the HESA disability declaration in the core record (disability-status:*).
+      expect((await call(registry, 'GET', `/api/v1/disability-cases/${dc}`)).statusCode).toBe(403);
+      expect((await call(registry, 'POST', '/api/v1/disability-cases', { personId: PERSON_A, supportTypeCode: 'dsa', dsaAwardRef: 'DSA-REG' })).statusCode).toBe(403);
       expect((await call(registry, 'GET', `/api/v1/mental-health-cases/${mh}`)).statusCode).toBe(403);
       expect((await call(registry, 'GET', '/api/v1/early-warning-alerts?triageStatus=open')).statusCode).toBe(403);
       expect((await call(panelChair, 'GET', '/api/v1/mental-health-cases/caseload')).statusCode).toBe(403);

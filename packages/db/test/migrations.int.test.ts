@@ -10,9 +10,12 @@ import { createDb, type Db } from '../src/pool.js';
 let container: StartedPostgreSqlContainer;
 let db: Db;
 
-async function applyMigration(fileName: string): Promise<void> {
-  const migration = await readFile(new URL(`../migrations/${fileName}`, import.meta.url), 'utf8');
-  await db.execute(sql.raw(migration));
+async function applyCoreMigrations(): Promise<void> {
+  const journal = JSON.parse(await readFile(new URL('../migrations/meta/_journal.json', import.meta.url), 'utf8')) as { entries: Array<{ tag: string }> };
+  for (const { tag } of journal.entries) {
+    const migration = await readFile(new URL(`../migrations/${tag}.sql`, import.meta.url), 'utf8');
+    await db.execute(sql.raw(migration));
+  }
 }
 
 beforeAll(async () => {
@@ -22,8 +25,7 @@ beforeAll(async () => {
 
   db = createDb(container.getConnectionUri());
 
-  await applyMigration('0000_platform_foundations.sql');
-  await applyMigration('0001_platform_hardening_and_refinements.sql');
+  await applyCoreMigrations();
 });
 
 afterAll(async () => {
@@ -210,12 +212,15 @@ describe('Phase 4 migrations', () => {
           'person_identity_unique_logical_transaction',
           'person_identity_current_version_unique',
           'enrolment_unique_logical_transaction',
-          'enrolment_current_version_unique'
+          'enrolment_current_version_unique',
+          'enrolment_current_no_overlap'
         )
     `) as Array<{ indexname: string }>;
 
+    // ADR-037: enrolment's current versions are kept apart by an exclusion
+    // constraint (its index), not a one-current-row unique index.
     expect(rows.map((r) => r.indexname).sort()).toEqual([
-      'enrolment_current_version_unique',
+      'enrolment_current_no_overlap',
       'enrolment_unique_logical_transaction',
       'person_identity_current_version_unique',
       'person_identity_unique_logical_transaction',
@@ -411,10 +416,12 @@ describe('Phase 5 migrations', () => {
       field_name: 'result_code',
       value_set_code: 'result-code',
     });
+    // Later in the baseline (originally 0004) the mapping is repointed at the
+    // set whose members match what CorrectionService writes.
     expect(mappings).toContainEqual({
       entity_name: 'post_ratification_case',
       field_name: 'status_code',
-      value_set_code: 'post-ratification-case-status-code',
+      value_set_code: 'correction-case-status-code',
     });
   });
 });

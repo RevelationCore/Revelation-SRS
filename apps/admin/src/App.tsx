@@ -1,10 +1,11 @@
+import { RouteAnnouncement } from '@revelation-srs/ui';
+import { ROUTE_TITLES } from './route-titles.js';
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/AuthContext.js';
 import { RequireRole } from './auth/RequireRole.js';
 import { RequirePermission } from './auth/RequirePermission.js';
 import { Layout } from './components/Layout.js';
-import { CallbackPage } from './pages/CallbackPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 
 const AcademicRulesPage = lazy(() => import('./pages/AcademicRulesPage.js').then((m) => ({ default: m.AcademicRulesPage })));
@@ -16,6 +17,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage.js').then((m) => 
 const EnrolmentReportPage = lazy(() => import('./pages/EnrolmentReportPage.js').then((m) => ({ default: m.EnrolmentReportPage })));
 const EnvironmentRuntimePage = lazy(() => import('./pages/EnvironmentRuntimePage.js').then((m) => ({ default: m.EnvironmentRuntimePage })));
 const ExamBoardDetailPage = lazy(() => import('./pages/ExamBoardDetailPage.js').then((m) => ({ default: m.ExamBoardDetailPage })));
+const ExternalExaminingPage = lazy(() => import('./pages/ExternalExaminingPage.js').then((m) => ({ default: m.ExternalExaminingPage })));
 const ExamBoardsPage = lazy(() => import('./pages/ExamBoardsPage.js').then((m) => ({ default: m.ExamBoardsPage })));
 const FeatureFlagsPage = lazy(() => import('./pages/FeatureFlagsPage.js').then((m) => ({ default: m.FeatureFlagsPage })));
 const FoiPage = lazy(() => import('./pages/FoiPage.js').then((m) => ({ default: m.FoiPage })));
@@ -42,6 +44,7 @@ const SlcPage = lazy(() => import('./pages/SlcPage.js').then((m) => ({ default: 
 const StudentDetailPage = lazy(() => import('./pages/StudentDetailPage.js').then((m) => ({ default: m.StudentDetailPage })));
 const StudentsPage = lazy(() => import('./pages/StudentsPage.js').then((m) => ({ default: m.StudentsPage })));
 const TaskInboxPage = lazy(() => import('./pages/TaskInboxPage.js').then((m) => ({ default: m.TaskInboxPage })));
+const DeadlinesPage = lazy(() => import('./pages/DeadlinesPage.js').then((m) => ({ default: m.DeadlinesPage })));
 const ModuleSelectionProposalsPage = lazy(() => import('./pages/ModuleSelectionProposalsPage.js').then((m) => ({ default: m.ModuleSelectionProposalsPage })));
 const ModuleRegistrationRequestsPage = lazy(() => import('./pages/ModuleRegistrationRequestsPage.js').then((m) => ({ default: m.ModuleRegistrationRequestsPage })));
 const IdentityChangeRequestsPage = lazy(() => import('./pages/IdentityChangeRequestsPage.js').then((m) => ({ default: m.IdentityChangeRequestsPage })));
@@ -87,7 +90,7 @@ const DocumentVerificationPage = lazy(() => import('./pages/DocumentVerification
 const CurriculumPublicationsPage = lazy(() => import('./pages/CurriculumPublicationsPage.js').then((m) => ({ default: m.CurriculumPublicationsPage })));
 const CurriculumPublicationDetailPage = lazy(() => import('./pages/CurriculumPublicationsPage.js').then((m) => ({ default: m.CurriculumPublicationDetailPage })));
 
-const ENGAGEMENT_ROLES = ['module-tutor', 'personal-tutor', 'engagement-officer', 'registry-administrator', 'tenant-administrator'];
+const ENGAGEMENT_ROLES = ['module-tutor', 'personal-tutor', 'engagement-officer', 'registry-administrator', 'tenant-administrator', 'regulatory-officer'];
 const ADMIN_PERMISSIONS = [
   'config:read',
   'globalisation:read',
@@ -99,19 +102,20 @@ const ADMIN_PERMISSIONS = [
 ] as const;
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { token, isReady } = useAuth();
+  const { authenticated, isReady } = useAuth();
   if (!isReady) return null;
-  if (!token)   return <Navigate to="/login" replace />;
+  if (!authenticated) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
 export function App() {
   return (
+    <>
+    <RouteAnnouncement titles={ROUTE_TITLES} />
     <Suspense fallback={null}>
     <Routes>
       {/* Public routes */}
       <Route path="/login"           element={<LoginPage />} />
-      <Route path="/callback"        element={<CallbackPage />} />
       <Route path="/403"             element={<ForbiddenPage />} />
       <Route path="/accessibility-statement" element={<AccessibilityStatementPage />} />
 
@@ -126,6 +130,7 @@ export function App() {
                 <Route index                              element={<Navigate to="/dashboard" replace />} />
                 <Route path="dashboard"                  element={<DashboardPage />} />
                 <Route path="tasks" element={<RequirePermission permissions={['workflow-task:complete']}><TaskInboxPage /></RequirePermission>} />
+                <Route path="deadlines" element={<RequirePermission permissions={['case-deadline:read']}><DeadlinesPage /></RequirePermission>} />
                 <Route path="module-selection-proposals" element={<RequirePermission permissions={['module-selection:decide', 'module-selection:read:all']}><ModuleSelectionProposalsPage /></RequirePermission>} />
                 <Route path="module-registration-requests" element={<RequirePermission permissions={['module-registration:decide']}><ModuleRegistrationRequestsPage /></RequirePermission>} />
                 <Route path="identity-change-requests" element={<RequirePermission permissions={['student:decide']}><IdentityChangeRequestsPage /></RequirePermission>} />
@@ -145,6 +150,7 @@ export function App() {
                 <Route path="students/:personId" element={<RequirePermission permissions={['student:read:all']}><StudentDetailPage /></RequirePermission>} />
                 <Route path="exam-boards" element={<RequirePermission permissions={['exam-board:read']}><ExamBoardsPage /></RequirePermission>} />
                 <Route path="exam-boards/:boardId" element={<RequirePermission permissions={['exam-board:read']}><ExamBoardDetailPage /></RequirePermission>} />
+                <Route path="external-examining" element={<RequirePermission permissions={['exam-board:read:appointed']}><ExternalExaminingPage /></RequirePermission>} />
                 <Route path="registration" element={<RequirePermission permissions={['registration:read']}><RegistrationPeriodsPage /></RequirePermission>} />
                 <Route path="registration/checks" element={<RequirePermission permissions={['right-to-study:read', 'financial-registration:read', 'fee-status:decide']}><RegistrationChecksPage /></RequirePermission>} />
                 <Route path="registration/non-registration" element={<RequirePermission permissions={['non-registration:manage', 'registration:read']}><NonRegistrationPage /></RequirePermission>} />
@@ -226,13 +232,13 @@ export function App() {
                 {/* Governance — write-only workflow consoles (no list endpoints) */}
                 <Route path="governance/moderation" element={<RequirePermission permissions={['mark:write']}><ModerationPage /></RequirePermission>} />
                 <Route path="governance/regulatory-collections" element={<RequirePermission permissions={['regulatory:write']}><RegulatoryCollectionsPage /></RequirePermission>} />
-                <Route path="governance/identity-resolution" element={<RequirePermission permissions={['identity:manage']}><IdentityResolutionPage /></RequirePermission>} />
+                <Route path="governance/identity-resolution" element={<RequirePermission permissions={['identity-resolution:read', 'identity:manage']}><IdentityResolutionPage /></RequirePermission>} />
                 <Route path="governance/pgr-supervision" element={<RequirePermission permissions={['pgr-case:read']}><PgrSupervisionPage /></RequirePermission>} />
                 <Route path="governance/pgr-progress-review" element={<RequirePermission permissions={['pgr-case:read']}><PgrProgressReviewPage /></RequirePermission>} />
                 <Route path="governance/pgr-examination" element={<RequirePermission permissions={['pgr-case:read']}><PgrExaminationPage /></RequirePermission>} />
                 <Route path="governance/pgr-completion" element={<RequirePermission permissions={['pgr-case:read']}><PgrCompletionPage /></RequirePermission>} />
-                <Route path="governance/rights-requests" element={<RequirePermission permissions={['identity:manage', 'retention:enforce']}><RightsRequestsPage /></RequirePermission>} />
-                <Route path="governance/audit-review" element={<RequirePermission permissions={['audit-log:read']}><AuditReviewPage /></RequirePermission>} />
+                <Route path="governance/rights-requests" element={<RequirePermission permissions={['rights-request:manage', 'retention:enforce']}><RightsRequestsPage /></RequirePermission>} />
+                <Route path="governance/audit-review" element={<RequirePermission permissions={['audit-review:manage']}><AuditReviewPage /></RequirePermission>} />
                 <Route path="governance/adjustment-cases" element={<RequirePermission permissions={['adjustment-case:read:all']}><AdjustmentCasesPage /></RequirePermission>} />
                 <Route path="governance/adjustment-cases/:caseId" element={<RequirePermission permissions={['adjustment-case:read:all']}><AdjustmentCaseDetailPage /></RequirePermission>} />
 
@@ -263,5 +269,6 @@ export function App() {
       />
     </Routes>
     </Suspense>
+    </>
   );
 }

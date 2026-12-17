@@ -1,11 +1,12 @@
 /**
  * Rendering, signing and public verification of award documents (Phase 3 D-20, D-21).
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { DEV_PUBLIC_VERIFY_IP_KEY } from '../src/config.js';
 import { verifyDetached } from '../src/platform/progression/document-signer.js';
 
 import { startTestApp, type TestApp } from './helpers/test-app.js';
@@ -82,18 +83,24 @@ describe('verification without an account (D-21)', () => {
     expect(byCode.statusCode).toBe(200);
     expect(byCode.json<Verification>()).toMatchObject({ outcomeCode: 'valid', document: { holderName: 'Rue Signed' }, signature: { status: 'valid' } });
     expect(byCode.json<Verification>().issuer).toBeTruthy();
+    // The result names the holder: no cache may keep it (BL-067).
+    expect(byCode.headers['cache-control']).toBe('no-store');
     expect((await publicGet(`/verify/${tenantCode}/NOTAREALCODE1`)).json()).toEqual({ outcomeCode: 'not-found', document: null });
     expect((await publicGet(`/verify/no-such-institution/${issue.verificationCode}`)).statusCode).toBe(404);
 
     const pdf = (await ctx.app.inject({ method: 'GET', url: `/api/v1/document-issues/${issue.documentIssueId}/pdf`, headers: { authorization: `Bearer ${registryJwt}` } })).rawPayload;
     const byFile = await ctx.app.inject({ method: 'POST', url: `/public/v1/verify/${tenantCode}/file`, headers: { 'content-type': 'application/pdf' }, payload: pdf });
     expect(byFile.json<Verification>()).toMatchObject({ outcomeCode: 'valid', signature: { status: 'valid' } });
+    expect(byFile.headers['cache-control']).toBe('no-store');
     const altered = Buffer.concat([pdf, Buffer.from('%tampered')]);
     expect((await ctx.app.inject({ method: 'POST', url: `/public/v1/verify/${tenantCode}/file`, headers: { 'content-type': 'application/pdf' }, payload: altered })).json<Verification>().outcomeCode).toBe('not-found');
 
     const logged = (await ctx.db.execute(sql`SELECT requester_ip_hash, method_code FROM document_verification WHERE requested_by = 'public' AND document_issue_id = ${issue.documentIssueId}`)) as unknown as Array<{ requester_ip_hash: string; method_code: string }>;
     expect(logged.map((l) => l.method_code).sort()).toEqual(['code', 'file']);
-    expect(logged.every((l) => /^[0-9a-f]{64}$/.test(l.requester_ip_hash))).toBe(true);
+    // An HMAC under the configured key (BL-184), not a hash with a published salt.
+    const expected = createHmac('sha256', DEV_PUBLIC_VERIFY_IP_KEY).update('127.0.0.1').digest('hex');
+    expect(logged.map((l) => l.requester_ip_hash)).toEqual([expected, expected]);
+    expect(logged[0]?.requester_ip_hash).not.toBe(createHash('sha256').update('srs-public-verify:127.0.0.1').digest('hex'));
   });
 
   it('the institution can withhold the facts; a staff lookup by name and date of birth needs consent', async () => {

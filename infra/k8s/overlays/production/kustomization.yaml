@@ -7,30 +7,42 @@ kind: Kustomization
 #
 # Prerequisites:
 #   1. OpenBao initialised and policies applied (infra/scripts/apply-openbao-policies.sh)
-#   2. srs-nats-nkey Secret created (kubectl create secret generic srs-nats-nkey ...)
+#   2. The six NATS identities (ADR-042): node infra/scripts/provision-nats-identities.mjs prints the
+#      kubectl command for the srs-nats-nkey Secret (six public keys and streams-seed) and the bao
+#      commands for each service's seed (kv/srs/nats/<service>); the srs-nats-streams Job declares
+#      SRS_EVENTS and VLE_EVENTS with the streams identity
 #   3. srs-grafana-secret created
 #   4. cert-manager installed with letsencrypt-prod ClusterIssuer configured
 #   5. ingress-nginx installed
 #   6. Default StorageClass available for PVCs
 #   7. Temporal schema pre-created (or init container handles it on first deploy)
-
-bases:
-  - ../../base
+#   8. srs-alertmanager-receivers Secret created with keys platform-oncall-url, srs-security-url
+#      and watchdog-url (the alert receivers' webhook URLs, ADR-035; adoption checklist A-3, A-18, A-19)
+#   9. The institution's network facts set in this overlay (egress allow-lists, cluster ranges, the
+#      VLE host, PostgreSQL and Keycloak addresses; A-21, A-22), checked with
+#      pnpm check:k8s --deployment overlays/production
 
 namespace: revelation-srs
 
 images:
+  # ClamAV 1.5.5 by digest (ADR-030); refresh at least monthly so signature downloads stay allowed.
+  - name: clamav/clamav
+    digest: sha256:12177441d1b40cef3c47b44c4090d59d4babc4c67bedd5af0fa315e603aa6dd8
   - name: ghcr.io/revelation-srs/api
     newTag: v1.0.0
   - name: ghcr.io/revelation-srs/portal
     newTag: v1.0.0
   - name: ghcr.io/revelation-srs/admin
     newTag: v1.0.0
-  - name: ghcr.io/revelation-srs/worker
-    newTag: v1.0.0
   - name: ghcr.io/revelation-srs/vle-adapter
     newTag: v1.0.0
   - name: ghcr.io/revelation-srs/wellbeing
+    newTag: v1.0.0
+  - name: ghcr.io/revelation-srs/attendance
+    newTag: v1.0.0
+  - name: ghcr.io/revelation-srs/bff
+    newTag: v1.0.0
+  - name: ghcr.io/revelation-srs/egress-proxy
     newTag: v1.0.0
 
 patches:
@@ -42,6 +54,7 @@ patches:
         name: srs-api
       spec:
         replicas: 3
+    target: { kind: Deployment, name: srs-api }
 
   # Production frontends: 2 replicas each
   - patch: |
@@ -51,6 +64,7 @@ patches:
         name: srs-portal
       spec:
         replicas: 2
+    target: { kind: Deployment, name: srs-portal }
   - patch: |
       apiVersion: apps/v1
       kind: Deployment
@@ -58,6 +72,7 @@ patches:
         name: srs-admin
       spec:
         replicas: 2
+    target: { kind: Deployment, name: srs-admin }
 
   # Production workers: 3 replicas
   - patch: |
@@ -67,8 +82,10 @@ patches:
         name: srs-worker
       spec:
         replicas: 3
+    target: { kind: Deployment, name: srs-worker }
 
-  # NATS: 3-node cluster for production HA
+  # NATS: 3-node cluster for production HA; the cluster block is nats-cluster-patch.yaml (BL-617)
+  - path: nats-cluster-patch.yaml
   - patch: |
       apiVersion: apps/v1
       kind: StatefulSet
@@ -76,6 +93,7 @@ patches:
         name: srs-nats
       spec:
         replicas: 3
+    target: { kind: StatefulSet, name: srs-nats }
 
   # Production API resources: larger limits for peak load
   - patch: |
@@ -95,15 +113,17 @@ patches:
                   limits:
                     cpu: 2000m
                     memory: 2Gi
+    target: { kind: Deployment, name: srs-api }
 
-  # Production ALLOWED_ORIGINS — override with real hostnames
+  # Production CORS_ORIGINS — override with real hostnames
   - patch: |
       apiVersion: v1
       kind: ConfigMap
       metadata:
         name: srs-api-config
       data:
-        ALLOWED_ORIGINS: "https://portal.example.com,https://admin.example.com"
+        CORS_ORIGINS: "https://portal.example.com,https://admin.example.com"
+    target: { kind: ConfigMap, name: srs-api-config }
 
   # Production Temporal UI: restrict IP allowlist to ops CIDR
   - patch: |
@@ -113,14 +133,28 @@ patches:
         name: srs-temporal-ui-ingress
         annotations:
           nginx.ingress.kubernetes.io/whitelist-source-range: "10.0.0.0/8"
-
+    target: { kind: Ingress, name: srs-temporal-ui-ingress }
+  # JetStream: three replicas of SRS_EVENTS on the 3-node cluster (BL-012)
+  - patch: |
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: srs-nats-streams
+      spec:
+        template:
+          spec:
+            containers:
+              - name: declare-streams
+                env:
+                  - name: STREAM_REPLICAS
+                    value: "3"
+    target: { kind: Job, name: srs-nats-streams }
   # Pod Disruption Budgets are added in production to protect HA
   # (separate PDB manifests below via additional resources)
 
-additionalResources:
-  - pod-disruption-budgets.yaml
+components:
+  - ../../components/alertmanager-receivers
 
----
-# pod-disruption-budgets.yaml (inlined as additional resource)
-# Note: must be in a separate file referenced by additionalResources above.
-# Content is shown here for documentation; create the file before applying.
+resources:
+  - ../../base
+  - pod-disruption-budgets.yaml

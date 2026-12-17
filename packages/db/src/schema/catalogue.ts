@@ -41,6 +41,8 @@ export const programmes = pgTable('programme', {
   durationYears:        smallint('duration_years'),
   modeOfStudyCode:      text('mode_of_study_code'),
   sourceSystemReference: text('source_system_reference'),
+  /** SME-69 (BL-684): the research award this programme version leads to (award-qualification-code, route research, at fheqLevel). */
+  researchAwardQualificationCode: text('research_award_qualification_code'),
 });
 
 export type Programme    = typeof programmes.$inferSelect;

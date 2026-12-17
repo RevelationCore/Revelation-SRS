@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import {
-  Card, CardHeader, CardBody, Button, PageHeader, LabelledField, Input, Select, Badge, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeBadge, CodeSelect,
+  Card, CardHeader, CardBody, Button, PageHeader, LabelledField, Input, Select, Badge, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, CodeBadge, CodeLabel, CodeSelect,
 } from '@revelation-srs/ui';
 import {
   type SupervisionCase,
@@ -12,6 +12,7 @@ import {
   nominateSupervisor,
   listNominations,
   recordEligibilityCheck,
+  recordEligibilityException,
   recordDirectorDecision,
   publishSupervisionToCris,
   listCurrentSupervision,
@@ -20,6 +21,7 @@ import { useAuth } from '../auth/AuthContext.js';
 import { userHasAnyPermission } from '../auth/RequirePermission.js';
 import { ApiError } from '../api/client.js';
 import { Spinner } from '../components/Spinner.js';
+import { useValueSet } from '../hooks/useValueSet.js';
 
 export function PgrSupervisionPage() {
   const [supervisionCase, setSupervisionCase] = useState<SupervisionCase | null>(null);
@@ -175,7 +177,7 @@ function SupervisionCaseWorkspace({
                 </TableHead>
                 <TableBody>
                   {nominations.map((n) => (
-                    <NominationRow key={n.nominationId} caseId={supervisionCase.supervisionCaseId} nomination={n} onChecked={load} />
+                    <NominationRow key={n.nominationId} caseId={supervisionCase.supervisionCaseId} nomination={n} onChecked={load} editable={!isDecided} canDecide={canDecide} />
                   ))}
                 </TableBody>
               </Table>
@@ -196,43 +198,162 @@ function SupervisionCaseWorkspace({
 }
 
 function NominationRow({
-  caseId, nomination, onChecked,
+  caseId, nomination, onChecked, editable, canDecide,
 }: {
   caseId:     string;
   nomination: SupervisorNomination;
   onChecked:  () => void;
+  editable:   boolean;
+  canDecide:  boolean;
 }) {
-  const [checking, setChecking] = useState(false);
-  const [error, setError]       = useState('');
+  const [checking, setChecking]   = useState(false);
+  const [excepting, setExcepting] = useState(false);
+  const needsException = nomination.eligibilityResultCode === 'not-eligible' && !nomination.eligibilityException;
 
-  async function handleCheck() {
-    setChecking(true); setError('');
+  return (
+    <>
+      <TableRow>
+        <TableCell className="font-mono text-xs">{nomination.personId}</TableCell>
+        <TableCell><CodeBadge entity="pgr_supervisor_nomination" field="role_detail_code" code={nomination.roleDetailCode} /></TableCell>
+        <TableCell className="text-xs">
+          {!nomination.eligibilityCheckedAt ? <span className="text-neutral-500">Not checked</span>
+            : !nomination.eligibilityResultCode ? <span className="text-warning-700">Checked {new Date(nomination.eligibilityCheckedAt).toLocaleString('en-GB')} with no result recorded; record the check again</span>
+            : (
+              <div className="space-y-1">
+                <CodeBadge entity="pgr_supervisor_nomination" field="eligibility_result_code" code={nomination.eligibilityResultCode} />
+                <ul className="list-disc pl-4">
+                  {(nomination.eligibilityFacts ?? []).map((f) => (
+                    <li key={f.factCode}>
+                      <CodeLabel entity="pgr_supervisor_nomination" field="eligibility_fact_code" code={f.factCode} />: {f.met ? 'met' : 'not met'}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-neutral-600">
+                  HR data as at {nomination.hrDataAsAt ? new Date(nomination.hrDataAsAt).toLocaleString('en-GB') : '—'}
+                  {nomination.hrSourceRef ? ` (${nomination.hrSourceRef})` : ''}
+                </p>
+                {nomination.eligibilityException && (
+                  <p>Exception by the PGR Director ({nomination.eligibilityException.recordedBy}): {nomination.eligibilityException.reasonText}</p>
+                )}
+              </div>
+            )}
+        </TableCell>
+        <TableCell className="text-right space-x-2">
+          {editable && !checking && (
+            <Button size="sm" variant="secondary" onClick={() => setChecking(true)}>
+              {nomination.eligibilityCheckedAt ? 'Record HR check again' : 'Record HR check'}
+            </Button>
+          )}
+          {editable && canDecide && needsException && !excepting && (
+            <Button size="sm" variant="secondary" onClick={() => setExcepting(true)}>Record exception</Button>
+          )}
+        </TableCell>
+      </TableRow>
+      {checking && (
+        <TableRow>
+          <td colSpan={4} className="px-4 py-3 text-sm text-neutral-700">
+            <EligibilityCheckForm caseId={caseId} nominationId={nomination.nominationId} onDone={() => { setChecking(false); onChecked(); }} onCancel={() => setChecking(false)} />
+          </td>
+        </TableRow>
+      )}
+      {excepting && (
+        <TableRow>
+          <td colSpan={4} className="px-4 py-3 text-sm text-neutral-700">
+            <EligibilityExceptionForm caseId={caseId} nominationId={nomination.nominationId} onDone={() => { setExcepting(false); onChecked(); }} onCancel={() => setExcepting(false)} />
+          </td>
+        </TableRow>
+      )}
+    </>
+  );
+}
+
+/** BL-259: the result, each fact checked and whether it was met, and how current the HR data was. */
+function EligibilityCheckForm({ caseId, nominationId, onDone, onCancel }: { caseId: string; nominationId: string; onDone: () => void; onCancel: () => void }) {
+  const { members: factCodes } = useValueSet('pgr_supervisor_nomination', 'eligibility_fact_code');
+  const [resultCode, setResultCode] = useState('');
+  const [facts, setFacts]           = useState<Record<string, '' | 'met' | 'not-met'>>({});
+  const [hrDataAsAt, setHrDataAsAt] = useState('');
+  const [hrSourceRef, setHrSourceRef] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError]           = useState('');
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const checked = Object.entries(facts).filter(([, v]) => v !== '').map(([factCode, v]) => ({ factCode, met: v === 'met' }));
+    if (!resultCode || checked.length === 0 || !hrDataAsAt) { setError('Choose a result, at least one fact checked, and when the HR data was current.'); return; }
+    setSubmitting(true); setError('');
     try {
-      await recordEligibilityCheck(caseId, nomination.nominationId);
-      onChecked();
+      await recordEligibilityCheck(caseId, nominationId, {
+        resultCode, facts: checked, hrDataAsAt: new Date(hrDataAsAt).toISOString(),
+        ...(hrSourceRef.trim() ? { hrSourceRef: hrSourceRef.trim() } : {}),
+      });
+      onDone();
     } catch (err) {
       setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to record eligibility check');
-    } finally { setChecking(false); }
+    } finally { setSubmitting(false); }
   }
 
   return (
-    <TableRow>
-      <TableCell className="font-mono text-xs">{nomination.personId}</TableCell>
-      <TableCell><CodeBadge entity="pgr_supervisor_nomination" field="role_detail_code" code={nomination.roleDetailCode} /></TableCell>
-      <TableCell className="text-xs">
-        {nomination.eligibilityCheckedAt
-          ? new Date(nomination.eligibilityCheckedAt).toLocaleString('en-GB')
-          : <span className="text-neutral-500">Not checked</span>}
-        {error && <p className="text-danger-600">{error}</p>}
-      </TableCell>
-      <TableCell className="text-right">
-        {!nomination.eligibilityCheckedAt && (
-          <Button size="sm" variant="secondary" disabled={checking} onClick={() => void handleCheck()}>
-            {checking ? 'Checking…' : 'Record HR check'}
-          </Button>
-        )}
-      </TableCell>
-    </TableRow>
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-left" aria-label="Eligibility check">
+      {error && <p className="text-sm text-danger-600" role="alert">{error}</p>}
+      <fieldset className="grid grid-cols-2 gap-2">
+        <legend className="mb-1 text-sm font-medium">Facts checked</legend>
+        {factCodes.map((f) => (
+          <LabelledField key={f.code} label={f.displayLabel} htmlFor={`fact-${nominationId}-${f.code}`}>
+            <Select id={`fact-${nominationId}-${f.code}`} value={facts[f.code] ?? ''} onChange={(e) => setFacts((prev) => ({ ...prev, [f.code]: e.target.value as '' | 'met' | 'not-met' }))}>
+              {/* coded-values: not a code — whether this fact was checked and met */}
+              <option value="">Not checked</option>
+              <option value="met">Met</option>
+              <option value="not-met">Not met</option>
+            </Select>
+          </LabelledField>
+        ))}
+      </fieldset>
+      <div className="grid grid-cols-3 gap-3 items-end">
+        <LabelledField label="Result" htmlFor={`result-${nominationId}`} required>
+          <CodeSelect id={`result-${nominationId}`} entity="pgr_supervisor_nomination" field="eligibility_result_code" value={resultCode} onChange={setResultCode} emptyLabel="Choose…" />
+        </LabelledField>
+        <LabelledField label="HR data current as at" htmlFor={`asat-${nominationId}`} required>
+          <Input id={`asat-${nominationId}`} type="datetime-local" value={hrDataAsAt} onChange={(e) => setHrDataAsAt(e.target.value)} />
+        </LabelledField>
+        <LabelledField label="HR source reference" htmlFor={`src-${nominationId}`}>
+          <Input id={`src-${nominationId}`} value={hrSourceRef} onChange={(e) => setHrSourceRef(e.target.value)} placeholder="HR extract or record reference" />
+        </LabelledField>
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={submitting}>{submitting ? 'Recording…' : 'Record check'}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+/** The PGR Director accepts a nominee found not eligible, with a reason (BL-259). */
+function EligibilityExceptionForm({ caseId, nominationId, onDone, onCancel }: { caseId: string; nominationId: string; onDone: () => void; onCancel: () => void }) {
+  const [reasonText, setReasonText] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError]           = useState('');
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSubmitting(true); setError('');
+    try {
+      await recordEligibilityException(caseId, nominationId, reasonText.trim());
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to record the exception');
+    } finally { setSubmitting(false); }
+  }
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="flex items-end gap-3 text-left" aria-label="Eligibility exception">
+      <LabelledField label="Why this nominee may supervise although not eligible" htmlFor={`exc-${nominationId}`} required>
+        <Input id={`exc-${nominationId}`} value={reasonText} onChange={(e) => setReasonText(e.target.value)} />
+      </LabelledField>
+      <Button type="submit" size="sm" disabled={submitting || !reasonText.trim()}>{submitting ? 'Recording…' : 'Record exception'}</Button>
+      <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+      {error && <p className="text-sm text-danger-600" role="alert">{error}</p>}
+    </form>
   );
 }
 

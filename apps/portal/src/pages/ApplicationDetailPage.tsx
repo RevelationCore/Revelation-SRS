@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Badge, Button, Card, CardBody, CardHeader, PageHeader, Problem, Spinner, StatusNotice, useCodes,

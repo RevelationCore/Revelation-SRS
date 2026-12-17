@@ -42,7 +42,7 @@ Principle §19 requires structured logging, Prometheus-compatible metrics, distr
 ## Consequences
 
 - Phase 3 exposes Prometheus-compatible API metrics and structured logs. OpenTelemetry instrumentation is introduced as services begin making cross-boundary calls that need distributed traces.
-- All log output is structured JSON; Promtail ships logs from Docker to Loki.
+- All log output is structured JSON; a collector ships it to Loki (Promtail at first; Grafana Alloy since BL-425, ADR-035 item 9).
 - Correlation IDs are injected into every request by Fastify middleware and propagated as OpenTelemetry trace context and as a structured log field.
 - Prometheus scrape targets are defined in `prometheus.yml`; alert rules are version-controlled alongside the application as operational requirements mature.
 - The Phase 3 observability stack (Prometheus, Grafana, Loki, Promtail) runs as Docker Compose services in local development. An OpenTelemetry Collector is added when distributed tracing is enabled.

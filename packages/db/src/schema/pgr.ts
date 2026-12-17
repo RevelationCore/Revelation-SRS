@@ -1,4 +1,4 @@
-import { boolean, date, integer, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { pgTable } from 'drizzle-orm/pg-core';
 
 import { bitemporalColumns } from '../temporal.js';
@@ -50,6 +50,15 @@ export const pgrSupervisorNominations = pgTable('pgr_supervisor_nomination', {
   contractualStatusCode:  text('contractual_status_code'),           // set for external/collaborative supervisors
   accessLevelCode:        text('access_level_code'),
   eligibilityCheckedAt:   timestamp('eligibility_checked_at', { withTimezone: true }),
+  eligibilityCheckedBy:   text('eligibility_checked_by'),            // BL-466: the checker may not approve
+  // BL-259: what the check found. Approval needs 'eligible', or 'not-eligible' with a Director's exception.
+  eligibilityResultCode:  text('eligibility_result_code'),           // value set: pgr-supervisor-eligibility-result-code
+  eligibilityFacts:       jsonb('eligibility_facts').$type<Array<{ factCode: string; met: boolean }>>(), // fact codes: pgr-supervisor-eligibility-fact-code
+  hrDataAsAt:             timestamp('hr_data_as_at', { withTimezone: true }),
+  hrSourceRef:            text('hr_source_ref'),
+  eligibilityExceptionReason: text('eligibility_exception_reason'),
+  eligibilityExceptionBy:     text('eligibility_exception_by'),
+  eligibilityExceptionAt:     timestamp('eligibility_exception_at', { withTimezone: true }),
   nominatedBy:            text('nominated_by').notNull(),
   nominatedAt:            timestamp('nominated_at', { withTimezone: true }).notNull().defaultNow(),
 });

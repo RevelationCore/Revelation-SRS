@@ -42,7 +42,7 @@ async function confirmedApplicant(ref: string, first: string): Promise<{ applica
   })).json<{ id: string; personId: string }>();
   await call('POST', `/applications/${app.id}/assessments`, selectorJwt, { assessmentTypeCode: 'academic', outcomeCode: 'meets', evidenceRef: 'ucas:quals', evidenceVersion: '1' });
   await call('POST', `/applications/${app.id}/recommendation`, registryJwt, { recommendationCode: 'offer', reason: 'Meets criteria' });
-  const offer = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { offerTypeCode: 'unconditional' } }))
+  const offer = (await call('POST', `/applications/${app.id}/decision`, selectorJwt, { decisionCode: 'offer', offer: { termsVersion: 'T&C-2027.1', offerLetterRef: 'documents:offer-letter', offerTypeCode: 'unconditional' } }))
     .json<{ offers: Array<{ id: string }> }>().offers[0]!;
   await call('POST', `/admissions-offers/${offer.id}/response`, connectorJwt, { responseCode: 'accept', sourceTimestamp: '2027-05-01T12:00:00Z' });
   expect((await call('POST', `/admissions-offers/${offer.id}/confirmation`, selectorJwt, { decisionCode: 'confirmed' })).statusCode).toBe(200);
@@ -106,7 +106,7 @@ describe('applicant conversion', () => {
 
     const { applicationId } = await confirmedApplicant('CONV-003', 'Noel');
     const { enrolmentId } = (await call('POST', `/applications/${applicationId}/enrolment-conversion`, registryJwt, { startDate: '2027-09-20' })).json<Conversion>();
-    await ctx.db.execute(sql`UPDATE enrolment SET valid_from = '2027-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
+    await ctx.fixture(sql`UPDATE enrolment SET valid_from = '2026-01-01', recorded_at = '2026-01-01' WHERE id = ${enrolmentId} AND recorded_until IS NULL`);
     const withdrawal = await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, {
       caseTypeCode: 'withdrawal', initiatedByCode: 'institution', requestedEffectiveDate: '2027-10-10', institutionalOutcomeRef: 'no-show:2027-10',
     });

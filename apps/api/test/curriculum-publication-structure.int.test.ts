@@ -118,6 +118,6 @@ describe('curriculum structure in publications (D-22)', () => {
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ detail: string }>().detail).toMatch(/mastered by the curriculum system/);
     expect((await call('POST', '/modules', registryJwt, { code: 'DIRECT101', title: 'Still SRS', creditValue: 20, fheqLevel: 4 })).statusCode).toBe(201);
-    await call('PATCH', '/tenant/configuration', adminJwt, { curriculum: { masteredBy: {} } });
+    await call('PATCH', '/tenant/configuration', adminJwt, { curriculum: { masteredBy: null } });
   });
 });

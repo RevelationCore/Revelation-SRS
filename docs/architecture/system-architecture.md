@@ -197,8 +197,8 @@ Separate deployable services that connect external institutional systems to the 
 | Workflow Engine | Temporal Server | Durable workflow execution |
 | Primary Database | PostgreSQL 16 | All persistent data; multi-tenant via RLS |
 | Metrics | Prometheus | Scrapes metrics from all services |
-| Dashboards | Grafana | Metrics dashboards and alerting |
-| Log Aggregation | Loki + Promtail | Structured log ingestion and retention |
+| Dashboards | Grafana | Metrics dashboards, and a view of the alerts Prometheus and the Loki ruler raise and Alertmanager routes (ADR-035) |
+| Log Aggregation | Loki + Alloy | Structured log ingestion and retention |
 
 ---
 
