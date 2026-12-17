@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { expect, it } from 'vitest';
@@ -60,4 +60,34 @@ it('sends the claim and its description to the EC case system, not to core, and 
   expect(sent).toEqual({ enrolmentId: 'e1', assessmentPeriodRef: '2026-S1', affectedModuleCodes: ['CS101'], circumstancesNarrative: 'I was in hospital.' });
   expect(coreCalled).toBe(false);
   expect(screen.getByText('I was in hospital.')).toBeVisible();
+});
+
+// BL-514 (F-06, F-17): opening the form moves focus to its heading, Cancel
+// back to the toggle, and a submission to its confirmation, which survives
+// the refresh of the claims list.
+it('moves focus to the form, back to the toggle, and to the confirmation after submitting', async () => {
+  const claims: unknown[] = [];
+  server.use(
+    ...baseHandlers(),
+    http.get(`${WELLBEING}/ec-claims/own`, () => HttpResponse.json({ items: claims })),
+    http.post(`${WELLBEING}/ec-claims/own`, () => {
+      claims.push({ id: 'c1', enrolmentId: 'e1', assessmentPeriodRef: '2026-S1', affectedModuleCodes: [], statusCode: 'submitted',
+        submittedAt: '2026-12-16T10:00:00Z', evidenceDeadline: null, circumstancesNarrative: 'I was in hospital.' });
+      return HttpResponse.json({ id: 'c1' }, { status: 201 });
+    }),
+  );
+  renderWithProviders(<CircumstancesPage />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Submit claim' }));
+  expect(screen.getByRole('heading', { level: 2, name: /./ })).toHaveFocus();
+
+  await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+  expect(screen.getByRole('button', { name: 'Submit claim' })).toHaveFocus();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Submit claim' }));
+  await userEvent.type(screen.getByRole('textbox', { name: /Description/ }), 'I was in hospital.');
+  await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  const confirmation = await screen.findByRole('status');
+  await waitFor(() => expect(confirmation).toHaveFocus());
+  expect(await screen.findByText('Claims you have submitted')).toBeVisible();
+  expect(confirmation).toHaveFocus();
 });

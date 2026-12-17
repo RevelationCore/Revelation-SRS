@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useState } from 'react';
+import { type FormEvent, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext.js';
 import { useApiData } from '../hooks/useApiData.js';
@@ -10,7 +10,7 @@ import {
 import { getOwnEcClaims, submitOwnEcClaim } from '../api/ecClaims.js';
 import { ApiError } from '../api/client.js';
 import {
-  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge, Card, CardBody, LabelledField, Select, Textarea, CodeBadge,
+  Spinner, Problem, EmptyState, formatDate, PageHeader, Button, Badge, Card, CardBody, LabelledField, Select, Textarea, CodeBadge, useFocusAfterChange,
 } from '@revelation-srs/ui';
 
 export function CircumstancesPage() {
@@ -57,6 +57,12 @@ export function CircumstancesPage() {
   const [submitting,         setSubmitting]         = useState(false);
   const [submitError,        setSubmitError]        = useState('');
   const [successMsg,         setSuccessMsg]         = useState('');
+  // BL-514 (F-06, F-17): opening the form moves focus to its heading;
+  // submitting it to the confirmation; cancelling back to the toggle.
+  const toggleRef  = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const successRef = useRef<HTMLParagraphElement>(null);
+  useFocusAfterChange(showForm, () => showForm ? headingRef.current : successMsg ? successRef.current : toggleRef.current);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -86,7 +92,9 @@ export function CircumstancesPage() {
     }
   }
 
-  if (loading) {
+  // A refresh after a submission keeps the page, and the confirmation that
+  // has focus, in place: only the first load shows the spinner (BL-514).
+  if (loading && refreshKey === 0) {
     return <div className="flex justify-center py-16"><Spinner size="lg" label={t('status.loading')} /></div>;
   }
 
@@ -97,8 +105,9 @@ export function CircumstancesPage() {
         description="Exceptional circumstances submissions and outcomes"
         actions={currentEnrolment && (
           <Button
+            ref={toggleRef}
             variant={showForm ? 'secondary' : 'primary'}
-            onClick={() => { setShowForm(s => { if (s) { setModuleOfferingId(''); setDescription(''); } return !s; }); }}
+            onClick={() => { setSuccessMsg(''); setShowForm(s => { if (s) { setModuleOfferingId(''); setDescription(''); } return !s; }); }}
           >
             {showForm ? t('actions.cancel') : t('portal.circumstances.submitButton')}
           </Button>
@@ -116,7 +125,7 @@ export function CircumstancesPage() {
           <CardBody>
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-primary-900">
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold text-primary-900 focus:outline-none">
                 {t('portal.circumstances.submitHeading')}
               </h2>
               <p className="text-sm text-primary-700">{t('portal.circumstances.submitSubheading')}</p>
@@ -166,7 +175,7 @@ export function CircumstancesPage() {
       )}
 
       {successMsg && (
-        <p className="text-sm text-success-700 bg-success-50 rounded-lg border border-success-200 px-4 py-3 mb-6" role="status">
+        <p ref={successRef} tabIndex={-1} className="text-sm text-success-700 bg-success-50 rounded-lg border border-success-200 px-4 py-3 mb-6" role="status">
           {successMsg}
         </p>
       )}

@@ -83,7 +83,7 @@ import { FinancialRegistrationSection } from './FinancialRegistrationSection.js'
 import { RightToStudySection } from './RightToStudySection.js';
 import { EntitlementsSection } from './EntitlementsSection.js';
 import {
-  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, LabelledField, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Dialog, DialogClose, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, useCodes, formatDate,
+  PageHeader, Card, CardHeader, CardBody, Button, Input, Select, Textarea, LabelledField, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Dialog, DialogClose, Tabs, TabsList, TabsTrigger, TabsContent, CodeBadge, CodeLabel, useCodes, formatDate, useFocusAfterChange,
 } from '@revelation-srs/ui';
 
 type Tab = 'identity' | 'enrolments' | 'status' | 'misconduct' | 'credit' | 'awards' | 'registrations' | 'assessment' | 'history' | 'wellbeing' | 'corrections' | 'cas' | 'communications' | 'other-systems' | 'support';
@@ -114,7 +114,9 @@ export function StudentDetailPage() {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  if (loading) return <div className="flex justify-center py-16"><Spinner /></div>;
+  // BL-514: a refresh after a save keeps the page (and focus) in place; only
+  // the first load shows the spinner.
+  if (loading && !student) return <div className="flex justify-center py-16"><Spinner /></div>;
   if (error)   return <p className="text-danger-600" role="alert">{error}</p>;
   if (!student) return null;
 
@@ -272,6 +274,13 @@ function IdentityTab({
   const [error, setError]         = useState('');
   const { members: nationalities } = useValueSet('person_identity', 'nationality_code');
   const id = student.identity;
+  // BL-514: Edit moves focus into the form; Save or Cancel back to the button.
+  const identityFormRef = useRef<HTMLFormElement>(null);
+  const identityEditRef = useRef<HTMLButtonElement>(null);
+  const hesaInputRef    = useRef<HTMLInputElement>(null);
+  const hesaEditRef     = useRef<HTMLButtonElement>(null);
+  useFocusAfterChange(editing, () => editing ? identityFormRef.current?.querySelector('input') : identityEditRef.current);
+  useFocusAfterChange(editHesa, () => editHesa ? hesaInputRef.current : hesaEditRef.current);
 
   async function handleIdentitySave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -327,14 +336,14 @@ function IdentityTab({
         <CardHeader
           title="Personal identity"
           actions={canWrite && !editing && (
-            <button onClick={() => setEditing(true)} className="text-xs text-primary-600 hover:underline">
+            <button ref={identityEditRef} onClick={() => setEditing(true)} className="text-xs text-primary-600 hover:underline">
               Edit
             </button>
           )}
         />
         <CardBody>
         {editing ? (
-          <form onSubmit={(e) => void handleIdentitySave(e)} className="space-y-3">
+          <form ref={identityFormRef} aria-label="Edit personal identity" onSubmit={(e) => void handleIdentitySave(e)} className="space-y-3">
             <IdentityField name="legalFirstName"    label="Legal first name"     defaultValue={id?.legalFirstName} />
             <IdentityField name="legalFamilyName"   label="Legal family name"    defaultValue={id?.legalFamilyName} />
             <IdentityField name="preferredName"     label="Preferred name"       defaultValue={id?.preferredName ?? ''} />
@@ -381,7 +390,7 @@ function IdentityTab({
           <CardHeader
             title="HESA identifier"
             actions={canWrite && !editHesa && (
-              <button onClick={() => setEditHesa(true)} className="text-xs text-primary-600 hover:underline">
+              <button ref={hesaEditRef} onClick={() => setEditHesa(true)} className="text-xs text-primary-600 hover:underline">
                 {student.hesaId ? 'Update' : 'Add'}
               </button>
             )}
@@ -390,7 +399,9 @@ function IdentityTab({
           {editHesa ? (
             <form onSubmit={(e) => void handleHesaSave(e)} className="flex gap-2">
               <Input
+                ref={hesaInputRef}
                 name="hesaId"
+                aria-label="HESA identifier"
                 defaultValue={student.hesaId ?? ''}
                 className="flex-1 font-mono"
               />
