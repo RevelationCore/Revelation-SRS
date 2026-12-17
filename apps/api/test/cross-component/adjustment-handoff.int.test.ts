@@ -190,8 +190,18 @@ describe('AJ-21 hand-off: wellbeing → SRS → NATS → VLE adapter → VLE', (
       },
     });
     expect(approved.statusCode, approved.body).toBe(202);
+    // BL-241 (SME-43): the SRS classes extra time as assessment-affecting, so
+    // nothing is sent until the student accepts, agreeing to share it.
+    expect(approved.json<{ status: string }>().status).toBe('awaiting_acceptance');
+    const accepted = await wellbeing.app.inject({
+      method: 'POST', url: `/api/v1/adjustment-cases/${caseId}/offer-response`,
+      headers: { authorization: `Bearer ${wellbeing.makeJwt({ sub: 'student-nina', roles: ['student'], srsPersonId: personId })}` },
+      payload: { response: 'accept', shareAgreed: true },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
     expect(serviceTokensIssued).toBeGreaterThan(0); // the hand-off authenticated as the wellbeing service
-    adjustmentId = approved.json<{ adjustmentId: string }>().adjustmentId;
+    const recorded = await wellbeing.app.inject({ method: 'GET', url: `/api/v1/adjustment-cases/${caseId}`, headers: { authorization: `Bearer ${adviserJwt}` } });
+    adjustmentId = recorded.json<{ srsApplicationRef: string }>().srsApplicationRef;
 
     const adjustment = await srsGet(`/api/v1/adjustments/${adjustmentId}`);
     expect(adjustment.json()).toMatchObject({
