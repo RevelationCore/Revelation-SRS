@@ -17,6 +17,7 @@ import { ratifyThroughDecision } from '../helpers/board-ratification.js';
 import { wellbeingServiceJwt, withdrawApprovedAdjustment } from '../helpers/adjustments.js';
 import { startTestApp, type TestApp } from '../helpers/test-app.js';
 import { conferViaBoard } from '../helpers/award.js';
+import { signOffAsExternalExaminer } from '../helpers/external-examiner.js';
 
 // ─── Spy bus ─────────────────────────────────────────────────────────────────
 
@@ -654,10 +655,7 @@ async function createExamBoard(code: string): Promise<string> {
 }
 
 async function signAndRatify(examBoardId: string, chairJwt: string): Promise<void> {
-  await ctx.app.inject({
-    method: 'POST', url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chairJwt}` }, payload: { commentary: 'Approved' },
-  });
+  await signOffAsExternalExaminer(ctx, examBoardId);
   const res = await ratifyThroughDecision(ctx, chairJwt, examBoardId);
   expect(res.statusCode).toBe(204);
 }

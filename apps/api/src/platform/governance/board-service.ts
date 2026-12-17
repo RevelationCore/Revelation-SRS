@@ -423,6 +423,34 @@ export class BoardService {
     return profileRowToDto(row);
   }
 
+  /** BL-556: every candidate profile in the board's current pack, by student number. */
+  async listCandidateProfiles(examBoardId: string, tenantId: string): Promise<CandidateProfileDto[]> {
+    const pack = await this.getDataPack(examBoardId, tenantId);
+    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx.select().from(examBoardCandidateProfiles).where(and(
+        eq(examBoardCandidateProfiles.dataPackId, pack.dataPackId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(examBoardCandidateProfiles.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+      )),
+    );
+    const number = (r: CandidateProfileDto) => {
+      const value = (r.profileData['candidate'] as Record<string, unknown> | undefined)?.['studentNumber'];
+      return typeof value === 'string' ? value : '';
+    };
+    return rows.map(profileRowToDto).sort((a, b) => number(a).localeCompare(number(b)));
+  }
+
+  /** A pack read by id is read through its own board: one board's reader never reaches another's pack. */
+  async assertPackOfBoard(examBoardId: string, dataPackId: string, tenantId: string): Promise<void> {
+    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
+      tx.select({ id: examBoardDataPacks.id }).from(examBoardDataPacks).where(and(
+        eq(examBoardDataPacks.id, dataPackId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(examBoardDataPacks.examBoardId, examBoardId as `${string}-${string}-${string}-${string}-${string}`),
+        eq(examBoardDataPacks.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
+      )).limit(1),
+    );
+    if (!rows[0]) throw new NotFoundError('ExamBoardDataPack', dataPackId);
+  }
+
   /** Returns the candidate profile from the current (non-superseded) data pack. */
   async getCandidateProfile(examBoardId: string, enrolmentId: string, tenantId: string): Promise<CandidateProfileDto> {
     const pack = await this.getDataPack(examBoardId, tenantId);
@@ -440,21 +468,6 @@ export class BoardService {
         roleCode,
         attendedAt: clockNow(),
       }).returning({ id: examBoardMemberAttendance.id }),
-    );
-    return rows[0]!.id;
-  }
-
-  async recordExternalExaminerSignoff(examBoardId: string, tenantId: string, actorId: string, commentary?: string): Promise<string> {
-    await this.#getBoard(examBoardId, tenantId);
-    const rows = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx.insert(externalExaminerSignoffs).values({
-        id: randomUUID(),
-        tenantId: tenantId as `${string}-${string}-${string}-${string}-${string}`,
-        examBoardId: examBoardId as `${string}-${string}-${string}-${string}-${string}`,
-        actorId,
-        commentary: commentary ?? null,
-        signedOffAt: clockNow(),
-      }).returning({ id: externalExaminerSignoffs.id }),
     );
     return rows[0]!.id;
   }
@@ -574,15 +587,19 @@ export class BoardService {
       ]);
     }
 
-    // Always fetch — needed for the event payload regardless of flag state
-    const externalExaminerConfirmedAt = await this.#getLatestExternalExaminerSignoffAt(examBoardId, tenantId);
+    // Always fetch — needed for the event payload regardless of flag state.
+    // BL-266: the examiner's latest word counts; a qualified or withheld
+    // sign-off is not a sign-off.
+    const latestSignoff = await this.#getLatestExternalExaminerSignoff(examBoardId, tenantId);
+    const externalExaminerConfirmedAt = latestSignoff?.statusCode === 'signed-off' ? latestSignoff.signedOffAt : null;
 
     // Stage 4: external-examiner.required is now flag-controlled (default on for UK statutory compliance)
     const externalExaminerRequired = await flagEnabled(this.featureFlags, tenantId, 'exam-board.external-examiner.required');
     if (externalExaminerRequired && !externalExaminerConfirmedAt) {
-      throw new ValidationError('External examiner sign-off is required before ratification', [
-        { field: 'externalExaminerSignoff', message: 'External examiner sign-off is required before ratification' },
-      ]);
+      const message = latestSignoff
+        ? `The external examiner's latest sign-off is ${latestSignoff.statusCode === 'withheld' ? 'withheld' : 'qualified'}; the board ratifies only once they sign off without qualification`
+        : 'External examiner sign-off is required before ratification';
+      throw new ValidationError(message, [{ field: 'externalExaminerSignoff', message }]);
     }
 
     // BL-265 (BP-05-009 E1.1, D-05 pre-review F2/F3): a board ratifies only
@@ -1244,17 +1261,14 @@ export class BoardService {
     return rows[0];
   }
 
-  async #getLatestExternalExaminerSignoffAt(examBoardId: string, tenantId: string): Promise<Date | null> {
+  async #getLatestExternalExaminerSignoff(examBoardId: string, tenantId: string): Promise<{ signedOffAt: Date; statusCode: string } | null> {
     const rows = await withTenantContext(this.db, tenantId, async (tx) =>
-      tx.select({ signedOffAt: externalExaminerSignoffs.signedOffAt }).from(externalExaminerSignoffs).where(and(
+      tx.select({ signedOffAt: externalExaminerSignoffs.signedOffAt, statusCode: externalExaminerSignoffs.statusCode }).from(externalExaminerSignoffs).where(and(
         eq(externalExaminerSignoffs.examBoardId, examBoardId as `${string}-${string}-${string}-${string}-${string}`),
         eq(externalExaminerSignoffs.tenantId, tenantId as `${string}-${string}-${string}-${string}-${string}`),
-      )),
+      )).orderBy(desc(externalExaminerSignoffs.signedOffAt)).limit(1),
     );
-    return rows.reduce<Date | null>((latest, row) => {
-      if (!latest || row.signedOffAt > latest) return row.signedOffAt;
-      return latest;
-    }, null);
+    return rows[0] ?? null;
   }
 
   async #getCurrentDataPack(examBoardId: string, tenantId: string): Promise<DataPackDto | null> {

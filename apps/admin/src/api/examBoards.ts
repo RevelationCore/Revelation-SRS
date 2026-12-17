@@ -109,11 +109,112 @@ export function getCandidateProfile(boardId: string, enrolmentId: string): Promi
   return api.get<CandidateProfile>(`/api/v1/exam-boards/${boardId}/candidates/${enrolmentId}`);
 }
 
-export function signOffExternalExaminer(
-  boardId:     string,
-  commentary?: string,
-): Promise<{ signoffId: string }> {
-  return api.post(`/api/v1/exam-boards/${boardId}/external-examiner-signoff`, { commentary });
+// ── External examining (BL-266, BL-267, BL-556) ────────────────────────────
+
+export type SignoffStatus = 'signed-off' | 'qualified' | 'withheld';
+
+export interface ExternalExaminerAppointment {
+  appointmentId:     string;
+  examinerPersonId:  string;
+  homeInstitution:   string;
+  termStart:         string;
+  termEnd:           string;
+  conflictsDeclared: string | null;
+  examBoardIds:      string[];
+  appointedBy:       string;
+  appointedAt:       string;
+  endedAt:           string | null;
+  endReason:         string | null;
+}
+
+export interface ExternalSignoff {
+  signoffId:        string;
+  statusCode:       SignoffStatus;
+  reason:           string | null;
+  commentary:       string | null;
+  examinerPersonId: string | null;
+  recordedBy:       string;
+  onBehalfReason:   string | null;
+  signedOffAt:      string;
+}
+
+export interface ExternalExaminerQuery {
+  queryId:      string;
+  examBoardId:  string;
+  appointmentId: string;
+  queryText:    string;
+  raisedBy:     string;
+  raisedAt:     string;
+  responseText: string | null;
+  respondedBy:  string | null;
+  respondedAt:  string | null;
+}
+
+/** One candidate as an external examiner sees them (SME-47). */
+export interface ExternalCandidate {
+  candidate: { enrolmentId: string; studentNumber: string | null; legalFirstName?: string; legalFamilyName?: string };
+  held?: { reasonCode: string };
+  moduleRegistrations: Array<{ moduleRegistrationId: string; moduleOfferingId: string; statusCode: string; moduleResult?: { aggregateMark?: number | null; outcomeCode?: string | null } | null }>;
+  exceptionalCircumstances: Array<{ outcomeCode: string; moduleOfferingId: string | null }>;
+  misconductFindings: Array<{ penaltyCode: string; effects: Array<{ targetEntityType: string; targetEntityId: string }> }>;
+  preBoardRecommendation?: { type?: string } | null;
+}
+
+export interface ExternalView {
+  examBoardId: string;
+  dataPackId:  string;
+  packHash:    string | null;
+  showNames:   boolean;
+  candidates:  ExternalCandidate[];
+}
+
+/** The appointed examiner signs off as themselves; staff name the examiner and say why (D-40). */
+export function signOffExternalExaminer(boardId: string, body: {
+  statusCode: SignoffStatus;
+  reason?: string;
+  commentary?: string;
+  examinerPersonId?: string;
+  onBehalfReason?: string;
+}): Promise<{ signoffId: string }> {
+  return api.post(`/api/v1/exam-boards/${boardId}/external-examiner-signoff`, body);
+}
+
+export function listExternalSignoffs(boardId: string): Promise<ExternalSignoff[]> {
+  return api.get(`/api/v1/exam-boards/${boardId}/external-examiner-signoffs`);
+}
+
+export function listBoardAppointments(boardId: string): Promise<ExternalExaminerAppointment[]> {
+  return api.get(`/api/v1/external-examiner-appointments?examBoardId=${boardId}`);
+}
+
+export function listMyAppointments(): Promise<ExternalExaminerAppointment[]> {
+  return api.get('/api/v1/external-examiner-appointments/mine');
+}
+
+export function appointExternalExaminer(body: {
+  examinerPersonId: string; homeInstitution: string; termStart: string; termEnd: string; examBoardIds: string[]; conflictsDeclared?: string;
+}): Promise<{ appointmentId: string }> {
+  return api.post('/api/v1/external-examiner-appointments', body);
+}
+
+export function endExternalExaminerAppointment(appointmentId: string, reason: string): Promise<void> {
+  return api.post(`/api/v1/external-examiner-appointments/${appointmentId}/end`, { reason });
+}
+
+export function getExternalView(boardId: string): Promise<ExternalView> {
+  return api.get(`/api/v1/exam-boards/${boardId}/external-view`);
+}
+
+export function listExternalQueries(boardId: string): Promise<ExternalExaminerQuery[]> {
+  return api.get(`/api/v1/exam-boards/${boardId}/external-examiner-queries`);
+}
+
+export function raiseExternalQuery(boardId: string, queryText: string): Promise<{ queryId: string }> {
+  return api.post(`/api/v1/exam-boards/${boardId}/external-examiner-queries`, { queryText });
+}
+
+export function respondToExternalQuery(boardId: string, queryId: string, responseText: string): Promise<void> {
+  return api.post(`/api/v1/exam-boards/${boardId}/external-examiner-queries/${queryId}/response`, { responseText });
 }
 
 /** Ratification names the hash of the pack the board decided on (D-36). */

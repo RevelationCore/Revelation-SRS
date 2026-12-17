@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 /**
  * Phase 5 D-36: a data pack carries a content hash and a rule manifest;
@@ -53,7 +54,7 @@ async function boardWithCandidate(): Promise<{ examBoardId: string; programmeId:
   const { assessmentComponentId } = await call<{ assessmentComponentId: string }>('POST', `/api/v1/module-offerings/${moduleOfferingId}/components`, { componentTypeCode: 'coursework', title: 'Essay', weighting: 100 });
   await call('POST', `/api/v1/module-registrations/${moduleRegistrationId}/marks`, { assessmentComponentId, rawMark: 64 });
   const { examBoardId } = await call<{ examBoardId: string }>('POST', '/api/v1/exam-boards', { boardTypeCode: 'module', academicYear: '2026-27', academicPeriodId });
-  await call('POST', `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`, { commentary: 'Ready' }, chair);
+  await signOffAsExternalExaminer(ctx, examBoardId);
   return { examBoardId, programmeId, ruleId };
 }
 

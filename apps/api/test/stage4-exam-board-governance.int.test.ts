@@ -19,6 +19,7 @@ import { sql } from 'drizzle-orm';
 
 import { currentPack, ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 let ctx: TestApp;
 let jwt: string;      // registry-administrator (exam-board:write, mark:write)
@@ -71,13 +72,7 @@ async function createMinimalBoard(academicYear = '2026-27'): Promise<string> {
 }
 
 async function signoffBoard(examBoardId: string): Promise<void> {
-  const res = await ctx.app.inject({
-    method:  'POST',
-    url:     `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chairJwt}` },
-    payload: { commentary: 'Approved' },
-  });
-  expect(res.statusCode).toBe(201);
+  await signOffAsExternalExaminer(ctx, examBoardId);
 }
 
 async function ratifyBoard(examBoardId: string): Promise<number> {

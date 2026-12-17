@@ -135,6 +135,7 @@ function SidebarBody({ onLogout, displayName, roles, inSheet = false }: {
   const canViewModuleRegistrationRequests = can('module-registration:decide');
   const canViewIdentityChangeRequests = can('student:decide');
   const canViewExamBoards = can('exam-board:read');
+  const canExamineExternally = can('exam-board:read:appointed');
   const canViewEngagement = can(
     'engagement:event:read',
     'engagement:timeline:read',
@@ -201,6 +202,7 @@ function SidebarBody({ onLogout, displayName, roles, inSheet = false }: {
         {can('circumstances:decide') && <NavItem to="/ec-determinations" label="EC determinations" end icon={ListChecks} />}
         {canViewIdentityChangeRequests && <NavItem to="/identity-change-requests" label="Identity change requests" end icon={ListChecks} />}
         {canViewExamBoards && <NavItem to="/exam-boards" label="Exam boards" icon={GraduationCap} />}
+        {canExamineExternally && <NavItem to="/external-examining" label="External examining" icon={GraduationCap} />}
         {can('module-selection:configure', 'curriculum-binding:read') && <NavItem to="/programme-rules" label="Programme rules" icon={ListChecks} />}
         {can('catalogue:write') && <NavItem to="/assessment-structures" label="Assessment structures" icon={ListChecks} />}
         {can('catalogue:write') && <NavItem to="/exam-timings" label="Exam timings" icon={Clock} />}

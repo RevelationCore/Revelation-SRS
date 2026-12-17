@@ -7,6 +7,7 @@ import type { IntegrationBusPublisher } from '../src/platform/integration-bus/pu
 
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { wellbeingServiceJwt } from './helpers/adjustments.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 interface CapturedEvent {
@@ -150,14 +151,18 @@ describe('Exam boards and data packs', () => {
     expect(attendance.statusCode).toBe(201);
     expect(attendance.json<{ attendanceId: string }>().attendanceId).toEqual(expect.any(String));
 
-    const signoff = await ctx.app.inject({
+    // BL-266: the chair cannot sign off as the examiner without naming an
+    // appointed examiner and saying why.
+    const asChair = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/exam-boards/${boardId}/external-examiner-signoff`,
       headers: { authorization: `Bearer ${chairJwt}` },
       payload: { commentary: 'Ready for ratification' },
     });
-    expect(signoff.statusCode).toBe(201);
-    expect(signoff.json<{ signoffId: string }>().signoffId).toEqual(expect.any(String));
+    expect(asChair.statusCode).toBe(422);
+    const { examinerPersonId } = await signOffAsExternalExaminer(ctx, boardId);
+    const history = await ctx.app.inject({ method: 'GET', url: `/api/v1/exam-boards/${boardId}/external-examiner-signoffs`, headers: { authorization: `Bearer ${chairJwt}` } });
+    expect(history.json()).toEqual([expect.objectContaining({ statusCode: 'signed-off', examinerPersonId, onBehalfReason: null })]);
   });
 
   it('requires external examiner signoff before ratification', async () => {
@@ -440,14 +445,8 @@ async function getCandidateProfile(boardId: string, enrolmentId: string, token: 
   });
 }
 
-async function signoffBoard(boardId: string, token: string): Promise<void> {
-  const signoff = await ctx.app.inject({
-    method: 'POST',
-    url: `/api/v1/exam-boards/${boardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${token}` },
-    payload: { commentary: 'Ready for ratification' },
-  });
-  expect(signoff.statusCode).toBe(201);
+async function signoffBoard(boardId: string, _token: string): Promise<void> {
+  await signOffAsExternalExaminer(ctx, boardId);
 }
 
 async function ratifyBoard(boardId: string, token: string) {

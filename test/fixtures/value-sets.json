@@ -7184,6 +7184,41 @@
    }
   ]
  },
+ "external_examiner_signoff/status_code": {
+  "setCode": "external-examiner-signoff-status-code",
+  "displayName": "External Examiner Sign-off Status",
+  "entityName": "external_examiner_signoff",
+  "fieldName": "status_code",
+  "members": [
+   {
+    "code": "signed-off",
+    "displayLabel": "Signed off",
+    "description": null,
+    "sortOrder": 10,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "qualified",
+    "displayLabel": "Signed off with qualifications",
+    "description": null,
+    "sortOrder": 20,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   },
+   {
+    "code": "withheld",
+    "displayLabel": "Sign-off withheld",
+    "description": null,
+    "sortOrder": 30,
+    "active": true,
+    "hidden": false,
+    "selectable": true
+   }
+  ]
+ },
  "external_record_accommodation/booking_status": {
   "setCode": "accommodation-booking-status-code",
   "displayName": "Accommodation Booking Status",

@@ -39354,7 +39354,14 @@
                       "type": "string"
                     },
                     "personId": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "profileData": {
                       "type": "object",
@@ -39459,7 +39466,14 @@
                       "type": "string"
                     },
                     "personId": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "profileData": {
                       "type": "object",
@@ -40315,7 +40329,39 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "statusCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "signed-off"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "qualified"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "withheld"
+                        ]
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
                   "commentary": {
+                    "type": "string"
+                  },
+                  "examinerPersonId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "onBehalfReason": {
                     "type": "string"
                   }
                 }
@@ -40942,6 +40988,716 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/external-examiner-appointments": {
+      "post": {
+        "operationId": "createExternalExaminerAppointments",
+        "summary": "Appoint an external examiner to named boards for a term (BL-266)",
+        "tags": [
+          "exam-boards"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "examinerPersonId",
+                  "homeInstitution",
+                  "termStart",
+                  "termEnd",
+                  "examBoardIds"
+                ],
+                "properties": {
+                  "examinerPersonId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "homeInstitution": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "termStart": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "termEnd": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "examBoardIds": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    }
+                  },
+                  "conflictsDeclared": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-publication-class": "public",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "appointmentId"
+                  ],
+                  "properties": {
+                    "appointmentId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getExternalExaminerAppointments",
+        "summary": "List external-examiner appointments, by board or examiner",
+        "tags": [
+          "exam-boards"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "examBoardId",
+            "required": false
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "examinerPersonId",
+            "required": false
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "examinerPersonId",
+                      "homeInstitution",
+                      "termStart",
+                      "termEnd",
+                      "conflictsDeclared",
+                      "examBoardIds",
+                      "appointedBy",
+                      "appointedAt",
+                      "endedAt",
+                      "endReason"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "examinerPersonId": {
+                        "type": "string"
+                      },
+                      "homeInstitution": {
+                        "type": "string"
+                      },
+                      "termStart": {
+                        "type": "string"
+                      },
+                      "termEnd": {
+                        "type": "string"
+                      },
+                      "conflictsDeclared": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "examBoardIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "appointedBy": {
+                        "type": "string"
+                      },
+                      "appointedAt": {
+                        "type": "string"
+                      },
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "endReason": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/external-examiner-appointments/{appointmentId}/end": {
+      "post": {
+        "operationId": "createExternalExaminerAppointmentsByAppointmentIdEnd",
+        "summary": "End an external examiner's appointment early, with the reason",
+        "tags": [
+          "exam-boards"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "appointmentId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/external-examiner-appointments/mine": {
+      "get": {
+        "operationId": "getExternalExaminerAppointmentsMine",
+        "summary": "The signed-in external examiner's own appointments",
+        "tags": [
+          "exam-boards"
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "examinerPersonId",
+                      "homeInstitution",
+                      "termStart",
+                      "termEnd",
+                      "conflictsDeclared",
+                      "examBoardIds",
+                      "appointedBy",
+                      "appointedAt",
+                      "endedAt",
+                      "endReason"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "examinerPersonId": {
+                        "type": "string"
+                      },
+                      "homeInstitution": {
+                        "type": "string"
+                      },
+                      "termStart": {
+                        "type": "string"
+                      },
+                      "termEnd": {
+                        "type": "string"
+                      },
+                      "conflictsDeclared": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "examBoardIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "appointedBy": {
+                        "type": "string"
+                      },
+                      "appointedAt": {
+                        "type": "string"
+                      },
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "endReason": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exam-boards/{boardId}/external-view": {
+      "get": {
+        "operationId": "getExamBoardsByBoardIdExternalView",
+        "summary": "The board pack as an external examiner sees it: student numbers, EC and misconduct as indicators only (SME-47)",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "boardId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "examBoardId",
+                    "dataPackId",
+                    "packHash",
+                    "showNames",
+                    "candidates"
+                  ],
+                  "properties": {
+                    "examBoardId": {
+                      "type": "string"
+                    },
+                    "dataPackId": {
+                      "type": "string"
+                    },
+                    "packHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "showNames": {
+                      "type": "boolean"
+                    },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exam-boards/{boardId}/external-examiner-signoffs": {
+      "get": {
+        "operationId": "getExamBoardsByBoardIdExternalExaminerSignoffs",
+        "summary": "Every external-examiner sign-off on the board, oldest first; the latest is the one that counts",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "boardId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "signoffId",
+                      "statusCode",
+                      "reason",
+                      "commentary",
+                      "examinerPersonId",
+                      "recordedBy",
+                      "onBehalfReason",
+                      "signedOffAt"
+                    ],
+                    "properties": {
+                      "signoffId": {
+                        "type": "string"
+                      },
+                      "statusCode": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "commentary": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "examinerPersonId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "recordedBy": {
+                        "type": "string"
+                      },
+                      "onBehalfReason": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "signedOffAt": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exam-boards/{boardId}/external-examiner-queries": {
+      "post": {
+        "operationId": "createExamBoardsByBoardIdExternalExaminerQueries",
+        "summary": "An appointed external examiner raises a query on the board",
+        "tags": [
+          "governance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "queryText"
+                ],
+                "properties": {
+                  "queryText": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "boardId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "queryId"
+                  ],
+                  "properties": {
+                    "queryId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getExamBoardsByBoardIdExternalExaminerQueries",
+        "summary": "The board's external-examiner query log; an examiner sees their own appointment's queries",
+        "tags": [
+          "governance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "boardId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "queryId",
+                      "examBoardId",
+                      "appointmentId",
+                      "queryText",
+                      "raisedBy",
+                      "raisedAt",
+                      "responseText",
+                      "respondedBy",
+                      "respondedAt"
+                    ],
+                    "properties": {
+                      "queryId": {
+                        "type": "string"
+                      },
+                      "examBoardId": {
+                        "type": "string"
+                      },
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "queryText": {
+                        "type": "string"
+                      },
+                      "raisedBy": {
+                        "type": "string"
+                      },
+                      "raisedAt": {
+                        "type": "string"
+                      },
+                      "responseText": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "respondedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "respondedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exam-boards/{boardId}/external-examiner-queries/{queryId}/response": {
+      "post": {
+        "operationId": "createExamBoardsByBoardIdExternalExaminerQueriesByQueryIdResponse",
+        "summary": "Answer an external examiner's query",
+        "tags": [
+          "governance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "responseText"
+                ],
+                "properties": {
+                  "responseText": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "boardId",
+            "required": true
+          },
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "queryId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response"
           }
         }
       }

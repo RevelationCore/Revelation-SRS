@@ -72,17 +72,25 @@ export type Role = (typeof ROLES)[number];
  */
 export const PERMISSION_ROLES = {
   'student:read:own':          ['student'] as Role[],
-  'student:read:all':          ['registry-administrator', 'exam-board-chair', 'wellbeing-advisor', 'wellbeing-mental-health-advisor', 'dpo', 'external-examiner'] as Role[],
+  'student:read:all':          ['registry-administrator', 'exam-board-chair', 'wellbeing-advisor', 'wellbeing-mental-health-advisor', 'dpo'] as Role[],
   'student:write':             ['registry-administrator'] as Role[],
   'student:decide':            ['registry-administrator', 'personal-tutor'] as Role[],
   'enrolment:read:own':        ['student'] as Role[],
-  'enrolment:read:all':        ['registry-administrator', 'exam-board-chair', 'wellbeing-advisor', 'finance-administrator', 'external-examiner'] as Role[],
+  'enrolment:read:all':        ['registry-administrator', 'exam-board-chair', 'wellbeing-advisor', 'finance-administrator'] as Role[],
   'enrolment:write':           ['registry-administrator'] as Role[],
   'mark:read:own':             ['student'] as Role[],
-  'mark:read:all':             ['registry-administrator', 'module-tutor', 'exam-board-chair', 'exam-board-member', 'external-examiner'] as Role[],
+  'mark:read:all':             ['registry-administrator', 'module-tutor', 'exam-board-chair', 'exam-board-member'] as Role[],
   'mark:write':                ['registry-administrator', 'module-tutor', 'integration-service'] as Role[],
-  'exam-board:read':           ['registry-administrator', 'exam-board-chair', 'exam-board-member', 'external-examiner'] as Role[],
+  'exam-board:read':           ['registry-administrator', 'exam-board-chair', 'exam-board-member'] as Role[],
   'exam-board:ratify':         ['exam-board-chair', 'registry-administrator'] as Role[],
+  // BL-266, BL-267 (SME-47): an external examiner reads only the boards in a
+  // current appointment, through the external view (student numbers, EC and
+  // misconduct as indicators), signs off as themselves and raises queries.
+  // They hold no tenant-wide student, enrolment, registration or mark read.
+  'exam-board:read:appointed':  ['external-examiner'] as Role[],
+  'exam-board:external-signoff': ['external-examiner'] as Role[],
+  'external-examiner:appoint':  ['registry-administrator'] as Role[],
+  'external-examiner:read':     ['registry-administrator', 'exam-board-chair'] as Role[],
   'adjustment:read:own':       ['student'] as Role[],
   'adjustment:read:all':       ['registry-administrator', 'wellbeing-advisor', 'integration-service', 'adjustment-approver'] as Role[],
   'adjustment:write':          ['registry-administrator', 'wellbeing-advisor'] as Role[],
@@ -181,7 +189,7 @@ export const PERMISSION_ROLES = {
   /** SME-16 (BL-467): approve another person's academic rule change; held by nobody until the institution assigns it (A-75). */
   'rule:approve':                       ['rules-approver'] as Role[],
   'module-registration:read:own':       ['student'] as Role[],
-  'module-registration:read:all':       ['registry-administrator', 'module-tutor', 'integration-service', 'external-examiner'] as Role[],
+  'module-registration:read:all':       ['registry-administrator', 'module-tutor', 'integration-service'] as Role[],
   'module-registration:write:own':      ['student'] as Role[],
   'module-registration:write':          ['registry-administrator'] as Role[],
   'module-registration:decide':         ['registry-administrator', 'personal-tutor'] as Role[],

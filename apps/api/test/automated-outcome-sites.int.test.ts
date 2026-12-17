@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 let ctx: TestApp;
 let jwt: string;
@@ -135,7 +136,7 @@ describe('a module result for a paused student (site assessment.module-result)',
     const f = await fixture('RATHELD');
     await mark(f, 70);
     await restrict(f.personId, 'processing-paused');
-    await call('POST', `/exam-boards/${f.examBoardId}/external-examiner-signoff`, chairJwt, { commentary: 'Approved' });
+    await signOffAsExternalExaminer(ctx, f.examBoardId);
     const ratified = await ratifyThroughDecision(ctx, chairJwt, f.examBoardId);
     expect(ratified.statusCode, ratified.body).toBe(204);
     const rows = (await ctx.db.execute(sql`

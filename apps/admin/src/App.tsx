@@ -17,6 +17,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage.js').then((m) => 
 const EnrolmentReportPage = lazy(() => import('./pages/EnrolmentReportPage.js').then((m) => ({ default: m.EnrolmentReportPage })));
 const EnvironmentRuntimePage = lazy(() => import('./pages/EnvironmentRuntimePage.js').then((m) => ({ default: m.EnvironmentRuntimePage })));
 const ExamBoardDetailPage = lazy(() => import('./pages/ExamBoardDetailPage.js').then((m) => ({ default: m.ExamBoardDetailPage })));
+const ExternalExaminingPage = lazy(() => import('./pages/ExternalExaminingPage.js').then((m) => ({ default: m.ExternalExaminingPage })));
 const ExamBoardsPage = lazy(() => import('./pages/ExamBoardsPage.js').then((m) => ({ default: m.ExamBoardsPage })));
 const FeatureFlagsPage = lazy(() => import('./pages/FeatureFlagsPage.js').then((m) => ({ default: m.FeatureFlagsPage })));
 const FoiPage = lazy(() => import('./pages/FoiPage.js').then((m) => ({ default: m.FoiPage })));
@@ -149,6 +150,7 @@ export function App() {
                 <Route path="students/:personId" element={<RequirePermission permissions={['student:read:all']}><StudentDetailPage /></RequirePermission>} />
                 <Route path="exam-boards" element={<RequirePermission permissions={['exam-board:read']}><ExamBoardsPage /></RequirePermission>} />
                 <Route path="exam-boards/:boardId" element={<RequirePermission permissions={['exam-board:read']}><ExamBoardDetailPage /></RequirePermission>} />
+                <Route path="external-examining" element={<RequirePermission permissions={['exam-board:read:appointed']}><ExternalExaminingPage /></RequirePermission>} />
                 <Route path="registration" element={<RequirePermission permissions={['registration:read']}><RegistrationPeriodsPage /></RequirePermission>} />
                 <Route path="registration/checks" element={<RequirePermission permissions={['right-to-study:read', 'financial-registration:read', 'fee-status:decide']}><RegistrationChecksPage /></RequirePermission>} />
                 <Route path="registration/non-registration" element={<RequirePermission permissions={['non-registration:manage', 'registration:read']}><NonRegistrationPage /></RequirePermission>} />

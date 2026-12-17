@@ -1,8 +1,9 @@
 import { Type } from '@sinclair/typebox';
-import { requirePermission } from '@revelation-srs/auth';
-import { hasPermission } from '@revelation-srs/domain';
-import type { FastifyInstance } from 'fastify';
+import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
+import { ForbiddenError, hasPermission, ValidationError } from '@revelation-srs/domain';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { externalProfileView } from '../platform/governance/external-examiner-service.js';
 import type { ExamEntryDto, ExamScheduleInput, ExamTimetableDto } from '../platform/assessment/exam-entry-service.js';
 import type {
   CandidateProfileDto,
@@ -61,7 +62,8 @@ const CandidateProfileSchema = Type.Object({
   candidateProfileId: Type.String(),
   dataPackId: Type.String(),
   enrolmentId: Type.String(),
-  personId: Type.String(),
+  /** Null in an external examiner's view (BL-556). */
+  personId: Type.Union([Type.String(), Type.Null()]),
   profileData: Type.Record(Type.String(), Type.Unknown()),
   createdAt: Type.String(),
 });
@@ -104,11 +106,33 @@ const AttendanceBody = Type.Object({
   roleCode: Type.String({ minLength: 1 }),
 });
 
+// BL-266: the examiner signs off as themselves; staff holding
+// exam-board:ratify may record it for a named, appointed examiner with a
+// reason (D-40). Qualified and withheld sign-offs say why.
 const SignoffBody = Type.Object({
-  commentary: Type.Optional(Type.String()),
+  statusCode:       Type.Optional(Type.Union([Type.Literal('signed-off'), Type.Literal('qualified'), Type.Literal('withheld')])),
+  reason:           Type.Optional(Type.String()),
+  commentary:       Type.Optional(Type.String()),
+  examinerPersonId: Type.Optional(Type.String({ format: 'uuid' })),
+  onBehalfReason:   Type.Optional(Type.String()),
 });
 
 export function examBoardRoutes(fastify: FastifyInstance): void {
+  // ── BL-267, BL-556: who reads a board, and what they see ────────────────
+  // exam-board:read (registry, chairs, members) reads every board in full.
+  // An external examiner (exam-board:read:appointed) reads only the boards of
+  // a current appointment, in the external view (SME-47).
+  const internalReader = (request: FastifyRequest) => hasPermission(request.user.roles, 'exam-board:read');
+  async function assertBoardReader(request: FastifyRequest, boardId: string): Promise<void> {
+    if (!internalReader(request)) await fastify.externalExaminerService.appointmentFor(request.tenantId, request.user.srsPersonId, boardId);
+  }
+  async function profileFor(request: FastifyRequest, profile: Parameters<typeof candidateProfileToWire>[0]) {
+    const wire = candidateProfileToWire(profile);
+    if (internalReader(request)) return wire;
+    const showNames = await fastify.externalExaminerService.showNames(request.tenantId);
+    return { ...wire, personId: null, profileData: externalProfileView(profile.profileData, showNames) };
+  }
+
   fastify.post(
     '/exam-boards',
     {
@@ -144,13 +168,15 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
         }),
         response: { 200: Type.Array(ExamBoardSchema) },
       },
-      preHandler: [requirePermission('exam-board:read')],
+      preHandler: [requireAnyPermission('exam-board:read', 'exam-board:read:appointed')],
     },
     async (request, reply) => {
       const { academicYear } = request.query as { academicYear?: string };
       const opts = academicYear ? { academicYear } : {};
       const boards = await fastify.boardService.listExamBoards(request.tenantId, opts);
-      await reply.send(boards.map(boardToWire));
+      // BL-267: an external examiner lists only the boards in a current appointment.
+      const appointed = internalReader(request) ? null : new Set(await fastify.externalExaminerService.appointedBoardIds(request.tenantId, request.user.srsPersonId));
+      await reply.send(boards.filter((b) => !appointed || appointed.has(b.examBoardId)).map(boardToWire));
     },
   );
 
@@ -161,10 +187,11 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
         params: Type.Object({ boardId: Type.String() }),
         response: { 200: ExamBoardSchema, 404: ErrorSchema },
       },
-      preHandler: [requirePermission('exam-board:read')],
+      preHandler: [requireAnyPermission('exam-board:read', 'exam-board:read:appointed')],
     },
     async (request, reply) => {
       const { boardId } = request.params as { boardId: string };
+      await assertBoardReader(request, boardId);
       const board = await fastify.boardService.getExamBoard(boardId, request.tenantId);
       await reply.send(boardToWire(board));
     },
@@ -203,10 +230,11 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
         params: Type.Object({ boardId: Type.String() }),
         response: { 200: DataPackSchema, 404: ErrorSchema },
       },
-      preHandler: [requirePermission('exam-board:read')],
+      preHandler: [requireAnyPermission('exam-board:read', 'exam-board:read:appointed')],
     },
     async (request, reply) => {
       const { boardId } = request.params as { boardId: string };
+      await assertBoardReader(request, boardId);
       const pack = await fastify.boardService.getDataPack(boardId, request.tenantId);
       await reply.send(dataPackToWire(pack));
     },
@@ -219,12 +247,13 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
         params: Type.Object({ boardId: Type.String(), enrolmentId: Type.String() }),
         response: { 200: CandidateProfileSchema, 404: ErrorSchema },
       },
-      preHandler: [requirePermission('exam-board:read')],
+      preHandler: [requireAnyPermission('exam-board:read', 'exam-board:read:appointed')],
     },
     async (request, reply) => {
       const { boardId, enrolmentId } = request.params as { boardId: string; enrolmentId: string };
+      await assertBoardReader(request, boardId);
       const profile = await fastify.boardService.getCandidateProfile(boardId, enrolmentId, request.tenantId);
-      await reply.send(candidateProfileToWire(profile));
+      await reply.send(await profileFor(request, profile));
     },
   );
 
@@ -235,12 +264,14 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
         params: Type.Object({ boardId: Type.String(), dataPackId: Type.String(), enrolmentId: Type.String() }),
         response: { 200: CandidateProfileSchema, 404: ErrorSchema },
       },
-      preHandler: [requirePermission('exam-board:read')],
+      preHandler: [requireAnyPermission('exam-board:read', 'exam-board:read:appointed')],
     },
     async (request, reply) => {
-      const { dataPackId, enrolmentId } = request.params as { boardId: string; dataPackId: string; enrolmentId: string };
+      const { boardId, dataPackId, enrolmentId } = request.params as { boardId: string; dataPackId: string; enrolmentId: string };
+      await assertBoardReader(request, boardId);
+      await fastify.boardService.assertPackOfBoard(boardId, dataPackId, request.tenantId);
       const profile = await fastify.boardService.getCandidateProfileByPack(dataPackId, enrolmentId, request.tenantId);
-      await reply.send(candidateProfileToWire(profile));
+      await reply.send(await profileFor(request, profile));
     },
   );
 
@@ -414,12 +445,27 @@ export function examBoardRoutes(fastify: FastifyInstance): void {
         body: SignoffBody,
         response: { 201: Type.Object({ signoffId: Type.String() }), 404: ErrorSchema },
       },
-      preHandler: [requirePermission('exam-board:ratify')],
+      preHandler: [requireAnyPermission('exam-board:external-signoff', 'exam-board:ratify')],
     },
     async (request, reply) => {
       const { boardId } = request.params as { boardId: string };
-      const body = request.body as { commentary?: string };
-      const signoffId = await fastify.boardService.recordExternalExaminerSignoff(boardId, request.tenantId, request.user.sub, body.commentary);
+      const body = request.body as { statusCode?: 'signed-off' | 'qualified' | 'withheld'; reason?: string; commentary?: string; examinerPersonId?: string; onBehalfReason?: string };
+      const asExaminer = hasPermission(request.user.roles, 'exam-board:external-signoff') && !body.examinerPersonId;
+      if (!asExaminer && !hasPermission(request.user.roles, 'exam-board:ratify')) {
+        throw new ForbiddenError('An external examiner signs off as themselves');
+      }
+      if (!asExaminer && (!body.examinerPersonId || !body.onBehalfReason?.trim())) {
+        throw new ValidationError('Recording a sign-off for the examiner names them and says why', [
+          { field: body.examinerPersonId ? 'onBehalfReason' : 'examinerPersonId', message: 'Required when staff record the sign-off' },
+        ]);
+      }
+      const signoffId = await fastify.externalExaminerService.recordSignoff(request.tenantId, boardId, {
+        statusCode: body.statusCode ?? 'signed-off',
+        ...(body.reason !== undefined ? { reason: body.reason } : {}),
+        ...(body.commentary !== undefined ? { commentary: body.commentary } : {}),
+      }, asExaminer
+        ? { kind: 'examiner', personId: request.user.srsPersonId ?? '', actorId: request.user.sub }
+        : { kind: 'on-behalf', examinerPersonId: body.examinerPersonId!, onBehalfReason: body.onBehalfReason!, actorId: request.user.sub });
 
       await fastify.audit.record({
         tenantId:         request.tenantId,

@@ -21,6 +21,10 @@ const board = {
 function baseHandlers() {
   return [
     http.get(`${API}/api/v1/exam-boards/${BOARD_ID}`, () => HttpResponse.json(board)),
+    // BL-266: the sign-off tab's external-examining panel.
+    http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/external-examiner-signoffs`, () => HttpResponse.json([])),
+    http.get(`${API}/api/v1/exam-boards/${BOARD_ID}/external-examiner-queries`, () => HttpResponse.json([])),
+    http.get(`${API}/api/v1/external-examiner-appointments`, () => HttpResponse.json([])),
     // The overview tab (the default tab, mounted before any test switches
     // away from it) always requests the data pack; a 404 is a normal "no
     // pack generated yet" response the page already handles.

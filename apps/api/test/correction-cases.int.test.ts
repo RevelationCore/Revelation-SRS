@@ -5,6 +5,7 @@ import type { IntegrationBusPublisher } from '../src/platform/integration-bus/pu
 
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 interface CapturedEvent {
   type: string;
@@ -444,12 +445,7 @@ async function createCorrectionFixture(code: string): Promise<CorrectionFixture>
 
 async function ratifyBoard(examBoardId: string): Promise<void> {
   // Record sign-off first
-  await ctx.app.inject({
-    method: 'POST',
-    url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chairJwt}` },
-    payload: { commentary: 'Approved' },
-  });
+  await signOffAsExternalExaminer(ctx, examBoardId);
   const res = await ratifyThroughDecision(ctx, chairJwt, examBoardId);
   expect(res.statusCode).toBe(204);
 }

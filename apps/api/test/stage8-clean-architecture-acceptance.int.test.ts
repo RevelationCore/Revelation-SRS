@@ -27,6 +27,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 import { transitionEnrolment } from './helpers/transition.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 describe('Stage 8 — Clean Architecture Acceptance Review', () => {
   let ctx: TestApp;
@@ -375,11 +376,7 @@ describe('Stage 8 — Clean Architecture Acceptance Review', () => {
       const { examBoardId } = boardRes.json<{ examBoardId: string }>();
 
       // Record external examiner sign-off (required by default flag)
-      await ctx.app.inject({
-        method: 'POST', url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-        headers: { authorization: `Bearer ${chair}` },
-        payload: { commentary: 'Approved' },
-      });
+      await signOffAsExternalExaminer(ctx, examBoardId);
 
       // First ratification succeeds
       const first = await ratifyThroughDecision(ctx, chair, examBoardId);

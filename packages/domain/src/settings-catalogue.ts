@@ -570,6 +570,15 @@ export const SETTINGS_CATALOGUE: readonly SettingDefinition[] = [
     consequence: 'Applies to board decisions recorded after the change, including on packs already made.',
     owner: 'Academic Registrar, with the academic standards committee', setupDecision: false, checklistItem: null, reference: 'Phase 5 D-36; SME-19',
   },
+  {
+    key: 'examBoard.externalView.showNames', section: 'assessment', label: 'Show candidate names to external examiners',
+    type: YES_NO, default: false,
+    defaultRationale: 'An external examiner judges standards and fairness from marks, decisions and why they differ from the calculation; a name adds nothing to that and is personal data shared outside the institution, so candidates are shown by student number.',
+    purpose: 'Whether external examiners see candidates’ names in the board pack, or only their student numbers.',
+    effect: 'If set to yes, an external examiner’s view of the boards in their appointment shows each candidate’s legal name beside the student number. If set to no, it shows the student number only. Either way they see exceptional circumstances and misconduct only as indicators, and never an open case.',
+    consequence: 'Applies to every view after the change, including packs already made.',
+    owner: 'Academic standards committee, with the DPO', setupDecision: true, checklistItem: 'A-87', reference: 'SME-47; BL-556',
+  },
 
   // ── Research degrees ──────────────────────────────────────────────────────
   {

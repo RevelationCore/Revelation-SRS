@@ -15,7 +15,6 @@ import {
   listExamEntries,
   listReassessmentExceptions,
   ratifyExamBoard,
-  signOffExternalExaminer,
   verifyDataPack,
 } from '../api/examBoards.js';
 import { listIntegrationRegistrations, healthCheckIntegration, type HealthCheckResult } from '../api/integrations.js';
@@ -37,6 +36,7 @@ import { Spinner } from '../components/Spinner.js';
 import {
   Card, CardHeader, CardBody, Button, LabelledField, Input, Select, PageHeader, Table, TableHead, TableHeaderCell, TableBody, TableRow, TableCell, Tabs, TabsList, TabsTrigger, TabsContent, StatusNotice, CodeBadge, CodeLabel, CodeSelect, useCodes,
 } from '@revelation-srs/ui';
+import { ExternalExaminingStaffPanel } from '../components/ExternalExaminingPanel.js';
 
 type Tab = 'overview' | 'entries' | 'candidates' | 'signoff' | 'authority';
 
@@ -725,8 +725,6 @@ function SignoffTab({
   onRefresh: () => void;
 }) {
   const { roles } = useAuth();
-  const [commentary,       setCommentary]       = useState('');
-  const [signingOff,       setSigningOff]       = useState(false);
   const [ratifying,        setRatifying]        = useState(false);
   const [confirmRatify,    setConfirmRatify]    = useState(false);
   const [actionError,      setActionError]      = useState('');
@@ -763,22 +761,6 @@ function SignoffTab({
   }, [boardId]);
 
 
-  async function handleSignOff(e: FormEvent) {
-    e.preventDefault();
-    setSigningOff(true);
-    setActionError('');
-    setSuccessMsg('');
-    try {
-      await signOffExternalExaminer(boardId, commentary || undefined);
-      setSuccessMsg('External examiner sign-off recorded.');
-      setCommentary('');
-    } catch (err) {
-      setActionError(err instanceof ApiError ? (err.detail ?? err.message) : 'Sign-off failed');
-    } finally {
-      setSigningOff(false);
-    }
-  }
-
   async function handleRatify() {
     setRatifying(true);
     setActionError('');
@@ -802,27 +784,12 @@ function SignoffTab({
       {actionError && <p role="alert" className="text-sm text-danger-600">{actionError}</p>}
       {successMsg  && <p className="text-sm text-success-600">{successMsg}</p>}
 
-      <Card>
-        <CardHeader title="External examiner sign-off" description="Registry staff record the external examiner’s sign-off on this page." />
-        <CardBody>
-        {userHasAnyPermission(roles, ['exam-board:write']) ? (
-        <form onSubmit={(e) => void handleSignOff(e)} className="space-y-3">
-          <LabelledField label="Commentary" htmlFor="eb-commentary" hint="Optional">
-            <textarea
-              id="eb-commentary"
-              value={commentary}
-              onChange={(e) => setCommentary(e.target.value)}
-              rows={3}
-              className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-            />
-          </LabelledField>
-          <Button type="submit" disabled={signingOff}>{signingOff ? 'Recording…' : 'Record sign-off'}</Button>
-        </form>
-        ) : (
-          <p className="text-sm text-neutral-600">You have read-only access to external examiner sign-off.</p>
-        )}
-        </CardBody>
-      </Card>
+      <ExternalExaminingStaffPanel
+        boardId={boardId}
+        canAppoint={userHasAnyPermission(roles, ['external-examiner:appoint'])}
+        canRecord={userHasAnyPermission(roles, ['exam-board:ratify'])}
+        canRespond={userHasAnyPermission(roles, ['exam-board:write'])}
+      />
 
       <Card>
         <CardBody>

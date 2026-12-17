@@ -2853,6 +2853,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/external-examiner-appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List external-examiner appointments, by board or examiner */
+        get: operations["getExternalExaminerAppointments"];
+        put?: never;
+        /** Appoint an external examiner to named boards for a term (BL-266) */
+        post: operations["createExternalExaminerAppointments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-examiner-appointments/{appointmentId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an external examiner's appointment early, with the reason */
+        post: operations["createExternalExaminerAppointmentsByAppointmentIdEnd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-examiner-appointments/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in external examiner's own appointments */
+        get: operations["getExternalExaminerAppointmentsMine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exam-boards/{boardId}/external-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The board pack as an external examiner sees it: student numbers, EC and misconduct as indicators only (SME-47) */
+        get: operations["getExamBoardsByBoardIdExternalView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exam-boards/{boardId}/external-examiner-signoffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every external-examiner sign-off on the board, oldest first; the latest is the one that counts */
+        get: operations["getExamBoardsByBoardIdExternalExaminerSignoffs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exam-boards/{boardId}/external-examiner-queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The board's external-examiner query log; an examiner sees their own appointment's queries */
+        get: operations["getExamBoardsByBoardIdExternalExaminerQueries"];
+        put?: never;
+        /** An appointed external examiner raises a query on the board */
+        post: operations["createExamBoardsByBoardIdExternalExaminerQueries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exam-boards/{boardId}/external-examiner-queries/{queryId}/response": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer an external examiner's query */
+        post: operations["createExamBoardsByBoardIdExternalExaminerQueriesByQueryIdResponse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exam-boards/{examBoardId}/conflicts": {
         parameters: {
             query?: never;
@@ -21247,7 +21368,7 @@ export interface operations {
                         candidateProfileId: string;
                         dataPackId: string;
                         enrolmentId: string;
-                        personId: string;
+                        personId: string | null;
                         profileData: {
                             [key: string]: unknown;
                         };
@@ -21294,7 +21415,7 @@ export interface operations {
                         candidateProfileId: string;
                         dataPackId: string;
                         enrolmentId: string;
-                        personId: string;
+                        personId: string | null;
                         profileData: {
                             [key: string]: unknown;
                         };
@@ -21654,7 +21775,12 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    statusCode?: "signed-off" | "qualified" | "withheld";
+                    reason?: string;
                     commentary?: string;
+                    /** Format: uuid */
+                    examinerPersonId?: string;
+                    onBehalfReason?: string;
                 };
             };
         };
@@ -21945,6 +22071,285 @@ export interface operations {
                         detail?: string;
                     };
                 };
+            };
+        };
+    };
+    getExternalExaminerAppointments: {
+        parameters: {
+            query?: {
+                examBoardId?: string;
+                examinerPersonId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appointmentId: string;
+                        examinerPersonId: string;
+                        homeInstitution: string;
+                        termStart: string;
+                        termEnd: string;
+                        conflictsDeclared: string | null;
+                        examBoardIds: string[];
+                        appointedBy: string;
+                        appointedAt: string;
+                        endedAt: string | null;
+                        endReason: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    createExternalExaminerAppointments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    examinerPersonId: string;
+                    homeInstitution: string;
+                    /** Format: date */
+                    termStart: string;
+                    /** Format: date */
+                    termEnd: string;
+                    examBoardIds: string[];
+                    conflictsDeclared?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appointmentId: string;
+                    };
+                };
+            };
+        };
+    };
+    createExternalExaminerAppointmentsByAppointmentIdEnd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getExternalExaminerAppointmentsMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        appointmentId: string;
+                        examinerPersonId: string;
+                        homeInstitution: string;
+                        termStart: string;
+                        termEnd: string;
+                        conflictsDeclared: string | null;
+                        examBoardIds: string[];
+                        appointedBy: string;
+                        appointedAt: string;
+                        endedAt: string | null;
+                        endReason: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    getExamBoardsByBoardIdExternalView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        examBoardId: string;
+                        dataPackId: string;
+                        packHash: string | null;
+                        showNames: boolean;
+                        candidates: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getExamBoardsByBoardIdExternalExaminerSignoffs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signoffId: string;
+                        statusCode: string;
+                        reason: string | null;
+                        commentary: string | null;
+                        examinerPersonId: string | null;
+                        recordedBy: string;
+                        onBehalfReason: string | null;
+                        signedOffAt: string;
+                    }[];
+                };
+            };
+        };
+    };
+    getExamBoardsByBoardIdExternalExaminerQueries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        queryId: string;
+                        examBoardId: string;
+                        appointmentId: string;
+                        queryText: string;
+                        raisedBy: string;
+                        raisedAt: string;
+                        responseText: string | null;
+                        respondedBy: string | null;
+                        respondedAt: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    createExamBoardsByBoardIdExternalExaminerQueries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    queryText: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        queryId: string;
+                    };
+                };
+            };
+        };
+    };
+    createExamBoardsByBoardIdExternalExaminerQueriesByQueryIdResponse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+                queryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    responseText: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

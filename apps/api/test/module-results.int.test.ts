@@ -5,6 +5,7 @@ import type { IntegrationBusPublisher } from '../src/platform/integration-bus/pu
 
 import { publishBoardResults, ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 interface CapturedEvent {
   type: string;
@@ -301,11 +302,7 @@ async function ratifiedBoard(academicPeriodId: string): Promise<string> {
   expect(board.statusCode).toBe(201);
   const { examBoardId } = board.json<{ examBoardId: string }>();
   const chair = await ctx.makeJwt({ roles: ['exam-board-chair'] });
-  const signoff = await ctx.app.inject({
-    method: 'POST', url: `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chair}` }, payload: { commentary: 'Ready for ratification' },
-  });
-  expect(signoff.statusCode).toBe(201);
+  await signOffAsExternalExaminer(ctx, examBoardId);
   expect((await ratifyThroughDecision(ctx, chair, examBoardId)).statusCode).toBe(204);
   return examBoardId;
 }

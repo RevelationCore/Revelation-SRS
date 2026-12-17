@@ -19,6 +19,7 @@ import { sql } from 'drizzle-orm';
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 import { conferViaBoard } from './helpers/award.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 let ctx: TestApp;
 let jwt: string;       // registry-administrator
@@ -208,13 +209,7 @@ async function seedRatifiedResult(
   expect(boardRes.statusCode).toBe(201);
   const { examBoardId } = boardRes.json<{ examBoardId: string }>();
 
-  const signoffRes = await ctx.app.inject({
-    method:  'POST',
-    url:     `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-    headers: { authorization: `Bearer ${chairJwt}` },
-    payload: { commentary: 'Approved' },
-  });
-  expect(signoffRes.statusCode).toBe(201);
+  await signOffAsExternalExaminer(ctx, examBoardId);
 
   const ratifyRes = await ratifyThroughDecision(ctx, chairJwt, examBoardId);
   expect(ratifyRes.statusCode).toBe(204);
@@ -669,12 +664,7 @@ describe('award_calculation_evidence', () => {
     expect(boardRes.statusCode).toBe(201);
     const { examBoardId } = boardRes.json<{ examBoardId: string }>();
 
-    await ctx.app.inject({
-      method:  'POST',
-      url:     `/api/v1/exam-boards/${examBoardId}/external-examiner-signoff`,
-      headers: { authorization: `Bearer ${chairJwt}` },
-      payload: { commentary: 'Ready for award conferral' },
-    });
+    await signOffAsExternalExaminer(ctx, examBoardId);
     await ratifyThroughDecision(ctx, chairJwt, examBoardId);
 
     const awardRes = await conferViaBoard(ctx, { enrolmentId, examBoardId, qualificationCode: 'BSc', classificationCode, recommenderJwt: chairJwt });

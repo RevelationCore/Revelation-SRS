@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ratifyThroughDecision } from './helpers/board-ratification.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
+import { signOffAsExternalExaminer } from './helpers/external-examiner.js';
 
 let ctx: TestApp;
 let jwt: string;
@@ -294,7 +295,7 @@ async function createExamBoard(academicPeriodId?: string): Promise<string> {
 }
 
 async function signoffBoard(examBoardId: string): Promise<void> {
-  expect((await call('POST', `/exam-boards/${examBoardId}/external-examiner-signoff`, chairJwt, { commentary: 'Ready' })).statusCode).toBe(201);
+  await signOffAsExternalExaminer(ctx, examBoardId);
 }
 
 async function ratifyBoard(examBoardId: string): Promise<void> {

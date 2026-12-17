@@ -46,6 +46,7 @@ import { MisconductService } from './platform/circumstances/misconduct-service.j
 import { EnrolmentService } from './platform/enrolment/service.js';
 import { ExamEntryService } from './platform/assessment/exam-entry-service.js';
 import { BoardService } from './platform/governance/board-service.js';
+import { ExternalExaminerService } from './platform/governance/external-examiner-service.js';
 import { BoardAuthorityService } from './platform/governance/board-authority-service.js';
 import { AdmissionsService } from './platform/admissions/admissions-service.js';
 import { CommunicationService } from './platform/communications/communication-service.js';
@@ -109,6 +110,7 @@ import { academicPeriodsRoutes } from './routes/academic-periods.js';
 import { circumstancesRoutes } from './routes/circumstances.js';
 import { enrolmentRoutes } from './routes/enrolments.js';
 import { examBoardRoutes } from './routes/exam-boards.js';
+import { externalExaminerRoutes } from './routes/external-examiners.js';
 import { boardAuthorityRoutes } from './routes/board-authority.js';
 import { healthRoutes } from './routes/health.js';
 import { markRoutes } from './routes/marks.js';
@@ -723,6 +725,7 @@ export async function buildApp(
   fastify.decorate('ecDeterminationService', ecDeterminations);
   fastify.decorate('misconductService', misconduct);
   fastify.decorate('boardService', boards);
+  fastify.decorate('externalExaminerService', new ExternalExaminerService(db));
   fastify.decorate('boardAuthorityService', boardAuthority);
   fastify.decorate('progressionService', progression);
   fastify.decorate('awardService',       awards);
@@ -1111,6 +1114,7 @@ export async function buildApp(
   });
   await fastify.register(circumstancesRoutes,       { prefix: '/api/v1' });
   await fastify.register(examBoardRoutes,           { prefix: '/api/v1' });
+  await fastify.register(externalExaminerRoutes,    { prefix: '/api/v1' });
   await fastify.register(boardAuthorityRoutes,      { prefix: '/api/v1' });
   await fastify.register(progressionRoutes,         { prefix: '/api/v1' });
   await fastify.register(correctionCasesRoutes,     { prefix: '/api/v1' });
@@ -1231,6 +1235,7 @@ declare module 'fastify' {
     exceptionalCircumstancesService: ExceptionalCircumstancesService;
     misconductService: MisconductService;
     boardService: BoardService;
+    externalExaminerService: ExternalExaminerService;
     boardAuthorityService: BoardAuthorityService;
     progressionService: ProgressionService;
     awardService:       AwardService;
