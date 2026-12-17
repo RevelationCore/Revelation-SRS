@@ -16310,6 +16310,15 @@
     "active": true,
     "hidden": false,
     "selectable": true
+   },
+   {
+    "code": "reinstatement",
+    "displayLabel": "Reinstatement after withdrawal",
+    "description": null,
+    "sortOrder": 70,
+    "active": true,
+    "hidden": false,
+    "selectable": true
    }
   ]
  },

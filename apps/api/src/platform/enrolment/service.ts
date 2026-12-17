@@ -152,6 +152,12 @@ export interface TransitionOptions {
   lastAttendanceDate?: string | null;
   /** BL-218: the new expected end date a return or transfer sets. */
   expectedEndDate?: string;
+  /**
+   * F11 (BL-222): a decided reinstatement case, the one way from withdrawn
+   * back to enrolled. It clears the end and last attendance dates; the
+   * withdrawn version stays in the history.
+   */
+  reinstatement?: true;
 }
 
 /** The enrolment fields a transition's options set, as a version patch. */
@@ -606,7 +612,11 @@ export class EnrolmentService {
   ): Promise<TransitionValidationResult<EnrolmentStatusCode>> {
     const atDate = await this.#versionAt(enrolmentId, tenantId, validFrom);
     const from = atDate.statusCode as EnrolmentStatusCode;
-    const transitionDecision = await this.transitionValidator.assertAllowed({
+    const reinstating = options.reinstatement === true;
+    if (reinstating && (from !== 'withdrawn' || newStatus !== 'enrolled')) {
+      throw new ValidationError(`A reinstatement moves a withdrawn enrolment back to enrolled; on that date this enrolment is ${from}`);
+    }
+    const transitionDecision = reinstating ? null : await this.transitionValidator.assertAllowed({
       tenantId,
       entityName: 'enrolment',
       fieldName: 'status_code',
@@ -633,6 +643,7 @@ export class EnrolmentService {
       const change = await this.#change(tx, enrolmentId, tenantId, validFrom, now, {
         statusCode: newStatus,
         ...(terminal ? { actualEndDate: dateOnly(validFrom) } : {}),
+        ...(reinstating ? { actualEndDate: null, lastAttendanceDate: null } : {}),
         ...optionPatch(options),
       });
 
@@ -669,7 +680,10 @@ export class EnrolmentService {
     });
 
     if (prepared) await this.#afterEffect(tenantId, prepared, eventIds);
-    return transitionDecision;
+    return transitionDecision ?? {
+      entityName: 'enrolment', fieldName: 'status_code', fromStatus: from, toStatus: newStatus,
+      allowedTargets: ['enrolled'], ruleSource: 'default-configuration', valueSetChecked: true,
+    };
   }
 
   /**

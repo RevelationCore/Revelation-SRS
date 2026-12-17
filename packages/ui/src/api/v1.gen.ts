@@ -12051,7 +12051,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    caseTypeCode: "interruption" | "suspension" | "return" | "withdrawal" | "transfer" | "leaver-closure";
+                    caseTypeCode: "interruption" | "suspension" | "return" | "withdrawal" | "transfer" | "leaver-closure" | "reinstatement";
                     initiatedByCode?: "student" | "institution";
                     reasonCategoryCode?: string;
                     requestedEffectiveDate: string;

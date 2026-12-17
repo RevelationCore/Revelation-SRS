@@ -144,7 +144,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     schema: {
       params: Type.Object({ enrolmentId: Type.String() }),
       body: Type.Object({
-        caseTypeCode: Type.Union(['interruption', 'suspension', 'return', 'withdrawal', 'transfer', 'leaver-closure'].map((c) => Type.Literal(c))),
+        caseTypeCode: Type.Union(['interruption', 'suspension', 'return', 'withdrawal', 'transfer', 'leaver-closure', 'reinstatement'].map((c) => Type.Literal(c))),
         initiatedByCode: Type.Optional(Type.Union([Type.Literal('student'), Type.Literal('institution')])),
         reasonCategoryCode: Type.Optional(Type.String()),
         requestedEffectiveDate: DateString,

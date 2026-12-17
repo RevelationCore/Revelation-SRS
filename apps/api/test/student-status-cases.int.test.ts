@@ -579,3 +579,52 @@ describe('access and failure', () => {
     expect(one.subject.personId).toBe(list[0]!.personId);
   });
 });
+
+describe('reinstatement after withdrawal (BL-222, F11, R10)', () => {
+  const deliveries = async (flowCode: string, personId: string) => (await ctx.db.execute(sql`
+    SELECT payload FROM delivery_item WHERE flow_code = ${flowCode} AND person_id = ${personId}::uuid ORDER BY created_at`)) as unknown as Array<{ payload: Record<string, unknown> }>;
+
+  it('only the institution reverses a withdrawal, on an outcome reference, decided by a second person; the withdrawal stays in the history', async () => {
+    const s = await student('Rein');
+    const w = await open(s.enrolmentId, s.jwt, { caseTypeCode: 'withdrawal', reasonCategoryCode: 'employment', requestedEffectiveDate: `${Y}-02-01` });
+    expect((await decide(w.statusCaseId, 'approved')).statusCode).toBe(200);
+    expect((await enrolmentStatus(s.enrolmentId)).statusCode).toBe('withdrawn');
+
+    // Not the student's to ask for, and not without the outcome that overturned it.
+    expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'reinstatement', requestedEffectiveDate: `${Y}-03-01` })).statusCode).toBe(403);
+    expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'reinstatement', initiatedByCode: 'institution', requestedEffectiveDate: `${Y}-03-01` })).statusCode).toBe(422);
+    expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'reinstatement', initiatedByCode: 'student', requestedEffectiveDate: `${Y}-03-01`, institutionalOutcomeRef: 'appeal:APP-1' })).statusCode).toBe(422);
+    const r = await open(s.enrolmentId, registryJwt, {
+      caseTypeCode: 'reinstatement', initiatedByCode: 'institution', requestedEffectiveDate: `${Y}-03-01`, institutionalOutcomeRef: 'appeal:APP-2026-14',
+    });
+    expect(r).toMatchObject({ caseTypeCode: 'reinstatement', initiatedByCode: 'institution' });
+
+    // The person who opened it cannot decide it.
+    expect((await decide(r.statusCaseId, 'approved', registryJwt)).statusCode).toBe(409);
+    const approved = await decide(r.statusCaseId, 'approved', deciderJwt, { studentReason: 'Your appeal was upheld, so your withdrawal is reversed.' });
+    expect(approved.statusCode, approved.body).toBe(200);
+
+    const now = (await ctx.db.execute(sql`SELECT status_code, actual_end_date, last_attendance_date FROM enrolment
+      WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL ORDER BY valid_from DESC LIMIT 1`)) as unknown as Array<{ status_code: string; actual_end_date: string | null; last_attendance_date: string | null }>;
+    expect(now[0]).toEqual({ status_code: 'enrolled', actual_end_date: null, last_attendance_date: null });
+    const transitions = (await ctx.db.execute(sql`SELECT from_status_code, to_status_code FROM enrolment_status_transition WHERE enrolment_id = ${s.enrolmentId}::uuid ORDER BY effective_at`)) as unknown as Array<{ from_status_code: string; to_status_code: string }>;
+    expect(transitions.map((t) => `${t.from_status_code}>${t.to_status_code}`)).toEqual(['enrolled>withdrawn', 'withdrawn>enrolled']);
+    const withdrawnPeriod = (await ctx.db.execute(sql`SELECT count(*)::int AS n FROM enrolment
+      WHERE id = ${s.enrolmentId}::uuid AND recorded_until IS NULL AND status_code = 'withdrawn'`)) as unknown as Array<{ n: number }>;
+    expect(withdrawnPeriod[0]!.n).toBe(1);
+
+    // IAM and library are told the new level: the enrolment's end had reached them (N3).
+    expect((await deliveries('F-SIS-IAM-01', s.personId)).at(-1)?.payload).toMatchObject({ accessLevel: 'full' });
+    expect((await deliveries('F-SIS-LIB-01', s.personId)).at(-1)?.payload).toMatchObject({ enrolmentStatus: 'enrolled', accessAction: 'grant' });
+
+    // The student is told, in the institution's words.
+    const notices = (await ctx.db.execute(sql`SELECT title FROM notification WHERE person_id = ${s.personId}::uuid ORDER BY created_at`)) as unknown as Array<{ title: string }>;
+    expect(notices.at(-1)?.title).toBe('We have decided to reinstate you on your programme, reversing your withdrawal');
+  });
+
+  it('starts only from withdrawn', async () => {
+    const s = await student('Notw');
+    const res = await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'reinstatement', initiatedByCode: 'institution', requestedEffectiveDate: `${Y}-03-01`, institutionalOutcomeRef: 'appeal:APP-2' });
+    expect(res.statusCode).toBe(422);
+  });
+});

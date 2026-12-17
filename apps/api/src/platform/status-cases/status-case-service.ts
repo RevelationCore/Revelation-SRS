@@ -43,7 +43,7 @@ import { decisionKindPhrase, nonRegistrationNotice, type NonRegistrationNoticeFa
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
-export type StatusCaseType = 'interruption' | 'suspension' | 'return' | 'withdrawal' | 'transfer' | 'leaver-closure';
+export type StatusCaseType = 'interruption' | 'suspension' | 'return' | 'withdrawal' | 'transfer' | 'leaver-closure' | 'reinstatement';
 
 const PROCESS_ID: Record<StatusCaseType, string> = {
   interruption: 'BP-02-007',
@@ -52,6 +52,8 @@ const PROCESS_ID: Record<StatusCaseType, string> = {
   withdrawal: 'BP-02-009',
   transfer: 'BP-02-006',
   'leaver-closure': 'BP-02-012',
+  // F11 (BL-222): reversing a withdrawal is part of the withdrawal process.
+  reinstatement: 'BP-02-009',
 };
 
 /** Enrolment statuses each case type may start from. */
@@ -62,6 +64,7 @@ const STARTS_FROM: Record<StatusCaseType, string[]> = {
   withdrawal: ['pre-registration', 'enrolled', 'intermitting', 'suspended'],
   transfer: ['enrolled'],
   'leaver-closure': ['withdrawn', 'graduated'],
+  reinstatement: ['withdrawn'],
 };
 
 /** Enrolment status an approval moves to (transfer and closure keep it). */
@@ -73,6 +76,7 @@ const TARGET_STATUS: Partial<Record<StatusCaseType, 'intermitting' | 'suspended'
   suspension: 'suspended',
   return: 'enrolled',
   withdrawal: 'withdrawn',
+  reinstatement: 'enrolled',
 };
 
 /** Case types a student may request for themselves; the others are institutional. */
@@ -323,6 +327,11 @@ export class StatusCaseService {
     }
     if (type === 'suspension' && input.initiatedByCode !== 'institution') {
       throw new ValidationError('A required suspension is initiated by the institution');
+    }
+    // F11 (BL-222): only the institution reverses a withdrawal, on an appeal, OIA or correction outcome.
+    if (type === 'reinstatement') {
+      if (input.initiatedByCode !== 'institution') throw new ValidationError('A reinstatement is opened by the institution, on an appeal, complaint or correction outcome');
+      if (!input.institutionalOutcomeRef) throw new ValidationError('A reinstatement must reference the appeal, complaint or correction outcome that overturned the withdrawal');
     }
     if ((type === 'suspension' || (type === 'withdrawal' && input.initiatedByCode === 'institution')) && !input.institutionalOutcomeRef) {
       throw new ValidationError('An institutional suspension or withdrawal must reference the authorising process outcome');
@@ -677,7 +686,9 @@ export class StatusCaseService {
       const options = {
         transitionId, reasonCode: row.reasonCategoryCode ?? type, reasonText: `Status case ${row.id}`,
         // BL-215: the last date of attendance goes on the enrolment and to SLC; a return clears it. BL-218: the new end date.
-        ...(LEAVING.includes(type) ? { lastAttendanceDate } : type === 'return' ? { lastAttendanceDate: null } : {}),
+        ...(LEAVING.includes(type) ? { lastAttendanceDate } : type === 'return' || type === 'reinstatement' ? { lastAttendanceDate: null } : {}),
+        // F11 (BL-222): the only way out of withdrawn; the withdrawal stays in the history.
+        ...(type === 'reinstatement' ? { reinstatement: true as const } : {}),
         ...(expectedEndDate ? { expectedEndDate } : {}),
       };
       if (type === 'transfer') {
@@ -745,8 +756,13 @@ export class StatusCaseService {
       if (expectedEndDate <= effectiveDate) {
         throw new ValidationError('The expected end date must be after the effective date', [{ field: 'expectedEndDate', message: `After ${effectiveDate}` }]);
       }
+    } else if (type === 'reinstatement') {
+      // A reinstatement may set a new end date when the time away moved it; otherwise the original stands.
+      if (expectedEndDate && expectedEndDate <= effectiveDate) {
+        throw new ValidationError('The expected end date must be after the effective date', [{ field: 'expectedEndDate', message: `After ${effectiveDate}` }]);
+      }
     } else if (input.expectedEndDate) {
-      throw new ValidationError('A new expected end date is set only by a return or transfer', [{ field: 'expectedEndDate', message: 'Not for this kind of change' }]);
+      throw new ValidationError('A new expected end date is set only by a return, transfer or reinstatement', [{ field: 'expectedEndDate', message: 'Not for this kind of change' }]);
     }
     return { lastAttendanceDate, expectedEndDate };
   }

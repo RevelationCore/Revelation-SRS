@@ -112,13 +112,15 @@ function OpenCaseForm({ approvedBreaks, onSubmit }: { approvedBreaks: StatusCase
   const [outcomeRef, setOutcomeRef] = useState('');
 
   useEffect(() => { listProgrammes().then(setProgrammes).catch(() => undefined); }, []);
-  const needsOutcome = type === 'suspension' || (type === 'withdrawal' && initiatedBy === 'institution');
+  // F11 (BL-222): a reinstatement is institutional and needs the outcome that overturned the withdrawal.
+  const institutional = type === 'suspension' || type === 'reinstatement';
+  const needsOutcome = institutional || (type === 'withdrawal' && initiatedBy === 'institution');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!type) return;
     const ok = await onSubmit({
-      caseTypeCode: type, initiatedByCode: type === 'suspension' ? 'institution' : initiatedBy, requestedEffectiveDate: effective,
+      caseTypeCode: type, initiatedByCode: institutional ? 'institution' : initiatedBy, requestedEffectiveDate: effective,
       ...(reason ? { reasonCategoryCode: reason } : {}),
       ...(type === 'interruption' && expectedReturn ? { expectedReturnDate: expectedReturn } : {}),
       ...(type === 'transfer' && programmeId ? { destinationProgrammeId: programmeId } : {}),
@@ -145,7 +147,7 @@ function OpenCaseForm({ approvedBreaks, onSubmit }: { approvedBreaks: StatusCase
           {types.map((m) => <option key={m.code} value={m.code}>{m.displayLabel}</option>)}
         </Select>
       </LabelledField>
-      {type !== 'suspension' && (
+      {!institutional && (
         <LabelledField label="Requested by" htmlFor="open-case-initiator">
           <CodeSelect entity="student_status_case" field="initiated_by_code" id="open-case-initiator" value={initiatedBy} onChange={(v) => setInitiatedBy(v as 'student' | 'institution')} />
         </LabelledField>
@@ -193,7 +195,8 @@ function OpenCaseForm({ approvedBreaks, onSubmit }: { approvedBreaks: StatusCase
         </LabelledField>
       )}
       {needsOutcome && (
-        <LabelledField label="Authorising outcome" htmlFor="open-case-outcome" required hint="e.g. the misconduct, fitness-to-study or non-engagement outcome reference">
+        <LabelledField label="Authorising outcome" htmlFor="open-case-outcome" required
+          hint={type === 'reinstatement' ? 'The appeal, complaint (OIA) or correction outcome that overturned the withdrawal' : 'e.g. the misconduct, fitness-to-study or non-engagement outcome reference'}>
           <Input id="open-case-outcome" value={outcomeRef} onChange={(e) => setOutcomeRef(e.target.value)} />
         </LabelledField>
       )}

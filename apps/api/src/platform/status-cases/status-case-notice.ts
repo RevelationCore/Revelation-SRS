@@ -9,7 +9,7 @@
  * module is given none of them, so it cannot put them in.
  */
 
-export type NoticeCaseType = 'interruption' | 'suspension' | 'return' | 'withdrawal' | 'transfer';
+export type NoticeCaseType = 'interruption' | 'suspension' | 'return' | 'withdrawal' | 'transfer' | 'reinstatement';
 
 export interface StatusNoticeFacts {
   caseType: NoticeCaseType;
@@ -55,6 +55,8 @@ function changePhrase(f: Pick<StatusNoticeFacts, 'caseType' | 'initiatedBy' | 't
     case 'suspension':   return 'suspend your studies';
     case 'return':       return byUs ? 'return you to your studies' : 'return to your studies';
     case 'withdrawal':   return byUs ? 'withdraw you from your studies' : 'withdraw from your studies';
+    // F11 (BL-222): always the institution's, after an appeal, complaint or correction.
+    case 'reinstatement': return 'reinstate you on your programme, reversing your withdrawal';
     case 'transfer': {
       const parts: string[] = [];
       if (f.transfer?.programmeTitle) parts.push(byUs ? 'transfer you to another programme' : 'transfer to another programme');

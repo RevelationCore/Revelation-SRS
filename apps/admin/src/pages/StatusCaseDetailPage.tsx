@@ -334,6 +334,8 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
   const lastAttendanceTooLate = lastAttendance !== '' && effective !== '' && lastAttendance > effective;
   // BL-218: a return or transfer sets when the student will now finish.
   const movesEnd = found.caseTypeCode === 'return' || found.caseTypeCode === 'transfer';
+  // F11 (BL-222): a reinstatement may set a new end date; otherwise the original stands.
+  const mayMoveEnd = movesEnd || found.caseTypeCode === 'reinstatement';
   const [expectedEnd, setExpectedEnd] = useState('');
   const expectedEndTooEarly = expectedEnd !== '' && effective !== '' && expectedEnd <= effective;
   const concerns = found.assessments.filter((a) => a.outcomeCode === 'concerns').length;
@@ -357,7 +359,7 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
             ...(!fixedNotice && studentReason.trim() ? { studentReason: studentReason.trim() } : {}),
             ...(ukvi && awareOn ? { sponsorAwareOn: awareOn } : {}),
             ...(decision === 'approved' && leaving && lastAttendance ? { lastAttendanceDate: lastAttendance } : {}),
-            ...(decision === 'approved' && movesEnd && expectedEnd ? { expectedEndDate: expectedEnd } : {}),
+            ...(decision === 'approved' && mayMoveEnd && expectedEnd ? { expectedEndDate: expectedEnd } : {}),
           });
         }}>
           <LabelledField label="Decision" htmlFor="case-decision">
@@ -380,9 +382,11 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
               <Input id="case-last-attendance" type="date" value={lastAttendance} onChange={(e) => setLastAttendance(e.target.value)} />
             </LabelledField>
           )}
-          {decision === 'approved' && movesEnd && (
-            <LabelledField label="New expected end date" htmlFor="case-expected-end" required
-              hint={`When the student will now finish, after the effective date.${found.caseTypeCode === 'return' ? ' A break moves it later.' : ''}`}
+          {decision === 'approved' && mayMoveEnd && (
+            <LabelledField label="New expected end date" htmlFor="case-expected-end" required={movesEnd}
+              hint={movesEnd
+                ? `When the student will now finish, after the effective date.${found.caseTypeCode === 'return' ? ' A break moves it later.' : ''}`
+                : 'Only if the time away moved when the student will finish; otherwise the original date stands.'}
               {...(expectedEndTooEarly ? { error: 'Must be after the effective date' } : {})}>
               <Input id="case-expected-end" type="date" value={expectedEnd} onChange={(e) => setExpectedEnd(e.target.value)} />
             </LabelledField>
@@ -411,7 +415,7 @@ function DecisionCard({ found, onSubmit }: { found: StatusCase; onSubmit: (body:
             </div>
           )}
           <Button type="submit" disabled={!reason.trim() || (studentReasonRequired && !studentReason.trim()) || (decision === 'approved' && interruption && !returnDate) || (lastAttendanceRequired && !lastAttendance) || lastAttendanceTooLate
-            || (decision === 'approved' && movesEnd && (!expectedEnd || expectedEndTooEarly)) || (beyond && !retroReason) || (awareRequired && !awareOn) || awareTooLate}>
+            || (decision === 'approved' && ((movesEnd && !expectedEnd) || (mayMoveEnd && expectedEndTooEarly))) || (beyond && !retroReason) || (awareRequired && !awareOn) || awareTooLate}>
             {beyond ? 'Propose for confirmation' : 'Record decision'}
           </Button>
         </form>

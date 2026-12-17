@@ -11567,6 +11567,12 @@
                         "enum": [
                           "leaver-closure"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "reinstatement"
+                        ]
                       }
                     ]
                   },

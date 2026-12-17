@@ -2,7 +2,7 @@ import { api } from './client.js';
 
 /** Governed changes to a student's study status (BPR-D04; BP-02-006 to 009, 012). */
 
-export type StatusCaseType = 'interruption' | 'suspension' | 'return' | 'withdrawal' | 'transfer' | 'leaver-closure';
+export type StatusCaseType = 'interruption' | 'suspension' | 'return' | 'withdrawal' | 'transfer' | 'leaver-closure' | 'reinstatement';
 
 export interface StatusCaseCondition {
   conditionId: string;
