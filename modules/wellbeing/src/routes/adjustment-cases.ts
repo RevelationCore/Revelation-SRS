@@ -48,7 +48,14 @@ import {
   listHandoffsForCase,
   liveCoreAdjustment,
   recordedAdjustmentId,
+  createOffer,
+  latestOffer,
+  recordOfferResponse,
+  releaseAwaitingHandoffs,
+  cancelAwaitingHandoffs,
 } from '../repositories/srs-handoff-repository.js';
+import { addWorkingDays } from '../domain/working-days.js';
+import { deemDueOffers } from '../srs/deemed-acceptance.js';
 import { deliverPendingHandoffs, type HandoffDelivery } from '../srs/handoff-delivery.js';
 import { appendAudit } from '../repositories/audit-log-repository.js';
 
@@ -135,9 +142,10 @@ async function resolveDisabilityCaseForPerson(
 // eslint-disable-next-line @typescript-eslint/require-await
 export async function adjustmentCaseRoutes(
   fastify: FastifyInstance,
-  opts: { srsClient: SrsAdjustmentClient },
+  opts: { srsClient: SrsAdjustmentClient; deemedAfterWorkingDays?: number },
 ): Promise<void> {
   const { srsClient } = opts;
+  const deemedAfterWorkingDays = opts.deemedAfterWorkingDays ?? 5;
 
   // ── POST /api/v1/adjustment-cases ─────────────────────────────────────────
 
@@ -272,11 +280,12 @@ export async function adjustmentCaseRoutes(
 
         await assertCaseAccess(request, c, { ownPermission: 'adjustment-case:read:own', allPermission: 'adjustment-case:read:all' });
 
-        const [assessments, panelDecision, handoff, evidence] = await Promise.all([
+        const [assessments, panelDecision, handoff, evidence, offer] = await Promise.all([
           listAssessments(tx, tenantId, caseId),
           getCurrentPanelDecision(tx, tenantId, caseId),
           findHandoffForCase(tx, caseId),
           listEvidence(tx, tenantId, caseId),
+          latestOffer(tx, caseId),
         ]);
 
         await appendAudit(tx, {
@@ -289,7 +298,7 @@ export async function adjustmentCaseRoutes(
           context:      { action: 'read-adjustment' },
         });
 
-        return { c, assessments, panelDecision, handoff, evidence };
+        return { c, assessments, panelDecision, handoff, evidence, offer };
       },
     );
 
@@ -303,6 +312,7 @@ export async function adjustmentCaseRoutes(
       panelDecision:    result.panelDecision,
       srsHandoffStatus: result.handoff?.statusCode ?? null,
       evidence:         result.evidence,
+      offer:            result.offer ? offerView(result.offer) : null,
     });
   });
 
@@ -334,23 +344,126 @@ export async function adjustmentCaseRoutes(
   //
   // Reopens an approved/rejected case for review.
 
+  // BL-241 (pre-review F8, BP-04-004 A2.1): the student may ask for a review
+  // of their own case, with a reason; staff may too. Any adjustment already
+  // in the SRS stays in force while it is reviewed.
   fastify.post<{
     Params: { caseId: string };
+    Body:   { reason?: string } | undefined;
   }>('/api/v1/adjustment-cases/:caseId/request-review', {
+    // The body is optional (staff may send none), so it is checked here, not by a schema.
     schema: { tags: ['adjustment-cases'], summary: 'Request a review', params: idParams('caseId') },
-    preHandler: [requirePermission('adjustment-case:manage')],
   }, async (request, reply) => {
     const { tenantId } = request;
     const actorId      = request.user.sub;
     const { caseId }   = request.params;
+    const raw          = (request.body as { reason?: unknown } | undefined)?.reason;
+    if (raw !== undefined && (typeof raw !== 'string' || raw.length > 2000)) return sendProblem(reply, 400, 'reason must be text of at most 2000 characters');
+    const reason       = typeof raw === 'string' ? raw.trim() : undefined;
 
     await withWellbeingTenantContext(
       request.server.wellbeingDb,
       tenantId,
-      (tx) => transitionAdjustmentStatus(tx, tenantId, caseId, 'under_review', actorId),
+      async (tx) => {
+        const c = await findCurrentAdjustmentCase(tx, tenantId, caseId);
+        if (!c) throw Object.assign(new Error('Adjustment case not found'), { statusCode: 404 });
+        await assertCaseAccess(request, c, { ownPermission: 'adjustment-case:write:own', allPermission: 'adjustment-case:manage' });
+        const byStudent = !hasPermission(request.user.roles, 'adjustment-case:manage');
+        if (byStudent && !reason) {
+          throw Object.assign(new Error('Say what you would like reviewed'), { statusCode: 422 });
+        }
+        // The reason is the student's own words: kept on the case (scrubbed with
+        // its rationale at disposal), never in the audit context.
+        await transitionAdjustmentStatus(tx, tenantId, caseId, 'under_review', actorId,
+          reason ? { rationale: `${c.rationale ? `${c.rationale}\n\n` : ''}Review requested: ${reason}` } : undefined);
+        await appendAudit(tx, {
+          tenantId, actorId, actionCode: 'write', resourceType: 'disability-case', resourceId: caseId, personId: c.personId,
+          context: { action: 'request-review', requestedBy: byStudent ? 'student' : 'staff' },
+        });
+      },
     );
 
     return reply.code(204).send();
+  });
+
+  // ── POST /api/v1/adjustment-offers/deem-due ────────────────────────────────
+  //
+  // BL-241 (SME-43): deem accepted the offers whose period to decline has
+  // passed. Run on a schedule by the institution (as retention is), or by staff.
+
+  fastify.post('/api/v1/adjustment-offers/deem-due', {
+    schema: { tags: ['adjustment-cases'], summary: 'Deem accepted the adjustments not declined in time' },
+    preHandler: [requirePermission('adjustment-case:manage')],
+  }, async (request, reply) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const result = await withWellbeingTenantContext(request.server.wellbeingDb, request.tenantId, (tx) => deemDueOffers(tx, request.tenantId, today));
+    return reply.send(result);
+  });
+
+  // ── POST /api/v1/adjustment-cases/:caseId/offer-response ──────────────────
+  //
+  // BL-241 (SME-43): the student accepts or declines the adjustment offered.
+  // Accepting records their agreement to share its type and scope with the
+  // teams the SRS sends it to, and releases a hand-off held for it. Declining
+  // an offer not yet sent cancels it (any earlier adjustment stays); declining
+  // one already sent withdraws it from the SRS at the student's request.
+
+  fastify.post<{
+    Params: { caseId: string };
+    Body:   { response: 'accept' | 'decline'; shareAgreed?: boolean };
+  }>('/api/v1/adjustment-cases/:caseId/offer-response', {
+    schema: {
+      tags: ['adjustment-cases'], summary: 'Accept or decline the adjustment offered', params: idParams('caseId'),
+      body: Type.Object({ response: Type.Union([Type.Literal('accept'), Type.Literal('decline')]), shareAgreed: Type.Optional(Type.Boolean()) }),
+    },
+  }, async (request, reply) => {
+    const { tenantId } = request;
+    const actorId      = request.user.sub;
+    const { caseId }   = request.params;
+    const { response, shareAgreed } = request.body;
+
+    const outcome = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, async (tx) => {
+      const c = await findCurrentAdjustmentCase(tx, tenantId, caseId);
+      if (!c) throw Object.assign(new Error('Adjustment case not found'), { statusCode: 404 });
+      // The student's own decision: staff do not answer for them.
+      if (c.personId !== request.user.srsPersonId || !hasPermission(request.user.roles, 'adjustment-case:write:own')) {
+        throw Object.assign(new Error('Only the student can accept or decline their adjustment'), { statusCode: 403 });
+      }
+      const offer = await latestOffer(tx, caseId);
+      if (!offer || offer.responseCode !== null || c.statusCode !== 'approved') {
+        throw Object.assign(new Error('There is no adjustment waiting for your answer'), { statusCode: 409 });
+      }
+      if (response === 'accept') {
+        if (shareAgreed !== true) {
+          throw Object.assign(new Error('To accept, agree that the adjustment\'s type and scope are shared with the teams who put it in place'), { statusCode: 422 });
+        }
+        await recordOfferResponse(tx, offer.id, 'accepted', actorId, true);
+        await releaseAwaitingHandoffs(tx, caseId);
+      } else {
+        await recordOfferResponse(tx, offer.id, 'declined', actorId, null);
+        const cancelled = await cancelAwaitingHandoffs(tx, caseId, offer.recordOutboxId);
+        // Already in the SRS (a type sent at once): withdraw it at the student's request.
+        const live = cancelled > 0 ? null : await liveCoreAdjustment(tx, caseId);
+        if (live && live.outboxId === offer.recordOutboxId) {
+          await enqueueHandoff(tx, tenantId, caseId, c.personId, {}, {
+            kind: 'withdraw', idempotencyKey: `adj-withdraw-${caseId}-${live.adjustmentId}`,
+            targetAdjustmentId: live.adjustmentId, withdrawalReasonCode: 'student-request',
+          });
+        }
+      }
+      await appendAudit(tx, {
+        tenantId, actorId, actionCode: 'write', resourceType: 'disability-case', resourceId: caseId, personId: c.personId,
+        context: { action: 'offer-response', response, assessmentAffecting: offer.assessmentAffecting },
+      });
+      return { response };
+    });
+
+    const delivery = await deliverPendingHandoffs(request.server.wellbeingDb, srsClient, tenantId, caseId, actorId);
+    if (delivery.status === 'failed') {
+      // The answer is recorded; the SRS is told when the hand-off is retried.
+      return reply.code(202).send({ status: outcome.response === 'accept' ? 'accepted' : 'declined', delivery: 'pending' });
+    }
+    return reply.code(200).send({ status: outcome.response === 'accept' ? 'accepted' : 'declined', delivery: delivery.status });
   });
 
   // ── POST /api/v1/adjustment-cases/:caseId/close ────────────────────────────
@@ -611,6 +724,15 @@ export async function adjustmentCaseRoutes(
       return sendProblem(reply, 422, 'reviewDate falls before the adjustment starts');
     }
 
+    // BL-241 (SME-43): an assessment-affecting type waits for the student's
+    // acceptance. If the SRS cannot be asked it waits too, so nothing that
+    // changes how a student is assessed is sent without their consent; a type
+    // the SRS does not have is sent at once, for its refusal to be shown.
+    const typeCode = body.adjustmentTypeCode?.trim();
+    const classified = typeCode ? await srsClient.isAssessmentAffecting(tenantId, typeCode) : null;
+    const assessmentAffecting = classified === 'unknown-type' ? false : (classified ?? true);
+    let awaitingAcceptance = false;
+
     // ── Phase 1: DB — validate, transition, enqueue (atomic) ──────────────
 
     // 'sent' when the SRS already holds this outcome: nothing to deliver.
@@ -693,16 +815,25 @@ export async function adjustmentCaseRoutes(
           const records = (await listHandoffsForCase(tx, caseId)).filter((r) => r.handoffKindCode === 'record').length;
           const recordId = await enqueueHandoff(tx, tenantId, caseId, personId, payload, {
             idempotencyKey: records === 0 ? `adj-handoff-${caseId}` : `adj-handoff-${caseId}-r${records + 1}`,
+            awaitingAcceptance: assessmentAffecting,
           });
           if (live) {
+            // The adjustment it replaces stays until the new one is accepted.
             await enqueueHandoff(tx, tenantId, caseId, personId, {}, {
               kind: 'withdraw',
               idempotencyKey: `adj-withdraw-${caseId}-${live.adjustmentId}`,
               targetAdjustmentId: live.adjustmentId,
               withdrawalReasonCode: 'superseded',
               replacementOutboxId: recordId,
+              awaitingAcceptance: assessmentAffecting,
             });
           }
+          await createOffer(tx, {
+            tenantId, adjustmentCaseId: caseId, personId, recordOutboxId: recordId,
+            adjustmentTypeCode: String(payload['adjustmentTypeCode']), assessmentAffecting,
+            respondBy: assessmentAffecting ? null : addWorkingDays(new Date().toISOString().slice(0, 10), deemedAfterWorkingDays),
+          });
+          awaitingAcceptance = assessmentAffecting;
         }
 
         await appendAudit(tx, {
@@ -719,6 +850,9 @@ export async function adjustmentCaseRoutes(
 
     if (alreadySent !== null) {
       return reply.code(200).send({ status: 'already_sent', adjustmentId: alreadySent || null });
+    }
+    if (awaitingAcceptance) {
+      return reply.code(202).send({ status: 'awaiting_acceptance', adjustmentId: null });
     }
 
     // ── Phase 2: SRS HTTP calls (outside the DB transaction) ──────────────
@@ -956,4 +1090,13 @@ export async function adjustmentCaseRoutes(
 
     return reply.code(204).send();
   });
+}
+
+/** What the student and staff see of an offer (BL-241). */
+function offerView(o: { id: string; adjustmentTypeCode: string; assessmentAffecting: boolean; offeredAt: Date; respondBy: string | null; responseCode: string | null; shareAgreed: boolean | null; respondedAt: Date | null }) {
+  return {
+    offerId: o.id, adjustmentTypeCode: o.adjustmentTypeCode, assessmentAffecting: o.assessmentAffecting,
+    offeredAt: o.offeredAt.toISOString(), respondBy: o.respondBy, responseCode: o.responseCode,
+    shareAgreed: o.shareAgreed, respondedAt: o.respondedAt?.toISOString() ?? null,
+  };
 }

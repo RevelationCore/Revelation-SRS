@@ -15,7 +15,9 @@ const spec = JSON.parse(readFileSync(resolve(root, 'modules/wellbeing/openapi/v1
 /** Writes that take no JSON body, and why. */
 const NO_BODY = new Map([
   ['post /api/v1/adjustment-cases/{caseId}/start-assessment', 'a state change with nothing to say'],
-  ['post /api/v1/adjustment-cases/{caseId}/request-review', 'a state change with nothing to say'],
+  ['post /api/v1/adjustment-cases/{caseId}/request-review', 'an optional { reason }, checked in the handler: staff may send none, a student must give one (BL-241)'],
+  ['post /api/v1/adjustment-cases/{caseId}/handoffs/delivery', 'sends what is already queued (BL-240)'],
+  ['post /api/v1/adjustment-offers/deem-due', 'applies to every offer past its date (BL-241)'],
   ['post /api/v1/adjustment-cases/{caseId}/close', 'a state change with nothing to say'],
   ['post /api/v1/adjustment-cases/{caseId}/evidence', 'multipart/form-data upload, read with request.file()'],
   ['post /api/v1/admin/retention/apply', 'applies to every case past its date'],

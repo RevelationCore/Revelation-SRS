@@ -581,6 +581,77 @@
         }
       }
     },
+    "/api/v1/adjustment-offers/deem-due": {
+      "post": {
+        "summary": "Deem accepted the adjustments not declined in time",
+        "tags": [
+          "adjustment-cases"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/adjustment-cases/{caseId}/offer-response": {
+      "post": {
+        "summary": "Accept or decline the adjustment offered",
+        "tags": [
+          "adjustment-cases"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "response"
+                ],
+                "properties": {
+                  "response": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "accept"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "decline"
+                        ]
+                      }
+                    ]
+                  },
+                  "shareAgreed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "caseId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v1/adjustment-cases/{caseId}/close": {
       "post": {
         "summary": "Close the case, withdrawing its adjustment in the SRS",

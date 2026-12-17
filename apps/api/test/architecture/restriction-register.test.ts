@@ -23,9 +23,7 @@ const PLATFORM = join(REPO, 'apps/api/src/platform');
  * What may still be unguarded, and why. It may only shrink: when a row lands,
  * remove its codes here and mark them guarded in the register.
  */
-const NOT_YET_GUARDED_ALLOWED: Readonly<Record<string, string>> = {
-  'rules:adjustments': 'BL-241',
-};
+const NOT_YET_GUARDED_ALLOWED: Readonly<Record<string, string>> = {};
 const NOT_YET_GATED_ALLOWED: ReadonlyArray<string> = [];
 
 async function sources(dir: string): Promise<string[]> {

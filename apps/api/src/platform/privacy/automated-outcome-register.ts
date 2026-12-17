@@ -76,6 +76,10 @@ export const AUTOMATED_OUTCOME_REGISTER: readonly AutomatedOutcomeSite[] = [
     status: 'not-a-decision', reason: 'an alert asks a practitioner to triage it (ADR-040 4.2)',
   },
   {
+    file: 'modules/wellbeing/src/srs/deemed-acceptance.ts', site: 'an adjustment deemed accepted when the student has not declined it in time (SME-43, BL-241)',
+    status: 'gated', siteCode: 'adjustments.deemed-acceptance', family: 'adjustments', kind: 'outcome', decisionRoleCode: 'adjustment-approver',
+  },
+  {
     file: `${API}/status-cases/status-case-service.ts`, site: 'a leaver closure opened, with its generated items, when an enrolment ends (BL-230)',
     status: 'not-a-decision', reason: 'opens a worklist for the registry; nothing about the student changes until a person approves the closure, with a second person deciding it',
   },

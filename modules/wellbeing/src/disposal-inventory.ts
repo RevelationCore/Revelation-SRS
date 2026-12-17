@@ -46,6 +46,7 @@ export const WELLBEING_DISPOSAL_INVENTORY: readonly ModuleDisposalEntry[] = [
     kept: { idempotency_key: 'A key' } },
   { table: 'srs_ec_handoff_outbox', link: person, disposal: { action: 'scrub', set: { payload: 'empty-object', srs_response: 'null', error_detail: 'null' } },
     kept: { idempotency_key: 'A key' } },
+  { table: 'adjustment_offer', link: person, disposal: { action: 'keep' }, note: 'The student\'s response to an approved adjustment: codes, dates and a yes/no (BL-241)' },
   { table: 'enrolment_person_map', link: person, disposal: { action: 'keep' }, note: 'Ids only' },
   { table: 'module_reg_person_map', link: person, disposal: { action: 'keep' }, note: 'Ids only' },
   { table: 'person_restriction', link: person, disposal: { action: 'keep' }, note: 'Projection of core restrictions' },

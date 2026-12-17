@@ -26,6 +26,12 @@ export interface Config {
   corsOrigins:     string[];
   /** The hand-offs to core (ADR-029); read from the environment when omitted. */
   srsHandoff?:     SrsHandoffConfig;
+  /**
+   * BL-241 (SME-43): working days a student has to decline an adjustment
+   * that does not change how they are assessed, before acceptance is deemed
+   * (adjustments.acceptance.deemedAfterWorkingDays; default 5).
+   */
+  adjustmentDeemedAfterWorkingDays?: number;
 }
 
 function required(name: string): string {
@@ -54,5 +60,6 @@ export function loadConfig(): Config {
     ...tokenEnv(),
     corsOrigins:     (process.env['CORS_ORIGINS'] ?? 'http://localhost:5173').split(','),
     srsHandoff:      loadSrsHandoffConfig(process.env['NODE_ENV'] ?? 'development'),
+    adjustmentDeemedAfterWorkingDays: optionalInt('ADJUSTMENT_ACCEPTANCE_DEEMED_AFTER_WORKING_DAYS', 5),
   };
 }

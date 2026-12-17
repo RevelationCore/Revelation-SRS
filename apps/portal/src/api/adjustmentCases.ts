@@ -24,8 +24,31 @@ export interface AdjustmentCase {
   validFrom: string;
 }
 
+/** BL-241: the adjustment offered once approved, and the student's answer. */
+export interface AdjustmentOffer {
+  offerId: string;
+  adjustmentTypeCode: string;
+  /** Changes how the student is assessed: nothing is put in place until they accept. */
+  assessmentAffecting: boolean;
+  offeredAt: string;
+  /** Otherwise: the last day to decline before it is taken as accepted. */
+  respondBy: string | null;
+  responseCode: 'accepted' | 'declined' | 'deemed-accepted' | 'superseded' | null;
+  shareAgreed: boolean | null;
+  respondedAt: string | null;
+}
+
 export interface AdjustmentCaseDetail extends AdjustmentCase {
   evidence: AdjustmentCaseEvidence[];
+  offer: AdjustmentOffer | null;
+}
+
+export function respondToOffer(caseId: string, body: { response: 'accept' | 'decline'; shareAgreed?: boolean }): Promise<{ status: string }> {
+  return wellbeingApi.post(`/api/v1/adjustment-cases/${caseId}/offer-response`, body);
+}
+
+export function requestReview(caseId: string, reason: string): Promise<void> {
+  return wellbeingApi.post(`/api/v1/adjustment-cases/${caseId}/request-review`, { reason });
 }
 
 export function listMyAdjustmentCases(personId: string): Promise<{ items: AdjustmentCase[]; total: number }> {

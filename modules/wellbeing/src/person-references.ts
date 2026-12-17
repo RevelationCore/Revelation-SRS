@@ -18,6 +18,7 @@ export const WELLBEING_PERSON_REFERENCES: readonly PersonReference[] = [
   { table: 'module_reg_person_map',   column: 'person_id', mode: 'ledgered-move', note: 'Projection of core registrations' },
   { table: 'srs_context_projection',  column: 'person_id', mode: 'ledgered-move', note: 'Projection of core context' },
   { table: 'wellbeing_case',          column: 'person_id', mode: 'ledgered-move' },
+  { table: 'adjustment_offer',        column: 'person_id', mode: 'ledgered-move', note: 'Follows its case (BL-241)' },
   { table: 'audit_log',               column: 'person_id', mode: 'history-in-place' },
   { table: 'sar_export_log',          column: 'exported_for_person_id', mode: 'history-in-place', note: 'Who an export was made for' },
   { table: 'srs_ec_handoff_outbox',   column: 'person_id', mode: 'history-in-place', note: 'Messages already sent to core' },

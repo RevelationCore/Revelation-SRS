@@ -43,6 +43,10 @@ class SwitchableSrsClient implements SrsAdjustmentClient {
     this.withdrawals.push(input);
     return { adjustmentId: input.adjustmentId };
   }
+
+  // BL-241: acceptance before the hand-off has its own tests (adjustment-offer.int.test.ts).
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async isAssessmentAffecting(): Promise<boolean | 'unknown-type' | null> { return false; }
 }
 
 let ctx: TestWellbeingApp;

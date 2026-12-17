@@ -128,7 +128,7 @@ export async function buildApp(config: Config, appOpts: AppOptions = {}): Promis
   if (!['development', 'test'].includes(config.nodeEnv) && (isStubClient(srsClient) || isStubClient(srsEcClient))) {
     throw new Error('Refusing to start srs-wellbeing with stub SRS clients outside development and test (ADR-029)');
   }
-  await fastify.register(adjustmentCaseRoutes, { srsClient });
+  await fastify.register(adjustmentCaseRoutes, { srsClient, deemedAfterWorkingDays: config.adjustmentDeemedAfterWorkingDays ?? 5 });
   await fastify.register(ecClaimRoutes, { srsEcClient });
   await fastify.register(mentalHealthCaseRoutes);
   await fastify.register(earlyWarningAlertRoutes);

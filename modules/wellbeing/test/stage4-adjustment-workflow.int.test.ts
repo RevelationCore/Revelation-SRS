@@ -24,6 +24,8 @@ let secondAdjustmentCaseId:  string;
 
 beforeAll(async () => {
   srsStub  = new SrsAdjustmentStubClient();
+  // BL-241: acceptance before the hand-off has its own tests (adjustment-offer.int.test.ts).
+  srsStub.assessmentAffectingTypeCodes = [];
   ctx      = await startTestApp({ srsAdjustmentClient: srsStub });
   panelJwt = ctx.makeJwt({ sub: 'panel-chair-001', roles: ['wellbeing-panel-chair'] });
 

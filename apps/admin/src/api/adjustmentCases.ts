@@ -54,6 +54,11 @@ export interface AdjustmentCaseDetail extends AdjustmentCase {
   assessments: AdjustmentAssessment[];
   panelDecision: AdjustmentPanelDecision | null;
   srsHandoffStatus: string | null;
+  /** BL-241: the adjustment offered to the student, and their answer. */
+  offer?: {
+    offerId: string; adjustmentTypeCode: string; assessmentAffecting: boolean; offeredAt: string; respondBy: string | null;
+    responseCode: 'accepted' | 'declined' | 'deemed-accepted' | 'superseded' | null; shareAgreed: boolean | null; respondedAt: string | null;
+  } | null;
   evidence: AdjustmentCaseEvidence[];
 }
 

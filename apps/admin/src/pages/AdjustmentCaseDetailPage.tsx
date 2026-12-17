@@ -115,6 +115,7 @@ export function AdjustmentCaseDetailPage() {
                 <InfoRow label="SRS application ref" value={c.srsApplicationRef} mono />
                 <InfoRow label="SRS handoff status" value={c.srsHandoffStatus} />
                 <InfoRow label="Review date" value={c.reviewDate} />
+                {c.offer && <InfoRow label="Student's answer" value={offerSummary(c.offer)} />}
               </dl>
               {canDecide && c.srsHandoffStatus === 'failed' && (
                 <div className="mt-4">
@@ -378,7 +379,7 @@ function ApproveRejectForm({ caseId, onDone }: { caseId: string; onDone: () => v
           ...(reviewDate ? { reviewDate } : {}),
           forceApprove,
         });
-        setResult(res.status === 'already_sent' ? 'The SRS already holds this adjustment.' : 'Approved and submitted to SRS.');
+        setResult(res.status === 'already_sent' ? 'The SRS already holds this adjustment.' : res.status === 'awaiting_acceptance' ? 'Approved. It changes how the student is assessed, so it is sent to the SRS once they accept it.' : 'Approved and submitted to SRS.');
       }
       onDone();
     } catch (err) {
@@ -621,4 +622,15 @@ function EvidenceSection({
       </Card>
     </div>
   );
+}
+
+/** BL-241 (SME-43): where the student's answer to the offered adjustment stands. */
+function offerSummary(o: NonNullable<AdjustmentCaseDetail['offer']>): string {
+  if (o.responseCode === 'accepted') return `Accepted${o.shareAgreed ? ', agreeing to share' : ''}`;
+  if (o.responseCode === 'declined') return 'Declined';
+  if (o.responseCode === 'deemed-accepted') return 'Taken as accepted: not declined in time';
+  if (o.responseCode === 'superseded') return 'Replaced by a later decision';
+  return o.assessmentAffecting
+    ? 'Awaiting the student: not sent to the SRS until they accept (it changes how they are assessed)'
+    : `Sent to the SRS; taken as accepted unless declined by ${o.respondBy ?? '—'}`;
 }

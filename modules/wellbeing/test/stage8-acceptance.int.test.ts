@@ -56,6 +56,10 @@ class ControllableSrsAdjustmentClient implements SrsAdjustmentClient {
     if (this.shouldFail) throw new Error('SRS temporarily unavailable (simulated)');
     return { adjustmentId: input.adjustmentId };
   }
+
+  // BL-241: acceptance before the hand-off has its own tests (adjustment-offer.int.test.ts).
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async isAssessmentAffecting(): Promise<boolean | 'unknown-type' | null> { return false; }
 }
 
 class ControllableSrsEcClient implements SrsEcClient {

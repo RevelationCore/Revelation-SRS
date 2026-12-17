@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 
 import type { WellbeingTx } from '../db/client.js';
-import { srsHandoffOutbox } from '../db/schema/srs-handoff.js';
+import { adjustmentOffer, srsHandoffOutbox, type AdjustmentOffer } from '../db/schema/srs-handoff.js';
 
 // ── Outbox management ─────────────────────────────────────────────────────────
 
@@ -17,6 +17,8 @@ export interface EnqueueHandoffOptions {
   withdrawalReasonCode?: string;
   /** For a withdrawal as superseded: the record hand-off whose adjustment replaces it. */
   replacementOutboxId?: string;
+  /** BL-241: held until the student accepts the offer (an assessment-affecting type). */
+  awaitingAcceptance?: boolean;
 }
 
 /**
@@ -37,12 +39,12 @@ export async function enqueueHandoff(
   await tx.execute(sql`
     INSERT INTO wellbeing.srs_handoff_outbox
       (tenant_id, adjustment_case_id, person_id, idempotency_key, payload,
-       handoff_kind_code, target_adjustment_id, withdrawal_reason_code, replacement_outbox_id)
+       handoff_kind_code, target_adjustment_id, withdrawal_reason_code, replacement_outbox_id, status_code)
     VALUES
       (${tenantId}::uuid, ${adjustmentCaseId}::uuid, ${personId}::uuid,
        ${idempotencyKey}, ${JSON.stringify(payload)}::jsonb,
        ${options.kind ?? 'record'}, ${options.targetAdjustmentId ?? null}, ${options.withdrawalReasonCode ?? null},
-       ${options.replacementOutboxId ?? null}::uuid)
+       ${options.replacementOutboxId ?? null}::uuid, ${options.awaitingAcceptance ? 'awaiting_acceptance' : 'pending'})
     ON CONFLICT (idempotency_key) DO NOTHING
   `);
   const [row] = await tx.select({ id: srsHandoffOutbox.id }).from(srsHandoffOutbox)
@@ -94,7 +96,68 @@ export async function liveCoreAdjustment(db: WellbeingTx, adjustmentCaseId: stri
 export async function cancelUndeliveredRecords(db: WellbeingTx, adjustmentCaseId: string): Promise<void> {
   await db.execute(sql`
     UPDATE wellbeing.srs_handoff_outbox SET status_code = 'cancelled', updated_at = now()
-    WHERE adjustment_case_id = ${adjustmentCaseId}::uuid AND handoff_kind_code = 'record' AND status_code IN ('pending', 'failed')`);
+    WHERE adjustment_case_id = ${adjustmentCaseId}::uuid AND handoff_kind_code = 'record' AND status_code IN ('pending', 'failed', 'awaiting_acceptance')`);
+  // BL-241: a withdrawal waiting on the same offer goes with it, and the offer is closed.
+  await db.execute(sql`
+    UPDATE wellbeing.srs_handoff_outbox SET status_code = 'cancelled', updated_at = now()
+    WHERE adjustment_case_id = ${adjustmentCaseId}::uuid AND status_code = 'awaiting_acceptance'`);
+  await db.execute(sql`
+    UPDATE wellbeing.adjustment_offer SET response_code = 'superseded', responded_at = now()
+    WHERE adjustment_case_id = ${adjustmentCaseId}::uuid AND response_code IS NULL`);
+}
+
+// ── Offers (BL-241, SME-43) ───────────────────────────────────────────────────
+
+export type OfferResponse = 'accepted' | 'declined' | 'deemed-accepted';
+
+export async function createOffer(db: WellbeingTx, input: {
+  tenantId: string; adjustmentCaseId: string; personId: string; recordOutboxId: string;
+  adjustmentTypeCode: string; assessmentAffecting: boolean; respondBy: string | null;
+}): Promise<void> {
+  await db.insert(adjustmentOffer).values(input).onConflictDoNothing();
+}
+
+/** The case's latest offer, answered or not. */
+export async function latestOffer(db: WellbeingTx, adjustmentCaseId: string): Promise<AdjustmentOffer | null> {
+  const [row] = await db.select().from(adjustmentOffer).where(eq(adjustmentOffer.adjustmentCaseId, adjustmentCaseId))
+    .orderBy(desc(adjustmentOffer.offeredAt)).limit(1);
+  return row ?? null;
+}
+
+export async function recordOfferResponse(db: WellbeingTx, offerId: string, response: OfferResponse, respondedBy: string, shareAgreed: boolean | null): Promise<boolean> {
+  const updated = await db.update(adjustmentOffer).set({ responseCode: response, respondedBy, respondedAt: new Date(), shareAgreed })
+    .where(and(eq(adjustmentOffer.id, offerId), isNull(adjustmentOffer.responseCode))).returning({ id: adjustmentOffer.id });
+  return updated.length > 0;
+}
+
+/** Accepted: the hand-offs held for the offer may now be sent. */
+export async function releaseAwaitingHandoffs(db: WellbeingTx, adjustmentCaseId: string): Promise<void> {
+  await db.execute(sql`
+    UPDATE wellbeing.srs_handoff_outbox SET status_code = 'pending', updated_at = now()
+    WHERE adjustment_case_id = ${adjustmentCaseId}::uuid AND status_code = 'awaiting_acceptance'`);
+}
+
+/** Declined before it was sent: the held hand-offs are never sent, and any earlier adjustment stays. */
+export async function cancelAwaitingHandoffs(db: WellbeingTx, adjustmentCaseId: string, recordOutboxId: string): Promise<number> {
+  // The offer's own record, and the withdrawal of the adjustment it would have replaced.
+  const rows = await db.execute(sql`
+    UPDATE wellbeing.srs_handoff_outbox SET status_code = 'cancelled', updated_at = now()
+    WHERE adjustment_case_id = ${adjustmentCaseId}::uuid AND status_code IN ('awaiting_acceptance', 'pending', 'failed')
+      AND (id = ${recordOutboxId}::uuid OR replacement_outbox_id = ${recordOutboxId}::uuid)
+    RETURNING id`);
+  return [...rows].length;
+}
+
+/** Offers not assessment-affecting, unanswered, delivered to the SRS, whose last day to decline has passed. */
+export async function listOffersDueForDeeming(db: WellbeingTx, tenantId: string, today: string): Promise<AdjustmentOffer[]> {
+  const rows = await db.select({ offer: adjustmentOffer }).from(adjustmentOffer)
+    .innerJoin(srsHandoffOutbox, eq(srsHandoffOutbox.id, adjustmentOffer.recordOutboxId))
+    .where(and(
+      eq(adjustmentOffer.tenantId, tenantId), isNull(adjustmentOffer.responseCode),
+      eq(adjustmentOffer.assessmentAffecting, false), lt(adjustmentOffer.respondBy, today),
+      eq(srsHandoffOutbox.statusCode, 'sent'),
+    ));
+  return rows.map((r) => r.offer);
 }
 
 /** Mark a handoff record as successfully sent. */

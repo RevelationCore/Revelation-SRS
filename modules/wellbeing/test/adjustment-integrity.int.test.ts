@@ -55,6 +55,8 @@ const approve = (id: string, as = chair) => call(ctx.app, as, 'POST', `/api/v1/a
 
 beforeAll(async () => {
   stub = new SrsAdjustmentStubClient();
+  // BL-241: acceptance before the hand-off has its own tests (adjustment-offer.int.test.ts).
+  stub.assessmentAffectingTypeCodes = [];
   ctx = await startTestApp({ srsAdjustmentClient: stub });
   advisor = ctx.makeJwt({ sub: ADVISOR });
   chair = ctx.makeJwt({ sub: CHAIR, roles: ['wellbeing-panel-chair'] });

@@ -70,6 +70,15 @@ export interface WithdrawAdjustmentInput {
 export interface SrsAdjustmentClient {
   submitAdjustment(input: SubmitAdjustmentInput): Promise<SubmitAdjustmentResult>;
   withdrawAdjustment(input: WithdrawAdjustmentInput): Promise<{ adjustmentId: string }>;
+  /**
+   * BL-241 (SME-43): whether an SRS adjustment type changes how the student
+   * is assessed (the value-set attribute assessmentAffecting; a type without
+   * it counts as affecting). 'unknown-type' when the SRS has no such type (it
+   * will refuse the hand-off, so that is sent at once and the refusal shown);
+   * null when the SRS cannot be asked: the caller then holds the hand-off, so
+   * nothing that changes an assessment is sent without the student's consent.
+   */
+  isAssessmentAffecting(tenantId: string, adjustmentTypeCode: string): Promise<boolean | 'unknown-type' | null>;
 }
 
 // ── HTTP implementation ───────────────────────────────────────────────────────
@@ -133,6 +142,19 @@ export class SrsAdjustmentHttpClient implements SrsAdjustmentClient {
     }
     return { adjustmentId: input.adjustmentId };
   }
+
+  async isAssessmentAffecting(tenantId: string, adjustmentTypeCode: string): Promise<boolean | 'unknown-type' | null> {
+    try {
+      const res = await callCoreAsService(this.tokens, tenantId, `${this.srsApiUrl}/api/v1/fields/reasonable_adjustment/adjustment_type_code/value-set`, { method: 'GET' });
+      if (!res.ok) return null;
+      const set = await res.json() as { members?: Array<{ code: string; sourceMetadata?: Record<string, unknown> | null }> };
+      const member = set.members?.find((m) => m.code === adjustmentTypeCode);
+      if (!member) return 'unknown-type';
+      return member.sourceMetadata?.['assessmentAffecting'] !== false;
+    } catch {
+      return null;
+    }
+  }
 }
 
 /** The SRS returns RFC 7807 problem details; prefer `detail`, fall back to the raw body. */
@@ -169,6 +191,14 @@ export class SrsAdjustmentStubClient implements SrsAdjustmentClient {
   }
 
   readonly withdrawals: WithdrawAdjustmentInput[] = [];
+  /** The product's classification of the seeded types (SME-43): exam arrangements change how the student is assessed. */
+  assessmentAffectingTypeCodes: readonly string[] = ['extra-time', 'separate-room', 'reader', 'scribe', 'rest-breaks'];
+
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async isAssessmentAffecting(_tenantId: string, adjustmentTypeCode: string): Promise<boolean | 'unknown-type' | null> {
+    if (!this.acceptedTypeCodes.includes(adjustmentTypeCode)) return 'unknown-type';
+    return this.assessmentAffectingTypeCodes.includes(adjustmentTypeCode);
+  }
 
   // eslint-disable-next-line @typescript-eslint/require-await
   async withdrawAdjustment(input: WithdrawAdjustmentInput): Promise<{ adjustmentId: string }> {
