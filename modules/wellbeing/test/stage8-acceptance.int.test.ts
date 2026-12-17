@@ -20,7 +20,7 @@
 import { sql } from 'drizzle-orm';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 
-import type { SubmitAdjustmentInput, SubmitAdjustmentResult } from '../src/srs/srs-adjustment-client.js';
+import type { SubmitAdjustmentInput, SubmitAdjustmentResult, WithdrawAdjustmentInput } from '../src/srs/srs-adjustment-client.js';
 import type { SrsAdjustmentClient } from '../src/srs/srs-adjustment-client.js';
 import type { NotUpheldNoticeInput, SrsEcClient, SubmitEcInput, SubmitEcResult } from '../src/srs/srs-ec-client.js';
 import { withWellbeingTenantContext } from '../src/db/client.js';
@@ -49,6 +49,12 @@ class ControllableSrsAdjustmentClient implements SrsAdjustmentClient {
     if (this.shouldFail) throw new Error('SRS temporarily unavailable (simulated)');
     this.submissions.push(input);
     return { adjustmentId: `stage8-adj-${input.idempotencyKey}` };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async withdrawAdjustment(input: WithdrawAdjustmentInput): Promise<{ adjustmentId: string }> {
+    if (this.shouldFail) throw new Error('SRS temporarily unavailable (simulated)');
+    return { adjustmentId: input.adjustmentId };
   }
 }
 

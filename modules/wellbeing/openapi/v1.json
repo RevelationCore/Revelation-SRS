@@ -484,6 +484,31 @@
         }
       }
     },
+    "/api/v1/adjustment-cases/due-for-review": {
+      "get": {
+        "summary": "List adjustments due for review",
+        "tags": [
+          "adjustment-cases"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 0,
+              "maximum": 366,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "withinDays",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v1/adjustment-cases/{caseId}": {
       "get": {
         "summary": "Get an adjustment case",
@@ -558,11 +583,38 @@
     },
     "/api/v1/adjustment-cases/{caseId}/close": {
       "post": {
-        "summary": "Close the case",
+        "summary": "Close the case, withdrawing its adjustment in the SRS",
         "tags": [
           "adjustment-cases"
         ],
         "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "no-longer-needed"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "student-request"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "recorded-in-error"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "withdrawalReasonCode",
+            "required": false
+          },
           {
             "schema": {
               "format": "uuid",
@@ -793,6 +845,11 @@
                       }
                     }
                   },
+                  "reviewDate": {
+                    "minLength": 1,
+                    "description": "ISO 8601 date or date-time",
+                    "type": "string"
+                  },
                   "forceApprove": {
                     "type": "boolean"
                   }
@@ -819,9 +876,33 @@
         }
       }
     },
+    "/api/v1/adjustment-cases/{caseId}/handoffs/delivery": {
+      "post": {
+        "summary": "Retry sending the case to the SRS",
+        "tags": [
+          "adjustment-cases"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "in": "path",
+            "name": "caseId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v1/adjustment-cases/{caseId}/reject": {
       "post": {
-        "summary": "Reject the case",
+        "summary": "Reject the case, withdrawing any adjustment it put in the SRS",
         "tags": [
           "adjustment-cases"
         ],
@@ -838,6 +919,28 @@
                   "rationale": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "withdrawalReasonCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "no-longer-needed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "student-request"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "recorded-in-error"
+                        ]
+                      }
+                    ]
                   }
                 }
               }
@@ -1023,6 +1126,68 @@
             "name": "personId",
             "required": false
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/ec-claims/own": {
+      "post": {
+        "summary": "Submit your own EC claim",
+        "tags": [
+          "ec-claims"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enrolmentId",
+                  "assessmentPeriodRef",
+                  "circumstancesNarrative"
+                ],
+                "properties": {
+                  "enrolmentId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "assessmentPeriodRef": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "affectedModuleCodes": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "circumstancesNarrative": {
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "get": {
+        "summary": "List your own EC claims",
+        "tags": [
+          "ec-claims"
         ],
         "responses": {
           "200": {

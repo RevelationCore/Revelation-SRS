@@ -1,4 +1,4 @@
-import { boolean, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { w } from './wellbeing-case.js';
 
@@ -26,6 +26,8 @@ export const adjustmentCases = w.table('adjustment_case', {
   rationale:             text('rationale'),
   dsaEntitlementId:      uuid('dsa_entitlement_id'),
   srsApplicationRef:     text('srs_application_ref'),           // ref returned by F-WELL-SIS-01/F-WELL-SIS-02 after approval
+  /** BL-240: when an approved adjustment is next reviewed (A1.1). */
+  reviewDate:            date('review_date', { mode: 'string' }),
   actorId:               text('actor_id').notNull(),
   validFrom:             timestamp('valid_from',    { withTimezone: true }).notNull(),
   validTo:               timestamp('valid_to',      { withTimezone: true }),

@@ -20,7 +20,14 @@ export const srsHandoffOutbox = w.table('srs_handoff_outbox', {
   personId:          uuid('person_id').notNull(),
   idempotencyKey:    text('idempotency_key').notNull().unique(),
   payload:           jsonb('payload').notNull().$type<Record<string, unknown>>().default({}),
-  statusCode:        text('status_code').notNull().default('pending'), // pending | sent | failed
+  statusCode:        text('status_code').notNull().default('pending'), // pending | sent | failed | cancelled
+  /** BL-240: 'record' sends an approved outcome; 'withdraw' ends a core adjustment under the case's authority. */
+  handoffKindCode:   text('handoff_kind_code').notNull().default('record'),
+  /** For a withdrawal: the core adjustment it ends. */
+  targetAdjustmentId: text('target_adjustment_id'),
+  withdrawalReasonCode: text('withdrawal_reason_code'),
+  /** For a withdrawal as superseded: the record hand-off whose adjustment replaces it. */
+  replacementOutboxId: uuid('replacement_outbox_id'),
   attemptCount:      integer('attempt_count').notNull().default(0),
   lastAttemptedAt:   timestamp('last_attempted_at', { withTimezone: true }),
   sentAt:            timestamp('sent_at',            { withTimezone: true }),

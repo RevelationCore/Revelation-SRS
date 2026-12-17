@@ -38,6 +38,7 @@ export const DEADLINE_REGISTER: readonly DeadlineEntry[] = [
   { column: 'engagement_intervention_case.due_at', kind: 'display-only', reason: 'attendance intervention due date (module schema, ADR-039 decision 4)', backlog: 'BL-622' },
   { column: 'engagement_action.due_at', kind: 'display-only', reason: 'attendance intervention action due date (module schema)', backlog: 'BL-622' },
   { column: 'ec_claim.evidence_deadline', kind: 'display-only', reason: 'EC evidence deadline (wellbeing schema)', backlog: 'BL-585' },
+  { column: 'adjustment_case.review_date', kind: 'display-only', reason: "the adviser's review prompt, listed by GET /adjustment-cases/due-for-review (BL-240); by design an adjustment never lapses on a date, only a review outcome ends it (Equality Act 2010 anticipatory duty)", noActionInSrs: true },
   { column: 'intervention_plan.review_date', kind: 'display-only', reason: 'mental-health intervention plan review (wellbeing schema)', backlog: 'BL-585' },
   { column: 'wellbeing_case.retention_due_date', kind: 'display-only', reason: 'wellbeing retention (wellbeing schema)', backlog: 'BL-585' },
 ];

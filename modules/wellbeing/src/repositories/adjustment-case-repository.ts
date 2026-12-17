@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lte } from 'drizzle-orm';
 
 import type { WellbeingTx } from '../db/client.js';
 import {
@@ -45,6 +45,8 @@ export interface StatusTransitionUpdates {
   recommendedAdjustment?: string;
   rationale?:             string;
   srsApplicationRef?:     string;
+  /** BL-240: the review date an approval sets; null clears it. */
+  reviewDate?:            string | null;
 }
 
 // ── State machine ─────────────────────────────────────────────────────────────
@@ -193,6 +195,29 @@ export async function listAllAdjustmentCases(
 }
 
 /**
+ * BL-240: approved cases whose review date falls on or before `by`
+ * (yyyy-mm-dd), soonest first: the adviser's review list.
+ */
+export async function listAdjustmentCasesDueForReview(
+  tx:       WellbeingTx,
+  tenantId: string,
+  by:       string,
+): Promise<AdjustmentCase[]> {
+  return tx
+    .select()
+    .from(adjustmentCases)
+    .where(
+      and(
+        eq(adjustmentCases.tenantId, tenantId),
+        isNull(adjustmentCases.recordedUntil),
+        eq(adjustmentCases.statusCode, 'approved'),
+        lte(adjustmentCases.reviewDate, by),
+      ),
+    )
+    .orderBy(asc(adjustmentCases.reviewDate));
+}
+
+/**
  * Transition an adjustment case to a new status (bitemporal close + reopen).
  * Optional updates to non-status fields are carried into the new version.
  *
@@ -254,6 +279,7 @@ export async function transitionAdjustmentStatus(
     rationale:               updates?.rationale              ?? current.rationale              ?? null,
     dsaEntitlementId:        current.dsaEntitlementId        ?? null,
     srsApplicationRef:       updates?.srsApplicationRef      ?? current.srsApplicationRef      ?? null,
+    reviewDate:              updates?.reviewDate !== undefined ? updates.reviewDate : current.reviewDate ?? null,
     actorId,
     validFrom:               now,
     validTo:                 null,

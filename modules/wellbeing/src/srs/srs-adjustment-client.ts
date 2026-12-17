@@ -51,8 +51,25 @@ export class SrsHandoffRejectedError extends Error {
   }
 }
 
+/**
+ * BL-240 (ADR-034 item 4): end a core adjustment under this case's
+ * authority. POST /api/v1/students/:personId/adjustments/:adjustmentId/withdrawal
+ * with the case and a reason code; a modified outcome names its replacement.
+ * Core sends the student the notice (SME-15).
+ */
+export interface WithdrawAdjustmentInput {
+  tenantId:              string;
+  idempotencyKey:        string;
+  personId:              string;
+  adjustmentId:          string;
+  sourceCaseId:          string;
+  withdrawalReasonCode:  'student-request' | 'no-longer-needed' | 'recorded-in-error' | 'superseded';
+  replacementAdjustmentId?: string;
+}
+
 export interface SrsAdjustmentClient {
   submitAdjustment(input: SubmitAdjustmentInput): Promise<SubmitAdjustmentResult>;
+  withdrawAdjustment(input: WithdrawAdjustmentInput): Promise<{ adjustmentId: string }>;
 }
 
 // ── HTTP implementation ───────────────────────────────────────────────────────
@@ -95,6 +112,27 @@ export class SrsAdjustmentHttpClient implements SrsAdjustmentClient {
     const data = await res.json() as { adjustmentId: string };
     return { adjustmentId: data.adjustmentId };
   }
+
+  async withdrawAdjustment(input: WithdrawAdjustmentInput): Promise<{ adjustmentId: string }> {
+    const url = `${this.srsApiUrl}/api/v1/students/${input.personId}/adjustments/${input.adjustmentId}/withdrawal`;
+    const res = await callCoreAsService(this.tokens, input.tenantId, url, {
+      method:  'POST',
+      headers: { 'content-type': 'application/json', 'x-idempotency-key': input.idempotencyKey },
+      body: JSON.stringify({
+        sourceCaseId: input.sourceCaseId,
+        withdrawalReasonCode: input.withdrawalReasonCode,
+        ...(input.replacementAdjustmentId ? { replacementAdjustmentId: input.replacementAdjustmentId } : {}),
+      }),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      if (res.status >= 400 && res.status < 500 && ![401, 403, 408, 429].includes(res.status)) {
+        throw new SrsHandoffRejectedError(res.status, srsErrorDetail(text));
+      }
+      throw new Error(`SRS adjustment withdrawal failed: ${res.status} ${res.statusText} — ${text}`);
+    }
+    return { adjustmentId: input.adjustmentId };
+  }
 }
 
 /** The SRS returns RFC 7807 problem details; prefer `detail`, fall back to the raw body. */
@@ -128,5 +166,13 @@ export class SrsAdjustmentStubClient implements SrsAdjustmentClient {
     }
     this.submissions.push(input);
     return { adjustmentId: `stub-adj-${input.idempotencyKey}` };
+  }
+
+  readonly withdrawals: WithdrawAdjustmentInput[] = [];
+
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async withdrawAdjustment(input: WithdrawAdjustmentInput): Promise<{ adjustmentId: string }> {
+    this.withdrawals.push(input);
+    return { adjustmentId: input.adjustmentId };
   }
 }

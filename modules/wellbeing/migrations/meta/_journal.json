@@ -43,6 +43,13 @@
       "when": 1786004000000,
       "tag": "0005_person_restriction",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1786005000000,
+      "tag": "0006_adjustment_review_lifecycle",
+      "breakpoints": true
     }
   ]
 }

@@ -9,12 +9,13 @@ import { Uuid, Text, DateText, idParams } from '../http/schemas.js';
 import { actorFieldSent, refuseActorField } from '../http/actor.js';
 import { problem, sendProblem } from '../http/problem.js';
 import { withWellbeingTenantContext } from '../db/client.js';
-import { SrsHandoffRejectedError, type SrsAdjustmentClient } from '../srs/srs-adjustment-client.js';
+import type { SrsAdjustmentClient } from '../srs/srs-adjustment-client.js';
 import {
   createAdjustmentCase,
   findCurrentAdjustmentCase,
   listAdjustmentCasesForPerson,
   listAllAdjustmentCases,
+  listAdjustmentCasesDueForReview,
   transitionAdjustmentStatus,
   personHasActiveModules,
   recordAssessment,
@@ -39,12 +40,49 @@ import {
 } from '../repositories/disability-case-repository.js';
 import type { WellbeingTx } from '../db/client.js';
 import {
+  cancelUndeliveredRecords,
+  correctUndeliveredPayload,
   enqueueHandoff,
   findHandoffForCase,
-  markHandoffSent,
-  markHandoffFailed,
+  handedOffTerms,
+  listHandoffsForCase,
+  liveCoreAdjustment,
+  recordedAdjustmentId,
 } from '../repositories/srs-handoff-repository.js';
+import { deliverPendingHandoffs, type HandoffDelivery } from '../srs/handoff-delivery.js';
 import { appendAudit } from '../repositories/audit-log-repository.js';
+
+/**
+ * BL-240: why a rejection or closure ends the adjustment in the SRS: the
+ * case reasons core accepts (ADR-034), less 'superseded', which only a
+ * modified approval uses.
+ */
+const ENDING_REASONS = ['no-longer-needed', 'student-request', 'recorded-in-error'] as const;
+type EndingReason = typeof ENDING_REASONS[number];
+const EndingBody = Type.Object({ withdrawalReasonCode: Type.Optional(Type.Union(ENDING_REASONS.map((r) => Type.Literal(r)))) });
+
+/** The outcome handed to the SRS: terms only, never narrative (ADR-017). */
+function handoffPayload(
+  tenantId: string,
+  personId: string,
+  caseId: string,
+  caseTypeCode: string,
+  body: { enrolmentId: string; adjustmentTypeCode?: string; scopeCode: string; recommendedAdjustment: string; validFrom: string; validTo?: string; amount?: { value: number; unitCode: string } },
+): Record<string, unknown> {
+  return {
+    tenantId,
+    personId,
+    enrolmentId:           body.enrolmentId,
+    adjustmentTypeCode:    body.adjustmentTypeCode?.trim(),
+    caseTypeCode,
+    scopeCode:             body.scopeCode,
+    validFrom:             body.validFrom,
+    recommendedAdjustment: body.recommendedAdjustment,
+    sourceCaseId:          caseId,
+    ...(body.validTo !== undefined ? { validTo: body.validTo } : {}),
+    ...(body.amount  !== undefined ? { amount:  body.amount }  : {}),
+  };
+}
 
 // ── Own-record authorization ────────────────────────────────────────────────
 //
@@ -199,6 +237,23 @@ export async function adjustmentCaseRoutes(
     return reply.send({ items: cases, total: cases.length });
   });
 
+  // ── GET /api/v1/adjustment-cases/due-for-review?withinDays= ──────────────
+  //
+  // BL-240: approved adjustments whose review date falls within the window
+  // (default 30 days, overdue included), soonest first.
+
+  fastify.get<{
+    Querystring: { withinDays?: number };
+  }>('/api/v1/adjustment-cases/due-for-review', {
+    schema: { tags: ['adjustment-cases'], summary: 'List adjustments due for review', querystring: Type.Object({ withinDays: Type.Optional(Type.Integer({ minimum: 0, maximum: 366 })) }) },
+    preHandler: [requirePermission('adjustment-case:read:all')],
+  }, async (request, reply) => {
+    const { tenantId } = request;
+    const by = new Date(Date.now() + (request.query.withinDays ?? 30) * 86_400_000).toISOString().slice(0, 10);
+    const cases = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => listAdjustmentCasesDueForReview(tx, tenantId, by));
+    return reply.send({ items: cases, total: cases.length });
+  });
+
   // ── GET /api/v1/adjustment-cases/:caseId ─────────────────────────────────
 
   fastify.get<{
@@ -300,24 +355,17 @@ export async function adjustmentCaseRoutes(
 
   // ── POST /api/v1/adjustment-cases/:caseId/close ────────────────────────────
 
+  // BL-240: closing a case whose adjustment reached the SRS withdraws it
+  // there (no-longer-needed unless the body says the student asked); an
+  // approval never delivered is cancelled. 204 when nothing went to the SRS.
+  // The reason is a query parameter: close takes no body.
   fastify.post<{
-    Params: { caseId: string };
+    Params:      { caseId: string };
+    Querystring: { withdrawalReasonCode?: EndingReason };
   }>('/api/v1/adjustment-cases/:caseId/close', {
-    schema: { tags: ['adjustment-cases'], summary: 'Close the case', params: idParams('caseId') },
+    schema: { tags: ['adjustment-cases'], summary: 'Close the case, withdrawing its adjustment in the SRS', params: idParams('caseId'), querystring: EndingBody },
     preHandler: [requirePermission('adjustment-case:manage')],
-  }, async (request, reply) => {
-    const { tenantId } = request;
-    const actorId      = request.user.sub;
-    const { caseId }   = request.params;
-
-    await withWellbeingTenantContext(
-      request.server.wellbeingDb,
-      tenantId,
-      (tx) => transitionAdjustmentStatus(tx, tenantId, caseId, 'closed', actorId),
-    );
-
-    return reply.code(204).send();
-  });
+  }, async (request, reply) => endCase(request, reply, 'closed', { ...(request.query.withdrawalReasonCode ? { withdrawalReasonCode: request.query.withdrawalReasonCode } : {}) }));
 
   // ── PATCH /api/v1/adjustment-cases/:caseId/status-correction ──────────────
   //
@@ -505,9 +553,8 @@ export async function adjustmentCaseRoutes(
 
   // ── POST /api/v1/adjustment-cases/:caseId/approve ─────────────────────────
   //
-  // Atomically transitions case to 'approved' and enqueues SRS handoff.
-  // The idempotency_key UNIQUE constraint means duplicate calls are safe.
-  // After the DB commit, we attempt synchronous SRS delivery.
+  // Atomically transitions case to 'approved' and enqueues the SRS hand-off,
+  // then attempts delivery once the transaction has committed.
   //
   // Precondition: approval requires either a recommending needs assessment
   // or an upheld/modified panel decision — referral information alone is
@@ -517,9 +564,15 @@ export async function adjustmentCaseRoutes(
   // the SRS adjustment-type-code value set, e.g. extra-time), chosen by the
   // approver. It is NOT the case's own type (exam-time, venue, ...): that is a
   // category of need in this module, one case can lead to different
-  // provisions, and the SRS rejects codes outside its value set. A retry
-  // after a failed delivery reuses the type stored with the first approval
-  // unless the body supplies a corrected one.
+  // provisions, and the SRS rejects codes outside its value set.
+  //
+  // BL-240 (ADR-034 item 4): each approval is its own hand-off.
+  // - Repeating it on an approved case retries delivery; an outcome the SRS
+  //   has not received yet takes any corrected terms from the body.
+  // - Approving after a review with the same terms confirms the adjustment
+  //   already in the SRS: nothing is sent, the review date moves.
+  // - Approving with changed terms records the replacement, then withdraws
+  //   the old adjustment as superseded, in that order.
 
   fastify.post<{
     Params: { caseId: string };
@@ -534,10 +587,12 @@ export async function adjustmentCaseRoutes(
        * unitCode: 'percent-of-duration' } for 25% extra time. Target systems
        * such as a VLE need it to compute per-assessment values. */
       amount?:               { value: number; unitCode: string };
+      /** BL-240: when the adjustment is next reviewed (A1.1). */
+      reviewDate?:           string;
       forceApprove?:         boolean;
     };
   }>('/api/v1/adjustment-cases/:caseId/approve', {
-    schema: { tags: ['adjustment-cases'], summary: 'Approve and hand off to the SRS', params: idParams('caseId'), body: Type.Object({ enrolmentId: Uuid, adjustmentTypeCode: Type.Optional(Type.String()), scopeCode: Text, recommendedAdjustment: Text, validFrom: DateText, validTo: Type.Optional(Type.String()), amount: Type.Optional(Type.Object({ value: Type.Number(), unitCode: Text })), forceApprove: Type.Optional(Type.Boolean()) }) },
+    schema: { tags: ['adjustment-cases'], summary: 'Approve and hand off to the SRS', params: idParams('caseId'), body: Type.Object({ enrolmentId: Uuid, adjustmentTypeCode: Type.Optional(Type.String()), scopeCode: Text, recommendedAdjustment: Text, validFrom: DateText, validTo: Type.Optional(Type.String()), amount: Type.Optional(Type.Object({ value: Type.Number(), unitCode: Text })), reviewDate: Type.Optional(DateText), forceApprove: Type.Optional(Type.Boolean()) }) },
     preHandler: [requirePermission('panel-decision:write')],
   }, async (request, reply) => {
     const { tenantId } = request;
@@ -552,12 +607,14 @@ export async function adjustmentCaseRoutes(
     if (typeof request.body === 'object' && request.body !== null && 'notes' in request.body) {
       return sendProblem(reply, 400, 'notes is not accepted: the outcome sent to the SRS carries no free text. Record the narrative on the case.', { title: 'Free text not handed off' });
     }
+    if (body.reviewDate !== undefined && body.reviewDate < body.validFrom.slice(0, 10)) {
+      return sendProblem(reply, 422, 'reviewDate falls before the adjustment starts');
+    }
 
     // ── Phase 1: DB — validate, transition, enqueue (atomic) ──────────────
 
-    let personId    = '';
-    let outboxId    = '';
-    let alreadySent = false;
+    // 'sent' when the SRS already holds this outcome: nothing to deliver.
+    let alreadySent: string | null = null;
 
     await withWellbeingTenantContext(
       request.server.wellbeingDb,
@@ -567,16 +624,22 @@ export async function adjustmentCaseRoutes(
         if (!c) {
           throw Object.assign(new Error('Adjustment case not found'), { statusCode: 404 });
         }
-        personId = c.personId;
+        const personId = c.personId;
+        const latest = await findHandoffForCase(tx, caseId);
 
-        // Check existing handoff — idempotent re-approve. Checked before
+        // A repeat of the approval that stands: idempotent. Checked before
         // the determination precondition so a retried/duplicate approve
         // call on an already-approved case still short-circuits cleanly.
-        const existing = await findHandoffForCase(tx, caseId);
-        if (existing) {
-          outboxId    = existing.id;
-          alreadySent = existing.statusCode === 'sent';
-          return; // do not create a second outbox record
+        if (c.statusCode === 'approved' && latest && latest.statusCode !== 'cancelled') {
+          if (latest.statusCode === 'sent') { alreadySent = recordedAdjustmentId(latest) ?? ''; return; }
+          // Not received by the SRS yet, so the terms may still be corrected
+          // (a code it refused, say); a missing type keeps the stored one.
+          await correctUndeliveredPayload(tx, latest.id, {
+            ...latest.payload,
+            ...handoffPayload(tenantId, personId, caseId, c.adjustmentTypeCode, body),
+            adjustmentTypeCode: body.adjustmentTypeCode?.trim() || latest.payload['adjustmentTypeCode'],
+          });
+          return;
         }
 
         if (!body.adjustmentTypeCode?.trim()) {
@@ -610,32 +673,37 @@ export async function adjustmentCaseRoutes(
           }
         }
 
+        const payload = handoffPayload(tenantId, personId, caseId, c.adjustmentTypeCode, body);
+        const live = await liveCoreAdjustment(tx, caseId);
+        const liveRecord = live ? (await listHandoffsForCase(tx, caseId)).find((r) => r.id === live.outboxId) : undefined;
+        const confirmsLive = !!liveRecord && handedOffTerms(liveRecord.payload) === handedOffTerms(payload);
+
         // Transition to approved (bitemporal)
         await transitionAdjustmentStatus(tx, tenantId, caseId, 'approved', actorId, {
           recommendedAdjustment: body.recommendedAdjustment,
+          reviewDate: body.reviewDate ?? null,
+          ...(confirmsLive ? { srsApplicationRef: live!.adjustmentId } : {}),
         });
 
-        // Enqueue handoff payload — ON CONFLICT DO NOTHING if already exists
-        const payload: Record<string, unknown> = {
-          tenantId,
-          personId,
-          enrolmentId:        body.enrolmentId,
-          adjustmentTypeCode: body.adjustmentTypeCode,
-          caseTypeCode:       c.adjustmentTypeCode,
-          scopeCode:          body.scopeCode,
-          validFrom:          body.validFrom,
-          recommendedAdjustment: body.recommendedAdjustment,
-          sourceCaseId:       caseId,
-        };
-        if (body.validTo !== undefined) payload['validTo'] = body.validTo;
-        if (body.amount  !== undefined) payload['amount']  = body.amount;
-
-        await enqueueHandoff(tx, tenantId, caseId, personId, payload);
-
-        // Fetch the newly created outbox record ID
-        const newOutbox = await findHandoffForCase(tx, caseId);
-        if (!newOutbox) throw new Error('Failed to enqueue handoff');
-        outboxId = newOutbox.id;
+        if (confirmsLive) {
+          alreadySent = live!.adjustmentId;
+        } else {
+          // An earlier approval the SRS never received is replaced, not sent.
+          await cancelUndeliveredRecords(tx, caseId);
+          const records = (await listHandoffsForCase(tx, caseId)).filter((r) => r.handoffKindCode === 'record').length;
+          const recordId = await enqueueHandoff(tx, tenantId, caseId, personId, payload, {
+            idempotencyKey: records === 0 ? `adj-handoff-${caseId}` : `adj-handoff-${caseId}-r${records + 1}`,
+          });
+          if (live) {
+            await enqueueHandoff(tx, tenantId, caseId, personId, {}, {
+              kind: 'withdraw',
+              idempotencyKey: `adj-withdraw-${caseId}-${live.adjustmentId}`,
+              targetAdjustmentId: live.adjustmentId,
+              withdrawalReasonCode: 'superseded',
+              replacementOutboxId: recordId,
+            });
+          }
+        }
 
         await appendAudit(tx, {
           tenantId,
@@ -644,92 +712,71 @@ export async function adjustmentCaseRoutes(
           resourceType: 'disability-case',
           resourceId:   caseId,
           personId,
-          context:      { action: 'approve', scopeCode: body.scopeCode },
+          context:      { action: 'approve', scopeCode: body.scopeCode, ...(live ? { reviewOutcome: confirmsLive ? 'confirmed' : 'modified' } : {}) },
         });
       },
     );
 
-    if (alreadySent) {
-      // Already delivered to SRS — return cached result
-      const outbox = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => findHandoffForCase(tx, caseId));
-      return reply.code(200).send({
-        status:       'already_sent',
-        adjustmentId: (outbox?.srsResponse as { adjustmentId?: string } | null)?.adjustmentId ?? null,
-      });
+    if (alreadySent !== null) {
+      return reply.code(200).send({ status: 'already_sent', adjustmentId: alreadySent || null });
     }
 
-    // ── Phase 2: SRS HTTP call (outside the DB transaction) ───────────────
+    // ── Phase 2: SRS HTTP calls (outside the DB transaction) ──────────────
     //
-    // The outbox record with the idempotency_key is already committed.
-    // Even if this process crashes here, a retry will find the pending outbox
-    // record and re-attempt delivery without creating a duplicate.
-
-    const outboxRow = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => findHandoffForCase(tx, caseId));
-    const storedType = outboxRow?.payload['adjustmentTypeCode'];
-    const adjustmentTypeCode = body.adjustmentTypeCode?.trim()
-      || (typeof storedType === 'string' ? storedType : '');
-    if (!adjustmentTypeCode) {
-      return sendProblem(reply, 422, 'adjustmentTypeCode is required: the SRS adjustment type being approved (e.g. extra-time), not the case type');
-    }
-
-    try {
-      const result = await srsClient.submitAdjustment({
-        tenantId,
-        idempotencyKey:     `adj-handoff-${caseId}`,
-        personId,
-        enrolmentId:        body.enrolmentId,
-        adjustmentTypeCode,
-        scopeCode:          body.scopeCode,
-        validFrom:          body.validFrom,
-        sourceCaseId:       caseId,
-        ...(body.validTo !== undefined ? { validTo: body.validTo } : {}),
-        ...(body.amount  !== undefined ? { amount:  body.amount }  : {}),
-      });
-
-      await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => markHandoffSent(tx, outboxId, { adjustmentId: result.adjustmentId }));
-
-      // Record SRS ref on case (new bitemporal version)
-      await withWellbeingTenantContext(
-        request.server.wellbeingDb,
-        tenantId,
-        (tx) => transitionAdjustmentStatus(tx, tenantId, caseId, 'approved', actorId, {
-          srsApplicationRef: result.adjustmentId,
-        }),
-      );
-
-      return reply.code(202).send({ status: 'submitted', adjustmentId: result.adjustmentId });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => markHandoffFailed(tx, outboxId, msg));
-      // The SRS refused the request itself (e.g. a code outside its value
-      // sets, or an amount the type does not take). Retrying the same body
-      // cannot succeed, so say so: correct it and approve again.
-      if (err instanceof SrsHandoffRejectedError) {
-        // detail carries the SRS's own explanation; error the summary.
-        return reply.code(422).type('application/problem+json').send({
-          ...problem(422, err.detail, request.url),
-          error:     'The SRS rejected this adjustment — correct it and approve again',
-          srsStatus: err.status,
-        });
-      }
-      return sendProblem(reply, 502, 'SRS handoff failed — will be retried', { cause: msg });
-    }
+    // Each outbox row's idempotency key is already committed. Even if this
+    // process crashes here, a retry finds the undelivered rows and sends
+    // them, in order, without duplicating any.
+    return sendDelivery(request, reply, await deliverPendingHandoffs(request.server.wellbeingDb, srsClient, tenantId, caseId, actorId));
   });
 
-  // ── POST /api/v1/adjustment-cases/:caseId/reject ──────────────────────────
+  // ── POST /api/v1/adjustment-cases/:caseId/handoffs/delivery ───────────────
+  //
+  // BL-240: send whatever of this case has not reached the SRS yet (an
+  // approval, or the withdrawal a review, rejection or closure queued).
 
   fastify.post<{
     Params: { caseId: string };
-    Body:   { rationale: string };
-  }>('/api/v1/adjustment-cases/:caseId/reject', {
-    schema: { tags: ['adjustment-cases'], summary: 'Reject the case', params: idParams('caseId'), body: Type.Object({ rationale: Text }) },
+  }>('/api/v1/adjustment-cases/:caseId/handoffs/delivery', {
+    schema: { tags: ['adjustment-cases'], summary: 'Retry sending the case to the SRS', params: idParams('caseId') },
     preHandler: [requirePermission('panel-decision:write')],
   }, async (request, reply) => {
+    const { tenantId } = request;
+    const { caseId }   = request.params;
+    const c = await withWellbeingTenantContext(request.server.wellbeingDb, tenantId, (tx) => findCurrentAdjustmentCase(tx, tenantId, caseId));
+    if (!c) return sendProblem(reply, 404, 'Adjustment case not found');
+    return sendDelivery(request, reply, await deliverPendingHandoffs(request.server.wellbeingDb, srsClient, tenantId, caseId, request.user.sub));
+  });
+
+  // ── POST /api/v1/adjustment-cases/:caseId/reject ──────────────────────────
+  //
+  // BL-240: a review that rejects an approved adjustment withdraws it in the
+  // SRS (no-longer-needed unless the body gives student-request or
+  // recorded-in-error).
+
+  fastify.post<{
+    Params: { caseId: string };
+    Body:   { rationale: string; withdrawalReasonCode?: EndingReason };
+  }>('/api/v1/adjustment-cases/:caseId/reject', {
+    schema: { tags: ['adjustment-cases'], summary: 'Reject the case, withdrawing any adjustment it put in the SRS', params: idParams('caseId'), body: Type.Composite([Type.Object({ rationale: Text }), EndingBody]) },
+    preHandler: [requirePermission('panel-decision:write')],
+  }, async (request, reply) => endCase(request, reply, 'rejected', {
+    rationale: request.body.rationale,
+    ...(request.body.withdrawalReasonCode ? { withdrawalReasonCode: request.body.withdrawalReasonCode } : {}),
+  }));
+
+  // ── Shared: end a case's adjustment, and report delivery ───────────────────
+
+  async function endCase(
+    request: FastifyRequest<{ Params: { caseId: string } }>,
+    reply: FastifyReply,
+    to: 'rejected' | 'closed',
+    opts: { rationale?: string; withdrawalReasonCode?: EndingReason },
+  ) {
     const { tenantId } = request;
     const actorId      = request.user.sub;
     const { caseId }   = request.params;
 
-    await withWellbeingTenantContext(
+    const withdrawing = await withWellbeingTenantContext(
       request.server.wellbeingDb,
       tenantId,
       async (tx) => {
@@ -737,14 +784,46 @@ export async function adjustmentCaseRoutes(
         if (!c) {
           throw Object.assign(new Error('Adjustment case not found'), { statusCode: 404 });
         }
-        await transitionAdjustmentStatus(tx, tenantId, caseId, 'rejected', actorId, {
-          rationale: request.body.rationale,
+        await transitionAdjustmentStatus(tx, tenantId, caseId, to, actorId, opts.rationale !== undefined ? { rationale: opts.rationale } : undefined);
+        await cancelUndeliveredRecords(tx, caseId);
+        const live = await liveCoreAdjustment(tx, caseId);
+        if (!live) return false;
+        const reason = opts.withdrawalReasonCode ?? 'no-longer-needed';
+        await enqueueHandoff(tx, tenantId, caseId, c.personId, {}, {
+          kind: 'withdraw',
+          idempotencyKey: `adj-withdraw-${caseId}-${live.adjustmentId}`,
+          targetAdjustmentId: live.adjustmentId,
+          withdrawalReasonCode: reason,
         });
+        await appendAudit(tx, {
+          tenantId, actorId, actionCode: 'write', resourceType: 'disability-case', resourceId: caseId, personId: c.personId,
+          context: { action: 'withdraw-adjustment', to, withdrawalReasonCode: reason },
+        });
+        return true;
       },
     );
 
-    return reply.code(204).send();
-  });
+    if (!withdrawing) return reply.code(204).send();
+    return sendDelivery(request, reply, await deliverPendingHandoffs(request.server.wellbeingDb, srsClient, tenantId, caseId, actorId));
+  }
+
+  function sendDelivery(request: FastifyRequest, reply: FastifyReply, delivery: HandoffDelivery) {
+    if (delivery.status === 'delivered') {
+      return reply.code(202).send({ status: 'submitted', adjustmentId: delivery.adjustmentId });
+    }
+    // The SRS refused the request itself (e.g. a code outside its value
+    // sets, or an amount the type does not take). Retrying the same body
+    // cannot succeed, so say so: correct it and approve again.
+    if (delivery.status === 'rejected') {
+      // detail carries the SRS's own explanation; error the summary.
+      return reply.code(422).type('application/problem+json').send({
+        ...problem(422, delivery.detail, request.url),
+        error:     'The SRS rejected this adjustment — correct it and approve again',
+        srsStatus: delivery.srsStatus,
+      });
+    }
+    return sendProblem(reply, 502, 'SRS handoff failed — will be retried', { cause: delivery.error });
+  }
 
   // ── Evidence ────────────────────────────────────────────────────────────────
   //

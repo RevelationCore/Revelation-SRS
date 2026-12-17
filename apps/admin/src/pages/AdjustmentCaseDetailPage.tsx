@@ -6,7 +6,8 @@ import {
 import {
   type AdjustmentCaseDetail,
   getAdjustmentCase, startAssessment, requestReview, closeAdjustmentCase,
-  recordAssessment, recordPanelDecision, approveAdjustmentCase, rejectAdjustmentCase,
+  recordAssessment, recordPanelDecision, approveAdjustmentCase, rejectAdjustmentCase, retryHandoffDelivery,
+  ENDING_REASONS, type EndingReason,
   deleteEvidence,
 } from '../api/adjustmentCases.js';
 import { uploadEvidence, downloadEvidence, ApiError } from '../api/wellbeingModule.js';
@@ -113,7 +114,15 @@ export function AdjustmentCaseDetailPage() {
                 <InfoRow label="Recommended adjustment" value={c.recommendedAdjustment} />
                 <InfoRow label="SRS application ref" value={c.srsApplicationRef} mono />
                 <InfoRow label="SRS handoff status" value={c.srsHandoffStatus} />
+                <InfoRow label="Review date" value={c.reviewDate} />
               </dl>
+              {canDecide && c.srsHandoffStatus === 'failed' && (
+                <div className="mt-4">
+                  <Button variant="secondary" disabled={actionBusy} onClick={() => void runAction(() => retryHandoffDelivery(caseId))}>
+                    Retry sending to the SRS
+                  </Button>
+                </div>
+              )}
               {canStartAssessment && (
                 <div className="mt-4">
                   <Button disabled={actionBusy} onClick={() => void runAction(() => startAssessment(caseId))}>
@@ -327,6 +336,11 @@ function ApproveRejectForm({ caseId, onDone }: { caseId: string; onDone: () => v
   const [recommendedAdjustment, setRecommendedAdjustment] = useState('');
   const [validFrom, setValidFrom]     = useState(new Date().toISOString().slice(0, 10));
   const [rationale, setRationale]     = useState('');
+  // BL-240: when the approved adjustment is next reviewed, and why a
+  // rejection ends one already in the SRS.
+  const [reviewDate, setReviewDate]   = useState('');
+  const [withdrawalReasonCode, setWithdrawalReasonCode] = useState<EndingReason>('no-longer-needed');
+  const { members: withdrawalReasons } = useValueSet('reasonable_adjustment', 'withdrawal_reason_code');
   const [forceApprove, setForceApprove] = useState(false);
   // Structured amount: target systems (e.g. a VLE computing per-quiz extra
   // time) need a number, not prose in the recommendation.
@@ -342,8 +356,8 @@ function ApproveRejectForm({ caseId, onDone }: { caseId: string; onDone: () => v
     setSubmitting(true); setError(''); setResult('');
     try {
       if (mode === 'reject') {
-        await rejectAdjustmentCase(caseId, rationale.trim());
-        setResult('Case rejected.');
+        const res = await rejectAdjustmentCase(caseId, rationale.trim(), withdrawalReasonCode);
+        setResult(res?.status ? 'Case rejected, and its adjustment withdrawn in the SRS.' : 'Case rejected.');
       } else {
         if (!adjustmentTypeCode) {
           setError('Choose the SRS adjustment type being approved.');
@@ -361,9 +375,10 @@ function ApproveRejectForm({ caseId, onDone }: { caseId: string; onDone: () => v
           recommendedAdjustment: recommendedAdjustment.trim(),
           validFrom: new Date(validFrom).toISOString(),
           ...(amount !== undefined ? { amount: { value: amount, unitCode: amountUnitCode } } : {}),
+          ...(reviewDate ? { reviewDate } : {}),
           forceApprove,
         });
-        setResult(res.status === 'already_sent' ? 'Already distributed to SRS.' : 'Approved and submitted to SRS.');
+        setResult(res.status === 'already_sent' ? 'The SRS already holds this adjustment.' : 'Approved and submitted to SRS.');
       }
       onDone();
     } catch (err) {
@@ -432,6 +447,9 @@ function ApproveRejectForm({ caseId, onDone }: { caseId: string; onDone: () => v
               <LabelledField label="Valid from" htmlFor="approve-valid-from">
                 <Input id="approve-valid-from" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
               </LabelledField>
+              <LabelledField label="Review date" htmlFor="approve-review-date">
+                <Input id="approve-review-date" type="date" min={validFrom} value={reviewDate} onChange={(e) => setReviewDate(e.target.value)} />
+              </LabelledField>
               <label className="flex items-center gap-2 text-sm text-neutral-700">
                 <input type="checkbox" checked={forceApprove} onChange={(e) => setForceApprove(e.target.checked)} />
                 Force approve (skip module-registration check)
@@ -441,6 +459,13 @@ function ApproveRejectForm({ caseId, onDone }: { caseId: string; onDone: () => v
             <div className="col-span-2">
               <LabelledField label="Rationale" htmlFor="reject-rationale" required>
                 <Input id="reject-rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} />
+              </LabelledField>
+              <LabelledField label="If an adjustment is in the SRS, withdraw it because" htmlFor="reject-withdrawal-reason">
+                <Select id="reject-withdrawal-reason" value={withdrawalReasonCode} onChange={(e) => setWithdrawalReasonCode(e.target.value as EndingReason)}>
+                  {withdrawalReasons.filter((m) => ENDING_REASONS.includes(m.code)).map((m) => (
+                    <option key={m.code} value={m.code}>{m.displayLabel}</option>
+                  ))}
+                </Select>
               </LabelledField>
             </div>
           )}
