@@ -18,12 +18,13 @@ import type { AutomatedOutcomeGate } from '../privacy/automated-outcome-gate.js'
 import type { EnrolmentService } from '../enrolment/service.js';
 import { type EnrolmentSubject, subjectsForEnrolments } from '../enrolment/subjects.js';
 import type { RegistrationBlocker, RegistrationBlockerProvider } from '../registration-periods/service.js';
+import { requestFinanceSnapshot } from '../delivery/producers/finance.js';
 import type { ValueSetService } from '../value-sets/service.js';
 import { readTenantSettings } from '../settings/tenant-settings.js';
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 
-export const FINANCE_LIABILITY_FLOW = 'F-SIS-FIN-01';
+export { FINANCE_LIABILITY_FLOW } from '../delivery/producers/finance.js';
 export const FEE_STATUS_PROCESS_ID = 'BP-02-004';
 /** ADR-040 4 (BL-625): an SLC confirmation arranging the year's financial registration, by the tenant's rule. */
 export const SLC_ARRANGED_SITE = 'registration.slc-tuition-loan';
@@ -271,15 +272,11 @@ export class FinancialRegistrationService implements RegistrationBlockerProvider
     return toDto(row);
   }
 
+  /** BL-217: the whole snapshot, the enrolment with the liability, as every F-SIS-FIN-01 item carries. */
   async #sendSnapshot(tenantId: string, dto: FinancialRegistrationDto, key: string): Promise<void> {
-    await this.delivery?.request(tenantId, {
-      flowCode: FINANCE_LIABILITY_FLOW, subjectType: 'fee_liability', subjectId: dto.liabilityId, personId: dto.personId, idempotencyKey: key,
-      summary: `${dto.academicYear} liability: financial status ${dto.financialStatusCode}${dto.feeStatusCode ? `, fee status ${dto.feeStatusCode}` : ''}`,
-      payload: {
-        liabilityId: dto.liabilityId, enrolmentId: dto.enrolmentId, personId: dto.personId, academicYear: dto.academicYear,
-        feeBandCode: dto.feeBandCode, feeStatusCode: dto.feeStatusCode, financialStatusCode: dto.financialStatusCode,
-        payerArrangementCode: dto.payerArrangementCode, financeReference: dto.financeReference,
-      },
+    if (!this.delivery) return;
+    await requestFinanceSnapshot(this.delivery, this.db, tenantId, {
+      enrolmentId: dto.enrolmentId, liabilityId: dto.liabilityId, changeKey: key, changeKindCode: 'financial-status', effectiveAt: clockNow(),
     });
   }
 

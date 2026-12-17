@@ -37,6 +37,7 @@ import { TriggerRuleEvaluator, type EnrolmentTriggerDecision } from '../workflow
 import { clockNow } from '../clock.js';
 import { dateInZone, startOfDayInZone, tenantTimeZone } from '../calendar/day-boundary.js';
 import type { DeliveryService } from '../delivery/delivery-service.js';
+import { requestFinanceSnapshot } from '../delivery/producers/finance.js';
 import { onEnrolmentChanged } from '../delivery/producers/enrolment-flows.js';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -974,6 +975,12 @@ export class EnrolmentService {
     if (this.delivery && (effect.kind !== 'status' || effect.from !== 'pre-registration' || effect.activating)) {
       await onEnrolmentChanged(this.delivery, this.db, tenantId, {
         enrolmentId: effect.enrolmentId, changeKey: effect.changeKey, effectiveFrom: effect.effectiveAt,
+      });
+      // BL-217 (F6): Finance recalculates the liability from each status change and transfer.
+      await requestFinanceSnapshot(this.delivery, this.db, tenantId, {
+        enrolmentId: effect.enrolmentId, changeKey: effect.changeKey, effectiveAt: effect.effectiveAt,
+        changeKindCode: effect.kind === 'status' ? 'status-change' : 'study-arrangement-change',
+        ...(effect.reasonCode ? { reasonCode: effect.reasonCode } : {}),
       });
     }
     if (effect.newStatus === 'withdrawn' || effect.newStatus === 'graduated') {

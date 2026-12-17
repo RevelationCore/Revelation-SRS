@@ -48,7 +48,7 @@ export const DELIVERY_FLOWS: readonly DeliveryFlow[] = [
     flowCode: 'F-SIS-FIN-01', targetSystem: 'fin', targetLabel: 'finance system',
     name: 'Enrolment and tuition fee liability to finance', defaultMode: 'manual', stateSync: true,
     producer: 'implemented',
-    producerNote: 'A year\'s fee liability changing financial status sends its snapshot: fee status, financial status and payer arrangement (Phase 3 D-18).',
+    producerNote: 'A year\'s fee liability changing financial status, and every enrolment status change, transfer and change of mode or intensity, send the liability snapshot: fee status, financial status and payer arrangement, with the enrolment\'s status, programme, mode, intensity, start, expected end and last attendance dates, the change and its effective date (Phase 3 D-18; BL-217).',
   },
   {
     flowCode: 'F-SIS-IAM-01', targetSystem: 'iam', targetLabel: 'identity and access management',
