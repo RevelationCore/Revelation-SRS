@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   academicPeriods,
   casCases,
+  enrolmentCurrentSql,
   enrolmentStatusTransitions,
   feeLiabilities,
   moduleOfferings,
@@ -97,7 +98,23 @@ export interface OpenStatusCaseInput {
   destinationStudyIntensityPercent?: number;
   relatedCaseId?: string;
   institutionalOutcomeRef?: string;
+  /** BL-230: opened by the system on a withdrawal or graduation, not by a person. */
+  openedAutomatically?: boolean;
 }
+
+/** BL-230 (BP-02-012 F3): a withdrawn or graduated enrolment and its closure, for the ageing view. */
+export interface UnclosedLeaverDto {
+  enrolmentId: string;
+  personId: string;
+  statusCode: 'withdrawn' | 'graduated';
+  endedOn: string | null;
+  daysSinceEnd: number | null;
+  closureCaseId: string | null;
+  openItems: number;
+}
+
+/** The system actor that opens leaver closures and generates their items. */
+export const LEAVER_CLOSURE_ACTOR = 'system:leaver-closure';
 
 export interface StatusCaseConditionDto {
   conditionId: string;
@@ -110,6 +127,9 @@ export interface StatusCaseConditionDto {
   resolvedBy: string | null;
   resolvedAt: Date | null;
   resolutionNote: string | null;
+  /** BL-230: the role that owns the item; whether a person added it or it was generated from the record. */
+  ownerRoleCode: string | null;
+  sourceCode: string;
 }
 
 export interface StatusCaseAssessmentDto {
@@ -191,6 +211,8 @@ export interface StatusCaseDto {
   enrolmentStatusTransitionId: string | null;
   createdBy: string;
   createdAt: Date;
+  /** BL-230: opened by the system on a withdrawal or graduation. */
+  openedAutomatically: boolean;
   assessments: StatusCaseAssessmentDto[];
   conditions: StatusCaseConditionDto[];
   /** For a return: the open conditions of the interruption it ends. */
@@ -310,6 +332,11 @@ export class StatusCaseService {
     const enrolment = await this.enrolments.getEnrolment(enrolmentId, tenantId);
     if (!enrolment) throw new NotFoundError('Enrolment', enrolmentId);
     const type = input.caseTypeCode;
+    // BL-230: a leaver closure may already have opened itself; opening one by hand gives that case.
+    if (type === 'leaver-closure') {
+      const existing = await this.#openClosure(tenantId, enrolmentId);
+      if (existing) return this.getCase(tenantId, existing);
+    }
     if (!STARTS_FROM[type].includes(enrolment.statusCode)) {
       throw new ValidationError(`A ${type} case cannot start from an enrolment that is ${enrolment.statusCode}`);
     }
@@ -382,12 +409,162 @@ export class StatusCaseService {
         relatedCaseId: relatedCaseId as Uuid | null,
         institutionalOutcomeRef: input.institutionalOutcomeRef ?? null,
         createdBy: actorId,
+        openedAutomatically: input.openedAutomatically === true,
       }));
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictError('This enrolment already has an open status case');
+      if (isUniqueViolation(error)) {
+        const raced = type === 'leaver-closure' ? await this.#openClosure(tenantId, enrolmentId) : null;
+        if (raced) return this.getCase(tenantId, raced);
+        throw new ConflictError('This enrolment already has an open status case');
+      }
       throw error;
     }
+    if (type === 'leaver-closure') await this.generateClosureItems(tenantId, id);
     return this.getCase(tenantId, id);
+  }
+
+  async #openClosure(tenantId: string, enrolmentId: string): Promise<string | null> {
+    const [open] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: studentStatusCases.id }).from(studentStatusCases).where(and(
+      eq(studentStatusCases.tenantId, tenantId as Uuid), eq(studentStatusCases.enrolmentId, enrolmentId as Uuid),
+      eq(studentStatusCases.caseTypeCode, 'leaver-closure'), eq(studentStatusCases.statusCode, 'requested'),
+    )).limit(1));
+    return open?.id ?? null;
+  }
+
+  /**
+   * BL-230 (BP-02-012 F3): open the leaver closure of a withdrawn or graduated
+   * enrolment that has none. Idempotent: an enrolment that has ever had a
+   * closure (open, approved or withdrawn by staff) is left alone, as is one
+   * whose ending is still future-dated. Runs after the status change takes
+   * effect (for latency) and in the worker loop (the guarantee).
+   */
+  async openLeaverClosure(tenantId: string, enrolmentId: string): Promise<StatusCaseDto | null> {
+    const enrolment = await this.enrolments.getEnrolment(enrolmentId, tenantId);
+    if (!enrolment || !STARTS_FROM['leaver-closure'].includes(enrolment.statusCode)) return null;
+    const [any] = await withTenantContext(this.db, tenantId, (tx) => tx.select({ id: studentStatusCases.id }).from(studentStatusCases).where(and(
+      eq(studentStatusCases.tenantId, tenantId as Uuid), eq(studentStatusCases.enrolmentId, enrolmentId as Uuid),
+      eq(studentStatusCases.caseTypeCode, 'leaver-closure'),
+    )).limit(1));
+    if (any) return null;
+    const timeZone = await tenantTimeZone(this.db, tenantId);
+    return this.openCase(tenantId, enrolmentId, {
+      caseTypeCode: 'leaver-closure', initiatedByCode: 'institution',
+      requestedEffectiveDate: enrolment.actualEndDate ?? dateInZone(clockNow(), timeZone),
+      openedAutomatically: true,
+    }, LEAVER_CLOSURE_ACTOR);
+  }
+
+  /**
+   * The worker's sweep: every enrolment that ended through a recorded status
+   * change and has no leaver closure gets one. An enrolment loaded already
+   * ended (a migrated leaver) has no transition and is left for the registry,
+   * who see it in the ageing view.
+   */
+  async openMissingLeaverClosures(tenantId: string): Promise<number> {
+    const due = await withTenantContext(this.db, tenantId, (tx) => tx.execute(sql`
+      SELECT e.id::text AS enrolment_id
+      FROM enrolment e
+      WHERE e.tenant_id = ${tenantId}::uuid AND ${enrolmentCurrentSql('e')}
+        AND e.status_code IN ('withdrawn', 'graduated') AND e.valid_from <= now()
+        AND EXISTS (SELECT 1 FROM enrolment_status_transition t
+                    WHERE t.tenant_id = e.tenant_id AND t.enrolment_id = e.id AND t.to_status_code = e.status_code)
+        AND NOT EXISTS (SELECT 1 FROM student_status_case c
+                        WHERE c.tenant_id = e.tenant_id AND c.enrolment_id = e.id AND c.case_type_code = 'leaver-closure')`)) as unknown as Array<{ enrolment_id: string }>;
+    let opened = 0;
+    for (const { enrolment_id } of [...due]) {
+      if (await this.openLeaverClosure(tenantId, enrolment_id)) opened += 1;
+    }
+    return opened;
+  }
+
+  /**
+   * BL-230 (BP-02-012 F3): withdrawn and graduated enrolments whose closure
+   * is not approved, oldest ending first, with the open closure and how many
+   * of its items are still open.
+   */
+  async listUnclosedLeavers(tenantId: string): Promise<UnclosedLeaverDto[]> {
+    const rows = await withTenantContext(this.db, tenantId, (tx) => tx.execute(sql`
+      SELECT e.id::text AS enrolment_id, e.person_id::text AS person_id, e.status_code, e.actual_end_date::text AS ended_on,
+             (current_date - e.actual_end_date) AS days_since_end,
+             c.id::text AS closure_case_id,
+             (SELECT count(*)::int FROM status_case_condition sc WHERE sc.status_case_id = c.id AND sc.status_code = 'open') AS open_items
+      FROM enrolment e
+      LEFT JOIN student_status_case c ON c.tenant_id = e.tenant_id AND c.enrolment_id = e.id
+        AND c.case_type_code = 'leaver-closure' AND c.status_code = 'requested'
+      WHERE e.tenant_id = ${tenantId}::uuid AND ${enrolmentCurrentSql('e')}
+        AND e.status_code IN ('withdrawn', 'graduated') AND e.valid_from <= now()
+        AND NOT EXISTS (SELECT 1 FROM student_status_case a
+                        WHERE a.tenant_id = e.tenant_id AND a.enrolment_id = e.id AND a.case_type_code = 'leaver-closure' AND a.status_code = 'approved')
+      ORDER BY e.actual_end_date ASC NULLS FIRST, e.id
+      LIMIT 500`)) as unknown as Array<{ enrolment_id: string; person_id: string; status_code: 'withdrawn' | 'graduated'; ended_on: string | null; days_since_end: number | null; closure_case_id: string | null; open_items: number | null }>;
+    return [...rows].map((r) => ({
+      enrolmentId: r.enrolment_id, personId: r.person_id, statusCode: r.status_code, endedOn: r.ended_on,
+      daysSinceEnd: r.days_since_end === null ? null : Number(r.days_since_end), closureCaseId: r.closure_case_id, openItems: r.open_items ?? 0,
+    }));
+  }
+
+  /**
+   * BL-230 (BP-02-012 F4, F11): the closure worklist, generated from what the
+   * record holds, each item with an owning role. Each is generated once (by
+   * its source), so running again adds only what has appeared since. The
+   * registry adds anything else by hand.
+   */
+  async generateClosureItems(tenantId: string, statusCaseId: string): Promise<number> {
+    const row = await this.#row(tenantId, statusCaseId);
+    if (!row || row.caseTypeCode !== 'leaver-closure' || row.statusCode !== 'requested') return 0;
+    const enrolment = await this.enrolments.getEnrolment(row.enrolmentId, tenantId);
+    if (!enrolment) return 0;
+    const graduated = enrolment.statusCode === 'graduated';
+    const items: Array<{ sourceRef: string; conditionTypeCode: string; ownerRoleCode: string; description: string }> = [];
+
+    if (enrolment.fundingSourceCode === 'slc') {
+      items.push({ sourceRef: 'funding:slc', conditionTypeCode: 'funding-notification', ownerRoleCode: 'registry-administrator',
+        description: graduated
+          ? 'Confirm the Student Loans Company has the course completion'
+          : 'Confirm the Student Loans Company has the change of circumstances and the last date of attendance' });
+    }
+    if (await isSponsoredEnrolment(this.db, tenantId, row.enrolmentId)) {
+      items.push({ sourceRef: 'sponsorship', conditionTypeCode: 'sponsor-clearance', ownerRoleCode: 'regulatory-officer',
+        description: 'Report the end of sponsorship to UKVI and close the sponsorship record' });
+    }
+    const facts = await withTenantContext(this.db, tenantId, async (tx) => ({
+      fees: [...await tx.execute(sql`SELECT count(*)::int AS n FROM fee_liability WHERE tenant_id = ${tenantId}::uuid AND enrolment_id = ${row.enrolmentId}::uuid`)] as unknown as Array<{ n: number }>,
+      cases: [...await tx.execute(sql`
+        SELECT id::text AS id, case_type_code, reference FROM post_ratification_case
+        WHERE tenant_id = ${tenantId}::uuid AND enrolment_id = ${row.enrolmentId}::uuid
+          AND recorded_until IS NULL AND valid_to IS NULL AND status_code IN ('open', 'submitted', 'under-review')`)] as unknown as Array<{ id: string; case_type_code: string; reference: string | null }>,
+      awards: [...await tx.execute(sql`
+        SELECT id::text AS id FROM award_recommendation
+        WHERE tenant_id = ${tenantId}::uuid AND enrolment_id = ${row.enrolmentId}::uuid AND status_code = 'recommended'`)] as unknown as Array<{ id: string }>,
+      deliveries: [...await tx.execute(sql`
+        SELECT count(*)::int AS n FROM delivery_item
+        WHERE tenant_id = ${tenantId}::uuid AND person_id = ${row.personId}::uuid AND status_code IN ('pending', 'held', 'failed')`)] as unknown as Array<{ n: number }>,
+    }));
+    if ((facts.fees[0]?.n ?? 0) > 0) {
+      items.push({ sourceRef: 'fee-liability', conditionTypeCode: 'fee-clearance', ownerRoleCode: 'finance-administrator',
+        description: 'Finance records the final fee liability and any balance owed or refunded' });
+    }
+    for (const c of facts.cases) {
+      items.push({ sourceRef: `post-ratification-case:${c.id}`, conditionTypeCode: 'open-case', ownerRoleCode: 'registry-administrator',
+        description: `The ${c.case_type_code === 'appeal' ? 'appeal' : 'correction'}${c.reference ? ` ${c.reference}` : ''} is still open` });
+    }
+    for (const a of facts.awards) {
+      items.push({ sourceRef: `award-recommendation:${a.id}`, conditionTypeCode: 'pending-award', ownerRoleCode: 'registry-administrator',
+        description: graduated ? 'An award the board recommended is not yet conferred' : 'An exit award the board recommended is not yet conferred' });
+    }
+    items.push({ sourceRef: 'final-documents', conditionTypeCode: 'final-documents', ownerRoleCode: 'registry-administrator',
+      description: graduated ? 'Issue the final transcript and award certificate' : 'Issue a transcript of the credit achieved' });
+    const pending = facts.deliveries[0]?.n ?? 0;
+    if (pending > 0) {
+      items.push({ sourceRef: 'delivery', conditionTypeCode: 'downstream-delivery', ownerRoleCode: 'registry-administrator',
+        description: `${pending} ${pending === 1 ? 'hand-off' : 'hand-offs'} to other systems not yet confirmed` });
+    }
+
+    const added = await withTenantContext(this.db, tenantId, (tx) => tx.insert(statusCaseConditions).values(items.map((i) => ({
+      tenantId: tenantId as Uuid, statusCaseId: row.id, conditionTypeCode: i.conditionTypeCode, description: i.description,
+      ownerRoleCode: i.ownerRoleCode, sourceCode: 'generated', sourceRef: i.sourceRef, createdBy: LEAVER_CLOSURE_ACTOR,
+    }))).onConflictDoNothing().returning({ id: statusCaseConditions.id }));
+    return added.length;
   }
 
   async getCase(tenantId: string, statusCaseId: string): Promise<StatusCaseDto> {
@@ -471,17 +648,18 @@ export class StatusCaseService {
   }
 
   /** Conditions can be set while the case is open or as part of an approval (e.g. return conditions). */
-  async addCondition(tenantId: string, statusCaseId: string, input: { conditionTypeCode: string; description: string; dueDate?: string }, actorId: string): Promise<StatusCaseDto> {
+  async addCondition(tenantId: string, statusCaseId: string, input: { conditionTypeCode: string; description: string; dueDate?: string; ownerRoleCode?: string }, actorId: string): Promise<StatusCaseDto> {
     const row = await this.#row(tenantId, statusCaseId);
     if (!row) throw new NotFoundError('StudentStatusCase', statusCaseId);
     if (!['requested', 'approved'].includes(row.statusCode)) {
       throw new ConflictError(`Conditions cannot be added to a ${row.statusCode} case`);
     }
     await this.#code(tenantId, 'status_case_condition', 'condition_type_code', input.conditionTypeCode);
+    if (input.ownerRoleCode) await this.#code(tenantId, 'status_case_condition', 'owner_role_code', input.ownerRoleCode);
     await withTenantContext(this.db, tenantId, async (tx) => {
       const [condition] = await tx.insert(statusCaseConditions).values({
         tenantId: tenantId as Uuid, statusCaseId: row.id, conditionTypeCode: input.conditionTypeCode,
-        description: input.description, dueDate: input.dueDate ?? null, createdBy: actorId,
+        description: input.description, dueDate: input.dueDate ?? null, createdBy: actorId, ownerRoleCode: input.ownerRoleCode ?? null,
       }).returning({ id: statusCaseConditions.id });
       // A dated condition is a deadline for the registry (ADR-039, BL-583).
       if (input.dueDate) {
@@ -1138,6 +1316,7 @@ export class StatusCaseService {
       ukviAwareness: await this.#ukviAwareness(tenantId, row),
       enrolmentStatusTransitionId: row.enrolmentStatusTransitionId,
       createdBy: row.createdBy,
+      openedAutomatically: row.openedAutomatically,
       createdAt: row.createdAt,
       assessments: assessments.map(assessmentDto),
       conditions,
@@ -1172,6 +1351,7 @@ function conditionDto(c: StatusCaseCondition): StatusCaseConditionDto {
     conditionId: c.id, statusCaseId: c.statusCaseId, conditionTypeCode: c.conditionTypeCode, description: c.description,
     dueDate: c.dueDate, statusCode: c.statusCode, evidenceRef: c.evidenceRef, resolvedBy: c.resolvedBy,
     resolvedAt: c.resolvedAt, resolutionNote: c.resolutionNote,
+    ownerRoleCode: c.ownerRoleCode, sourceCode: c.sourceCode,
   };
 }
 

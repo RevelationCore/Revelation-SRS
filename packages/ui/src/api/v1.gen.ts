@@ -916,6 +916,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/leaver-closures/unclosed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLeaverClosuresUnclosed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status-cases/{statusCaseId}/closure-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createStatusCasesByStatusCaseIdClosureItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/status-case-conditions/{conditionId}/resolution": {
         parameters: {
             query?: never;
@@ -11954,6 +11986,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -11973,6 +12006,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -11985,6 +12020,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -12088,6 +12125,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -12107,6 +12145,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -12119,6 +12159,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -12267,6 +12309,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -12286,6 +12329,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -12298,6 +12343,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -12404,6 +12451,8 @@ export interface operations {
                                 resolvedBy: string | null;
                                 resolvedAt: string | null;
                                 resolutionNote: string | null;
+                                ownerRoleCode: string | null;
+                                sourceCode: string;
                             }[];
                         } | null;
                         sponsored: boolean;
@@ -12595,6 +12644,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -12614,6 +12664,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -12626,6 +12678,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -12765,6 +12819,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -12784,6 +12839,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -12796,6 +12853,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -12880,6 +12939,7 @@ export interface operations {
                     conditionTypeCode: string;
                     description: string;
                     dueDate?: string;
+                    ownerRoleCode?: string;
                 };
             };
         };
@@ -12963,6 +13023,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -12982,6 +13043,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -12994,6 +13057,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -13049,6 +13114,203 @@ export interface operations {
             };
         };
     };
+    getLeaverClosuresUnclosed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enrolmentId: string;
+                        personId: string;
+                        statusCode: string;
+                        endedOn: string | null;
+                        daysSinceEnd: number | null;
+                        closureCaseId: string | null;
+                        openItems: number;
+                        studentNumber: string | null;
+                        studentName: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    createStatusCasesByStatusCaseIdClosureItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statusCaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statusCaseId: string;
+                        businessCaseId: string;
+                        enrolmentId: string;
+                        personId: string;
+                        caseTypeCode: string;
+                        initiatedByCode: string;
+                        reasonCategoryCode: string | null;
+                        requestedEffectiveDate: string;
+                        expectedReturnDate: string | null;
+                        requestedLastAttendanceDate?: string | null;
+                        destinationProgrammeId: string | null;
+                        destinationModeOfStudyCode: string | null;
+                        destinationStudyIntensityPercent: number | null;
+                        transferKinds: string[];
+                        warnings: string[];
+                        creditMappings: {
+                            recognisedCreditId: string;
+                            moduleId: string | null;
+                            creditValue: number;
+                            statusCode: string;
+                            sourceDescription: string;
+                        }[];
+                        relatedCaseId: string | null;
+                        institutionalOutcomeRef: string | null;
+                        statusCode: string;
+                        decidedBy: string | null;
+                        decidedAt: string | null;
+                        decisionReason: string | null;
+                        studentReason: string | null;
+                        approvedEffectiveDate: string | null;
+                        approvedReturnDate: string | null;
+                        approvedLastAttendanceDate: string | null;
+                        approvedExpectedEndDate: string | null;
+                        rescindedAt: string | null;
+                        rescindedBy: string | null;
+                        rescindReason: string | null;
+                        retrospectiveReasonCode: string | null;
+                        retrospectiveProposedBy: string | null;
+                        retrospectiveProposedAt: string | null;
+                        retrospectiveProposal: {
+                            decisionReason: string;
+                            studentReason?: string | null;
+                            effectiveDate: string;
+                            returnDate: string | null;
+                            sponsorAwareOn?: string | null;
+                            lastAttendanceDate?: string | null;
+                            expectedEndDate?: string | null;
+                            daysBack: number;
+                            limitDays: number;
+                            effect: {
+                                slcFunded: boolean;
+                                sponsored: boolean;
+                                feeLiabilities: {
+                                    academicYear: string;
+                                    statusCode: string;
+                                    feeBandCode: string | null;
+                                }[];
+                                notes: string[];
+                            };
+                        } | null;
+                        retrospectiveConfirmedBy: string | null;
+                        retrospectiveConfirmedAt: string | null;
+                        retrospectiveConfirmerRoles: string[];
+                        ukviAwareness: {
+                            /** @description SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded */
+                            defaultDate: string;
+                            /** @description The date the case was opened; an effective date before it needs sponsorAwareOn */
+                            openedOn: string;
+                        } | null;
+                        enrolmentStatusTransitionId: string | null;
+                        createdBy: string;
+                        createdAt: string;
+                        openedAutomatically: boolean;
+                        assessments: {
+                            assessmentId: string;
+                            assessorRoleCode: string;
+                            outcomeCode: string;
+                            note: string | null;
+                            assessedBy: string;
+                            assessedAt: string;
+                        }[];
+                        conditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
+                        }[];
+                        outstandingReturnConditions: {
+                            conditionId: string;
+                            statusCaseId: string;
+                            conditionTypeCode: string;
+                            description: string;
+                            dueDate: string | null;
+                            statusCode: string;
+                            evidenceRef: string | null;
+                            resolvedBy: string | null;
+                            resolvedAt: string | null;
+                            resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
+                        }[];
+                        subject?: {
+                            personId: string;
+                            studentNumber: string;
+                            studentName: string;
+                            programmeCode: string | null;
+                            programmeTitle: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description Default Response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                    };
+                };
+            };
+        };
+    };
     createStatusCaseConditionsByConditionIdResolution: {
         parameters: {
             query?: never;
@@ -13085,6 +13347,8 @@ export interface operations {
                         resolvedBy: string | null;
                         resolvedAt: string | null;
                         resolutionNote: string | null;
+                        ownerRoleCode: string | null;
+                        sourceCode: string;
                     };
                 };
             };
@@ -13240,6 +13504,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -13259,6 +13524,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -13271,6 +13538,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -13468,6 +13737,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -13487,6 +13757,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -13499,6 +13771,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -13664,6 +13938,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -13683,6 +13958,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -13695,6 +13972,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;
@@ -13840,6 +14119,7 @@ export interface operations {
                         enrolmentStatusTransitionId: string | null;
                         createdBy: string;
                         createdAt: string;
+                        openedAutomatically: boolean;
                         assessments: {
                             assessmentId: string;
                             assessorRoleCode: string;
@@ -13859,6 +14139,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         outstandingReturnConditions: {
                             conditionId: string;
@@ -13871,6 +14153,8 @@ export interface operations {
                             resolvedBy: string | null;
                             resolvedAt: string | null;
                             resolutionNote: string | null;
+                            ownerRoleCode: string | null;
+                            sourceCode: string;
                         }[];
                         subject?: {
                             personId: string;

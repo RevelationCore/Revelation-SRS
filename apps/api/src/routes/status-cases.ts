@@ -1,6 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import { requireAnyPermission, requirePermission } from '@revelation-srs/auth';
-import { ForbiddenError, hasPermission, NotFoundError } from '@revelation-srs/domain';
+import { ConflictError, ForbiddenError, hasPermission, NotFoundError } from '@revelation-srs/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import {
@@ -17,6 +17,12 @@ const ConditionSchema = Type.Object({
   conditionId: Type.String(), statusCaseId: Type.String(), conditionTypeCode: Type.String(), description: Type.String(),
   dueDate: Nullable(Type.String()), statusCode: Type.String(), evidenceRef: Nullable(Type.String()),
   resolvedBy: Nullable(Type.String()), resolvedAt: Nullable(Type.String()), resolutionNote: Nullable(Type.String()),
+  ownerRoleCode: Nullable(Type.String()), sourceCode: Type.String(),
+});
+const UnclosedLeaverSchema = Type.Object({
+  enrolmentId: Type.String(), personId: Type.String(), statusCode: Type.String(), endedOn: Nullable(Type.String()),
+  daysSinceEnd: Type.Union([Type.Integer(), Type.Null()]), closureCaseId: Nullable(Type.String()), openItems: Type.Integer(),
+  studentNumber: Nullable(Type.String()), studentName: Nullable(Type.String()),
 });
 const RetrospectiveEffectSchema = Type.Object({
   slcFunded: Type.Boolean(), sponsored: Type.Boolean(),
@@ -56,7 +62,7 @@ const CaseSchema = Type.Object({
     defaultDate: Type.String({ description: 'SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded' }),
     openedOn: Type.String({ description: 'The date the case was opened; an effective date before it needs sponsorAwareOn' }),
   }), Type.Null()]),
-  enrolmentStatusTransitionId: Nullable(Type.String()), createdBy: Type.String(), createdAt: Type.String(),
+  enrolmentStatusTransitionId: Nullable(Type.String()), createdBy: Type.String(), createdAt: Type.String(), openedAutomatically: Type.Boolean(),
   assessments: Type.Array(Type.Object({
     assessmentId: Type.String(), assessorRoleCode: Type.String(), outcomeCode: Type.String(),
     note: Nullable(Type.String()), assessedBy: Type.String(), assessedAt: Type.String(),
@@ -202,7 +208,7 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
   fastify.post('/status-cases/:statusCaseId/conditions', {
     schema: {
       params: Type.Object({ statusCaseId: Type.String() }),
-      body: Type.Object({ conditionTypeCode: Type.String(), description: Type.String({ minLength: 1, maxLength: 1000 }), dueDate: Type.Optional(DateString) }),
+      body: Type.Object({ conditionTypeCode: Type.String(), description: Type.String({ minLength: 1, maxLength: 1000 }), dueDate: Type.Optional(DateString), ownerRoleCode: Type.Optional(Type.String()) }),
       response: { 200: CaseSchema, 404: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
     },
     preHandler: [requireAnyPermission('status-case:write', 'status-case:decide')],
@@ -211,6 +217,32 @@ export function statusCaseRoutes(fastify: FastifyInstance): void {
     const updated = await fastify.statusCaseService.addCondition(request.tenantId, statusCaseId, request.body as never, request.user.sub);
     await audit(fastify, request, statusCaseId, 'update', 'Added condition');
     await reply.send(wireFor(request, updated));
+  });
+
+  // BL-230 (BP-02-012 F3): withdrawn and graduated enrolments whose closure is not approved, oldest first.
+  fastify.get('/leaver-closures/unclosed', {
+    schema: { response: { 200: Type.Array(UnclosedLeaverSchema) } },
+    preHandler: [requirePermission('status-case:read')],
+  }, async (request, reply) => {
+    const rows = await fastify.statusCaseService.listUnclosedLeavers(request.tenantId);
+    const subjects = await fastify.statusCaseService.subjects(request.tenantId, rows.map((r) => r.enrolmentId));
+    await reply.send(rows.map((r) => ({ ...r, studentNumber: subjects.get(r.enrolmentId)?.studentNumber ?? null, studentName: subjects.get(r.enrolmentId)?.studentName ?? null })));
+  });
+
+  // BL-230 (F4): generate again, adding items for what has appeared since the closure opened.
+  fastify.post('/status-cases/:statusCaseId/closure-items', {
+    schema: {
+      params: Type.Object({ statusCaseId: Type.String() }),
+      response: { 200: CaseSchema, 404: ErrorSchema, 409: ErrorSchema },
+    },
+    preHandler: [requireAnyPermission('status-case:write', 'status-case:decide')],
+  }, async (request, reply) => {
+    const { statusCaseId } = request.params as { statusCaseId: string };
+    const found = await fastify.statusCaseService.getCase(request.tenantId, statusCaseId);
+    if (found.caseTypeCode !== 'leaver-closure' || found.statusCode !== 'requested') throw new ConflictError('Closure items are generated only for an open leaver closure');
+    const added = await fastify.statusCaseService.generateClosureItems(request.tenantId, statusCaseId);
+    if (added > 0) await audit(fastify, request, statusCaseId, 'update', `Generated ${added} closure items`);
+    await reply.send(wireFor(request, await fastify.statusCaseService.getCase(request.tenantId, statusCaseId)));
   });
 
   fastify.post('/status-case-conditions/:conditionId/resolution', {

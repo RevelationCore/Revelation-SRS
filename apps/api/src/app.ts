@@ -676,6 +676,9 @@ export async function buildApp(
   const support = new SupportService(db, valueSets, deliveries);
   const statusCases = new StatusCaseService(db, valueSets, enrolments, businessCases, rules);
   statusCases.useCaseDeadlines(caseDeadlines);
+  // BL-230 (BP-02-012 F3): a withdrawn or graduated enrolment opens its leaver
+  // closure, with its generated items. The worker sweep is the guarantee.
+  enrolments.onTerminalStatus((tenantId, enrolmentId) => statusCases.openLeaverClosure(tenantId, enrolmentId));
   // An approved leaver closure ends the institutional account after the grace period (D-19).
   statusCases.onLeaverClosure(async (tenantId, closure) => {
     const enrolment = await enrolments.getEnrolment(closure.enrolmentId, tenantId);
@@ -961,6 +964,7 @@ export async function buildApp(
       ['/inbound',                   'integration-registry'],
       ['/support-',                  'students'],
       ['/status-case',               'enrolments'],
+      ['/leaver-closures',           'enrolments'],
       ['/curriculum-publications',   'catalogue'],
       ['/recognised-credits',        'enrolments'],
       ['/curriculum-binding-changes', 'module-selection'],

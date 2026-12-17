@@ -9864,6 +9864,7 @@
                       "enrolmentStatusTransitionId",
                       "createdBy",
                       "createdAt",
+                      "openedAutomatically",
                       "assessments",
                       "conditions",
                       "outstandingReturnConditions"
@@ -10366,6 +10367,9 @@
                       "createdAt": {
                         "type": "string"
                       },
+                      "openedAutomatically": {
+                        "type": "boolean"
+                      },
                       "assessments": {
                         "type": "array",
                         "items": {
@@ -10421,7 +10425,9 @@
                             "evidenceRef",
                             "resolvedBy",
                             "resolvedAt",
-                            "resolutionNote"
+                            "resolutionNote",
+                            "ownerRoleCode",
+                            "sourceCode"
                           ],
                           "properties": {
                             "conditionId": {
@@ -10488,6 +10494,19 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "ownerRoleCode": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceCode": {
+                              "type": "string"
                             }
                           }
                         }
@@ -10506,7 +10525,9 @@
                             "evidenceRef",
                             "resolvedBy",
                             "resolvedAt",
-                            "resolutionNote"
+                            "resolutionNote",
+                            "ownerRoleCode",
+                            "sourceCode"
                           ],
                           "properties": {
                             "conditionId": {
@@ -10573,6 +10594,19 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "ownerRoleCode": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceCode": {
+                              "type": "string"
                             }
                           }
                         }
@@ -10694,6 +10728,7 @@
                       "enrolmentStatusTransitionId",
                       "createdBy",
                       "createdAt",
+                      "openedAutomatically",
                       "assessments",
                       "conditions",
                       "outstandingReturnConditions"
@@ -11196,6 +11231,9 @@
                       "createdAt": {
                         "type": "string"
                       },
+                      "openedAutomatically": {
+                        "type": "boolean"
+                      },
                       "assessments": {
                         "type": "array",
                         "items": {
@@ -11251,7 +11289,9 @@
                             "evidenceRef",
                             "resolvedBy",
                             "resolvedAt",
-                            "resolutionNote"
+                            "resolutionNote",
+                            "ownerRoleCode",
+                            "sourceCode"
                           ],
                           "properties": {
                             "conditionId": {
@@ -11318,6 +11358,19 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "ownerRoleCode": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceCode": {
+                              "type": "string"
                             }
                           }
                         }
@@ -11336,7 +11389,9 @@
                             "evidenceRef",
                             "resolvedBy",
                             "resolvedAt",
-                            "resolutionNote"
+                            "resolutionNote",
+                            "ownerRoleCode",
+                            "sourceCode"
                           ],
                           "properties": {
                             "conditionId": {
@@ -11403,6 +11458,19 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "ownerRoleCode": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sourceCode": {
+                              "type": "string"
                             }
                           }
                         }
@@ -11690,6 +11758,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -12192,6 +12261,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -12247,7 +12319,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -12314,6 +12388,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -12332,7 +12419,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -12399,6 +12488,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -12671,7 +12773,9 @@
                                   "evidenceRef",
                                   "resolvedBy",
                                   "resolvedAt",
-                                  "resolutionNote"
+                                  "resolutionNote",
+                                  "ownerRoleCode",
+                                  "sourceCode"
                                 ],
                                 "properties": {
                                   "conditionId": {
@@ -12738,6 +12842,19 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "ownerRoleCode": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sourceCode": {
+                                    "type": "string"
                                   }
                                 }
                               }
@@ -13054,6 +13171,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -13556,6 +13674,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -13611,7 +13732,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -13678,6 +13801,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -13696,7 +13832,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -13763,6 +13901,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -13965,6 +14116,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -14467,6 +14619,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -14522,7 +14677,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -14589,6 +14746,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -14607,7 +14777,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -14674,6 +14846,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -14871,6 +15056,9 @@
                   "dueDate": {
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                     "type": "string"
+                  },
+                  "ownerRoleCode": {
+                    "type": "string"
                   }
                 }
               }
@@ -14936,6 +15124,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -15438,6 +15627,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -15493,7 +15685,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -15560,6 +15754,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -15578,7 +15785,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -15645,6 +15854,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -15785,6 +16007,1024 @@
         }
       }
     },
+    "/api/v1/leaver-closures/unclosed": {
+      "get": {
+        "operationId": "getLeaverClosuresUnclosed",
+        "tags": [
+          "enrolments"
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "enrolmentId",
+                      "personId",
+                      "statusCode",
+                      "endedOn",
+                      "daysSinceEnd",
+                      "closureCaseId",
+                      "openItems",
+                      "studentNumber",
+                      "studentName"
+                    ],
+                    "properties": {
+                      "enrolmentId": {
+                        "type": "string"
+                      },
+                      "personId": {
+                        "type": "string"
+                      },
+                      "statusCode": {
+                        "type": "string"
+                      },
+                      "endedOn": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "daysSinceEnd": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "closureCaseId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "openItems": {
+                        "type": "integer"
+                      },
+                      "studentNumber": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "studentName": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/status-cases/{statusCaseId}/closure-items": {
+      "post": {
+        "operationId": "createStatusCasesByStatusCaseIdClosureItems",
+        "tags": [
+          "enrolments"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "statusCaseId",
+            "required": true
+          }
+        ],
+        "x-publication-class": "public",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCaseId",
+                    "businessCaseId",
+                    "enrolmentId",
+                    "personId",
+                    "caseTypeCode",
+                    "initiatedByCode",
+                    "reasonCategoryCode",
+                    "requestedEffectiveDate",
+                    "expectedReturnDate",
+                    "destinationProgrammeId",
+                    "destinationModeOfStudyCode",
+                    "destinationStudyIntensityPercent",
+                    "transferKinds",
+                    "warnings",
+                    "creditMappings",
+                    "relatedCaseId",
+                    "institutionalOutcomeRef",
+                    "statusCode",
+                    "decidedBy",
+                    "decidedAt",
+                    "decisionReason",
+                    "studentReason",
+                    "approvedEffectiveDate",
+                    "approvedReturnDate",
+                    "approvedLastAttendanceDate",
+                    "approvedExpectedEndDate",
+                    "rescindedAt",
+                    "rescindedBy",
+                    "rescindReason",
+                    "retrospectiveReasonCode",
+                    "retrospectiveProposedBy",
+                    "retrospectiveProposedAt",
+                    "retrospectiveProposal",
+                    "retrospectiveConfirmedBy",
+                    "retrospectiveConfirmedAt",
+                    "retrospectiveConfirmerRoles",
+                    "ukviAwareness",
+                    "enrolmentStatusTransitionId",
+                    "createdBy",
+                    "createdAt",
+                    "openedAutomatically",
+                    "assessments",
+                    "conditions",
+                    "outstandingReturnConditions"
+                  ],
+                  "properties": {
+                    "statusCaseId": {
+                      "type": "string"
+                    },
+                    "businessCaseId": {
+                      "type": "string"
+                    },
+                    "enrolmentId": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string"
+                    },
+                    "caseTypeCode": {
+                      "type": "string"
+                    },
+                    "initiatedByCode": {
+                      "type": "string"
+                    },
+                    "reasonCategoryCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestedEffectiveDate": {
+                      "type": "string"
+                    },
+                    "expectedReturnDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestedLastAttendanceDate": {
+                      "anyOf": [
+                        {
+                          "description": "BL-215: the last date of attendance given when the case was opened; the approval uses it unless the decider gives another",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationProgrammeId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationModeOfStudyCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "destinationStudyIntensityPercent": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "transferKinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "creditMappings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "recognisedCreditId",
+                          "moduleId",
+                          "creditValue",
+                          "statusCode",
+                          "sourceDescription"
+                        ],
+                        "properties": {
+                          "recognisedCreditId": {
+                            "type": "string"
+                          },
+                          "moduleId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "creditValue": {
+                            "type": "integer"
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "sourceDescription": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "relatedCaseId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "institutionalOutcomeRef": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "string"
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decisionReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "studentReason": {
+                      "anyOf": [
+                        {
+                          "description": "The reason written for the student and shown in their decision notice; decisionReason is for staff only",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedEffectiveDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedReturnDate": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedLastAttendanceDate": {
+                      "anyOf": [
+                        {
+                          "description": "BL-215: the last date of attendance an approved withdrawal, interruption or suspension recorded",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvedExpectedEndDate": {
+                      "anyOf": [
+                        {
+                          "description": "BL-218: the expected end date an approved return or transfer set",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rescindReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveReasonCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveProposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "decisionReason",
+                            "effectiveDate",
+                            "returnDate",
+                            "daysBack",
+                            "limitDays",
+                            "effect"
+                          ],
+                          "properties": {
+                            "decisionReason": {
+                              "type": "string"
+                            },
+                            "studentReason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "effectiveDate": {
+                              "type": "string"
+                            },
+                            "returnDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sponsorAwareOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "lastAttendanceDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "expectedEndDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "daysBack": {
+                              "type": "integer"
+                            },
+                            "limitDays": {
+                              "type": "integer"
+                            },
+                            "effect": {
+                              "type": "object",
+                              "required": [
+                                "slcFunded",
+                                "sponsored",
+                                "feeLiabilities",
+                                "notes"
+                              ],
+                              "properties": {
+                                "slcFunded": {
+                                  "type": "boolean"
+                                },
+                                "sponsored": {
+                                  "type": "boolean"
+                                },
+                                "feeLiabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "academicYear",
+                                      "statusCode",
+                                      "feeBandCode"
+                                    ],
+                                    "properties": {
+                                      "academicYear": {
+                                        "type": "string"
+                                      },
+                                      "statusCode": {
+                                        "type": "string"
+                                      },
+                                      "feeBandCode": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retrospectiveConfirmerRoles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "ukviAwareness": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "defaultDate",
+                            "openedOn"
+                          ],
+                          "properties": {
+                            "defaultDate": {
+                              "description": "SME-80: the date the UKVI report clock starts if the case is decided today and no earlier date is recorded",
+                              "type": "string"
+                            },
+                            "openedOn": {
+                              "description": "The date the case was opened; an effective date before it needs sponsorAwareOn",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "enrolmentStatusTransitionId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
+                    "assessments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "assessmentId",
+                          "assessorRoleCode",
+                          "outcomeCode",
+                          "note",
+                          "assessedBy",
+                          "assessedAt"
+                        ],
+                        "properties": {
+                          "assessmentId": {
+                            "type": "string"
+                          },
+                          "assessorRoleCode": {
+                            "type": "string"
+                          },
+                          "outcomeCode": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "assessedBy": {
+                            "type": "string"
+                          },
+                          "assessedAt": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "conditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "conditionId",
+                          "statusCaseId",
+                          "conditionTypeCode",
+                          "description",
+                          "dueDate",
+                          "statusCode",
+                          "evidenceRef",
+                          "resolvedBy",
+                          "resolvedAt",
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
+                        ],
+                        "properties": {
+                          "conditionId": {
+                            "type": "string"
+                          },
+                          "statusCaseId": {
+                            "type": "string"
+                          },
+                          "conditionTypeCode": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "evidenceRef": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolutionNote": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "outstandingReturnConditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "conditionId",
+                          "statusCaseId",
+                          "conditionTypeCode",
+                          "description",
+                          "dueDate",
+                          "statusCode",
+                          "evidenceRef",
+                          "resolvedBy",
+                          "resolvedAt",
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
+                        ],
+                        "properties": {
+                          "conditionId": {
+                            "type": "string"
+                          },
+                          "statusCaseId": {
+                            "type": "string"
+                          },
+                          "conditionTypeCode": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "statusCode": {
+                            "type": "string"
+                          },
+                          "evidenceRef": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolvedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolutionNote": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "subject": {
+                      "type": "object",
+                      "required": [
+                        "personId",
+                        "studentNumber",
+                        "studentName",
+                        "programmeCode",
+                        "programmeTitle"
+                      ],
+                      "properties": {
+                        "personId": {
+                          "type": "string"
+                        },
+                        "studentNumber": {
+                          "type": "string"
+                        },
+                        "studentName": {
+                          "type": "string"
+                        },
+                        "programmeCode": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "programmeTitle": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/status-case-conditions/{conditionId}/resolution": {
       "post": {
         "operationId": "createStatusCaseConditionsByConditionIdResolution",
@@ -15858,7 +17098,9 @@
                     "evidenceRef",
                     "resolvedBy",
                     "resolvedAt",
-                    "resolutionNote"
+                    "resolutionNote",
+                    "ownerRoleCode",
+                    "sourceCode"
                   ],
                   "properties": {
                     "conditionId": {
@@ -15925,6 +17167,19 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "ownerRoleCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sourceCode": {
+                      "type": "string"
                     }
                   }
                 }
@@ -16157,6 +17412,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -16659,6 +17915,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -16714,7 +17973,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -16781,6 +18042,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -16799,7 +18073,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -16866,6 +18142,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -17209,6 +18498,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -17711,6 +19001,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -17766,7 +19059,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -17833,6 +19128,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -17851,7 +19159,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -17918,6 +19228,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -18172,6 +19495,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -18674,6 +19998,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -18729,7 +20056,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -18796,6 +20125,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -18814,7 +20156,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -18881,6 +20225,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -19086,6 +20443,7 @@
                     "enrolmentStatusTransitionId",
                     "createdBy",
                     "createdAt",
+                    "openedAutomatically",
                     "assessments",
                     "conditions",
                     "outstandingReturnConditions"
@@ -19588,6 +20946,9 @@
                     "createdAt": {
                       "type": "string"
                     },
+                    "openedAutomatically": {
+                      "type": "boolean"
+                    },
                     "assessments": {
                       "type": "array",
                       "items": {
@@ -19643,7 +21004,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -19710,6 +21073,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }
@@ -19728,7 +21104,9 @@
                           "evidenceRef",
                           "resolvedBy",
                           "resolvedAt",
-                          "resolutionNote"
+                          "resolutionNote",
+                          "ownerRoleCode",
+                          "sourceCode"
                         ],
                         "properties": {
                           "conditionId": {
@@ -19795,6 +21173,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "ownerRoleCode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sourceCode": {
+                            "type": "string"
                           }
                         }
                       }

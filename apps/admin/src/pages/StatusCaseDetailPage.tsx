@@ -8,7 +8,7 @@ import { canRecordStatusCaseAdvice, type Permission } from '@revelation-srs/doma
 import { ApiError } from '../api/client.js';
 import {
   type StatusCase, type StatusCaseCondition,
-  getStatusCase, assessStatusCase, addStatusCaseCondition, resolveStatusCaseCondition, decideStatusCase, withdrawStatusCase, rescindStatusCase, checkRetrospective, confirmRetrospective,
+  getStatusCase, assessStatusCase, addStatusCaseCondition, regenerateClosureItems, resolveStatusCaseCondition, decideStatusCase, withdrawStatusCase, rescindStatusCase, checkRetrospective, confirmRetrospective,
   type RetrospectiveCheck, type RetrospectiveEffect,
 } from '../api/statusCases.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -140,7 +140,7 @@ export function StatusCaseDetailPage() {
           <Card>
             <CardHeader title="Return conditions still open" description="Set when the interruption was approved. The return can be approved once each is met or waived." />
             <CardBody>
-              <ConditionsTable conditions={found.outstandingReturnConditions} canResolve={conditionHolder} act={act} />
+              <ConditionsTable conditions={found.outstandingReturnConditions} canResolve={conditionHolder} act={act} roleLabel={roleLabels.label} />
             </CardBody>
           </Card>
         )}
@@ -148,7 +148,16 @@ export function StatusCaseDetailPage() {
         <Card>
           <CardHeader title={found.caseTypeCode === 'leaver-closure' ? 'Closure items' : 'Conditions'} />
           <CardBody>
-            {found.conditions.length === 0 ? <p className="text-sm text-neutral-600">None.</p> : <ConditionsTable conditions={found.conditions} canResolve={conditionHolder} act={act} />}
+            {found.caseTypeCode === 'leaver-closure' && (
+              <p className="text-sm text-neutral-600 mb-3">
+                {found.openedAutomatically ? 'Opened automatically when the enrolment ended. ' : ''}
+                Items marked generated come from the record: funding, sponsorship, fees, open appeals or corrections, a pending award, final documents and hand-offs to other systems.
+              </p>
+            )}
+            {found.conditions.length === 0 ? <p className="text-sm text-neutral-600">None.</p> : <ConditionsTable conditions={found.conditions} canResolve={conditionHolder} act={act} roleLabel={roleLabels.label} />}
+            {open && conditionHolder && found.caseTypeCode === 'leaver-closure' && (
+              <Button className="mt-3" variant="secondary" size="sm" onClick={() => void act(() => regenerateClosureItems(found.statusCaseId))}>Check the record for new items</Button>
+            )}
             {open && conditionHolder && <ConditionForm onSubmit={(body) => act(() => addStatusCaseCondition(found.statusCaseId, body))} />}
           </CardBody>
         </Card>
@@ -227,8 +236,8 @@ function AdviceForm({ userRoles, onSubmit }: { userRoles: readonly string[]; onS
   );
 }
 
-function ConditionsTable({ conditions, canResolve, act }: {
-  conditions: StatusCaseCondition[]; canResolve: boolean; act: (run: () => Promise<unknown>) => Promise<boolean>;
+function ConditionsTable({ conditions, canResolve, act, roleLabel }: {
+  conditions: StatusCaseCondition[]; canResolve: boolean; act: (run: () => Promise<unknown>) => Promise<boolean>; roleLabel: (code: string) => string;
 }) {
   return (
     <Table>
@@ -236,7 +245,14 @@ function ConditionsTable({ conditions, canResolve, act }: {
       <TableBody>
         {conditions.map((c) => (
           <TableRow key={c.conditionId}>
-            <TableCell>{c.description}<div className="text-xs text-neutral-500"><CodeLabel entity="status_case_condition" field="condition_type_code" code={c.conditionTypeCode} /></div></TableCell>
+            <TableCell>
+              {c.description}
+              <div className="text-xs text-neutral-500">
+                <CodeLabel entity="status_case_condition" field="condition_type_code" code={c.conditionTypeCode} />
+                {c.ownerRoleCode && <> · Owner: {roleLabel(c.ownerRoleCode)}</>}
+                {c.sourceCode === 'generated' && <> · Generated</>}
+              </div>
+            </TableCell>
             <TableCell className="text-sm">{c.dueDate ?? '—'}</TableCell>
             <TableCell>
               <Badge value={c.statusCode === 'open' ? 'pending' : 'approved'} label={c.statusCode} />
@@ -277,17 +293,18 @@ function ResolveControl({ condition, onResolve }: { condition: StatusCaseConditi
   );
 }
 
-function ConditionForm({ onSubmit }: { onSubmit: (body: { conditionTypeCode: string; description: string; dueDate?: string }) => Promise<boolean> }) {
+function ConditionForm({ onSubmit }: { onSubmit: (body: { conditionTypeCode: string; description: string; dueDate?: string; ownerRoleCode?: string }) => Promise<boolean> }) {
   const { members: types } = useValueSet('status_case_condition', 'condition_type_code');
   const [type, setType] = useState('');
   const [description, setDescription] = useState('');
   const [due, setDue] = useState('');
+  const [owner, setOwner] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (await onSubmit({ conditionTypeCode: type, description: description.trim(), ...(due ? { dueDate: due } : {}) })) { setType(''); setDescription(''); setDue(''); }
+    if (await onSubmit({ conditionTypeCode: type, description: description.trim(), ...(due ? { dueDate: due } : {}), ...(owner ? { ownerRoleCode: owner } : {}) })) { setType(''); setDescription(''); setDue(''); setOwner(''); }
   }
   return (
-    <form className="mt-4 grid grid-cols-1 gap-3 items-end md:grid-cols-4" onSubmit={(e) => void submit(e)}>
+    <form className="mt-4 grid grid-cols-1 gap-3 items-end md:grid-cols-5" onSubmit={(e) => void submit(e)}>
       <LabelledField label="Condition type" htmlFor="condition-type" required>
         <Select id="condition-type" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">Choose…</option>
@@ -299,6 +316,9 @@ function ConditionForm({ onSubmit }: { onSubmit: (body: { conditionTypeCode: str
       </LabelledField>
       <LabelledField label="Due" htmlFor="condition-due">
         <Input id="condition-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+      </LabelledField>
+      <LabelledField label="Owner" htmlFor="condition-owner">
+        <CodeSelect entity="status_case_condition" field="owner_role_code" id="condition-owner" value={owner} onChange={setOwner} emptyLabel="No owner" />
       </LabelledField>
       <Button type="submit" variant="secondary" disabled={!type || !description.trim()}>Add condition</Button>
     </form>

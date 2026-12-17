@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { expectNoA11yViolations } from '../../../test/axe.mjs';
 import { server } from '../../../test/msw-server.mjs';
 import { renderWithProviders } from './render.js';
@@ -34,9 +34,48 @@ const renderCase = (roles: string[]) => renderWithProviders(
   <Routes><Route path="/status-cases/:statusCaseId" element={<StatusCaseDetailPage />} /></Routes>, { roles, route: '/status-cases/sc-1' },
 );
 
+describe('leaver closures (BL-230)', () => {
+  it('lists leavers whose closure is not approved, oldest first, with the closure or that none opened', async () => {
+    server.use(
+      http.get(`${API}/api/v1/status-cases`, () => HttpResponse.json([])),
+      http.get(`${API}/api/v1/leaver-closures/unclosed`, () => HttpResponse.json([
+        { enrolmentId: 'e-1', personId: 'p-old', statusCode: 'withdrawn', endedOn: '2020-06-30', daysSinceEnd: 2361, closureCaseId: null, openItems: 0, studentNumber: 'S0001', studentName: 'Old Leaver' },
+        { enrolmentId: 'e-2', personId: 'p-new', statusCode: 'graduated', endedOn: '2026-07-01', daysSinceEnd: 169, closureCaseId: 'sc-9', openItems: 3, studentNumber: 'S0002', studentName: 'New Graduate' },
+      ])),
+    );
+    const { container } = renderWithProviders(<StatusCasesPage />, { roles: ['registry-administrator'] });
+    expect(await screen.findByRole('heading', { name: 'Leavers without an approved closure' })).toBeVisible();
+    expect(screen.getByText('Not opened')).toBeVisible();
+    expect(screen.getByRole('link', { name: '3 open items' })).toHaveAttribute('href', '/status-cases/sc-9');
+    expect(screen.getByRole('link', { name: 'Old Leaver' })).toHaveAttribute('href', '/students/p-old');
+    await expectNoA11yViolations(container);
+  });
+
+  it('a closure shows who owns each generated item and checks the record again', async () => {
+    let regenerated = false;
+    const closure = statusCase({
+      caseTypeCode: 'leaver-closure', initiatedByCode: 'institution', createdBy: 'system:leaver-closure', openedAutomatically: true,
+      conditions: [{ conditionId: 'c-1', statusCaseId: 'sc-1', conditionTypeCode: 'fee-clearance', description: 'Finance records the final fee liability and any balance owed or refunded',
+        dueDate: null, statusCode: 'open', evidenceRef: null, resolvedBy: null, resolvedAt: null, resolutionNote: null, ownerRoleCode: 'finance-administrator', sourceCode: 'generated' }],
+    });
+    server.use(
+      http.get(`${API}/api/v1/fields/:entity/:field/value-set`, ({ params }) => HttpResponse.json({ setCode: 'x', displayName: 'x', members:
+        params['field'] === 'owner_role_code' ? [{ code: 'finance-administrator', displayLabel: 'Finance administrator', description: null, sortOrder: 1 }] : [] })),
+      http.get(`${API}/api/v1/status-cases/sc-1`, () => HttpResponse.json(closure)),
+      http.post(`${API}/api/v1/status-cases/sc-1/closure-items`, () => { regenerated = true; return HttpResponse.json(closure); }),
+    );
+    renderCase(['registry-administrator']);
+    expect(await screen.findByText(/Opened automatically when the enrolment ended/)).toBeVisible();
+    expect(screen.getByText(/Owner: Finance administrator · Generated/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Check the record for new items' }));
+    await vi.waitFor(() => expect(regenerated).toBe(true));
+  });
+});
+
 describe('status cases', () => {
   it('the worklist names each case\'s student for assessors without student-record access', async () => {
-    server.use(http.get(`${API}/api/v1/status-cases`, () => HttpResponse.json([statusCase(), statusCase({ statusCaseId: 'sc-2', caseTypeCode: 'withdrawal' })])));
+    server.use(http.get(`${API}/api/v1/status-cases`, () => HttpResponse.json([statusCase(), statusCase({ statusCaseId: 'sc-2', caseTypeCode: 'withdrawal' })])),
+      http.get(`${API}/api/v1/leaver-closures/unclosed`, () => HttpResponse.json([])));
     const { container } = renderWithProviders(<StatusCasesPage />, { roles: ['programme-approver'] });
     expect((await screen.findAllByText('Ada Lovelace')).length).toBe(2);
     expect(screen.getAllByText('S1001 · BSC-CS')[0]).toBeVisible();

@@ -10,6 +10,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { waiveClosureItems } from './helpers/leaver-closure.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -48,6 +49,7 @@ async function withdrawn(name: string, endDate: string): Promise<{ personId: str
 
 async function closeLeaver(enrolmentId: string): Promise<void> {
   const closure = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registry, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: daysFromNow(0) })).json<{ statusCaseId: string }>();
+  await waiveClosureItems(ctx, closure.statusCaseId, registry);
   const decided = await call('POST', `/status-cases/${closure.statusCaseId}/decision`, secondRegistry, { decisionCode: 'approved', reason: 'Closed' });
   expect(decided.statusCode, decided.body).toBe(200);
 }

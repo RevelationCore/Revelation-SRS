@@ -5,7 +5,7 @@ import {
 } from '@revelation-srs/ui';
 
 import { ApiError } from '../api/client.js';
-import { type StatusCase, listOpenStatusCases } from '../api/statusCases.js';
+import { type StatusCase, type UnclosedLeaver, listOpenStatusCases, listUnclosedLeavers } from '../api/statusCases.js';
 
 /**
  * Status cases awaiting a decision (BP-02-006 to 009, 012): interruptions,
@@ -79,7 +79,61 @@ export function StatusCasesPage() {
                 </Card>
               )}
       </div>
+      <UnclosedLeavers />
     </div>
+  );
+}
+
+/**
+ * BL-230 (BP-02-012 F3): withdrawn and graduated enrolments whose closure is
+ * not approved, oldest ending first. A closure opens itself when a student
+ * leaves; one loaded already ended (a migrated leaver) shows here unopened.
+ */
+function UnclosedLeavers() {
+  const statuses = useCodes('enrolment', 'status_code');
+  const [rows, setRows] = useState<UnclosedLeaver[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    listUnclosedLeavers().then(setRows).catch((err: unknown) => setError(err instanceof ApiError ? (err.detail ?? err.message) : 'Failed to load leavers'));
+  }, []);
+  return (
+    <section className="mt-8" aria-labelledby="unclosed-leavers">
+      <h2 id="unclosed-leavers" className="text-base font-semibold text-neutral-900">Leavers without an approved closure</h2>
+      <p className="text-sm text-neutral-600 mb-3">Their accounts and records stay open until the closure is approved.</p>
+      {error ? <p className="text-sm text-danger-600" role="alert">{error}</p>
+        : rows === null ? <Spinner />
+          : rows.length === 0 ? <p className="text-sm text-neutral-600">Every leaver's closure is approved.</p>
+            : (
+              <Card>
+                <Table>
+                  <TableHead>
+                    <tr>
+                      <TableHeaderCell>Student</TableHeaderCell><TableHeaderCell>Left as</TableHeaderCell><TableHeaderCell>Ended</TableHeaderCell>
+                      <TableHeaderCell>Days since</TableHeaderCell><TableHeaderCell>Closure</TableHeaderCell>
+                    </tr>
+                  </TableHead>
+                  <TableBody>
+                    {rows.map((r) => (
+                      <TableRow key={r.enrolmentId}>
+                        <TableCell>
+                          <Link to={`/students/${r.personId}`} className="text-sm text-primary-600 hover:underline">{r.studentName ?? r.personId}</Link>
+                          {r.studentNumber && <div className="text-xs text-neutral-500">{r.studentNumber}</div>}
+                        </TableCell>
+                        <TableCell className="text-sm">{statuses.label(r.statusCode)}</TableCell>
+                        <TableCell className="text-sm">{r.endedOn ?? '—'}</TableCell>
+                        <TableCell className="text-sm">{r.daysSinceEnd ?? '—'}</TableCell>
+                        <TableCell className="text-sm">
+                          {r.closureCaseId
+                            ? <Link to={`/status-cases/${r.closureCaseId}`} className="text-primary-600 hover:underline">{r.openItems} open {r.openItems === 1 ? 'item' : 'items'}</Link>
+                            : 'Not opened'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
+    </section>
   );
 }
 

@@ -1,4 +1,4 @@
-import { date, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { tenants } from './tenant.js';
 
@@ -74,6 +74,8 @@ export const studentStatusCases = pgTable('student_status_case', {
   approvedExpectedEndDate:     date('approved_expected_end_date'),
   enrolmentStatusTransitionId: uuid('enrolment_status_transition_id'),
   createdBy:                   text('created_by').notNull(),
+  /** BL-230: opened by the system when the enrolment was withdrawn or graduated. */
+  openedAutomatically:         boolean('opened_automatically').notNull().default(false),
   createdAt:                   timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:                   timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -107,6 +109,10 @@ export const statusCaseConditions = pgTable('status_case_condition', {
   resolvedBy:        text('resolved_by'),
   resolvedAt:        timestamp('resolved_at', { withTimezone: true }),
   resolutionNote:    text('resolution_note'),
+  /** BL-230: the role that owns the item, whether a person added it or it was generated, and what from. */
+  ownerRoleCode:     text('owner_role_code'),
+  sourceCode:        text('source_code').notNull().default('manual'), // manual | generated
+  sourceRef:         text('source_ref'),
   createdBy:         text('created_by').notNull(),
   createdAt:         timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

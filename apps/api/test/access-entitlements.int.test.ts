@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { waiveClosureItems } from './helpers/leaver-closure.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -52,6 +53,7 @@ describe('access and entitlements (D-19)', () => {
     // Leaver closure ends the account 45 days on (the tenant's grace for a withdrawal).
     await call('PATCH', '/tenant/configuration', adminJwt, { access: { graceDays: { withdrawn: 45, graduated: 90 } } });
     const closure = (await call('POST', `/enrolments/${enrolmentId}/status-cases`, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2027-02-01' })).json<{ statusCaseId: string }>();
+    await waiveClosureItems(ctx, closure.statusCaseId, registryJwt);
     expect((await call('POST', `/status-cases/${closure.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Closed' })).statusCode).toBe(200);
     // BL-223 (SME-72): the withdrawal told the student; a leaver closure sends no notice.
     const notices = await ctx.db.execute(sql`SELECT subject_entity_id::text AS id FROM student_decision_notice WHERE person_id = ${personId}::uuid`) as unknown as Array<{ id: string }>;
@@ -75,6 +77,7 @@ describe('access and entitlements (D-19)', () => {
     await call('POST', '/enrolments', registryJwt, { personId, modeOfStudyCode: 'part-time', academicYearOfEntry: '2026-27', startDate: '2026-09-21' });
     await ctx.fixture(sql`UPDATE enrolment SET status_code = 'withdrawn' WHERE id = ${first} AND recorded_until IS NULL`);
     const closure = (await call('POST', `/enrolments/${first}/status-cases`, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: '2027-02-01' })).json<{ statusCaseId: string }>();
+    await waiveClosureItems(ctx, closure.statusCaseId, registryJwt);
     expect((await call('POST', `/status-cases/${closure.statusCaseId}/decision`, secondRegistryJwt, { decisionCode: 'approved', reason: 'Closed' })).statusCode).toBe(200);
     expect((await iamItems(personId)).every((i) => i.payload['accessLevel'] !== 'ended')).toBe(true);
   });

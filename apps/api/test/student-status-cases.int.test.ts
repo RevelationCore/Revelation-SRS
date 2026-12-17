@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dateInZone } from '../src/platform/calendar/day-boundary.js';
 import { addWorkingDaysToDate } from '../src/platform/calendar/working-days.js';
 
+import { waiveClosureItems } from './helpers/leaver-closure.js';
 import { startTestApp, type TestApp } from './helpers/test-app.js';
 
 let ctx: TestApp;
@@ -188,12 +189,18 @@ describe('withdrawal and leaver closure', () => {
 
     // Leaver closure is institutional only.
     expect((await call('POST', `/enrolments/${s.enrolmentId}/status-cases`, s.jwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: `${Y}-02-10` })).statusCode).toBe(403);
+    // BL-230: the withdrawal opened the closure; opening one by hand gives that case.
     const closure = await open(s.enrolmentId, registryJwt, { caseTypeCode: 'leaver-closure', requestedEffectiveDate: `${Y}-02-10` });
+    expect(closure).toMatchObject({ openedAutomatically: true, createdBy: 'system:leaver-closure' });
+    await waiveClosureItems(ctx, closure.statusCaseId, registryJwt);
     const withItem = (await call('POST', `/status-cases/${closure.statusCaseId}/conditions`, registryJwt, {
-      conditionTypeCode: 'fee-clearance', description: 'Final liability recorded by finance',
+      conditionTypeCode: 'other', description: 'Return the library card', ownerRoleCode: 'registry-administrator',
     })).json<Case>();
+    const manual = withItem.conditions.find((c) => c.description === 'Return the library card')!;
+    expect(manual).toMatchObject({ sourceCode: 'manual', ownerRoleCode: 'registry-administrator' });
+    // The generated items are waived; the one added by hand is still open.
     expect((await decide(closure.statusCaseId, 'approved')).statusCode).toBe(409);
-    await call('POST', `/status-case-conditions/${withItem.conditions[0]!.conditionId}/resolution`, registryJwt, { statusCode: 'met' });
+    await call('POST', `/status-case-conditions/${manual.conditionId}/resolution`, registryJwt, { statusCode: 'met' });
     const closed = (await decide(closure.statusCaseId, 'approved')).json<Case>();
     expect(closed).toMatchObject({ statusCode: 'approved', enrolmentStatusTransitionId: null });
   });

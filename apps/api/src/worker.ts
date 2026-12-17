@@ -143,12 +143,15 @@ const reconcile = async (): Promise<void> => {
     // Registration periods past their close date, where the tenant closes them automatically (BL-463).
     let registrationPeriodsClosed = 0;
     for (const tenantId of await app.adjustmentDispatcher.tenantIds()) registrationPeriodsClosed += await app.registrationPeriodService.closeOverduePeriods(tenantId);
+    // Leavers whose closure did not open when they left (BL-230).
+    let leaverClosuresOpened = 0;
+    for (const tenantId of await app.adjustmentDispatcher.tenantIds()) leaverClosuresOpened += await app.statusCaseService.openMissingLeaverClosures(tenantId);
     // Case deadlines (ADR-039, ADR-041): warn, then mark missed and publish the miss.
     const caseDeadlines = await app.caseDeadlineService.sweep();
     // Automated outcomes referred to a person whose review has not started (ADR-040 4).
     let outcomeReviews = 0;
     for (const tenantId of await app.adjustmentDispatcher.tenantIds()) outcomeReviews += await app.automatedOutcomeGate.startReviews(tenantId);
-    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, scheduledEffects, rightToStudy, registrationPeriodsClosed, caseDeadlines, outcomeReviews };
+    const result = { ...workflows, adjustmentInstructions, adjustmentsEnded, examWithdrawals, examAdditions, overdueNotices, deliveryItems, scheduledEffects, rightToStudy, registrationPeriodsClosed, leaverClosuresOpened, caseDeadlines, outcomeReviews };
     const at = clockNow();
     lastReconcile = { at: at.toISOString(), ok: true, result };
     recordReconcileRun('ok', at.getTime() / 1000);

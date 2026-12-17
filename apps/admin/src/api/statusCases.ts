@@ -15,6 +15,9 @@ export interface StatusCaseCondition {
   resolvedBy: string | null;
   resolvedAt: string | null;
   resolutionNote: string | null;
+  /** BL-230: the role that owns the item, and whether it was generated from the record. */
+  ownerRoleCode: string | null;
+  sourceCode: 'manual' | 'generated';
 }
 
 export interface StatusCaseSubject { personId: string; studentNumber: string; studentName: string; programmeCode: string | null; programmeTitle: string | null }
@@ -67,6 +70,8 @@ export interface StatusCase {
   /** SME-80: the default UKVI awareness date if decided today, and the date the case was opened; null when no UKVI report could apply. */
   ukviAwareness: { defaultDate: string; openedOn: string } | null;
   createdBy: string;
+  /** BL-230: opened by the system when the enrolment was withdrawn or graduated. */
+  openedAutomatically: boolean;
   createdAt: string;
   assessments: Array<{ assessmentId: string; assessorRoleCode: string; outcomeCode: string; note: string | null; assessedBy: string; assessedAt: string }>;
   conditions: StatusCaseCondition[];
@@ -93,8 +98,18 @@ export const listEnrolmentStatusCases = (enrolmentId: string) => api.get<StatusC
 export const openStatusCase = (enrolmentId: string, body: OpenStatusCaseInput) => api.post<StatusCase>(`/api/v1/enrolments/${enrolmentId}/status-cases`, body);
 export const assessStatusCase = (id: string, body: { assessorRoleCode: string; outcomeCode: string; note?: string }) =>
   api.post<StatusCase>(`/api/v1/status-cases/${id}/assessments`, body);
-export const addStatusCaseCondition = (id: string, body: { conditionTypeCode: string; description: string; dueDate?: string }) =>
+export const addStatusCaseCondition = (id: string, body: { conditionTypeCode: string; description: string; dueDate?: string; ownerRoleCode?: string }) =>
   api.post<StatusCase>(`/api/v1/status-cases/${id}/conditions`, body);
+/** BL-230: generate a leaver closure's items again, adding what has appeared since it opened. */
+export const regenerateClosureItems = (id: string) => api.post<StatusCase>(`/api/v1/status-cases/${id}/closure-items`, {});
+
+/** BL-230: a withdrawn or graduated enrolment whose leaver closure is not approved. */
+export interface UnclosedLeaver {
+  enrolmentId: string; personId: string; statusCode: 'withdrawn' | 'graduated'; endedOn: string | null;
+  daysSinceEnd: number | null; closureCaseId: string | null; openItems: number;
+  studentNumber: string | null; studentName: string | null;
+}
+export const listUnclosedLeavers = () => api.get<UnclosedLeaver[]>('/api/v1/leaver-closures/unclosed');
 export const resolveStatusCaseCondition = (conditionId: string, body: { statusCode: 'met' | 'waived'; note?: string; evidenceRef?: string }) =>
   api.post(`/api/v1/status-case-conditions/${conditionId}/resolution`, body);
 export interface RetrospectiveEffect {
